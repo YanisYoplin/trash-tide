@@ -1,0 +1,174 @@
+extends CanvasLayer
+## F1 debug overlay: FPS, 1% lows, a frame-time graph, CPU/GPU timings,
+## draw calls and more (spec section 20).
+##
+## Frame times are recorded into a fixed ring buffer every frame (no memory
+## allocated per frame). The text is rebuilt only 4 times a second.
+
+const HISTORY: int = 1024 ## Frames kept for the 1% low calculation.
+const GRAPH_FRAMES: int = 240 ## Frames shown in the graph.
+const GRAPH_SIZE := Vector2(360, 90)
+const GRAPH_MAX_MS: float = 25.0
+const TARGET_144_MS: float = 1000.0 / 144.0
+const TARGET_60_MS: float = 1000.0 / 60.0
+const REFRESH_SECONDS: float = 0.25
+
+var _frame_ms := PackedFloat32Array()
+var _sorted := PackedFloat32Array()
+var _graph_points := PackedVector2Array()
+var _head: int = 0
+var _filled: int = 0
+var _last_usec: int = 0
+var _refresh_timer: float = 0.0
+var _gpu_ms_avg: float = 0.0
+var _cpu_ms_avg: float = 0.0
+
+var _panel: PanelContainer
+var _label: Label
+var _graph: Control
+
+
+func _ready() -> void:
+	layer = 100
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_frame_ms.resize(HISTORY)
+	_sorted.resize(HISTORY)
+	_graph_points.resize(GRAPH_FRAMES)
+	_build_ui()
+	visible = false
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	_last_usec = Time.get_ticks_usec()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"toggle_debug"):
+		visible = not visible
+		get_viewport().set_input_as_handled()
+
+
+func _process(delta: float) -> void:
+	# Real (unscaled) frame time, so slow-motion effects don't skew the numbers.
+	var now: int = Time.get_ticks_usec()
+	var ms: float = float(now - _last_usec) / 1000.0
+	_last_usec = now
+	_frame_ms[_head] = ms
+	_head = (_head + 1) % HISTORY
+	_filled = mini(_filled + 1, HISTORY)
+	var rid: RID = get_viewport().get_viewport_rid()
+	_gpu_ms_avg = lerpf(_gpu_ms_avg, RenderingServer.viewport_get_measured_render_time_gpu(rid), 0.05)
+	_cpu_ms_avg = lerpf(_cpu_ms_avg, RenderingServer.viewport_get_measured_render_time_cpu(rid), 0.05)
+	if not visible:
+		return
+	_refresh_timer += delta
+	if _refresh_timer >= REFRESH_SECONDS:
+		_refresh_timer = 0.0
+		_refresh_text()
+		_graph.queue_redraw()
+
+
+## Average FPS over the history window.
+func average_fps() -> float:
+	if _filled == 0:
+		return 0.0
+	var total: float = 0.0
+	for i: int in _filled:
+		total += _frame_ms[i]
+	return 1000.0 / maxf(total / float(_filled), 0.001)
+
+
+## "1% low": the FPS of the slowest 1% of recent frames.
+func one_percent_low_fps() -> float:
+	if _filled < 10:
+		return 0.0
+	_sorted.resize(_filled)
+	for i: int in _filled:
+		_sorted[i] = _frame_ms[i]
+	_sorted.sort()
+	var idx: int = clampi(int(float(_filled) * 0.99), 0, _filled - 1)
+	return 1000.0 / maxf(_sorted[idx], 0.001)
+
+
+func _refresh_text() -> void:
+	var vp := get_viewport()
+	var win_size: Vector2i = get_window().size
+	var preset: QualityPreset = Settings.get_active_preset()
+	var cap_text: String = "unlimited" if Settings.fps_cap == 0 else str(Settings.fps_cap)
+	var lines: PackedStringArray = [
+		"TRASH TIDE  v%s   [F1]" % ProjectSettings.get_setting("application/config/version", "?"),
+		"FPS %5.0f   avg %5.0f   1%% low %5.0f" % [Engine.get_frames_per_second(), average_fps(), one_percent_low_fps()],
+		"frame %5.2f ms   cpu(render) %5.2f ms   gpu %5.2f ms" % [_frame_ms[(_head - 1 + HISTORY) % HISTORY], _cpu_ms_avg, _gpu_ms_avg],
+		"script %5.2f ms   physics %5.2f ms" % [
+			Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+			Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0],
+		"draw calls %d   primitives %s   objects %d" % [
+			int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+			_short(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
+			int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))],
+		"VRAM %.0f MB   nodes %d" % [
+			Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
+			int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))],
+		"%dx%d x%.2f  %s   vsync %s   cap %s" % [win_size.x, win_size.y, vp.scaling_3d_scale,
+			Settings.UPSCALER_NAMES[Settings.upscaler], Settings.VSYNC_NAMES[Settings.vsync], cap_text],
+		"preset %s%s   msaa %s" % [preset.display_name, " (custom)" if Settings.preset_modified else "",
+			Settings.MSAA_NAMES[Settings.msaa]],
+		"%s" % RenderingServer.get_video_adapter_name(),
+		"ocean t %.1f s   play %.0f s" % [WaveMath.sim_time, GameState.play_time_seconds],
+	]
+	_label.text = "\n".join(lines)
+
+
+static func _short(v: float) -> String:
+	if v >= 1_000_000.0:
+		return "%.2fM" % (v / 1_000_000.0)
+	if v >= 1000.0:
+		return "%.1fK" % (v / 1000.0)
+	return str(int(v))
+
+
+func _build_ui() -> void:
+	_panel = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.03, 0.05, 0.12, 0.78)
+	sb.border_color = Color(0.4, 0.75, 1.0, 0.6)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(8)
+	sb.set_content_margin_all(10.0)
+	_panel.add_theme_stylebox_override(&"panel", sb)
+	_panel.position = Vector2(12, 12)
+	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override(&"separation", 6)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel.add_child(box)
+	_label = Label.new()
+	var mono := SystemFont.new()
+	mono.font_names = PackedStringArray(["Consolas", "Cascadia Mono", "Menlo", "DejaVu Sans Mono", "monospace"])
+	_label.add_theme_font_override(&"font", mono)
+	_label.add_theme_font_size_override(&"font_size", 14)
+	_label.add_theme_color_override(&"font_color", Color(0.85, 0.95, 1.0))
+	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(_label)
+	_graph = Control.new()
+	_graph.custom_minimum_size = GRAPH_SIZE
+	_graph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_graph.draw.connect(_draw_graph)
+	box.add_child(_graph)
+
+
+func _draw_graph() -> void:
+	var w: float = GRAPH_SIZE.x
+	var h: float = GRAPH_SIZE.y
+	_graph.draw_rect(Rect2(Vector2.ZERO, GRAPH_SIZE), Color(0.0, 0.0, 0.0, 0.35))
+	var y144: float = h - TARGET_144_MS / GRAPH_MAX_MS * h
+	var y60: float = h - TARGET_60_MS / GRAPH_MAX_MS * h
+	_graph.draw_line(Vector2(0, y144), Vector2(w, y144), Color(0.3, 1.0, 0.5, 0.5), 1.0)
+	_graph.draw_line(Vector2(0, y60), Vector2(w, y60), Color(1.0, 0.6, 0.2, 0.5), 1.0)
+	var count: int = mini(_filled, GRAPH_FRAMES)
+	if count < 2:
+		return
+	for i: int in count:
+		var idx: int = (_head - count + i + HISTORY) % HISTORY
+		var ms: float = minf(_frame_ms[idx], GRAPH_MAX_MS)
+		_graph_points[i] = Vector2(float(i) / float(GRAPH_FRAMES - 1) * w, h - ms / GRAPH_MAX_MS * h)
+	_graph.draw_polyline(_graph_points.slice(0, count), Color(0.55, 0.85, 1.0), 1.5, true)

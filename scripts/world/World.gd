@@ -1,0 +1,187 @@
+class_name World
+extends Node3D
+## The 3D world: environment, sun, sky, ocean, boat and camera.
+##
+## World also owns the shared ocean clock. Every physics tick it advances
+## WaveMath.sim_time; every rendered frame it hands the GPU the wave phases
+## for the exact moment the (physics-interpolated) boat is being drawn at,
+## so the boat and the water it floats on can never disagree.
+
+## The world_time shader global wraps after this many seconds (keeps float precision).
+const WORLD_TIME_WRAP: float = 3600.0
+## Cloud-shadow noise repeats every this many pattern units (see noise.gdshaderinc).
+const CLOUD_PATTERN_PERIOD: float = 256.0
+
+@export var world_look: WorldLook
+@export var ocean_def: OceanDef
+
+@onready var _world_env: WorldEnvironment = $WorldEnvironment
+@onready var _sun: DirectionalLight3D = $Sun
+@onready var _sky: SkyDome = $Sky
+@onready var _ocean: Ocean = $Ocean
+
+var _environment: Environment
+var _last_tick_dt: float = 1.0 / 60.0
+var _cloud_drift_x: float = 0.0
+var _cloud_drift_z: float = 0.0
+
+
+func _enter_tree() -> void:
+	# Runs before the children's _ready(), so the boat sees real waves from frame one.
+	if world_look == null:
+		world_look = WorldLook.new()
+	if ocean_def == null:
+		ocean_def = OceanDef.new()
+	WaveMath.configure(ocean_def)
+	WaveMath.sim_time = 0.0
+	WaveMath.push_shader_globals(0.0)
+
+
+func _ready() -> void:
+	# The world keeps breathing (waves, clouds, bobbing) behind the pause menu.
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	# Advance the wave clock before anything that floats on it.
+	process_physics_priority = -100
+	process_priority = -100
+	var preset: QualityPreset = Settings.get_active_preset()
+	_sky.setup(world_look, preset.cloud_count)
+	_build_environment()
+	_setup_sun()
+	_push_static_globals()
+	_ocean.setup(ocean_def, preset.ocean_inner_spacing, preset.foam_detail)
+	_apply_graphics()
+	EventBus.settings_changed.connect(_on_settings_changed)
+	EventBus.quality_preset_changed.connect(_on_quality_preset_changed)
+
+
+func _physics_process(delta: float) -> void:
+	WaveMath.sim_time += delta
+	_last_tick_dt = delta
+
+
+func _process(delta: float) -> void:
+	# Physics interpolation draws things between the previous and the current
+	# tick; use the same moment for the water.
+	var frac: float = Engine.get_physics_interpolation_fraction()
+	var t: float = WaveMath.sim_time - _last_tick_dt * (1.0 - frac)
+	WaveMath.push_shader_globals(t)
+	RenderingServer.global_shader_parameter_set(&"world_time", fposmod(t, WORLD_TIME_WRAP))
+	var a: Vector2 = ocean_def.foam_scroll_a
+	var b: Vector2 = ocean_def.foam_scroll_b
+	RenderingServer.global_shader_parameter_set(&"ocean_scroll", Vector4(
+			fposmod(t * a.x, 1.0), fposmod(t * a.y, 1.0), fposmod(t * b.x, 1.0), fposmod(t * b.y, 1.0)))
+	# Wind pushes the cloud shadows and the sky's clouds along.
+	var wind_velocity: Vector2 = wind_direction() * world_look.cloud_drift_speed * world_look.wind_strength
+	var scale_per_m: float = world_look.cloud_shadow_scale
+	_cloud_drift_x = fposmod(_cloud_drift_x - wind_velocity.x * delta * scale_per_m, CLOUD_PATTERN_PERIOD)
+	_cloud_drift_z = fposmod(_cloud_drift_z - wind_velocity.y * delta * scale_per_m, CLOUD_PATTERN_PERIOD)
+	RenderingServer.global_shader_parameter_set(&"cloud_drift", Vector2(_cloud_drift_x, _cloud_drift_z))
+	_sky.advance(delta, wind_velocity, world_look.wind_strength)
+
+
+## Unit vector (world XZ) the wind blows toward.
+func wind_direction() -> Vector2:
+	var ang: float = deg_to_rad(world_look.wind_direction_deg)
+	return Vector2(sin(ang), -cos(ang))
+
+
+# =============================================================================
+# Setup
+# =============================================================================
+
+func _build_environment() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	var sky_res := Sky.new()
+	sky_res.sky_material = _sky.sky_material
+	sky_res.radiance_size = Sky.RADIANCE_SIZE_32
+	sky_res.process_mode = Sky.PROCESS_MODE_QUALITY
+	env.sky = sky_res
+	# Ambient + reflections OFF: the toon light() function controls all lighting.
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color.BLACK
+	env.ambient_light_energy = 0.0
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	# Flat, saturated colors: no filmic curve.
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.tonemap_exposure = 1.0
+	env.adjustment_enabled = true
+	env.adjustment_saturation = world_look.saturation
+	# Storybook haze: the far sea melts into the horizon color.
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_light_color = world_look.fog_color
+	env.fog_light_energy = 1.0
+	env.fog_sun_scatter = 0.0
+	env.fog_density = 1.0
+	env.fog_depth_begin = world_look.fog_begin
+	env.fog_depth_end = world_look.fog_end
+	env.fog_depth_curve = world_look.fog_curve
+	env.fog_sky_affect = 0.0
+	env.fog_aerial_perspective = 0.0
+	# Glow only on emissive things (anything brighter than white).
+	env.glow_intensity = world_look.glow_intensity
+	env.glow_hdr_threshold = 1.0
+	env.glow_bloom = 0.0
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	# Realistic features that fight the art style stay off.
+	env.ssao_enabled = false
+	env.ssr_enabled = false
+	env.sdfgi_enabled = false
+	env.ssil_enabled = false
+	env.volumetric_fog_enabled = false
+	_environment = env
+	_world_env.environment = env
+
+
+func _setup_sun() -> void:
+	var el: float = deg_to_rad(world_look.sun_elevation_deg)
+	var az: float = deg_to_rad(world_look.sun_azimuth_deg)
+	var to_sun := Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
+	_sun.basis = Basis.looking_at(-to_sun, Vector3.UP)
+	_sun.light_color = world_look.sun_light_color
+	_sun.light_energy = world_look.sun_energy
+	_sun.light_angular_distance = 0.0
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	_sun.directional_shadow_blend_splits = false
+	_sun.shadow_bias = world_look.shadow_bias
+	_sun.shadow_normal_bias = world_look.shadow_normal_bias
+	RenderingServer.global_shader_parameter_set(&"sun_dir", to_sun)
+
+
+func _push_static_globals() -> void:
+	var look: WorldLook = world_look
+	RenderingServer.global_shader_parameter_set(&"toon_shadow_tint", _linear3(look.toon_shadow_tint))
+	RenderingServer.global_shader_parameter_set(&"outline_color", _linear3(look.outline_color))
+	RenderingServer.global_shader_parameter_set(&"outline_params", Vector4(
+			look.outline_thickness_px, look.outline_reference_distance, look.outline_min_scale, 0.0))
+	RenderingServer.global_shader_parameter_set(&"cloud_shadow_params", Vector4(
+			look.cloud_shadow_scale, look.cloud_shadow_coverage, look.cloud_shadow_strength,
+			look.cloud_shadow_softness))
+	var w: Vector2 = wind_direction()
+	RenderingServer.global_shader_parameter_set(&"wind", Vector4(w.x, w.y, look.wind_strength, 0.0))
+
+
+func _apply_graphics() -> void:
+	var preset: QualityPreset = Settings.get_active_preset()
+	_sun.shadow_enabled = Settings.shadows
+	_sun.directional_shadow_max_distance = preset.shadow_max_distance
+	_sun.directional_shadow_split_1 = clampf(world_look.shadow_near_split_meters / maxf(preset.shadow_max_distance, 1.0), 0.05, 0.9)
+	RenderingServer.directional_shadow_atlas_set_size(preset.shadow_atlas_size, true)
+	_environment.glow_enabled = Settings.glow
+	_ocean.set_quality(preset.ocean_inner_spacing, preset.foam_detail)
+	_sky.set_cloud_count(preset.cloud_count)
+
+
+func _on_settings_changed(section: StringName, _key: StringName) -> void:
+	if section == &"graphics":
+		_apply_graphics()
+
+
+func _on_quality_preset_changed(_preset: QualityPreset) -> void:
+	_apply_graphics()
+
+
+static func _linear3(c: Color) -> Vector3:
+	var l: Color = c.srgb_to_linear()
+	return Vector3(l.r, l.g, l.b)

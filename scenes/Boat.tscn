@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/entities/Boat.gd" id="1_boat"]
+[ext_resource type="Resource" path="res://data/boats/leaky_dinghy.tres" id="2_def"]
+
+[node name="Boat" type="Node3D"]
+script = ExtResource("1_boat")
+boat_def = ExtResource("2_def")

@@ -1,0 +1,32 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/world/World.gd" id="1_world"]
+[ext_resource type="Resource" path="res://data/world_look.tres" id="2_look"]
+[ext_resource type="Resource" path="res://data/ocean.tres" id="3_ocean"]
+[ext_resource type="Script" path="res://scripts/world/Sky.gd" id="4_sky"]
+[ext_resource type="Script" path="res://scripts/world/Ocean.gd" id="5_oceannode"]
+[ext_resource type="PackedScene" path="res://scenes/Boat.tscn" id="6_boat"]
+[ext_resource type="Script" path="res://scripts/systems/CameraRig.gd" id="7_rig"]
+[ext_resource type="Resource" path="res://data/camera_rig.tres" id="8_rigdef"]
+
+[node name="World" type="Node3D"]
+script = ExtResource("1_world")
+world_look = ExtResource("2_look")
+ocean_def = ExtResource("3_ocean")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+
+[node name="Sky" type="Node3D" parent="."]
+script = ExtResource("4_sky")
+
+[node name="Ocean" type="MeshInstance3D" parent="."]
+script = ExtResource("5_oceannode")
+
+[node name="Boat" parent="." instance=ExtResource("6_boat")]
+
+[node name="CameraRig" type="Node3D" parent="." node_paths=PackedStringArray("target")]
+script = ExtResource("7_rig")
+rig_def = ExtResource("8_rigdef")
+target = NodePath("../Boat")

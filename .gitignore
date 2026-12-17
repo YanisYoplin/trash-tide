@@ -1,0 +1,22 @@
+# Godot 4 cache / import data (regenerated automatically when the project opens)
+.godot/
+*.import.tmp
+*.tmp
+
+# Export builds (Phase 9 puts release builds here)
+builds/
+export/
+*.exe
+*.pck
+*.zip
+
+# Dev captures (screenshots / benchmarks made by scripts/dev/DevCapture.gd)
+captures/
+
+# OS clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Temporary strict-warning settings used by tools/check_scripts.gd
+override.cfg

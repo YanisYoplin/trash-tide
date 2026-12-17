@@ -1,0 +1,29 @@
+class_name ToonMaterials
+extends RefCounted
+## Shared toon materials. Every cel-shaded object uses the SAME material
+## instance, so the renderer can batch them and never switches shaders mid-frame.
+
+const TOON_SHADER: Shader = preload("res://shaders/toon_base.gdshader")
+const OUTLINE_SHADER: Shader = preload("res://shaders/outline.gdshader")
+
+static var _toon_outlined: ShaderMaterial
+static var _toon_plain: ShaderMaterial
+
+
+## Toon shading + ink outline pass (boats, characters, big props).
+static func toon_outlined() -> ShaderMaterial:
+	if _toon_outlined == null:
+		var outline := ShaderMaterial.new()
+		outline.shader = OUTLINE_SHADER
+		_toon_outlined = ShaderMaterial.new()
+		_toon_outlined.shader = TOON_SHADER
+		_toon_outlined.next_pass = outline
+	return _toon_outlined
+
+
+## Toon shading without outlines (small or far-away things on cheap presets).
+static func toon_plain() -> ShaderMaterial:
+	if _toon_plain == null:
+		_toon_plain = ShaderMaterial.new()
+		_toon_plain.shader = TOON_SHADER
+	return _toon_plain

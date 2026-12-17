@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="QualityPreset" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/QualityPreset.gd" id="1_np27s"]
+
+[resource]
+script = ExtResource("1_np27s")
+preset_id = &"ultra"
+display_name = "Ultra"
+sort_order = 4
+msaa = 2
+shadow_max_distance = 120.0
+ocean_inner_spacing = 0.35
+cloud_count = 44
+trash_instance_budget = 100000
+near_field_radius_chunks = 7
+wildlife_multiplier = 1.25
+max_particles = 4000

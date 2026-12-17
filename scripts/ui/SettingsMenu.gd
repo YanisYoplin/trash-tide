@@ -1,0 +1,333 @@
+extends CanvasLayer
+## Esc menu: pauses the game and shows the Display and Graphics settings.
+##
+## Every control writes straight into the Settings autoload, which applies the
+## change immediately and saves it. (Audio, Gameplay, Controls and Stream tabs
+## join in later phases; the full menu is part of Phase 9.)
+
+const POP_SECONDS: float = 0.28
+const LABEL_WIDTH: float = 250.0
+const CONTROL_WIDTH: float = 330.0
+
+var _root: Control
+var _dim: ColorRect
+var _panel: PanelContainer
+var _display_grid: GridContainer
+var _graphics_grid: GridContainer
+var _is_open: bool = false
+var _resolutions: Array[Vector2i] = []
+var _presets: Array[QualityPreset] = []
+
+
+func _ready() -> void:
+	layer = 50
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_build()
+	_root.visible = false
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"pause"):
+		if _is_open:
+			close()
+		else:
+			open()
+		get_viewport().set_input_as_handled()
+
+
+func is_open() -> bool:
+	return _is_open
+
+
+func open() -> void:
+	_is_open = true
+	_rebuild_rows()
+	_root.visible = true
+	get_tree().paused = true
+	GameState.set_state(GameState.State.PAUSED)
+	# Pop in with a little overshoot.
+	_panel.pivot_offset = _panel.size * 0.5
+	_panel.scale = Vector2(0.86, 0.86)
+	_dim.modulate.a = 0.0
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(_panel, "scale", Vector2.ONE, POP_SECONDS).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_dim, "modulate:a", 1.0, POP_SECONDS * 0.8)
+
+
+func close() -> void:
+	_is_open = false
+	_root.visible = false
+	get_tree().paused = false
+	GameState.set_state(GameState.State.PLAYING)
+
+
+# =============================================================================
+# Building the UI
+# =============================================================================
+
+func _build() -> void:
+	_root = Control.new()
+	_root.name = "Root"
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.theme = UiTheme.get_theme()
+	add_child(_root)
+
+	_dim = ColorRect.new()
+	_dim.color = Color(0.03, 0.07, 0.2, 0.55)
+	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(_dim)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(center)
+
+	_panel = PanelContainer.new()
+	_panel.custom_minimum_size = Vector2(700, 0)
+	center.add_child(_panel)
+
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override(&"separation", 14)
+	_panel.add_child(col)
+
+	var title := Label.new()
+	title.theme_type_variation = &"TitleLabel"
+	title.text = "PAUSED"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(title)
+
+	var subtitle := Label.new()
+	subtitle.theme_type_variation = &"SmallLabel"
+	subtitle.text = "The trash will wait. It's very patient."
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(subtitle)
+
+	var tabs := TabContainer.new()
+	tabs.custom_minimum_size = Vector2(0, 420)
+	col.add_child(tabs)
+	_display_grid = _make_tab(tabs, "Display")
+	_graphics_grid = _make_tab(tabs, "Graphics")
+
+	var buttons := HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override(&"separation", 18)
+	col.add_child(buttons)
+	var resume := Button.new()
+	resume.text = "Resume"
+	resume.custom_minimum_size = Vector2(200, 0)
+	resume.pressed.connect(close)
+	buttons.add_child(resume)
+	var quit := Button.new()
+	quit.text = "Quit to Desktop"
+	quit.custom_minimum_size = Vector2(240, 0)
+	quit.pressed.connect(func() -> void: get_tree().quit())
+	buttons.add_child(quit)
+
+	var footer := Label.new()
+	footer.theme_type_variation = &"SmallLabel"
+	footer.text = "Trash Tide v%s  ·  Esc to resume  ·  F1 performance  ·  F11 fullscreen" % \
+			ProjectSettings.get_setting("application/config/version", "0.0.0")
+	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(footer)
+
+
+func _make_tab(tabs: TabContainer, tab_title: String) -> GridContainer:
+	var margin := MarginContainer.new()
+	margin.name = tab_title
+	for side: StringName in [&"margin_left", &"margin_right", &"margin_top", &"margin_bottom"]:
+		margin.add_theme_constant_override(side, 10)
+	tabs.add_child(margin)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override(&"h_separation", 18)
+	grid.add_theme_constant_override(&"v_separation", 12)
+	margin.add_child(grid)
+	return grid
+
+
+func _rebuild_rows() -> void:
+	for grid: GridContainer in [_display_grid, _graphics_grid]:
+		for child: Node in grid.get_children():
+			grid.remove_child(child)
+			child.queue_free()
+	_build_display_rows()
+	_build_graphics_rows()
+
+
+func _build_display_rows() -> void:
+	var g := _display_grid
+	_add_option(g, "Window mode", Settings.WINDOW_MODE_NAMES, Settings.window_mode,
+			_on_option.bind(&"display", &"window_mode"))
+
+	# Window sizes that fit on this screen.
+	var screen_size: Vector2i = DisplayServer.screen_get_size(get_window().current_screen)
+	_resolutions.clear()
+	var res_names := PackedStringArray()
+	var res_selected: int = 0
+	for r: Vector2i in Settings.RESOLUTION_CHOICES:
+		if r.x <= screen_size.x and r.y <= screen_size.y:
+			if r == Settings.resolution:
+				res_selected = _resolutions.size()
+			_resolutions.append(r)
+			res_names.append("%d × %d" % [r.x, r.y])
+	if _resolutions.is_empty():
+		_resolutions.append(Settings.resolution)
+		res_names.append("%d × %d" % [Settings.resolution.x, Settings.resolution.y])
+	var res_option := _add_option(g, "Window size", res_names, res_selected, _on_resolution)
+	res_option.disabled = Settings.window_mode != Settings.WindowMode.WINDOWED
+
+	var monitor_names := PackedStringArray(["Current monitor"])
+	for i: int in DisplayServer.get_screen_count():
+		var s: Vector2i = DisplayServer.screen_get_size(i)
+		monitor_names.append("Monitor %d  (%d × %d)" % [i + 1, s.x, s.y])
+	_add_option(g, "Monitor", monitor_names, Settings.monitor + 1, _on_monitor)
+
+	_add_option(g, "VSync", Settings.VSYNC_NAMES, Settings.vsync, _on_option.bind(&"display", &"vsync"))
+
+	var cap_names := PackedStringArray()
+	var cap_selected: int = Settings.FPS_CAP_CHOICES.size() - 1
+	for i: int in Settings.FPS_CAP_CHOICES.size():
+		var cap: int = Settings.FPS_CAP_CHOICES[i]
+		cap_names.append("Unlimited" if cap == 0 else "%d fps" % cap)
+		if cap == Settings.fps_cap:
+			cap_selected = i
+	_add_option(g, "FPS cap", cap_names, cap_selected, _on_fps_cap)
+
+	_add_slider(g, "3D render scale", 50.0, 100.0, 5.0, Settings.render_scale * 100.0, "%d%%",
+			_on_percent.bind(&"display", &"render_scale"))
+	_add_option(g, "Upscaler", Settings.UPSCALER_NAMES, Settings.upscaler,
+			_on_option.bind(&"display", &"upscaler"))
+	_add_slider(g, "UI scale", 75.0, 150.0, 5.0, Settings.ui_scale * 100.0, "%d%%",
+			_on_percent.bind(&"display", &"ui_scale"))
+
+
+func _build_graphics_rows() -> void:
+	var g := _graphics_grid
+	_presets = Settings.get_sorted_presets()
+	var names := PackedStringArray()
+	var selected: int = 0
+	for i: int in _presets.size():
+		names.append(_presets[i].display_name)
+		if _presets[i].preset_id == Settings.preset_id:
+			selected = i
+	if Settings.preset_modified:
+		names.append("Custom (based on %s)" % Settings.get_active_preset().display_name)
+		selected = names.size() - 1
+	_add_option(g, "Quality preset", names, selected, _on_preset)
+	_add_option(g, "MSAA", Settings.MSAA_NAMES, Settings.msaa, _on_option.bind(&"graphics", &"msaa"))
+	_add_option(g, "Screen-space AA", Settings.SCREEN_AA_NAMES, Settings.screen_space_aa,
+			_on_option.bind(&"graphics", &"screen_space_aa"))
+	_add_check(g, "Shadows", Settings.shadows, _on_check.bind(&"graphics", &"shadows"))
+	_add_check(g, "Glow on bright things", Settings.glow, _on_check.bind(&"graphics", &"glow"))
+	_add_check(g, "Screen vignette", Settings.vignette, _on_check.bind(&"graphics", &"vignette"))
+	var note := Label.new()
+	note.theme_type_variation = &"SmallLabel"
+	note.text = "Ocean detail, foam layers and cloud count follow the preset."
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	g.add_child(Control.new())
+	g.add_child(note)
+
+
+func _refresh_later() -> void:
+	_rebuild_rows.call_deferred()
+
+
+# =============================================================================
+# Callbacks (bound with the settings section + key they change)
+# =============================================================================
+
+func _on_option(index: int, section: StringName, key: StringName) -> void:
+	Settings.set_value(section, key, index)
+	_refresh_later()
+
+
+func _on_check(on: bool, section: StringName, key: StringName) -> void:
+	Settings.set_value(section, key, on)
+	_refresh_later()
+
+
+func _on_percent(value: float, section: StringName, key: StringName) -> void:
+	Settings.set_value(section, key, value / 100.0)
+
+
+func _on_resolution(index: int) -> void:
+	if index >= 0 and index < _resolutions.size():
+		Settings.set_value(&"display", &"resolution", _resolutions[index])
+
+
+func _on_monitor(index: int) -> void:
+	Settings.set_value(&"display", &"monitor", index - 1)
+
+
+func _on_fps_cap(index: int) -> void:
+	Settings.set_value(&"display", &"fps_cap", Settings.FPS_CAP_CHOICES[index])
+
+
+func _on_preset(index: int) -> void:
+	if index < _presets.size():
+		Settings.apply_preset(_presets[index].preset_id)
+	_refresh_later()
+
+
+# =============================================================================
+# Row helpers
+# =============================================================================
+
+func _row_label(grid: GridContainer, text: String) -> void:
+	var l := Label.new()
+	l.text = text
+	l.custom_minimum_size = Vector2(LABEL_WIDTH, 0)
+	grid.add_child(l)
+
+
+func _add_option(grid: GridContainer, text: String, items: PackedStringArray, selected: int,
+		on_select: Callable) -> OptionButton:
+	_row_label(grid, text)
+	var ob := OptionButton.new()
+	for item: String in items:
+		ob.add_item(item)
+	ob.select(clampi(selected, 0, maxi(items.size() - 1, 0)))
+	ob.custom_minimum_size = Vector2(CONTROL_WIDTH, 0)
+	ob.item_selected.connect(on_select)
+	grid.add_child(ob)
+	return ob
+
+
+func _add_slider(grid: GridContainer, text: String, min_value: float, max_value: float,
+		step_value: float, value: float, fmt: String, on_change: Callable) -> void:
+	_row_label(grid, text)
+	var row := HBoxContainer.new()
+	row.custom_minimum_size = Vector2(CONTROL_WIDTH, 0)
+	var slider := HSlider.new()
+	slider.min_value = min_value
+	slider.max_value = max_value
+	slider.step = step_value
+	slider.value = value
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var readout := Label.new()
+	readout.text = fmt % int(value)
+	readout.custom_minimum_size = Vector2(64, 0)
+	readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var show_value := func(v: float) -> void:
+		readout.text = fmt % int(v)
+	slider.value_changed.connect(show_value)
+	# Apply when the drag ends (resizing the UI mid-drag would fight the mouse).
+	var apply_value := func(changed: bool) -> void:
+		if changed:
+			on_change.call(slider.value)
+	slider.drag_ended.connect(apply_value)
+	row.add_child(slider)
+	row.add_child(readout)
+	grid.add_child(row)
+
+
+func _add_check(grid: GridContainer, text: String, value: bool, on_toggle: Callable) -> void:
+	_row_label(grid, text)
+	var cb := CheckBox.new()
+	cb.text = "On" if value else "Off"
+	cb.button_pressed = value
+	var relabel := func(on: bool) -> void:
+		cb.text = "On" if on else "Off"
+	cb.toggled.connect(relabel)
+	cb.toggled.connect(on_toggle)
+	grid.add_child(cb)

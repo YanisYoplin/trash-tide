@@ -1,0 +1,23 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/Main.gd" id="1_main"]
+[ext_resource type="PackedScene" path="res://scenes/World.tscn" id="2_world"]
+[ext_resource type="Script" path="res://scripts/ui/Vignette.gd" id="3_vignette"]
+[ext_resource type="Resource" path="res://data/world_look.tres" id="4_look"]
+[ext_resource type="Script" path="res://scripts/ui/SettingsMenu.gd" id="5_menu"]
+[ext_resource type="Script" path="res://scripts/ui/DebugOverlay.gd" id="6_debug"]
+
+[node name="Main" type="Node"]
+script = ExtResource("1_main")
+
+[node name="World" parent="." instance=ExtResource("2_world")]
+
+[node name="Vignette" type="CanvasLayer" parent="."]
+script = ExtResource("3_vignette")
+world_look = ExtResource("4_look")
+
+[node name="SettingsMenu" type="CanvasLayer" parent="."]
+script = ExtResource("5_menu")
+
+[node name="DebugOverlay" type="CanvasLayer" parent="."]
+script = ExtResource("6_debug")

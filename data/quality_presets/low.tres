@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="QualityPreset" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/QualityPreset.gd" id="1_2s007"]
+
+[resource]
+script = ExtResource("1_2s007")
+preset_id = &"low"
+display_name = "Low"
+sort_order = 1
+msaa = 0
+screen_space_aa = 1
+render_scale = 0.85
+upscaler = 1
+shadow_atlas_size = 2048
+shadow_max_distance = 40.0
+ocean_inner_spacing = 0.85
+foam_detail = 1
+cloud_count = 14
+glow_enabled = false
+trash_instance_budget = 10000
+near_field_radius_chunks = 3
+small_trash_outlines = false
+wildlife_multiplier = 0.5
+max_particles = 500

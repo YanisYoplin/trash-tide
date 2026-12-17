@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- Trash Tide app icon: original artwork. A toon badge with a cobalt sea,
+       a curly white foam wave and a little bottle bobbing in it. -->
+  <defs>
+    <clipPath id="badge"><circle cx="128" cy="128" r="112"/></clipPath>
+  </defs>
+  <circle cx="128" cy="128" r="122" fill="#1b1f3a"/>
+  <g clip-path="url(#badge)">
+    <rect x="0" y="0" width="256" height="256" fill="#8fd3ff"/>
+    <circle cx="186" cy="70" r="30" fill="#fff6d0"/>
+    <circle cx="186" cy="70" r="40" fill="none" stroke="#fff6d0" stroke-width="5" opacity="0.6"/>
+    <path d="M30 96 q14 -18 30 -6 q10 -16 28 -6 q14 -10 22 8 z" fill="#ffffff"/>
+    <rect x="0" y="128" width="256" height="128" fill="#1d4fc0"/>
+    <!-- bottle -->
+    <g transform="rotate(-24 118 128)">
+      <rect x="100" y="92" width="36" height="62" rx="12" fill="#7fd36b" stroke="#1b1f3a" stroke-width="6"/>
+      <rect x="110" y="70" width="16" height="26" rx="4" fill="#7fd36b" stroke="#1b1f3a" stroke-width="6"/>
+      <rect x="106" y="62" width="24" height="12" rx="3" fill="#e84a35" stroke="#1b1f3a" stroke-width="6"/>
+      <rect x="108" y="104" width="8" height="34" rx="4" fill="#d8ffd0"/>
+    </g>
+    <!-- curly foam wave -->
+    <path d="M-10 150 C 30 120, 70 120, 92 146 C 104 160, 128 160, 132 142 C 136 126, 116 120, 108 132 C 100 144, 120 150, 124 140"
+          fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round"/>
+    <path d="M140 160 C 170 136, 210 136, 266 156" fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round"/>
+    <path d="M20 200 q20 -10 40 0 q20 10 40 0" fill="none" stroke="#bfe6ff" stroke-width="8" stroke-linecap="round"/>
+    <path d="M140 214 q20 -10 40 0 q20 10 40 0" fill="none" stroke="#bfe6ff" stroke-width="8" stroke-linecap="round"/>
+  </g>
+  <circle cx="128" cy="128" r="112" fill="none" stroke="#1b1f3a" stroke-width="10"/>
+</svg>

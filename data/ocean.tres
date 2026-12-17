@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="OceanDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/OceanDef.gd" id="1_bvvuq"]
+[ext_resource type="Script" path="res://scripts/resources/WaveDef.gd" id="2_hybiq"]
+
+[sub_resource type="Resource" id="Resource_s1ukv"]
+script = ExtResource("2_hybiq")
+direction_degrees = 25.0
+wavelength = 28.0
+amplitude = 0.22
+steepness = 0.65
+
+[sub_resource type="Resource" id="Resource_yw0xa"]
+script = ExtResource("2_hybiq")
+direction_degrees = -38.0
+wavelength = 16.5
+amplitude = 0.12
+steepness = 0.6
+
+[sub_resource type="Resource" id="Resource_5tsr8"]
+script = ExtResource("2_hybiq")
+direction_degrees = 72.0
+wavelength = 9.4
+amplitude = 0.06
+
+[sub_resource type="Resource" id="Resource_4ev2d"]
+script = ExtResource("2_hybiq")
+direction_degrees = 158.0
+wavelength = 5.1
+amplitude = 0.03
+steepness = 0.45
+
+[resource]
+script = ExtResource("1_bvvuq")
+waves = Array[ExtResource("2_hybiq")]([SubResource("Resource_s1ukv"), SubResource("Resource_yw0xa"), SubResource("Resource_5tsr8"), SubResource("Resource_4ev2d")])

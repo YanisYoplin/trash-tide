@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="QualityPreset" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/QualityPreset.gd" id="1_m4uvi"]
+
+[resource]
+script = ExtResource("1_m4uvi")
+preset_id = &"medium"
+display_name = "Medium"
+sort_order = 2
+shadow_atlas_size = 2048
+shadow_max_distance = 60.0
+ocean_inner_spacing = 0.6
+foam_detail = 1
+cloud_count = 22
+trash_instance_budget = 25000
+near_field_radius_chunks = 4
+small_trash_outlines = false
+wildlife_multiplier = 0.75
+max_particles = 1000

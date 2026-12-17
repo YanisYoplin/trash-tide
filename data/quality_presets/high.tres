@@ -1,0 +1,6 @@
+[gd_resource type="Resource" script_class="QualityPreset" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/QualityPreset.gd" id="1_2bokj"]
+
+[resource]
+script = ExtResource("1_2bokj")

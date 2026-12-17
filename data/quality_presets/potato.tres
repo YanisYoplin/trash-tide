@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QualityPreset" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/QualityPreset.gd" id="1_v3nft"]
+
+[resource]
+script = ExtResource("1_v3nft")
+preset_id = &"potato"
+display_name = "Potato"
+sort_order = 0
+msaa = 0
+screen_space_aa = 1
+render_scale = 0.67
+upscaler = 1
+shadows_enabled = false
+shadow_atlas_size = 1024
+shadow_max_distance = 30.0
+ocean_inner_spacing = 1.2
+foam_detail = 0
+cloud_count = 8
+glow_enabled = false
+trash_instance_budget = 5000
+near_field_radius_chunks = 2
+small_trash_outlines = false
+wildlife_multiplier = 0.25
+max_particles = 250
