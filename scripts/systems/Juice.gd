@@ -8,18 +8,28 @@ extends Node3D
 ##   * "+3" number popups and refusals ("Hold full!") floating up from the world
 ##   * coins that fly from the recycler's chute into the HUD coin counter
 ##   * JACKPOT: big popup, a fountain of coins and a split-second hit-stop
+##   * Phase 3: pieces spiralling in to the magnet, getting sucked into the
+##     vacuum nozzle, dumped from the crane's claw; the magnet's pulse ring
+##
+## Every flying piece carries the combo multiplier it was grabbed at, and hands
+## it to the Recycler when it lands in the hopper.
 ##
 ## Everything is pooled: nodes are made once at startup and reused, so a busy
 ## second of cleaning never creates or frees anything. Effects animate every
 ## rendered frame and aim at the boat's *interpolated* position, so they stay
 ## glued to the bobbing deck at any frame rate.
 
-enum Goal { DECK, HOPPER }
+## Where a flight ends: the deck pile, the Recycler's hopper, or into a node
+## (the vacuum nozzle; the piece then shows up on deck, sent down the hose).
+enum Goal { DECK, HOPPER, INTO }
 
 const CROWN_POOL: int = 8
 const DROPLET_POOL: int = 64
 const POPUP_POOL: int = 16
 const COIN_POOL: int = 32
+const PULSE_POOL: int = 3
+## Combos at least this big make the coin popup big and gold.
+const BIG_COMBO: float = 1.5
 const CROWN_SPIKES: int = 9
 const DROPLET_LIFE: float = 0.6
 const DROPLET_SIZE: float = 0.05
@@ -56,6 +66,14 @@ class Flight:
 	## When set, the piece starts turned exactly like this (e.g. as it left your hand).
 	var use_start_basis: bool = false
 	var start_basis := Basis.IDENTITY
+	## The combo multiplier it was grabbed at (paid out by the Recycler).
+	var combo: float = 1.0
+	## Turns it spirals around its path (the magnet's swirl), and how wide (m).
+	var swirl_turns: float = 0.0
+	var swirl_radius: float = 0.0
+	## Goal.INTO: the node it flies into (and where on it).
+	var end_node: Node3D = null
+	var end_local := Vector3.ZERO
 
 
 class Crown:
@@ -104,6 +122,11 @@ var _canvas: CanvasLayer
 var _rng := RandomNumberGenerator.new()
 var _hitstop_left: float = 0.0
 var _hitstop_start_usec: int = 0
+## The game speed before a hit-stop (the cheat panel's x5 / x20 survive it).
+var _scale_before_hitstop: float = 1.0
+var _pulses: Array[MeshInstance3D] = []
+var _pulse_age := PackedFloat32Array()
+var _pulse_radius := PackedFloat32Array()
 
 
 func setup(game_feel: FeelDef, trash_renderer: TrashRenderer, hold_pile: HoldPile,
@@ -131,20 +154,29 @@ func setup(game_feel: FeelDef, trash_renderer: TrashRenderer, hold_pile: HoldPil
 # =============================================================================
 
 ## A piece just grabbed from the sea: fly it onto the deck pile.
+## `delay` = seconds it waits in the water first (the net hasn't reached it
+## yet); `swirl_turns` = how many times it spirals on the way (the magnet).
 func launch_grab(type_index: int, paint: float, seed_value: float, piece_scale: float,
-		from: Vector3, deck_index: int) -> void:
+		from: Vector3, deck_index: int, combo: float = 1.0, delay: float = 0.0,
+		swirl_turns: float = 0.0) -> void:
 	var f: Flight = _free_flight()
 	if f == null:
 		# Pool exhausted (only possible with a huge burst): land it instantly.
-		pile.add_piece(type_index, paint, seed_value, piece_scale)
+		pile.add_piece(type_index, paint, seed_value, piece_scale, combo)
 		return
 	_prepare(f, type_index, paint, seed_value, piece_scale)
+	f.combo = combo
 	f.goal = Goal.DECK
 	f.start_world = from
 	f.start_node = null
 	f.deck_index = deck_index
-	f.delay = 0.0
-	f.duration = feel.grab_flight_time
+	f.delay = delay
+	if swirl_turns != 0.0:
+		f.swirl_turns = swirl_turns
+		f.swirl_radius = feel.magnet_swirl_radius
+		f.duration = feel.grab_flight_time * feel.magnet_flight_stretch
+	if swirl_turns == 0.0:
+		f.duration = feel.grab_flight_time
 	f.arc = feel.grab_arc_height
 	f.end_scale = piece_scale * HoldPile.PILE_SCALE
 	_place_flight(f, 0.0)
@@ -152,12 +184,13 @@ func launch_grab(type_index: int, paint: float, seed_value: float, piece_scale: 
 
 ## A held piece hops from deck slot `deck_index` into the recycler.
 func launch_deposit(type_index: int, paint: float, seed_value: float, piece_scale: float,
-		deck_index: int, delay: float) -> void:
+		deck_index: int, delay: float, combo: float = 1.0) -> void:
 	var f: Flight = _free_flight()
 	if f == null:
-		recycler.accept(type_index)
+		recycler.accept(type_index, combo)
 		return
 	_prepare(f, type_index, paint, seed_value, piece_scale)
+	f.combo = combo
 	f.goal = Goal.HOPPER
 	f.start_node = pile
 	f.start_local = pile.slot_local(mini(deck_index, HoldPile.MAX_SHOWN - 1))
@@ -173,12 +206,13 @@ func launch_deposit(type_index: int, paint: float, seed_value: float, piece_scal
 ## First person: a piece you let go of above the funnel drops in. `from` is
 ## where it was (and how it was turned) the moment it left your hand.
 func launch_drop(type_index: int, paint: float, seed_value: float, piece_scale: float,
-		from: Transform3D) -> void:
+		from: Transform3D, combo: float = 1.0) -> void:
 	var f: Flight = _free_flight()
 	if f == null:
-		recycler.accept(type_index)
+		recycler.accept(type_index, combo)
 		return
 	_prepare(f, type_index, paint, seed_value, piece_scale)
+	f.combo = combo
 	f.goal = Goal.HOPPER
 	f.start_world = from.origin
 	f.start_node = null
@@ -192,11 +226,67 @@ func launch_drop(type_index: int, paint: float, seed_value: float, piece_scale: 
 	_place_flight(f, 0.0)
 
 
+## A piece flies straight from `from` (world) into the Recycler's hopper
+## (the crane's claw, the conveyor belt). `arc` = how high it hops (m).
+func launch_to_hopper(type_index: int, paint: float, seed_value: float, piece_scale: float,
+		from: Vector3, delay: float, duration: float, arc: float, combo: float = 1.0) -> void:
+	var f: Flight = _free_flight()
+	if f == null:
+		recycler.accept(type_index, combo)
+		return
+	_prepare(f, type_index, paint, seed_value, piece_scale)
+	f.combo = combo
+	f.goal = Goal.HOPPER
+	f.start_world = from
+	f.start_node = null
+	f.delay = delay
+	f.duration = duration
+	f.arc = arc
+	f.end_scale = piece_scale * SWALLOW_SCALE
+	f.spin_turns *= 0.4
+	_place_flight(f, 0.0)
+
+
+## A piece gets sucked into `node` (the vacuum nozzle, at `local` on it),
+## shrinking to nothing, then lands on the deck pile (down the hose).
+func launch_into(type_index: int, paint: float, seed_value: float, piece_scale: float,
+		from: Vector3, node: Node3D, local: Vector3, duration: float, combo: float = 1.0) -> void:
+	var f: Flight = _free_flight()
+	if f == null:
+		pile.add_piece(type_index, paint, seed_value, piece_scale, combo)
+		return
+	_prepare(f, type_index, paint, seed_value, piece_scale)
+	f.combo = combo
+	f.goal = Goal.INTO
+	f.start_world = from
+	f.start_node = null
+	f.end_node = node
+	f.end_local = local
+	f.delay = 0.0
+	f.duration = duration
+	f.arc = 0.05
+	f.end_scale = 0.0
+	f.spin_turns *= 1.6
+	_place_flight(f, 0.0)
+
+
+## The magnet's pulse: a ring that races out over the water to `radius` (m).
+func pulse_ring(center: Vector3, radius: float) -> void:
+	for i: int in PULSE_POOL:
+		if _pulse_age[i] < 0.0:
+			_pulse_age[i] = 0.0
+			_pulse_radius[i] = radius
+			_pulses[i].global_position = center + Vector3.UP * 0.06
+			_pulses[i].scale = Vector3.ONE * 0.01
+			_pulses[i].visible = true
+			return
+
+
 ## Pieces still flying toward the deck (they'll join the pile when they land).
 func deck_flights() -> int:
 	var n: int = 0
 	for f: Flight in _flights:
-		if f.active and f.goal == Goal.DECK:
+		if f.active and (f.goal == Goal.DECK or f.goal == Goal.INTO):
 			n += 1
 	return n
 
@@ -205,9 +295,11 @@ func deck_flights() -> int:
 ## the recycler instead of the deck.
 func redirect_to_hopper() -> void:
 	for f: Flight in _flights:
-		if not f.active or f.goal != Goal.DECK:
+		if not f.active or (f.goal != Goal.DECK and f.goal != Goal.INTO):
 			continue
 		f.start_world = f.mi.global_position
+		f.swirl_turns = 0.0
+		f.end_node = null
 		f.start_node = null
 		f.goal = Goal.HOPPER
 		f.time = 0.0
@@ -222,6 +314,10 @@ func _prepare(f: Flight, type_index: int, paint: float, seed_value: float, piece
 	f.active = true
 	f.type_index = type_index
 	f.use_start_basis = false
+	f.combo = 1.0
+	f.swirl_turns = 0.0
+	f.swirl_radius = 0.0
+	f.end_node = null
 	f.paint = paint
 	f.seed_value = seed_value
 	f.piece_scale = piece_scale
@@ -249,6 +345,8 @@ func _flight_start(f: Flight) -> Vector3:
 func _flight_end(f: Flight) -> Vector3:
 	if f.goal == Goal.DECK:
 		return pile.slot_world(f.deck_index)
+	if f.goal == Goal.INTO and is_instance_valid(f.end_node):
+		return f.end_node.global_transform * f.end_local
 	return recycler.hopper_world_position()
 
 
@@ -260,6 +358,13 @@ func _place_flight(f: Flight, u: float) -> void:
 	var a: Vector3 = p0.lerp(ctrl, u)
 	var b: Vector3 = ctrl.lerp(p1, u)
 	var pos: Vector3 = a.lerp(b, u)
+	if f.swirl_turns != 0.0:
+		# Spiral around the path (widest in the middle of the flight).
+		var along: Vector3 = (p1 - p0).normalized()
+		var side: Vector3 = along.cross(Vector3.UP).normalized()
+		var up: Vector3 = side.cross(along)
+		var ang: float = f.swirl_turns * TAU * u + f.yaw
+		pos += (side * cos(ang) + up * sin(ang)) * f.swirl_radius * sin(u * PI)
 	# Tumble, plus a cartoon stretch in the middle of the flight.
 	var turn: Basis = f.start_basis if f.use_start_basis else Basis(Vector3.UP, f.yaw)
 	var spin: Basis = Basis(f.spin_axis, f.spin_turns * TAU * u) * turn
@@ -272,10 +377,10 @@ func _place_flight(f: Flight, u: float) -> void:
 func _arrive(f: Flight) -> void:
 	f.active = false
 	f.mi.visible = false
-	if f.goal == Goal.DECK:
-		pile.add_piece(f.type_index, f.paint, f.seed_value, f.piece_scale)
+	if f.goal == Goal.DECK or f.goal == Goal.INTO:
+		pile.add_piece(f.type_index, f.paint, f.seed_value, f.piece_scale, f.combo)
 	else:
-		recycler.accept(f.type_index)
+		recycler.accept(f.type_index, f.combo)
 
 
 # =============================================================================
@@ -380,14 +485,17 @@ func _free_coin() -> Coin:
 	return null
 
 
-func _on_piece_recycled(type_index: int, coins: float, where: Vector3) -> void:
+func _on_piece_recycled(type_index: int, coins: float, where: Vector3, combo: float) -> void:
 	hud.expect_coins(coins)
 	var count: int = clampi(ceili(coins), 1, feel.max_coins_per_payout)
 	if renderer.types[type_index].is_jackpot:
 		count = feel.jackpot_coins
 	throw_coins(where, coins, count)
 	if Settings.number_popups:
-		popup("+%s" % Economy.format_big(coins), where + Vector3.UP * 0.25, POPUP_COIN_COLOR)
+		# Combo pieces get a bigger, golder popup.
+		var big: bool = combo >= BIG_COMBO
+		popup("+%s" % Economy.format_big(coins), where + Vector3.UP * 0.25,
+				POPUP_JACKPOT_COLOR if big else POPUP_COIN_COLOR, big)
 
 
 func _on_action_refused(reason: StringName, where: Vector3) -> void:
@@ -404,7 +512,9 @@ func _on_jackpot(_type_index: int, where: Vector3) -> void:
 	splash(where, 2.0)
 	# Hit-stop: a split second of slow motion so the moment lands.
 	if feel.jackpot_hitstop > 0.0:
-		Engine.time_scale = feel.jackpot_time_scale
+		if _hitstop_left <= 0.0:
+			_scale_before_hitstop = Engine.time_scale
+		Engine.time_scale = feel.jackpot_time_scale * _scale_before_hitstop
 		_hitstop_left = feel.jackpot_hitstop
 		_hitstop_start_usec = Time.get_ticks_usec()
 
@@ -418,7 +528,7 @@ func _process(delta: float) -> void:
 		var real: float = float(Time.get_ticks_usec() - _hitstop_start_usec) * 0.000001
 		if real >= _hitstop_left:
 			_hitstop_left = 0.0
-			Engine.time_scale = 1.0
+			Engine.time_scale = _scale_before_hitstop
 	for f: Flight in _flights:
 		if not f.active:
 			continue
@@ -442,6 +552,22 @@ func _process(delta: float) -> void:
 		_update_droplets(delta)
 	_update_popups(delta)
 	_update_coins(delta)
+	_update_pulses(delta)
+
+
+func _update_pulses(delta: float) -> void:
+	for i: int in PULSE_POOL:
+		if _pulse_age[i] < 0.0:
+			continue
+		_pulse_age[i] += delta
+		var u: float = _pulse_age[i] / maxf(feel.magnet_pulse_time, 0.01)
+		if u >= 1.0:
+			_pulse_age[i] = -1.0
+			_pulses[i].visible = false
+			continue
+		var r: float = _pulse_radius[i] * (1.0 - pow(1.0 - u, 3.0))
+		# Thin out as it spreads.
+		_pulses[i].scale = Vector3(r, 1.0 - u * 0.7, r)
 
 
 func _update_droplets(delta: float) -> void:
@@ -563,6 +689,28 @@ func _build_splashes() -> void:
 	_drop_vel.resize(DROPLET_POOL)
 	_drop_age.resize(DROPLET_POOL)
 	_drop_age.fill(DROPLET_LIFE)
+	# Magnet pulse rings: a flat red-and-white striped hoop (unit radius).
+	var ring := MeshKit.new()
+	for k: int in 16:
+		var a0: float = TAU * float(k) / 16.0
+		var a1: float = TAU * float(k + 1) / 16.0
+		var col: Color = Color("ea4430") if k % 2 == 0 else Color("ffffff")
+		var o0 := Vector3(cos(a0), 0.0, sin(a0))
+		var o1 := Vector3(cos(a1), 0.0, sin(a1))
+		ring.quad(o0 * 0.9, o1 * 0.9, o1, o0, col, Vector3.UP)
+	var ring_mesh: ArrayMesh = ring.commit()
+	for i: int in PULSE_POOL:
+		var mi := MeshInstance3D.new()
+		mi.name = "Pulse%d" % i
+		mi.mesh = ring_mesh
+		mi.material_override = ToonMaterials.toon_plain()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visible = false
+		add_child(mi)
+		_pulses.append(mi)
+	_pulse_age.resize(PULSE_POOL)
+	_pulse_age.fill(-1.0)
+	_pulse_radius.resize(PULSE_POOL)
 
 
 ## A cartoon splash crown: a ring of white spikes leaning outward (unit size).
@@ -606,4 +754,4 @@ func _build_canvas() -> void:
 func _exit_tree() -> void:
 	# Never leave the game stuck in slow motion.
 	if _hitstop_left > 0.0:
-		Engine.time_scale = 1.0
+		Engine.time_scale = _scale_before_hitstop

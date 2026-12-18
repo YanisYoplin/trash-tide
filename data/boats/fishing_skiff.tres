@@ -1,0 +1,41 @@
+[gd_resource type="Resource" script_class="BoatDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/BoatDef.gd" id="1_gqc08"]
+
+[resource]
+script = ExtResource("1_gqc08")
+boat_id = &"fishing_skiff"
+display_name = "Fishing Skiff"
+tier = 2
+model_builder = &"fishing_skiff"
+hull_half_length = 2.4
+hull_half_width = 1.0
+waterline_half_width = 0.84
+waterline_half_length = 2.3
+waterline_center_offset = -0.1
+heave_frequency = 2.8
+tilt_frequency = 2.3
+pitch_scale = 1.05
+roll_scale = 1.15
+max_tilt_deg = 12.0
+idle_rock_deg = 1.0
+recycler_mount = Vector3(0.2, 0.305, 1.2)
+hold_pile_center = Vector3(-0.25, 0.095, 0.4)
+hold_pile_radius = 0.3
+stand_position = Vector3(-0.3, 0.09, 1.9)
+crane_mount = Vector3(0.6, 0.09, 0.55)
+has_crane_mount = true
+conveyor_start = Vector3(-0.15, 0.11, 0.62)
+conveyor_end = Vector3(0.1, 0.11, 0.97)
+camera_zoom = 1.3
+tool_slots = 2
+max_speed = 4.0
+reverse_speed = 1.1
+acceleration = 1.9
+coast_drag = 0.7
+brake = 3.2
+turn_rate_deg = 54.0
+turn_rate_still_deg = 22.0
+turn_full_speed = 1.4
+turn_response = 4.0
+footprint_inset = 0.1

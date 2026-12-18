@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ToolDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ToolDef.gd" id="1_6cmt2"]
+
+[resource]
+script = ExtResource("1_6cmt2")
+id = &"scoop_net"
+display_name = "Scoop Net"
+description = "Scoops up every piece in a circle where you aim. The first big \"ooh\"."
+tier = 2
+kind = &"net"
+icon = &"net"
+reach = 1.8
+pieces_per_action = 8
+cooldown = 0.65
+area = 1
+area_radius = 0.7
+size_stat = &"net_size"
+combo_weight = 0.5
+strike_time = 0.28
+recover_time = 0.32

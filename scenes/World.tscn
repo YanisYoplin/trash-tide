@@ -11,7 +11,8 @@
 [ext_resource type="Resource" path="res://data/balance.tres" id="9_balance"]
 [ext_resource type="Resource" path="res://data/feel.tres" id="10_feel"]
 [ext_resource type="Resource" path="res://data/trash_look.tres" id="11_trashlook"]
-[ext_resource type="Resource" path="res://data/tools/bare_hands.tres" id="12_hands"]
+[ext_resource type="Resource" path="res://data/shop.tres" id="12_shop"]
+[ext_resource type="Resource" path="res://data/pace.tres" id="18_pace"]
 [ext_resource type="Resource" path="res://data/recyclers/rusty_compactor.tres" id="13_recycler"]
 [ext_resource type="Resource" path="res://data/first_person.tres" id="14_firstperson"]
 [ext_resource type="Resource" path="res://data/hands.tres" id="15_handsdef"]
@@ -25,12 +26,13 @@ ocean_def = ExtResource("3_ocean")
 balance = ExtResource("9_balance")
 feel = ExtResource("10_feel")
 trash_look = ExtResource("11_trashlook")
-starting_tool = ExtResource("12_hands")
 starting_recycler = ExtResource("13_recycler")
 first_person_def = ExtResource("14_firstperson")
 hands_def = ExtResource("15_handsdef")
 wind_def = ExtResource("16_wind")
 sailing_def = ExtResource("17_sailing")
+shop = ExtResource("12_shop")
+pace_def = ExtResource("18_pace")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 

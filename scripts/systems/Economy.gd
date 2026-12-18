@@ -11,13 +11,14 @@ const SUFFIXES: PackedStringArray = ["K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp",
 
 ## Coins for one recycled piece:
 ##   type value x recycler multiplier x skill multipliers x combo multiplier
-## (Skills arrive in Phase 4 and combos in Phase 3; until then they're 1.)
-static func coins_for_piece(trash: TrashType, recycler: RecyclerDef,
+## `recycler_multiplier` is the Recycler's own multiplier times its shop
+## upgrades (Premium Sorting). Skills arrive in Phase 4; until then they're 1.
+static func coins_for_piece(trash: TrashType, recycler_multiplier: float,
 		skill_multiplier: float = 1.0, combo_multiplier: float = 1.0) -> float:
-	return trash.value * recycler.value_multiplier * skill_multiplier * combo_multiplier
+	return trash.value * recycler_multiplier * skill_multiplier * combo_multiplier
 
 
-## Upgrade price at level n: base x growth^n (used by the shop from Phase 3).
+## Upgrade price at level n: base x growth^n (the shop; see Progress.price).
 static func upgrade_cost(base_cost: float, growth: float, level: int) -> float:
 	return base_cost * pow(growth, float(level))
 

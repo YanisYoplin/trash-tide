@@ -30,9 +30,9 @@ uniform vec2 fade_distance = vec2(100000.0, 100000.0);
 varying flat float v_hover;
 
 void vertex() {
-	vec4 c = trash_custom(INSTANCE_CUSTOM);
-	v_hover = c.y;
 	vec3 origin = MODEL_MATRIX[3].xyz;
+	vec4 c = trash_custom(INSTANCE_CUSTOM, origin);
+	v_hover = c.y;
 	float inst_scale = length(MODEL_MATRIX[0].xyz);
 	float boat_dist = length(origin.xz - trash_near.xy);
 	float fade = max(1.0 - smoothstep(fade_distance.x, fade_distance.y, boat_dist), v_hover);

@@ -1,32 +1,105 @@
 class_name CleanupTool
 extends RefCounted
-## Base class for every cleanup tool (spec section 7). A tool answers three
-## questions: how far can it reach, how many pieces does one use take, and how
-## long until it can be used again. Its numbers come from a ToolDef resource.
-## Later phases add tools that sweep areas (nets, vacuums, ...) by overriding
-## `targets()`.
+## Base class for every cleanup tool (spec section 7). A tool answers:
+##   how far can it reach?          reach()
+##   how long between uses?         cooldown()
+##   which pieces does one use take? targets()
+## Its numbers come from a ToolDef resource, made better by shop upgrades
+## (read from Progress: Longer Arms, Quick Hands, Net Size, ...).
+##
+## The tool scripts (Hands, GrabberStick, ScoopNet, ClawCrane, MagnetPulse,
+## VacuumHose) only say what's special about each tool; the shared rules are
+## here. How a tool LOOKS when you use it lives elsewhere (ToolHands for the
+## props in your hands, DeckCrane for the crane, Juice for flying trash).
 
 var def: ToolDef
+## What you've bought (null in some tests = no upgrades).
+var progress: Progress
 var _cooldown_left: float = 0.0
 
 
-func _init(tool_def: ToolDef) -> void:
+func _init(tool_def: ToolDef, bought: Progress = null) -> void:
 	def = tool_def
+	progress = bought
 
 
+## Makes the right tool script for a ToolDef (by its `kind`).
+static func create(tool_def: ToolDef, bought: Progress) -> CleanupTool:
+	match tool_def.kind:
+		&"stick":
+			return GrabberStick.new(tool_def, bought)
+		&"net":
+			return ScoopNet.new(tool_def, bought)
+		&"crane":
+			return ClawCrane.new(tool_def, bought)
+		&"magnet":
+			return MagnetPulse.new(tool_def, bought)
+		&"vacuum":
+			return VacuumHose.new(tool_def, bought)
+	return Hands.new(tool_def, bought)
+
+
+# =============================================================================
+# Numbers (base value from the ToolDef, plus shop upgrades)
+# =============================================================================
+
+## How far past the hull you can grab (m).
 func reach() -> float:
-	return def.reach
+	return def.reach + _stat(Progress.REACH_BONUS, 0.0)
 
+
+## Seconds between uses.
+func cooldown() -> float:
+	return def.cooldown * _stat(Progress.COOLDOWN_MULT, 1.0)
+
+
+## The tool's own size upgrade (Net Size, Bigger Claw...), as a multiplier.
+func size_multiplier() -> float:
+	return _stat(def.size_stat, 1.0) if def.size_stat != &"" else 1.0
+
+
+## Radius of the area (m), or the cone's length.
+func area_radius() -> float:
+	if def.area == ToolDef.Area.CONE:
+		return def.area_radius * size_multiplier() + _stat(Progress.REACH_BONUS, 0.0)
+	return def.area_radius * size_multiplier()
+
+
+## Most pieces one use can take. A bigger area holds more: it grows with the
+## area (radius squared).
+func max_pieces() -> int:
+	var m: float = size_multiplier()
+	return maxi(roundi(float(def.pieces_per_action) * m * m), 1)
+
+
+func is_area() -> bool:
+	return def.area != ToolDef.Area.SINGLE
+
+
+## Hold the button down to keep it going (the vacuum).
+func is_continuous() -> bool:
+	return def.hold_to_use
+
+
+## Which trash types it can take (a bit per type; -1 = all).
+func type_mask(field: TrashField) -> int:
+	return field.metal_mask() if def.metal_only else -1
+
+
+# =============================================================================
+# Cooldown
+# =============================================================================
 
 func ready_to_use() -> bool:
 	return _cooldown_left <= 0.0
 
 
-## 0..1, how recharged the tool is (for UI later).
+## 0..1, how recharged the tool is (the hotbar draws it).
 func charge() -> float:
-	if def.cooldown <= 0.0:
+	var c: float = cooldown()
+	if c <= 0.0:
 		return 1.0
-	return 1.0 - clampf(_cooldown_left / def.cooldown, 0.0, 1.0)
+	return 1.0 - clampf(_cooldown_left / c, 0.0, 1.0)
 
 
 func tick(delta: float) -> void:
@@ -35,13 +108,36 @@ func tick(delta: float) -> void:
 
 ## Call after a successful use.
 func start_cooldown() -> void:
-	_cooldown_left = def.cooldown
+	_cooldown_left = cooldown()
 
 
-## Which pieces one use takes, given the piece under the mouse.
-## Returns a list of (cell index, slot) pairs. Bare hands: just that one.
-func targets(_field: TrashField, hovered: Vector2i) -> Array[Vector2i]:
-	var out: Array[Vector2i] = []
+# =============================================================================
+# Targets
+# =============================================================================
+
+## Which pieces one use takes. Fills `out` with (cell index, slot) pairs,
+## closest first, and returns how many.
+##   hovered = the piece under your aim, or (-1, -1)
+##   center  = where on the water the tool lands (x, z), already inside your reach
+##   apex, facing = where the cone starts and which way it points (vacuum)
+##   limit   = most pieces you have room for
+func targets(field: TrashField, hovered: Vector2i, center: Vector2, apex: Vector2,
+		facing: Vector2, limit: int, out: Array[Vector2i]) -> int:
+	out.clear()
+	var most: int = mini(max_pieces(), limit)
+	if most <= 0:
+		return 0
+	match def.area:
+		ToolDef.Area.CIRCLE:
+			return field.gather_capsule(Vector4(center.x, center.y, center.x, center.y), area_radius(),
+					most, type_mask(field), out)
+		ToolDef.Area.CONE:
+			return field.gather_cone(apex, facing, area_radius(), deg_to_rad(def.cone_half_angle_deg),
+					most, type_mask(field), out)
 	if hovered.x >= 0:
 		out.append(hovered)
-	return out
+	return out.size()
+
+
+func _stat(stat_name: StringName, fallback: float) -> float:
+	return progress.stat(stat_name, fallback) if progress != null else fallback

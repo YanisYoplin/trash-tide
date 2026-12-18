@@ -51,6 +51,8 @@ var sail_luff: float = 0.0
 ## Bumps so far (dev tools and tests count them).
 var bumps: int = 0
 
+## Holds the model parts, so the "NEW BOAT!" show can make the whole boat bounce.
+var _model_root: Node3D
 var _parts: BoatModels.Parts
 var _hull: MeshInstance3D
 var _boom: MeshInstance3D
@@ -73,12 +75,49 @@ var _boom_vel: float = 0.0
 var _boom_side: float = 1.0
 var _pennant_angle: float = 0.0
 var _rudder_angle: float = 0.0
+var _speed_multiplier: float = 1.0
 
 
 func _ready() -> void:
 	add_to_group(&"player_boat")
 	if boat_def == null:
 		boat_def = BoatDef.new()
+	_model_root = Node3D.new()
+	_model_root.name = "ModelRoot"
+	add_child(_model_root)
+	_build_model()
+	# Start already sitting on the water (no spring "drop" on frame one).
+	_heave = WaveMath.height_at(global_position.x, global_position.z, WaveMath.sim_time) + boat_def.waterline_offset
+	_apply_transform()
+	reset_physics_interpolation()
+	EventBus.boat_changed.emit(boat_def)
+
+
+## Swaps in a different boat (a shop purchase): new model, new hull outline,
+## new speeds. The boat keeps its place, heading and speed.
+func change_def(next: BoatDef) -> void:
+	boat_def = next
+	for mi: MeshInstance3D in [_hull, _boom, _pennant, _rudder]:
+		_model_root.remove_child(mi)
+		mi.queue_free()
+	_build_model()
+	_heave = WaveMath.height_at(global_position.x, global_position.z, WaveMath.sim_time) + boat_def.waterline_offset
+	_apply_transform()
+	settle_rig()
+	EventBus.boat_changed.emit(boat_def)
+
+
+## Squashes/stretches the boat model (1 = normal). Only the looks change.
+func set_model_scale(s: Vector3) -> void:
+	_model_root.scale = s
+
+
+## How much faster than its own top speed the boat sails (Bigger Sails).
+func set_speed_multiplier(m: float) -> void:
+	_speed_multiplier = maxf(m, 0.01)
+
+
+func _build_model() -> void:
 	_parts = BoatModels.build(boat_def.model_builder)
 	var mat: ShaderMaterial = ToonMaterials.toon_outlined()
 	_hull = _part("Model", _parts.hull, Vector3.ZERO, mat)
@@ -89,11 +128,11 @@ func _ready() -> void:
 	RenderingServer.global_shader_parameter_set(&"boat_hull",
 			Vector4(boat_def.waterline_half_width, boat_def.waterline_half_length,
 				boat_def.waterline_bow_pinch, boat_def.waterline_center_offset))
-	# Start already sitting on the water (no spring "drop" on frame one).
-	_heave = WaveMath.height_at(global_position.x, global_position.z, WaveMath.sim_time) + boat_def.waterline_offset
-	_apply_transform()
-	reset_physics_interpolation()
-	EventBus.boat_changed.emit(boat_def)
+
+
+## The hull outline used for trash checks (boat space X/Z).
+func footprint() -> PackedVector2Array:
+	return _footprint
 
 
 func _part(node_name: String, mesh: ArrayMesh, pivot: Vector3, mat: Material) -> MeshInstance3D:
@@ -102,7 +141,7 @@ func _part(node_name: String, mesh: ArrayMesh, pivot: Vector3, mat: Material) ->
 	mi.mesh = mesh
 	mi.material_override = mat
 	mi.position = pivot
-	add_child(mi)
+	_model_root.add_child(mi)
 	return mi
 
 
@@ -169,7 +208,7 @@ func _process(_delta: float) -> void:
 	RenderingServer.global_shader_parameter_set(&"boat_pose",
 			Vector4(gt.origin.x, gt.origin.z, LookMath.heading_of(gt.basis), 1.0))
 	RenderingServer.global_shader_parameter_set(&"boat_motion",
-			Vector4(velocity.x, velocity.y, _forward_speed / maxf(boat_def.max_speed, 0.01), 0.0))
+			Vector4(velocity.x, velocity.y, _forward_speed / maxf(boat_def.max_speed * _speed_multiplier, 0.01), 0.0))
 	RenderingServer.global_shader_parameter_set(&"sail_state", Vector4(sail_luff, 0.0, 0.0, 0.0))
 
 
@@ -193,7 +232,7 @@ func _sail(delta: float) -> void:
 	var vr: float = velocity.dot(right)
 
 	# 1. The sail sets the speed along the hull.
-	var top: float = d.max_speed * (wind.speed_factor(heading, WaveMath.sim_time) if wind != null else 1.0)
+	var top: float = d.max_speed * _speed_multiplier * (wind.speed_factor(heading, WaveMath.sim_time) if wind != null else 1.0)
 	var goal: float = 0.0
 	var rate: float = d.coast_drag
 	if throttle > 0.01:
@@ -310,7 +349,7 @@ func _float(delta: float) -> void:
 	var target_roll: float = atan2(h_star - h_port, reach_w * 2.0) * d.roll_scale + sin(t * 0.91 + 1.7) * rock
 	# Sailing: the bow lifts as you speed up and rides a bit high at speed;
 	# the boat leans into its turns.
-	var top: float = maxf(d.max_speed, 0.01)
+	var top: float = maxf(d.max_speed * _speed_multiplier, 0.01)
 	target_pitch += deg_to_rad(d.accel_pitch_deg) * clampf(_accel / maxf(d.acceleration, 0.01), -1.0, 1.0)
 	target_pitch += deg_to_rad(d.speed_pitch_deg) * clampf(_forward_speed / top, -1.0, 1.0)
 	var turn_share: float = turn_rate / maxf(deg_to_rad(d.turn_rate_deg), 0.01)

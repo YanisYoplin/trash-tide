@@ -36,9 +36,9 @@ varying vec3 v_world;
 varying float v_cloud;
 
 void vertex() {
-	vec4 c = trash_custom(INSTANCE_CUSTOM);
-	v_custom = c;
 	vec3 origin = MODEL_MATRIX[3].xyz;
+	vec4 c = trash_custom(INSTANCE_CUSTOM, origin);
+	v_custom = c;
 	vec3 move;
 	mat3 rot;
 	float s;

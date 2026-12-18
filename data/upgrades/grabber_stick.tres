@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Resource" path="res://data/tools/grabber_stick.tres" id="1_pb8lj"]
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="2_knv3g"]
+
+[resource]
+script = ExtResource("2_knv3g")
+id = &"grabber_stick"
+display_name = "Grabber Stick"
+description = "Longer reach, faster grabs. Your hands will thank you."
+icon = &"stick"
+category = 0
+base_cost = 150.0
+max_level = 1
+values = PackedFloat32Array()
+grants_tool = ExtResource("1_pb8lj")

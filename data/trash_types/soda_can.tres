@@ -4,6 +4,7 @@
 
 [resource]
 script = ExtResource("1_lbfej")
+is_metal = true
 id = &"soda_can"
 display_name = "Soda Can"
 value = 2.0

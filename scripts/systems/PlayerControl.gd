@@ -4,18 +4,36 @@ extends Node
 ##
 ## FIRST PERSON (how you normally play):
 ##   look at trash (the dot in the middle of the screen) -> it lifts and glows
-##   left click  -> your hand reaches out, grabs it and pulls it aboard
+##   left click  -> your tool goes and gets it (hold the button to keep going)
 ##   look at the Recycler and click (or press E) -> drop your trash in for coins
 ## THIRD PERSON (the sailing camera behind the boat, V switches):
 ##   the mouse pointer aims instead, and grabbed trash flies onto the deck.
+## Keys 1..9 switch between the tools on your hotbar (Phase 3).
 ##
-## Either way you can reach any trash inside the dashed line around the hull
-## (your cartoon arms stretch); W/A/S/D sail the boat (see Boat).
+## Tools (Phase 3):
+##   Bare Hands / Grabber Stick  one piece at a time (the one you aim at)
+##   Scoop Net / Magnet Pulse    every piece in a circle where you aim (the
+##                               magnet only takes metal); the circle glows
+##   Claw Crane                  the deck crane fetches a big clump and drops
+##                               it straight into the Recycler
+##   Vacuum Hose                 hold the button: sucks up a cone in front of you
+## Every grab feeds the combo: grab again quickly and the coin multiplier climbs.
 ##
-## The rules happen instantly here (the piece leaves the grid, your hold fills,
-## coins are counted); the hands and flying pieces are the show. Picking never
-## uses the physics engine: the aim ray is tested against the trash grid
-## (TrashField.pick), which only looks at the few cells under the ray.
+## The rules happen here (pieces leave the grid, your hold fills, coins are
+## counted); the hands, props, crane and flying pieces are the show. Picking
+## never uses the physics engine: rays are tested against the trash grid
+## (TrashField.pick / gather), which only looks at the few cells involved.
+
+## How often (per second) the crosshair checks whether an area tool would catch anything.
+const AREA_CHECKS_PER_SECOND: float = 12.0
+## The hotbar keys.
+const TOOL_ACTIONS: Array[StringName] = [
+	&"tool_1", &"tool_2", &"tool_3", &"tool_4", &"tool_5", &"tool_6", &"tool_7", &"tool_8", &"tool_9",
+]
+## tool_area_shape flags for the trash shader.
+const AREA_CIRCLE: int = 1
+const AREA_CONE: int = 2
+const AREA_METAL: int = 4
 
 var field: TrashField
 var renderer: TrashRenderer
@@ -27,7 +45,10 @@ var ocean: Ocean
 var camera_rig: CameraRig
 var view: FirstPersonCamera
 var hands: DeckhandHands
+var tool_hands: ToolHands
 var feel: FeelDef
+## The deck crane (only once you own the Claw Crane and your boat has a mount).
+var crane: DeckCrane
 var tool: CleanupTool
 ## True = first-person play (view + hands); false = third-person overview.
 var first_person: bool = true
@@ -42,12 +63,26 @@ var _enabled: bool = true
 var _aim: StringName = &"none"
 var _ray_from := Vector3.ZERO
 var _ray_dir := Vector3.FORWARD
+# --- Area tools (Phase 3) ---
+var _area_center := Vector2.ZERO
+var _area_ok: bool = false
+var _area_has: bool = false
+var _area_timer: float = 0.0
+var _apex := Vector2.ZERO
+var _facing := Vector2(0.0, -1.0)
+var _targets: Array[Vector2i] = []
+var _pending: Array[Vector2i] = []
+var _crane_targets: Array[Vector2i] = []
+var _crane_weight: float = 1.0
+var _pending_tool: ToolDef
+var _hand_combo: float = 1.0
+var _full_warned: bool = false
 
 
 func setup(trash_field: TrashField, trash_renderer: TrashRenderer, the_boat: Boat,
 		the_recycler: Recycler, hold_pile: HoldPile, the_juice: Juice, the_ocean: Ocean,
 		rig: CameraRig, first_person_view: FirstPersonCamera, deckhand_hands: DeckhandHands,
-		game_feel: FeelDef, cleanup_tool: CleanupTool) -> void:
+		hands_with_tools: ToolHands, game_feel: FeelDef) -> void:
 	field = trash_field
 	renderer = trash_renderer
 	boat = the_boat
@@ -58,8 +93,8 @@ func setup(trash_field: TrashField, trash_renderer: TrashRenderer, the_boat: Boa
 	camera_rig = rig
 	view = first_person_view
 	hands = deckhand_hands
+	tool_hands = hands_with_tools
 	feel = game_feel
-	tool = cleanup_tool
 	name = "PlayerControl"
 	# Aim after the camera has moved this frame, so the ray matches the picture.
 	process_priority = 10
@@ -68,6 +103,29 @@ func setup(trash_field: TrashField, trash_renderer: TrashRenderer, the_boat: Boa
 	hands.reach_ended.connect(_on_reach_ended)
 	hands.touched.connect(_on_hand_touched)
 	hands.released.connect(_on_hand_released)
+	tool_hands.struck.connect(_on_tool_struck)
+	EventBus.tool_changed.connect(_on_tool_changed)
+	_apply_tool(GameState.progress.active_tool())
+
+
+## The deck crane arrived (or left: null).
+func set_crane(deck_crane: DeckCrane) -> void:
+	if crane != null and crane.clamped.is_connected(_on_crane_clamped):
+		crane.clamped.disconnect(_on_crane_clamped)
+	crane = deck_crane
+	if crane != null:
+		crane.clamped.connect(_on_crane_clamped)
+
+
+## 0..1: how ready the tool in your hands is (the hotbar's recharge sweep).
+func tool_charge() -> float:
+	if tool == null:
+		return 1.0
+	if tool.def.kind == &"crane" and crane != null and crane.is_busy():
+		return 0.0
+	if tool.is_area() and first_person and not tool_hands.can_strike():
+		return 0.0
+	return tool.charge()
 
 
 ## The piece you're aiming at: Vector2i(cell index, slot), or (-1, -1).
@@ -78,6 +136,15 @@ func hovered() -> Vector2i:
 ## What the crosshair shows: &"none", &"grab", &"full" (hands full), &"drop" or &"recycler".
 func aim() -> StringName:
 	return _aim
+
+
+## Where an area tool would land right now (world), and whether you're aiming at water.
+func area_target() -> Vector3:
+	return Vector3(_area_center.x, 0.0, _area_center.y)
+
+
+func area_ready() -> bool:
+	return _area_ok
 
 
 ## The middle line of your reach zone around the hull, on the sea (from x, y to z, w).
@@ -96,25 +163,36 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed(&"grab"):
 		_grab_held = true
+		_full_warned = false
 		_click()
 	elif event.is_action_released(&"grab"):
 		_grab_held = false
 	elif event.is_action_pressed(&"deposit"):
 		_press_deposit_key()
+	else:
+		for i: int in TOOL_ACTIONS.size():
+			if event.is_action_pressed(TOOL_ACTIONS[i]):
+				GameState.select_tool(i)
+				get_viewport().set_input_as_handled()
+				return
 
 
 func _process(delta: float) -> void:
 	tool.tick(delta)
 	_warn = maxf(_warn - delta / maxf(feel.reach_warn_time, 0.01), 0.0)
+	if _pending_tool != null and not (hands.is_holding() and not hands.is_carrying()):
+		var next: ToolDef = _pending_tool
+		_pending_tool = null
+		_apply_tool(next)
 	var can: bool = _can_act()
 	if can:
-		_update_hover()
-		# Holding the button down keeps grabbing as fast as the tool allows.
-		if _grab_held and _hovered.x >= 0 and tool.ready_to_use() and not GameState.is_hold_full():
-			grab(_hovered)
+		_update_hover(delta)
+		if _grab_held:
+			_keep_using()
 	elif _enabled:
 		_clear_hover()
 	_enabled = can
+	tool_hands.set_sucking(can and _grab_held and tool.is_continuous())
 	_update_aim()
 	# The dashed reach line on the water (brighter while you aim at something).
 	var aiming: bool = _aim != &"none"
@@ -122,6 +200,7 @@ func _process(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set(&"reach_segment", reach_segment())
 	RenderingServer.global_shader_parameter_set(&"reach_ring",
 			Vector4(reach_radius(), _ring if can else 0.0, _warn, 0.0))
+	_push_area_globals(can)
 	# Third person uses the mouse pointer: show a pointing hand over targets.
 	var want_hand: bool = can and aiming and not first_person
 	if want_hand != _cursor_hand:
@@ -133,8 +212,8 @@ func _process(delta: float) -> void:
 # Actions
 # =============================================================================
 
-## Grabs one use worth of pieces, starting with `target`. Returns true if
-## anything was grabbed.
+## Grabs the piece `target` with a one-piece tool (hands, stick). Returns true
+## if anything was grabbed.
 func grab(target: Vector2i) -> bool:
 	if GameState.is_hold_full():
 		_refuse(&"hold_full", _piece_world(target))
@@ -142,32 +221,38 @@ func grab(target: Vector2i) -> bool:
 		if first_person:
 			hands.shake()
 		return false
-	if first_person and not hands.can_take():
-		return false # still busy letting go of the last piece
-	var grabbed: int = 0
-	for t: Vector2i in tool.targets(field, target):
-		if GameState.is_hold_full():
-			break
-		var ty: int = field.slot_type(t.x, t.y)
-		var paint: Vector2 = renderer.slot_paint(t.x, t.y, ty)
-		var piece_scale: float = renderer.slot_scale(t.x, t.y, ty)
-		var rot: Basis = renderer.slot_rotation(t.x, t.y)
-		var from: Vector3 = _piece_world(t)
-		if field.remove_piece(t.x, t.y) < 0:
-			continue
-		GameState.hold_push(ty)
-		if first_person and hands.can_take():
-			# Your hand goes and gets it (the splash happens when it arrives).
-			hands.start_grab(ty, paint.x, paint.y, piece_scale, from, rot)
-		else:
-			juice.launch_grab(ty, paint.x, paint.y, piece_scale, from, pile.count() + juice.deck_flights())
-			_splash(ty, from)
-		EventBus.trash_collected.emit(field.cell_of_index(t.x), ty, 1)
-		grabbed += 1
-	if grabbed > 0:
+	if first_person and tool.def.kind != &"hands":
+		# The Grabber Stick: the pincer goes to the piece; it's taken when it snaps shut.
+		if not tool_hands.can_strike():
+			return false
+		_pending.clear()
+		_pending.append(target)
+		tool_hands.strike(_piece_world(target))
 		tool.start_cooldown()
 		_clear_hover()
-	return grabbed > 0
+		return true
+	if first_person and not hands.can_take():
+		return false # still busy letting go of the last piece
+	var ty: int = field.slot_type(target.x, target.y)
+	var paint: Vector2 = renderer.slot_paint(target.x, target.y, ty)
+	var piece_scale: float = renderer.slot_scale(target.x, target.y, ty)
+	var rot: Basis = renderer.slot_rotation(target.x, target.y)
+	var from: Vector3 = _piece_world(target)
+	if field.remove_piece(target.x, target.y) < 0:
+		return false
+	GameState.hold_push(ty)
+	var combo: float = _add_combo(tool.def.combo_weight)
+	if first_person and hands.can_take():
+		# Your hand goes and gets it (the splash happens when it arrives).
+		_hand_combo = combo
+		hands.start_grab(ty, paint.x, paint.y, piece_scale, from, rot)
+	else:
+		juice.launch_grab(ty, paint.x, paint.y, piece_scale, from, pile.count() + juice.deck_flights(), combo)
+		_splash(ty, from)
+	EventBus.trash_collected.emit(field.cell_of_index(target.x), ty, 1)
+	tool.start_cooldown()
+	_clear_hover()
+	return true
 
 
 ## Empties the hold into the recycler. Returns true if anything went in.
@@ -179,7 +264,7 @@ func deposit() -> bool:
 	var held: PackedInt32Array = GameState.hold_take_all()
 	var coins: float = 0.0
 	for ty: int in held:
-		coins += Economy.coins_for_piece(field.types[ty], recycler.def)
+		coins += Economy.coins_for_piece(field.types[ty], recycler.value_multiplier())
 	# What's in your hands gets dropped into the funnel...
 	if first_person and hands.is_holding():
 		hands.start_drop(recycler.hopper_world_position)
@@ -187,7 +272,8 @@ func deposit() -> bool:
 	var on_deck: int = pile.count()
 	for i: int in on_deck:
 		var info: Vector4 = pile.piece_info(i)
-		juice.launch_deposit(int(info.x), info.y, info.z, info.w, i, feel.deposit_stagger * float(i))
+		juice.launch_deposit(int(info.x), info.y, info.z, info.w, i, feel.deposit_stagger * float(i),
+				pile.piece_combo(i))
 	pile.clear()
 	# ...and any still flying toward the deck change course mid-air.
 	juice.redirect_to_hopper()
@@ -198,6 +284,11 @@ func deposit() -> bool:
 func _click() -> void:
 	if _hover_recycler:
 		deposit()
+		return
+	if tool.is_continuous():
+		return # the vacuum works while the button is held (_keep_using)
+	if tool.is_area():
+		_use_area()
 		return
 	if _hovered.x >= 0:
 		grab(_hovered)
@@ -210,11 +301,136 @@ func _click() -> void:
 	if far.x >= 0:
 		var where: Vector3 = _piece_world(far)
 		_refuse(&"too_far", where)
-		if first_person:
+		if first_person and tool.def.kind == &"hands":
 			# The arm stretches as far as the dashed line (and a bit), then falls short.
 			var edge: Vector2 = HullShape.clamp_to_reach(Vector2(where.x, where.z), seg, reach_radius())
 			var edge3 := Vector3(edge.x, where.y, edge.y)
 			hands.fall_short(where, view.camera.global_position.distance_to(edge3) + hands.def.fall_short_extra)
+
+
+## Holding the button down keeps the tool going as fast as it allows.
+func _keep_using() -> void:
+	if _hover_recycler:
+		return
+	if tool.is_continuous():
+		_suck()
+		return
+	if not tool.ready_to_use():
+		return
+	if tool.is_area():
+		if _area_has and not (GameState.is_hold_full() and not tool.def.auto_deposit):
+			_use_area()
+	elif _hovered.x >= 0 and not GameState.is_hold_full():
+		grab(_hovered)
+
+
+## One use of a net, magnet or crane where you're aiming.
+func _use_area() -> bool:
+	if not _area_ok or not tool.ready_to_use():
+		return false
+	var where: Vector3 = _area_world()
+	var room: int = _room_for(tool)
+	if room <= 0:
+		_refuse(&"hold_full", where)
+		recycler.nudge()
+		return false
+	if tool.def.kind == &"crane":
+		if crane == null or crane.is_busy():
+			return false
+		tool.targets(field, Vector2i(-1, -1), _area_center, _apex, _facing, room, _crane_targets)
+		_crane_weight = tool.def.combo_weight
+		crane.grab_at(where)
+		if first_person:
+			tool_hands.strike(where)
+		tool.start_cooldown()
+		return true
+	if first_person and not tool_hands.can_strike():
+		return false
+	tool.targets(field, Vector2i(-1, -1), _area_center, _apex, _facing, room, _pending)
+	if first_person:
+		tool_hands.strike(where)
+	else:
+		_take_pending(where)
+	tool.start_cooldown()
+	return true
+
+
+## The vacuum: while the button is held, one piece at a time from the cone.
+func _suck() -> void:
+	if not tool.ready_to_use() or not _area_ok:
+		return
+	if GameState.is_hold_full():
+		if not _full_warned:
+			_full_warned = true
+			_refuse(&"hold_full", _area_world())
+			recycler.nudge()
+		return
+	if tool.targets(field, Vector2i(-1, -1), _area_center, _apex, _facing, 1, _targets) == 0:
+		return
+	var t: Vector2i = _targets[0]
+	var ty: int = field.slot_type(t.x, t.y)
+	var paint: Vector2 = renderer.slot_paint(t.x, t.y, ty)
+	var piece_scale: float = renderer.slot_scale(t.x, t.y, ty)
+	var from: Vector3 = _piece_world(t)
+	if field.remove_piece(t.x, t.y) < 0:
+		return
+	GameState.hold_push(ty)
+	var combo: float = _add_combo(tool.def.combo_weight)
+	if first_person:
+		juice.launch_into(ty, paint.x, paint.y, piece_scale, from, tool_hands.nozzle_tip(), Vector3.ZERO,
+				feel.vacuum_flight_time, combo)
+	else:
+		juice.launch_grab(ty, paint.x, paint.y, piece_scale, from, pile.count() + juice.deck_flights(), combo)
+	ocean.add_ripple(from)
+	_check_jackpot(ty, from)
+	EventBus.trash_collected.emit(field.cell_of_index(t.x), ty, 1)
+	tool.start_cooldown()
+
+
+## A swing landed (stick, net, magnet): the pieces it was aimed at leave the
+## water and fly onto the deck.
+func _take_pending(where: Vector3) -> void:
+	var kind: StringName = tool.def.kind
+	if kind == &"magnet":
+		juice.pulse_ring(where, tool.area_radius())
+	var room: int = GameState.hold_space()
+	var taking: int = mini(_pending.size(), room)
+	if taking <= 0:
+		if kind == &"net" or kind == &"magnet":
+			juice.splash(where, 0.6)
+			ocean.add_ripple(where)
+		_pending.clear()
+		return
+	var combo: float = _add_combo(tool.def.combo_weight * float(taking))
+	var n: int = 0
+	for t: Vector2i in _pending:
+		if GameState.is_hold_full():
+			break
+		var ty: int = field.slot_type(t.x, t.y)
+		var paint: Vector2 = renderer.slot_paint(t.x, t.y, ty)
+		var piece_scale: float = renderer.slot_scale(t.x, t.y, ty)
+		var from: Vector3 = _piece_world(t)
+		if field.remove_piece(t.x, t.y) < 0:
+			continue
+		GameState.hold_push(ty)
+		var deck: int = pile.count() + juice.deck_flights()
+		match kind:
+			&"net":
+				juice.launch_grab(ty, paint.x, paint.y, piece_scale, from, deck, combo, feel.net_stagger * float(n))
+			&"magnet":
+				juice.launch_grab(ty, paint.x, paint.y, piece_scale, from, deck, combo,
+						feel.net_stagger * 0.5 * float(n), feel.magnet_swirl_turns)
+			_:
+				juice.launch_grab(ty, paint.x, paint.y, piece_scale, from, deck, combo)
+		if n == 0:
+			_splash(ty, from)
+		else:
+			if n % 3 == 0:
+				ocean.add_ripple(from)
+			_check_jackpot(ty, from)
+		EventBus.trash_collected.emit(field.cell_of_index(t.x), ty, 1)
+		n += 1
+	_pending.clear()
 
 
 ## E: in first person it drops your trash in, if you're looking at the Recycler.
@@ -237,8 +453,84 @@ func _refuse(reason: StringName, where: Vector3) -> void:
 func _splash(type_index: int, where: Vector3) -> void:
 	juice.splash(where)
 	ocean.add_ripple(where)
+	_check_jackpot(type_index, where)
+
+
+func _check_jackpot(type_index: int, where: Vector3) -> void:
 	if field.types[type_index].is_jackpot:
 		EventBus.jackpot_found.emit(type_index, where)
+
+
+## A grab happened: the combo grows. Returns the multiplier the trash keeps.
+func _add_combo(weight: float) -> float:
+	var m: float = GameState.combo.add(weight)
+	EventBus.combo_changed.emit(m)
+	return m
+
+
+## How many pieces `t` may take right now (tools that drop straight into the
+## Recycler aren't limited by the hold).
+func _room_for(t: CleanupTool) -> int:
+	return t.max_pieces() if t.def.auto_deposit else GameState.hold_space()
+
+
+# =============================================================================
+# Tools
+# =============================================================================
+
+func _on_tool_changed(next: ToolDef, _slot: int) -> void:
+	# Bare hands still fetching a piece: switch as soon as it's in your hand.
+	if hands.is_holding() and not hands.is_carrying():
+		_pending_tool = next
+		return
+	_apply_tool(next)
+
+
+func _apply_tool(next: ToolDef) -> void:
+	if tool != null and next.id == tool.def.id:
+		return
+	if hands.is_carrying() and next.kind != &"hands":
+		# Whatever's in your hand gets tossed onto the deck pile.
+		var info: Vector4 = hands.held_info()
+		var held: Transform3D = hands.let_go()
+		juice.launch_grab(int(info.x), info.y, info.z, info.w, held.origin,
+				pile.count() + juice.deck_flights(), _hand_combo)
+	tool = CleanupTool.create(next, GameState.progress)
+	tool_hands.set_tool(next)
+	_pending.clear()
+	_area_has = false
+	_area_timer = 0.0
+	_clear_hover()
+
+
+func _on_tool_struck(where: Vector3) -> void:
+	if tool.def.kind == &"crane":
+		return # the crane does its own thing
+	_take_pending(where)
+
+
+## The crane's claw closed: the clump it was sent for leaves the water.
+func _on_crane_clamped(where: Vector3) -> void:
+	var caught: Array[Vector4] = []
+	var combo: float = 1.0
+	if not _crane_targets.is_empty():
+		combo = _add_combo(_crane_weight * float(_crane_targets.size()))
+	for t: Vector2i in _crane_targets:
+		var ty: int = field.slot_type(t.x, t.y)
+		var paint: Vector2 = renderer.slot_paint(t.x, t.y, ty)
+		var piece_scale: float = renderer.slot_scale(t.x, t.y, ty)
+		var from: Vector3 = _piece_world(t)
+		if field.remove_piece(t.x, t.y) < 0:
+			continue
+		caught.append(Vector4(float(ty), paint.x, paint.y, piece_scale))
+		_check_jackpot(ty, from)
+		EventBus.trash_collected.emit(field.cell_of_index(t.x), ty, 1)
+	_crane_targets.clear()
+	GameState.count_collected(caught.size())
+	juice.splash(where, 1.6)
+	ocean.add_ripple(where)
+	if crane != null:
+		crane.load_pieces(caught, combo)
 
 
 # =============================================================================
@@ -260,7 +552,7 @@ func _on_hand_touched(type_index: int, where: Vector3) -> void:
 
 func _on_hand_released(type_index: int, paint: float, seed_value: float, piece_scale: float,
 		where: Transform3D) -> void:
-	juice.launch_drop(type_index, paint, seed_value, piece_scale, where)
+	juice.launch_drop(type_index, paint, seed_value, piece_scale, where, _hand_combo)
 	view.kick(0.5)
 
 
@@ -268,9 +560,10 @@ func _on_hand_released(type_index: int, paint: float, seed_value: float, piece_s
 # Aiming
 # =============================================================================
 
-func _update_hover() -> void:
+func _update_hover(delta: float) -> void:
 	if not _update_ray():
 		_clear_hover()
+		_area_ok = false
 		return
 	# The recycler sits in front of the water, so it wins.
 	var on_recycler: bool = recycler.hit_test(_ray_from, _ray_dir)
@@ -279,6 +572,9 @@ func _update_hover() -> void:
 	if on_recycler != _hover_recycler:
 		_hover_recycler = on_recycler
 		recycler.set_highlight(on_recycler)
+	if tool.is_area():
+		_update_area(delta)
+		return
 	var hit := Vector2i(-1, -1)
 	# While a hand is still out fetching a piece, don't light up the next one.
 	var busy: bool = first_person and hands.is_holding() and not hands.is_carrying()
@@ -287,6 +583,41 @@ func _update_hover() -> void:
 	if hit != _hovered:
 		_hovered = hit
 		renderer.set_hover(hit.x, hit.y)
+
+
+## Where an area tool would land: the water under your aim, pulled back inside
+## your reach (nets, magnets, the crane), or a cone from you (the vacuum).
+func _update_area(delta: float) -> void:
+	if _hovered.x >= 0:
+		_hovered = Vector2i(-1, -1)
+		renderer.set_hover(-1, -1)
+	var hit: Vector3 = field.ray_water_hit(_ray_from, _ray_dir, WaveMath.shader_time)
+	if tool.def.area == ToolDef.Area.CONE:
+		var from: Vector3 = view.camera.global_position if first_person else boat.get_global_transform_interpolated().origin
+		_apex = Vector2(from.x, from.z)
+		var toward := Vector2(_ray_dir.x, _ray_dir.z)
+		if hit != Vector3.INF and not first_person:
+			toward = Vector2(hit.x, hit.z) - _apex
+		if toward.length_squared() > 1e-4:
+			_facing = toward.normalized()
+		_area_center = _apex + _facing * tool.area_radius() * 0.5
+		_area_ok = true
+	else:
+		if hit == Vector3.INF:
+			_area_ok = false
+			return
+		_area_center = HullShape.clamp_to_reach(Vector2(hit.x, hit.z), reach_segment(), reach_radius())
+		_area_ok = true
+	_area_timer -= delta
+	if _area_timer <= 0.0:
+		_area_timer = 1.0 / AREA_CHECKS_PER_SECOND
+		var mask: int = tool.type_mask(field)
+		if tool.def.area == ToolDef.Area.CONE:
+			_area_has = field.has_any_cone(_apex, _facing, tool.area_radius(),
+					deg_to_rad(tool.def.cone_half_angle_deg), mask)
+		else:
+			_area_has = field.has_any_capsule(Vector4(_area_center.x, _area_center.y, _area_center.x,
+					_area_center.y), tool.area_radius(), mask)
 
 
 func _clear_hover() -> void:
@@ -301,13 +632,42 @@ func _clear_hover() -> void:
 ## Tells the HUD what the crosshair is over (only when it changes).
 func _update_aim() -> void:
 	var next: StringName = &"none"
-	if _hovered.x >= 0:
-		next = &"full" if GameState.is_hold_full() else &"grab"
-	elif _hover_recycler:
+	var full: bool = GameState.is_hold_full() and not tool.def.auto_deposit
+	if _hover_recycler:
 		next = &"recycler" if GameState.hold.is_empty() else &"drop"
+	elif tool.is_area():
+		if _area_ok and _area_has:
+			next = &"full" if full else &"grab"
+	elif _hovered.x >= 0:
+		next = &"full" if full else &"grab"
 	if next != _aim:
 		_aim = next
 		EventBus.aim_changed.emit(next)
+
+
+## The trash shader lights up every piece an area tool would catch.
+func _push_area_globals(can: bool) -> void:
+	var on: bool = can and tool.is_area() and _area_ok and not _hover_recycler
+	var strength: float = 1.0 if on else 0.0
+	if tool.def.area == ToolDef.Area.CONE:
+		RenderingServer.global_shader_parameter_set(&"tool_area",
+				Vector4(_apex.x, _apex.y, tool.area_radius(), strength))
+		RenderingServer.global_shader_parameter_set(&"tool_area_shape", Vector4(_facing.x, _facing.y,
+				cos(deg_to_rad(tool.def.cone_half_angle_deg)), float(AREA_CONE | _metal_flag())))
+	else:
+		RenderingServer.global_shader_parameter_set(&"tool_area",
+				Vector4(_area_center.x, _area_center.y, tool.area_radius() if tool.is_area() else 0.0, strength))
+		RenderingServer.global_shader_parameter_set(&"tool_area_shape",
+				Vector4(0.0, 0.0, 0.0, float(AREA_CIRCLE | _metal_flag())))
+
+
+func _metal_flag() -> int:
+	return AREA_METAL if tool.def.metal_only else 0
+
+
+func _area_world() -> Vector3:
+	var h: float = WaveMath.height_at(_area_center.x, _area_center.y, WaveMath.shader_time)
+	return Vector3(_area_center.x, h, _area_center.y)
 
 
 ## Updates the aim ray (_ray_from, _ray_dir). First person aims through the

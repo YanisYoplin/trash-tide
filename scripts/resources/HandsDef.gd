@@ -74,3 +74,34 @@ extends Resource
 @export_range(0.0, 2.0, 0.01) var fall_short_extra: float = 0.35
 ## How far the hand stays above a piece's center while grabbing it (m).
 @export_range(0.0, 0.3, 0.005) var grab_height: float = 0.03
+
+@export_group("Tools (Phase 3, camera space)")
+## Where your right hand holds each tool when resting, and which way the
+## tool points from there.
+@export var stick_grip: Vector3 = Vector3(0.3, -0.31, -0.4)
+@export var stick_aim: Vector3 = Vector3(0.32, -0.02, -1.0)
+@export var net_grip: Vector3 = Vector3(0.28, -0.34, -0.36)
+@export var net_aim: Vector3 = Vector3(0.22, 0.38, -1.0)
+@export var magnet_grip: Vector3 = Vector3(0.2, -0.27, -0.44)
+@export var magnet_aim: Vector3 = Vector3(0.05, 0.12, -1.0)
+@export var vacuum_grip: Vector3 = Vector3(0.17, -0.34, -0.34)
+## The vacuum points at this spot (camera space): just under the crosshair.
+@export var vacuum_focus: Vector3 = Vector3(0.0, -0.3, -3.0)
+@export var remote_grip: Vector3 = Vector3(0.22, -0.31, -0.38)
+@export var remote_aim: Vector3 = Vector3(0.05, 0.9, -0.6)
+## How the fist turns around a pole (degrees; 90 = thumb up).
+@export_range(-180.0, 180.0, 1.0) var pole_roll: float = 90.0
+## Seconds to lower one tool and raise the next.
+@export_range(0.05, 1.0, 0.01) var tool_swap_time: float = 0.16
+## How far the tool drops out of view while swapping (m).
+@export_range(0.0, 1.5, 0.01) var tool_swap_drop: float = 0.55
+## The magnet's forward thrust (m).
+@export_range(0.0, 1.0, 0.01) var magnet_thrust: float = 0.22
+## The net lifts this high on its way back (m).
+@export_range(0.0, 1.0, 0.01) var net_scoop_lift: float = 0.3
+## Vacuum hose wobble while sucking (m) and its speed (cycles per second).
+@export_range(0.0, 0.1, 0.001) var vacuum_wobble: float = 0.012
+@export_range(0.5, 30.0, 0.1) var vacuum_wobble_rate: float = 11.0
+## Pincer jaw angles (degrees): open and closed.
+@export_range(0.0, 60.0, 0.5) var jaw_open: float = 24.0
+@export_range(0.0, 30.0, 0.5) var jaw_closed: float = 3.0

@@ -216,6 +216,7 @@ func _make_materials(t: TrashType) -> void:
 
 func _set_motion(m: ShaderMaterial, t: TrashType, floating: bool) -> void:
 	m.set_shader_parameter(&"floating", floating)
+	m.set_shader_parameter(&"metal", t.is_metal)
 	m.set_shader_parameter(&"bob_amplitude", t.bob_amplitude)
 	m.set_shader_parameter(&"bob_speed", t.bob_speed)
 	m.set_shader_parameter(&"tilt_follow", t.tilt_follow)

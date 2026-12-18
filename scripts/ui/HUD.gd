@@ -54,6 +54,8 @@ var _hint_label: Label
 var _crosshair: Crosshair
 var _look_box: PanelContainer
 var _arrow: EdgeArrow
+var _hotbar: Hotbar
+var _combo: ComboMeter
 var _recycler: Recycler
 var _captured: bool = false
 
@@ -107,6 +109,11 @@ func set_first_person(on: bool) -> void:
 ## Redraws "% cleaned" right away (the cheat panel clears trash without grabbing it).
 func refresh_progress() -> void:
 	_refresh_percent(true)
+
+
+## The hotbar shows how recharged the tool in your hands is (Phase 3).
+func track_player(player: PlayerControl) -> void:
+	_hotbar.charge_source = player.tool_charge
 
 
 ## The Recycler the green arrow points toward while you carry trash.
@@ -459,8 +466,8 @@ func _build() -> void:
 	bottom.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	bottom.anchor_left = 0.0
 	bottom.anchor_right = 1.0
-	bottom.offset_top = -96.0
-	bottom.offset_bottom = -40.0
+	bottom.offset_top = -236.0
+	bottom.offset_bottom = -180.0
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(bottom)
 	_hint_box = _pill()
@@ -490,6 +497,22 @@ func _build() -> void:
 	_arrow = EdgeArrow.new()
 	_arrow.visible = false
 	root.add_child(_arrow)
+
+	# --- Bottom center: the tool hotbar; under the coins: the combo meter -----
+	var hotbar_area := CenterContainer.new()
+	hotbar_area.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	hotbar_area.anchor_left = 0.0
+	hotbar_area.anchor_right = 1.0
+	hotbar_area.offset_top = -112.0
+	hotbar_area.offset_bottom = -22.0
+	hotbar_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(hotbar_area)
+	_hotbar = Hotbar.new()
+	hotbar_area.add_child(_hotbar)
+	_combo = ComboMeter.new()
+	_combo.setup(feel)
+	_combo.position = Vector2(30.0, 100.0)
+	root.add_child(_combo)
 
 
 func _place_hold_box() -> void:

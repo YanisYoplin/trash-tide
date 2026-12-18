@@ -6,9 +6,7 @@ extends Resource
 ## settings in the Esc menu; these are the designer's numbers underneath.)
 
 @export_group("Where you stand")
-## Your feet, in the boat's own space (+X = starboard/right, -Z = toward the bow).
-## Default: at the stern, just beside the tiller, with the Recycler in front.
-@export var stand_position: Vector3 = Vector3(-0.2, 0.07, 1.42)
+## (Where you stand on deck is set per boat: BoatDef.stand_position.)
 ## Eye height above your feet (m). The deckhand is short and chibi.
 @export_range(0.5, 2.5, 0.01) var eye_height: float = 1.22
 

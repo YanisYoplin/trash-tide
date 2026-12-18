@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_b0yij"]
+
+[resource]
+script = ExtResource("1_b0yij")
+id = &"recycler_overclock"
+display_name = "Recycler Overclock"
+description = "The Recycler crunches trash faster."
+icon = &"gears"
+category = 2
+base_cost = 300.0
+stat = &"recycler_speed"
+values = PackedFloat32Array()
+value_start = 1.0
+value_step = 0.25
+stat_label = "Crunch speed"
+value_decimals = 2
+as_multiplier = true

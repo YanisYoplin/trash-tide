@@ -1,0 +1,258 @@
+class_name Progress
+extends RefCounted
+## Everything you've bought (spec sections 7, 9 and 10) and what it adds up to.
+##
+## Pure data and math: no nodes and no autoloads, so the game, the shop
+## screen, the pace simulator and the headless tests all share this one copy
+## of the rules. GameState owns the live instance.
+##
+## Each shop upgrade sets one "stat". The game asks for stats by name:
+##   hold_capacity   GameState: how many pieces the hold carries
+##   reach_bonus     every tool: + meters of reach
+##   cooldown_mult   every tool: x time between uses (smaller = faster)
+##   recycler_speed  Recycler: x pieces crunched per second
+##   recycler_value  Recycler: x coins per piece
+##   hopper_bonus    Recycler: + pieces that can wait inside
+##   conveyor        1 = the Auto-Deposit Conveyor is on deck
+##   belt_speed      Conveyor: pieces per second it carries
+##   sail_speed      Boat: x top speed
+##   (tool sizes)    named by each tool's ToolDef.size_stat, e.g. net_size
+
+const HOLD_CAPACITY := &"hold_capacity"
+const REACH_BONUS := &"reach_bonus"
+const COOLDOWN_MULT := &"cooldown_mult"
+const RECYCLER_SPEED := &"recycler_speed"
+const RECYCLER_VALUE := &"recycler_value"
+const HOPPER_BONUS := &"hopper_bonus"
+const CONVEYOR := &"conveyor"
+const BELT_SPEED := &"belt_speed"
+const SAIL_SPEED := &"sail_speed"
+
+## Buy-amount buttons in the shop: x1, x10 and "as many as I can afford".
+const BUY_MAX: int = -1
+
+var shop: ShopDef
+## Upgrade id -> level bought (missing = 0).
+var levels: Dictionary[StringName, int] = {}
+## Every tool you own, in the order you got them.
+var owned_tools: Array[ToolDef] = []
+## The hotbar: one entry per tool slot on your boat (null = empty slot).
+var slots: Array[ToolDef] = []
+## Which hotbar slot is in your hands.
+var active_slot: int = 0
+## The boat you sail.
+var boat: BoatDef
+
+var _stats: Dictionary[StringName, float] = {}
+
+
+func _init(shop_def: ShopDef) -> void:
+	shop = shop_def
+	reset()
+
+
+## Back to a brand-new game: bare hands, the dinghy, nothing bought.
+func reset() -> void:
+	levels.clear()
+	owned_tools.clear()
+	boat = shop.starting_boat if shop.starting_boat != null else BoatDef.new()
+	var first: ToolDef = shop.starting_tool if shop.starting_tool != null else ToolDef.new()
+	owned_tools.append(first)
+	slots.clear()
+	slots.resize(maxi(boat.tool_slots, 1))
+	slots[0] = first
+	active_slot = 0
+	_recompute()
+
+
+# =============================================================================
+# Reading
+# =============================================================================
+
+func level(upgrade_id: StringName) -> int:
+	return levels.get(upgrade_id, 0)
+
+
+## A stat's current value, or `fallback` if nothing you've bought sets it.
+func stat(stat_name: StringName, fallback: float) -> float:
+	return _stats.get(stat_name, fallback)
+
+
+func boat_tier() -> int:
+	return boat.tier
+
+
+## The tool in your hands right now.
+func active_tool() -> ToolDef:
+	var t: ToolDef = slots[active_slot] if active_slot < slots.size() else null
+	return t if t != null else owned_tools[0]
+
+
+func owns_tool(tool_id: StringName) -> bool:
+	for t: ToolDef in owned_tools:
+		if t.id == tool_id:
+			return true
+	return false
+
+
+## Which hotbar slot holds this tool (-1 = not on the hotbar).
+func slot_of(tool_id: StringName) -> int:
+	for i: int in slots.size():
+		if slots[i] != null and slots[i].id == tool_id:
+			return i
+	return -1
+
+
+func is_maxed(u: UpgradeDef) -> bool:
+	return level(u.id) >= u.max_level
+
+
+# =============================================================================
+# Prices
+# =============================================================================
+
+## What `count` levels cost, starting from level `from_level`.
+## `pace` is the game's global pace (2 = everything costs half).
+static func price(u: UpgradeDef, from_level: int, count: int, pace: float) -> float:
+	var total: float = 0.0
+	for i: int in count:
+		total += Economy.upgrade_cost(u.base_cost, u.growth, from_level + i)
+	return total / maxf(pace, 0.01)
+
+
+## How many levels a buy button would get you, and for how much:
+## Vector2(levels, cost). `want` = 1, 10 or BUY_MAX. If you can't afford even
+## one, it returns (0, price of one) so the card can show what to save for.
+func plan(u: UpgradeDef, want: int, coins: float, pace: float) -> Vector2:
+	var lv: int = level(u.id)
+	var left: int = u.max_level - lv
+	if left <= 0:
+		return Vector2(0.0, 0.0)
+	var limit: int = left if want == BUY_MAX else mini(want, left)
+	var n: int = 0
+	var total: float = 0.0
+	while n < limit:
+		var next: float = price(u, lv + n, 1, pace)
+		if total + next > coins:
+			break
+		total += next
+		n += 1
+	if n == 0:
+		return Vector2(0.0, price(u, lv, 1, pace))
+	return Vector2(float(n), total)
+
+
+# =============================================================================
+# Unlocking
+# =============================================================================
+
+## Can you buy this yet? `percent` = how much of the ocean is cleaned (0..100).
+func is_unlocked(u: UpgradeDef, percent: float) -> bool:
+	return lock_reason(u, percent).is_empty()
+
+
+## Why you can't buy it yet, in plain words ("" = you can).
+func lock_reason(u: UpgradeDef, percent: float) -> String:
+	if u.requires != &"":
+		var need: UpgradeDef = shop.find(u.requires)
+		if need != null and level(u.requires) < u.requires_level:
+			if need.is_one_time() or u.requires_level <= 1:
+				return "Needs %s" % need.display_name
+			return "Needs %s level %d" % [need.display_name, u.requires_level]
+	if boat.tier < u.requires_boat_tier:
+		return "Needs a bigger boat (tier %d)" % u.requires_boat_tier
+	if percent < u.requires_percent:
+		return "Clean %s%% of the ocean first" % _short_number(u.requires_percent)
+	if u.grants_boat != null and u.grants_boat.tier <= boat.tier:
+		return "You already have a better boat"
+	return ""
+
+
+# =============================================================================
+# Buying (the caller has already taken the coins)
+# =============================================================================
+
+## Adds `count` levels of `u`. Tools go onto the hotbar; boats replace your
+## boat (and may bring more hotbar slots).
+func apply(u: UpgradeDef, count: int) -> void:
+	if count <= 0:
+		return
+	levels[u.id] = mini(level(u.id) + count, u.max_level)
+	if u.grants_tool != null and not owns_tool(u.grants_tool.id):
+		owned_tools.append(u.grants_tool)
+		_put_on_hotbar(u.grants_tool)
+	if u.grants_boat != null and u.grants_boat.tier > boat.tier:
+		set_boat(u.grants_boat)
+	_recompute()
+
+
+## Changes boat. The hotbar grows (or shrinks) to the new boat's slot count;
+## new empty slots fill with your best tools that aren't on it yet.
+func set_boat(b: BoatDef) -> void:
+	boat = b
+	var n: int = maxi(b.tool_slots, 1)
+	var dropped: bool = slots.size() > n
+	slots.resize(n)
+	if dropped:
+		active_slot = mini(active_slot, n - 1)
+	_fill_empty_slots()
+
+
+## Puts an owned tool into a hotbar slot (swapping if it was in another one).
+func equip(tool: ToolDef, slot: int) -> void:
+	if slot < 0 or slot >= slots.size() or not owns_tool(tool.id):
+		return
+	var was: int = slot_of(tool.id)
+	if was >= 0:
+		slots[was] = slots[slot]
+	slots[slot] = tool
+	active_slot = slot
+
+
+## Switches to hotbar slot `i`. False if that slot is empty or doesn't exist.
+func select_slot(i: int) -> bool:
+	if i < 0 or i >= slots.size() or slots[i] == null or i == active_slot:
+		return false
+	active_slot = i
+	return true
+
+
+func _put_on_hotbar(tool: ToolDef) -> void:
+	for i: int in slots.size():
+		if slots[i] == null:
+			slots[i] = tool
+			active_slot = i
+			return
+	# Hotbar full: the new tool replaces your weakest one (you still own it;
+	# put it back from the shop's Tools tab), and goes straight into your hands.
+	var weakest: int = 0
+	for i: int in slots.size():
+		if slots[i].tier < slots[weakest].tier:
+			weakest = i
+	slots[weakest] = tool
+	active_slot = weakest
+
+
+func _fill_empty_slots() -> void:
+	for i: int in slots.size():
+		if slots[i] != null:
+			continue
+		var best: ToolDef = null
+		for t: ToolDef in owned_tools:
+			if slot_of(t.id) < 0 and (best == null or t.tier > best.tier):
+				best = t
+		if best == null:
+			return
+		slots[i] = best
+
+
+func _recompute() -> void:
+	_stats.clear()
+	for u: UpgradeDef in shop.upgrades:
+		if u.stat == &"":
+			continue
+		_stats[u.stat] = u.value_at(level(u.id))
+
+
+static func _short_number(v: float) -> String:
+	return str(int(v)) if is_equal_approx(v, roundf(v)) else "%.1f" % v

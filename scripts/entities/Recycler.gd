@@ -3,8 +3,11 @@ extends Node3D
 ## The chunky machine on deck that turns trash into coins (spec section 8.1).
 ##
 ## Deposited pieces drop into its hopper and wait in a queue. It crunches
-## RecyclerDef.process_speed pieces per second; each one pays
-##   Economy.coins_for_piece(type, recycler)
+## process_speed() pieces per second; each one pays
+##   Economy.coins_for_piece(type, value_multiplier(), skills, combo)
+## where combo is the multiplier the piece was grabbed at. Shop upgrades
+## (Recycler Overclock, Premium Sorting, Bigger Hopper) make it faster,
+## pay more, and hold more for the conveyor.
 ## and coins pop out of the chute (EventBus.piece_recycled). It squashes,
 ## pulses and hums while it works. Squash/hum run on the 60 Hz physics tick,
 ## so physics interpolation keeps the machine glued to the bobbing boat.
@@ -22,6 +25,8 @@ var feel: FeelDef
 var types: Array[TrashType] = []
 ## Pieces waiting to be crunched (trash type indices).
 var queue := PackedInt32Array()
+## The combo multiplier each waiting piece was grabbed at.
+var queue_combo := PackedFloat32Array()
 
 var _body: MeshInstance3D
 var _core: MeshInstance3D
@@ -60,15 +65,40 @@ func setup(recycler_def: RecyclerDef, game_feel: FeelDef, trash_types: Array[Tra
 	_highlight_color = Vector3(hc.r, hc.g, hc.b)
 
 
-## A piece dropped into the hopper.
-func accept(type_index: int) -> void:
+## A piece dropped into the hopper (`combo` = its grab-time multiplier).
+func accept(type_index: int, combo: float = 1.0) -> void:
 	queue.append(type_index)
+	queue_combo.append(combo)
 	_kick(feel.recycler_squash)
 	_pulse = 1.0
 
 
 func is_busy() -> bool:
 	return not queue.is_empty()
+
+
+## Pieces crunched per second (with Recycler Overclock).
+func process_speed() -> float:
+	return def.process_speed * _stat(Progress.RECYCLER_SPEED, 1.0)
+
+
+## Coins per piece are multiplied by this (with Premium Sorting).
+func value_multiplier() -> float:
+	return def.value_multiplier * _stat(Progress.RECYCLER_VALUE, 1.0)
+
+
+## How many pieces can wait inside (with Bigger Hopper). The conveyor only
+## feeds it while there's room; your hands can always shove more in.
+func capacity() -> int:
+	return def.queue_capacity + int(_stat(Progress.HOPPER_BONUS, 0.0))
+
+
+func has_room() -> bool:
+	return queue.size() < capacity()
+
+
+func _stat(stat_name: StringName, fallback: float) -> float:
+	return GameState.progress.stat(stat_name, fallback) if GameState.progress != null else fallback
 
 
 ## Where pieces should fly to (top of the funnel), right now.
@@ -110,7 +140,7 @@ func _physics_process(delta: float) -> void:
 		_timer = 0.0
 	else:
 		_timer += delta
-		var step: float = 1.0 / maxf(def.process_speed, 0.01)
+		var step: float = 1.0 / maxf(process_speed(), 0.01)
 		# (The tiny tolerance stops float rounding from delaying a piece by a tick.)
 		while _timer >= step - 1e-5 and not queue.is_empty():
 			_timer -= step
@@ -141,11 +171,14 @@ func _process(delta: float) -> void:
 
 func _crunch_one() -> void:
 	var ty: int = queue[0]
+	var combo: float = queue_combo[0] if queue_combo.size() > 0 else 1.0
 	queue.remove_at(0)
-	var coins: float = Economy.coins_for_piece(types[ty], def)
+	if queue_combo.size() > 0:
+		queue_combo.remove_at(0)
+	var coins: float = Economy.coins_for_piece(types[ty], value_multiplier(), 1.0, combo)
 	GameState.pieces_recycled += 1
 	GameState.add_coins(coins)
-	EventBus.piece_recycled.emit(ty, coins, chute_world_position())
+	EventBus.piece_recycled.emit(ty, coins, chute_world_position(), combo)
 	_kick(feel.recycler_squash * 0.7)
 	_pulse = 1.0
 

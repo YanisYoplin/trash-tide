@@ -11,6 +11,7 @@ extends Node3D
 ## Everything is damped (eased), so motion always feels buttery. The camera is
 ## updated every rendered frame from the boat's *interpolated* position, so it
 ## stays smooth at 144 fps even though the simulation ticks at 60 Hz.
+## Bigger boats push it further back (`zoom_scale`, from BoatDef.camera_zoom).
 
 @export var rig_def: CameraRigDef
 @export var target: Node3D
@@ -32,6 +33,8 @@ var _orbiting: bool = false
 var _since_look: float = 100.0
 var _shake: float = 0.0
 var _shake_time: float = 0.0
+## Bigger boats: every distance (and the look-at height) is multiplied by this.
+var zoom_scale: float = 1.0
 
 
 func _ready() -> void:
@@ -72,7 +75,7 @@ func snap_to(yaw_deg: float, pitch_deg: float, distance: float) -> void:
 	_look_yaw = deg_to_rad(yaw_deg)
 	_since_look = 0.0
 	_pitch_goal = deg_to_rad(clampf(pitch_deg, rig_def.pitch_min, rig_def.pitch_max))
-	_distance_goal = clampf(distance, rig_def.distance_min, rig_def.distance_max)
+	_distance_goal = _clamp_distance(distance)
 	_follow_heading = _target_heading()
 	_yaw = _follow_heading + _look_yaw
 	_pitch = _pitch_goal
@@ -93,8 +96,20 @@ func glide_from(head: Transform3D) -> void:
 	_look_yaw = 0.0
 	_since_look = 100.0
 	_pitch_goal = deg_to_rad(clampf(rig_def.chase_pitch, rig_def.pitch_min, rig_def.pitch_max))
-	_distance_goal = clampf(rig_def.chase_distance, rig_def.distance_min, rig_def.distance_max)
+	_distance_goal = _clamp_distance(rig_def.chase_distance * zoom_scale)
 	_place_camera()
+
+
+## A bigger (or smaller) boat: everything moves out (or in) to match.
+func set_zoom_scale(s: float) -> void:
+	var next: float = maxf(s, 0.1)
+	_distance_goal = clampf(_distance_goal * next / zoom_scale, rig_def.distance_min * next,
+			rig_def.distance_max * next)
+	zoom_scale = next
+
+
+func _clamp_distance(d: float) -> float:
+	return clampf(d, rig_def.distance_min * zoom_scale, rig_def.distance_max * zoom_scale)
 
 
 ## Shakes the camera (bumps). `amount` = how far it jumps (m), dying down fast.
@@ -111,9 +126,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_released(&"camera_orbit"):
 		_orbiting = false
 	elif event.is_action_pressed(&"zoom_in"):
-		_distance_goal = clampf(_distance_goal / rig_def.zoom_step, rig_def.distance_min, rig_def.distance_max)
+		_distance_goal = _clamp_distance(_distance_goal / rig_def.zoom_step)
 	elif event.is_action_pressed(&"zoom_out"):
-		_distance_goal = clampf(_distance_goal * rig_def.zoom_step, rig_def.distance_min, rig_def.distance_max)
+		_distance_goal = _clamp_distance(_distance_goal * rig_def.zoom_step)
 	var motion := event as InputEventMouseMotion
 	if motion != null and _orbiting:
 		var sens: float = deg_to_rad(rig_def.orbit_sensitivity)
@@ -151,7 +166,7 @@ func _target_focus() -> Vector3:
 	var p: Vector3 = global_position
 	if target != null:
 		p = target.get_global_transform_interpolated().origin
-	return p + Vector3(0.0, rig_def.focus_height, 0.0)
+	return p + Vector3(0.0, rig_def.focus_height * zoom_scale, 0.0)
 
 
 func _target_heading() -> float:

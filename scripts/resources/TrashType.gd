@@ -44,6 +44,9 @@ extends Resource
 ## Big pieces cast shadows; tiny ones don't (saves a lot of GPU time).
 @export var casts_shadow: bool = false
 
+## Metal trash: the Magnet Pulse pulls it in.
+@export var is_metal: bool = false
+
 @export_group("Distribution")
 ## Can this type be the "dominant" type of a cell (most pieces in that cell)?
 @export var can_dominate: bool = true

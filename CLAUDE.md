@@ -44,11 +44,14 @@ Godot: `C:\Users\Wmcag\Godot\Godot_v4.8-stable_win64_console.exe` (call it `godo
 | Tests | `godot --headless --path . --script res://tests/run_tests.gd` (exit code 1 on failure) |
 | Strict warnings check | copy `tools/strict_warnings.cfg` to `override.cfg`, run `godot --headless --path . --script res://tools/check_scripts.gd`, then DELETE `override.cfg` |
 | Shader warnings check | `override.cfg` with `[debug]` `shader_language/warnings/treat_warnings_as_errors=true`, run a real-renderer capture, then delete it |
-| Screenshots | `godot --path . -- --capture=<dir> --shots=20:-17,0:50:12` (`Y:P` = first person yaw:pitch, `Y:P:D` = camera behind the boat: degrees around it (0 = behind) : pitch : distance; `--overlay`, `--menu`, `--menu-tab=N`, `--look-prompt`, `--cheats`, `--preset=id`) |
+| Screenshots | `godot --path . -- --capture=<dir> --shots=20:-17,0:50:12` (`Y:P` = first person yaw:pitch, `Y:P:D` = camera behind the boat: degrees around it (0 = behind) : pitch : distance; `--overlay`, `--menu`, `--menu-tab=N`, `--look-prompt`, `--cheats`, `--preset=id`; Phase 3: `--coins=N`, `--buy=ID[:LV],...` (free, e.g. `--buy=fishing_skiff,claw_crane`), `--shop`, `--shop-tab=N`, `--showcase` (NEW BOAT! show, saves `show_NN.png`)) |
 | Benchmark | `godot --path . -- --shots=20:-17 --bench=10` (benches the first view; prints avg FPS, 1% low, GPU ms) |
 | Benchmark while sailing | add `--bench-sailing` (clears an 18 m bay, sails in circles: wake, spray, trash rocking all on) |
 | Scripted play-through | `godot --path . -- --capture=<dir> --autoplay` (first person, real button presses: hover, reach, carry, hands full, arrow, drop, coins, big-item hug, too far, 14 cycles; saves `auto_NN_*.png`). `--third-person` runs it with the camera behind the boat |
 | Scripted sailing | `godot --path . -- --capture=<dir> --sail` (clears a lane, sails it in first person, V-glide to the camera behind, turn, bump the lane end, flapping sail into the wind; saves `sail_NN_*.png`, prints speed and bump) |
+| Scripted tool use | `godot --path . -- --capture=<dir> --buy=... --tools` (uses every owned tool for real in first person, then lets the conveyor work; saves `tool_NN_*.png`, prints what each tool took) |
+| Pace simulation | `godot --headless --path . --script res://tools/pace_sim.gd` (a bot plays the start of the game and prints when it reached each spec section 12 target; `-- --verbose --minutes=N`) |
+| Change a price | edit `base_cost` in `data/upgrades/<id>.tres` AND the matching line in `tools/make_default_data.gd`, then rerun the pace simulation |
 | Try a preset tweak | add `--tweak=FIELD:VALUE` (e.g. `msaa:0`, `trash_instance_budget:30000`) to a capture/bench run |
 
 Notes: in `--script` mode the autoloads join the tree *after* `_initialize()`, so tests run
@@ -124,6 +127,36 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
   shader smooths it (4 taps) for round edges and draws the breathing, scalloped foam
   shoreline + an outer foam line (`OceanDef` shore_*), and a speed-based bow wave.
   `TrashField.clear_nearest` clears closest-first (cheats, tests, later big tools).
+- **Shop & progress** (Phase 3): `data/shop.tres` (`ShopDef`) lists every `UpgradeDef`
+  (`data/upgrades/`): one-time tools/boats (`grants_tool` / `grants_boat`) or levelled stats
+  (`stat` + `value_at(level)`), locked by `requires`, `requires_boat_tier`, `requires_percent`.
+  `Progress` (pure, lives in `GameState.progress`) owns levels, owned tools, the hotbar
+  (`slots` = `BoatDef.tool_slots`: 1/2/3; a new tool fills an empty slot, else replaces the
+  lowest-tier one), stat values, prices (`plan` = x1/x10/MAX) and plain-English lock reasons.
+  `GameState.buy` pays then `_apply_purchase` (milestone time, `upgrade_purchased`,
+  `hotbar_changed`, `tool_changed`); `GameState.grant` is free (cheats, dev flags).
+  `Combo` (pure, `GameState.combo`): every grab adds `ToolDef.combo_weight`; each piece
+  remembers its multiplier and pays with it when the Recycler crunches it.
+- **Tools**: `CleanupTool.create(def, progress)` picks by `ToolDef.kind`: Hands, GrabberStick,
+  ScoopNet, ClawCrane, MagnetPulse, VacuumHose (`scripts/entities/tools/`). They give reach,
+  cooldown and area (plus upgrades) and pick `targets()` with `TrashField.gather_capsule`
+  (`metal_mask()` for the magnet, a cone for the vacuum). `ToolHands` (camera child, meshes
+  from `ToolModels`) animates held tools; bare hands still use `DeckhandHands`. The
+  `DeckCrane` (tier 2+ boats, `BoatDef.crane_mount`) swings out, drops the claw, grabs a
+  circle, swings over the hopper, then stows over the side. The `Conveyor` moves the oldest
+  deck-pile piece into the hopper whenever `Recycler.has_room()`.
+- **Shop UI**: `ShopScreen` (Tab; state SHOP, the world keeps running), `ShopIcons`
+  (procedurally drawn icons), `IconView`, `Hotbar` (keys 1-3, recharge pie), `ComboMeter`
+  (appears from the 2nd quick grab).
+- **Boats**: tiers 1-3 (`leaky_dinghy`, `fishing_skiff`, `trawler`). Buying one plays
+  `BoatShowcase` (state CINEMATIC: its own orbiting camera, smoke puffs, confetti, banner;
+  `EventBus.new_boat_show` hides the HUD and hands) and calls `World.swap_boat` (clears and
+  pays for the trash under the bigger hull, `Boat.change_def`, recycler, pile, zoom, deck
+  gear). The ocean's `hull_dent` sinks the water under the hull so foam never shows through
+  a low deck.
+- **Pacing**: `data/pace.tres` (`PaceDef`) holds the section 12 targets;
+  `GameState.mark_milestone` records buy times (and `first_sail` from `World`); F1 shows
+  target/actual; `tools/pace_sim.gd` checks it headless.
 - Rendering is vertex-bound (millions of trash triangles), so the **depth prepass is
   off** (`project.godot`): it doubled the vertex work for no visible gain.
 - Toon look: environment ambient is zeroed; every material's custom `light()`
@@ -141,14 +174,20 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
   `POSITION` must write it on every path (write it unconditionally); dev autoplay must wait
   in real seconds, not frames (the game runs at 144+ fps); `Vector2/3` parameters are
   copies (no out-params); a parameter named `scale` shadows a CanvasLayer/Node3D property;
-  in a `s|...|` perl edit, `\|` is regex alternation, not a literal bar (use `s{}{}`).
+  in a `s|...|` perl edit, `\|` is regex alternation, not a literal bar (use `s{}{}`);
+  perl `s{}{}` needs balanced braces (for code with braces use an `index`/`substr` swap),
+  and never pass `"$1..."` through a helper sub (it interpolates at call time and eats
+  lines); in a `.tres` a property written before `script = ExtResource(...)` is silently
+  dropped on load; GLSL functions must be defined before use; a node with process mode
+  INHERIT under World (ALWAYS) keeps running while paused (set PAUSABLE); `_input` runs
+  before the GUI, so gate mouse capture on `GameState.is_playing()`.
 
 ## Phase status
 - [x] Phase 0: Project & Toon Foundation
 - [x] Phase 1: Trash Field & Core Loop
 - [x] Phase 1.5: First-Person (user-approved addition)
 - [x] Phase 2: Sailing
-- [ ] Phase 3: Economy, Shop & Tools
+- [x] Phase 3: Economy, Shop & Tools
 - [ ] Phase 4: Skill Tree & Milestones
 - [ ] Phase 5: Late-Game Power Fantasy
 - [ ] Phase 6: Full Art & Juice Pass

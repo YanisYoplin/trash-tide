@@ -556,6 +556,105 @@ func ray_water_hit(ray_from: Vector3, ray_dir: Vector3, t: float) -> Vector3:
 	return hit
 
 
+# =============================================================================
+# Area grabs (nets, cranes, magnets, the vacuum: Phase 3)
+# =============================================================================
+
+## A bit for every metal trash type (for the magnet).
+func metal_mask() -> int:
+	var mask: int = 0
+	for i: int in types.size():
+		if types[i].is_metal:
+			mask |= 1 << i
+	return mask
+
+
+## Finds live pieces within `radius` meters (flat) of the line from
+## (seg.x, seg.y) to (seg.z, seg.w): a circle when both ends are the same point.
+## Closest first, at most `max_pieces`, only types whose bit is set in
+## `type_mask` (-1 = every type). Fills `out` with (cell index, slot) pairs
+## and returns how many it found. Nothing is removed.
+func gather_capsule(seg: Vector4, radius: float, max_pieces: int, type_mask: int,
+		out: Array[Vector2i]) -> int:
+	return _gather(seg, radius, Vector4.ZERO, max_pieces, type_mask, out, false)
+
+
+## Same, but in a cone: from `apex` (world X/Z) toward `dir` (normalized),
+## up to `length` meters, at most `half_angle` (radians) off to either side.
+func gather_cone(apex: Vector2, dir: Vector2, length: float, half_angle: float, max_pieces: int,
+		type_mask: int, out: Array[Vector2i]) -> int:
+	return _gather(Vector4(apex.x, apex.y, apex.x, apex.y), length,
+			Vector4(dir.x, dir.y, cos(half_angle), 1.0), max_pieces, type_mask, out, false)
+
+
+## Is there at least one piece in this circle / capsule? (Cheap: stops at the
+## first one. The crosshair asks this a few times a second.)
+func has_any_capsule(seg: Vector4, radius: float, type_mask: int) -> bool:
+	return _gather(seg, radius, Vector4.ZERO, 1, type_mask, _probe, true) > 0
+
+
+## Same for a cone.
+func has_any_cone(apex: Vector2, dir: Vector2, length: float, half_angle: float, type_mask: int) -> bool:
+	return _gather(Vector4(apex.x, apex.y, apex.x, apex.y), length,
+			Vector4(dir.x, dir.y, cos(half_angle), 1.0), 1, type_mask, _probe, true) > 0
+
+
+var _probe: Array[Vector2i] = []
+
+
+func _gather(seg: Vector4, radius: float, cone: Vector4, max_pieces: int, type_mask: int,
+		out: Array[Vector2i], any_only: bool) -> int:
+	out.clear()
+	if max_pieces <= 0 or radius <= 0.0:
+		return 0
+	var a := Vector2(seg.x, seg.y)
+	var b := Vector2(seg.z, seg.w)
+	var lo: Vector2i = world_to_cell(minf(a.x, b.x) - radius, minf(a.y, b.y) - radius)
+	var hi: Vector2i = world_to_cell(maxf(a.x, b.x) + radius, maxf(a.y, b.y) + radius)
+	lo = lo.clamp(Vector2i.ZERO, Vector2i(size - 1, size - 1))
+	hi = hi.clamp(Vector2i.ZERO, Vector2i(size - 1, size - 1))
+	var keys := PackedInt64Array()
+	# A cell can only hold a match if its middle is this close to the shape.
+	var cell_slack: float = cell_size * 0.71
+	var cone_cos: float = cos(acos(clampf(cone.z, -1.0, 1.0)) + 0.6)
+	for z: int in range(lo.y, hi.y + 1):
+		for x: int in range(lo.x, hi.x + 1):
+			var i: int = z * size + x
+			if count[i] == 0:
+				continue
+			var cc: Vector2 = cell_center(Vector2i(x, z))
+			var cd: float = HullShape.distance_to_segment(cc, seg)
+			if cd > radius + cell_slack:
+				continue
+			if cone.w > 0.5 and cd > cell_slack * 2.0 and ((cc - a) / cd).dot(Vector2(cone.x, cone.y)) < cone_cos:
+				continue
+			var bits: int = alive[i]
+			for slot: int in SLOTS:
+				if (bits >> slot) & 1 == 0:
+					continue
+				if type_mask != -1 and (type_mask >> slot_type(i, slot)) & 1 == 0:
+					continue
+				var p: Vector2 = slot_position(i, slot)
+				var d: float = HullShape.distance_to_segment(p, seg)
+				if d > radius:
+					continue
+				if cone.w > 0.5 and d > 1e-4:
+					var along: float = ((p - a) / d).dot(Vector2(cone.x, cone.y))
+					if along < cone.z:
+						continue
+				if any_only:
+					out.append(Vector2i(i, slot))
+					return 1
+				# Sort key: distance (mm), then cell, then slot.
+				keys.append((int(d * 1000.0) << 26) | (i << 5) | slot)
+	keys.sort()
+	var n: int = mini(keys.size(), max_pieces)
+	for k: int in n:
+		var key: int = keys[k]
+		out.append(Vector2i((key >> 5) & 0x1FFFFF, key & 31))
+	return n
+
+
 ## World position (rest X/Z, water line Y = 0) of a slot's piece, for effects.
 func slot_world_position(cell_index: int, slot: int) -> Vector3:
 	var p: Vector2 = slot_position(cell_index, slot)

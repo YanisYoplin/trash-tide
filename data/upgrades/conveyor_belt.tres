@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_6ww02"]
+
+[resource]
+script = ExtResource("1_6ww02")
+id = &"conveyor_belt"
+display_name = "Conveyor Belt"
+description = "Never deposit by hand again: a belt carries your trash pile into the Recycler."
+icon = &"belt"
+category = 4
+base_cost = 3000.0
+max_level = 1
+stat = &"conveyor"
+values = PackedFloat32Array()

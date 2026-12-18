@@ -4,6 +4,7 @@
 
 [resource]
 script = ExtResource("1_xfdre")
+is_metal = true
 id = &"fridge"
 display_name = "Fridge"
 value = 50.0

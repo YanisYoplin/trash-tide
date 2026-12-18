@@ -18,7 +18,6 @@ const CLOUD_PATTERN_PERIOD: float = 256.0
 @export var balance: BalanceDef
 @export var feel: FeelDef
 @export var trash_look: TrashLookDef
-@export var starting_tool: ToolDef
 @export var starting_recycler: RecyclerDef
 ## Phase 1.5: standing on deck in first person, and your two hands.
 @export var first_person_def: FirstPersonDef
@@ -26,6 +25,9 @@ const CLOUD_PATTERN_PERIOD: float = 256.0
 ## Phase 2: the wind, and how sailing looks and feels (wake, spray, bumps).
 @export var wind_def: WindDef
 @export var sailing_def: SailingDef
+## Phase 3: everything for sale (tools, boats, upgrades) and the pacing targets.
+@export var shop: ShopDef
+@export var pace_def: PaceDef
 
 @onready var _world_env: WorldEnvironment = $WorldEnvironment
 @onready var _sun: DirectionalLight3D = $Sun
@@ -49,6 +51,16 @@ var hands: DeckhandHands
 var wind: Wind
 ## Wake, bow spray, bumps and clean-water stars.
 var sailing_fx: SailingFx
+## Phase 3: the tool in your hands, the shop, the NEW BOAT! show, and deck
+## gear you buy (a conveyor belt into the Recycler, a claw crane).
+var tool_hands: ToolHands
+var shop_screen: ShopScreen
+var showcase: BoatShowcase
+var conveyor: Conveyor
+var crane: DeckCrane
+## Where the boat started (the "first sail" milestone counts from here).
+var _start_xz := Vector2.ZERO
+var _crane_boat: BoatDef
 
 var _environment: Environment
 var _last_tick_dt: float = 1.0 / 60.0
@@ -71,6 +83,7 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
+	add_to_group(&"world")
 	# The world keeps breathing (waves, clouds, bobbing) behind the pause menu.
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	# Advance the wave clock before anything that floats on it.
@@ -91,6 +104,8 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	WaveMath.sim_time += delta
 	_last_tick_dt = delta
+	if field != null:
+		_physics_process_milestones()
 
 
 func _process(delta: float) -> void:
@@ -189,8 +204,14 @@ func _setup_cleanup() -> void:
 		feel = FeelDef.new()
 	if trash_look == null:
 		trash_look = TrashLookDef.new()
-	if starting_tool == null:
-		starting_tool = ToolDef.new()
+	if shop == null:
+		shop = ShopDef.new()
+	if shop.starting_tool == null:
+		shop.starting_tool = ToolDef.new()
+	if shop.starting_boat == null:
+		shop.starting_boat = _boat.boat_def
+	if pace_def == null:
+		pace_def = PaceDef.new()
 	if starting_recycler == null:
 		starting_recycler = RecyclerDef.new()
 	if first_person_def == null:
@@ -200,7 +221,11 @@ func _setup_cleanup() -> void:
 	var t0: int = Time.get_ticks_msec()
 	field = TrashField.new()
 	field.generate(balance)
-	GameState.reset_progress(balance)
+	GameState.reset_progress(balance, shop)
+	if GameState.progress.boat != _boat.boat_def:
+		_boat.change_def(GameState.progress.boat)
+	_camera_rig.set_zoom_scale(_boat.boat_def.camera_zoom)
+	_start_xz = Vector2(_boat.global_position.x, _boat.global_position.z)
 	# The boat sails on this grid, in this wind.
 	_boat.field = field
 	_boat.wind = wind
@@ -238,22 +263,39 @@ func _setup_cleanup() -> void:
 	view.camera.add_child(hands)
 	hands.setup(hands_def, trash_renderer)
 	view.hands = hands
+	# Tools bigger than your bare hands (grabber stick, net, magnet, hose).
+	tool_hands = ToolHands.new()
+	tool_hands.process_mode = Node.PROCESS_MODE_PAUSABLE
+	view.camera.add_child(tool_hands)
+	tool_hands.setup(hands_def, hands)
 	player_control = PlayerControl.new()
 	player_control.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(player_control)
 	player_control.setup(field, trash_renderer, _boat, recycler, hold_pile, juice, _ocean,
-			_camera_rig, view, hands, feel, Hands.new(starting_tool))
+			_camera_rig, view, hands, tool_hands, feel)
 	# Sailing looks and feels: wake, spray, bumps, clean-water stars.
 	sailing_fx = SailingFx.new()
 	sailing_fx.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(sailing_fx)
 	sailing_fx.setup(sailing_def, _boat, juice, trash_renderer, view, _camera_rig)
 	hud.track_recycler(recycler)
+	hud.track_player(player_control)
+	# The shop (Tab) and the NEW BOAT! show.
+	shop_screen = ShopScreen.new()
+	add_child(shop_screen)
+	shop_screen.setup(shop)
+	showcase = BoatShowcase.new()
+	showcase.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(showcase)
+	showcase.setup(feel, _boat)
+	EventBus.upgrade_purchased.connect(_on_upgrade_purchased)
+	EventBus.new_boat_show.connect(_on_new_boat_show)
+	_refresh_deck_gear()
 	# F3 cheats, for testing (debug builds only).
 	if CheatPanel.allowed():
 		var cheats := CheatPanel.new()
 		add_child(cheats)
-		cheats.setup(field, _boat, hud, sailing_fx)
+		cheats.setup(field, _boat, hud, sailing_fx, self)
 	set_first_person(true)
 	print("Trash Tide: %s pieces of trash ready in %d ms." % [
 			Economy.group_digits(field.total_trash), Time.get_ticks_msec() - t0])
@@ -268,8 +310,102 @@ func set_first_person(on: bool, glide: bool = false) -> void:
 	view.set_active(on)
 	_camera_rig.set_active(not on)
 	hands.visible = on
+	tool_hands.visible = on
 	player_control.first_person = on
 	hud.set_first_person(on)
+
+
+# =============================================================================
+# Phase 3: shopping, deck gear and new boats
+# =============================================================================
+
+func _physics_process_milestones() -> void:
+	if GameState.milestone_times.has(&"first_sail"):
+		return
+	var here := Vector2(_boat.global_position.x, _boat.global_position.z)
+	if here.distance_to(_start_xz) >= pace_def.first_sail_distance:
+		GameState.mark_milestone(&"first_sail")
+
+
+func _on_upgrade_purchased(u: UpgradeDef, _levels: int, _cost: float) -> void:
+	var p: Progress = GameState.progress
+	_boat.set_speed_multiplier(p.stat(Progress.SAIL_SPEED, 1.0))
+	if u.grants_boat != null and p.boat == u.grants_boat and _boat.boat_def != u.grants_boat:
+		# Smoke, confetti, a camera orbit... and the boat swaps in under the smoke.
+		showcase.play(u.grants_boat, swap_boat.bind(u.grants_boat))
+		return
+	_refresh_deck_gear()
+
+
+## During the NEW BOAT! show the screen is all boat: no HUD, and your hands
+## (which hang in front of your eyes) are tucked away.
+func _on_new_boat_show(_boat_def: BoatDef, started: bool) -> void:
+	var first: bool = view.is_active()
+	hud.visible = not started
+	hands.visible = first and not started
+	tool_hands.visible = first and not started
+
+
+## Puts a different boat under your feet. Trash where the new (bigger) hull
+## lands gets scooped up and paid out, so the hull never sits inside a wall.
+func swap_boat(next: BoatDef) -> void:
+	_scoop_hull_area(next)
+	_boat.change_def(next)
+	recycler.position = next.recycler_mount
+	hold_pile.set_boat(next)
+	_camera_rig.set_zoom_scale(next.camera_zoom)
+	sailing_fx.reset_wake()
+	_refresh_deck_gear()
+
+
+func _scoop_hull_area(next: BoatDef) -> void:
+	var found: Array[Vector2i] = []
+	var seg: Vector4 = HullShape.hull_segment(next, _boat.global_position, _boat.heading)
+	var n: int = field.gather_capsule(seg, HullShape.hull_clear_radius(next), 1 << 20, -1, found)
+	if n == 0:
+		return
+	var coins: float = 0.0
+	for t: Vector2i in found:
+		var ty: int = field.remove_piece(t.x, t.y)
+		if ty < 0:
+			continue
+		coins += Economy.coins_for_piece(field.types[ty], recycler.value_multiplier())
+	GameState.count_collected(n)
+	GameState.pieces_recycled += n
+	GameState.add_coins(coins)
+	var top: Vector3 = _boat.global_position + Vector3.UP * 1.5
+	juice.popup("+%s" % Economy.format_big(coins), top, Juice.POPUP_COIN_COLOR, true)
+
+
+## Adds deck gear you've bought (and moves it when the boat changes).
+func _refresh_deck_gear() -> void:
+	var p: Progress = GameState.progress
+	var d: BoatDef = _boat.boat_def
+	if p.stat(Progress.CONVEYOR, 0.0) >= 1.0:
+		if conveyor == null:
+			conveyor = Conveyor.new()
+			conveyor.process_mode = Node.PROCESS_MODE_PAUSABLE
+			_boat.add_child(conveyor)
+			conveyor.setup(hold_pile, recycler, juice, feel, d)
+		else:
+			conveyor.set_boat(d)
+	var claw: ToolDef = null
+	for t: ToolDef in p.owned_tools:
+		if t.kind == &"crane":
+			claw = t
+	var wants_crane: bool = claw != null and d.has_crane_mount
+	if crane != null and (not wants_crane or _crane_boat != d):
+		_boat.remove_child(crane)
+		crane.queue_free()
+		crane = null
+	if wants_crane and crane == null:
+		crane = DeckCrane.new()
+		crane.process_mode = Node.PROCESS_MODE_PAUSABLE
+		_boat.add_child(crane)
+		crane.position = d.crane_mount
+		crane.setup(claw, juice, trash_renderer, feel, d.recycler_mount + RecyclerModels.RUSTY_HOPPER_TOP)
+		_crane_boat = d
+	player_control.set_crane(crane)
 
 
 ## True while you look through your own eyes (not the camera behind the boat).

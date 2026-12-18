@@ -4,6 +4,7 @@
 
 [resource]
 script = ExtResource("1_0hqgj")
+is_metal = true
 id = &"oil_barrel"
 display_name = "Oil Barrel"
 value = 10.0

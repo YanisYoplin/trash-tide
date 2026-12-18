@@ -44,6 +44,9 @@ global uniform vec4 trash_near;
 global uniform vec4 reach_ring;
 // Middle line of the reach zone around the hull: from xy to zw (world XZ).
 global uniform vec4 reach_segment;
+// The tool's area (Phase 3): see trash_motion.gdshaderinc.
+global uniform vec4 tool_area;
+global uniform vec4 tool_area_shape;
 
 group_uniforms water;
 uniform vec3 color_near : source_color = vec3(0.18, 0.45, 0.88);
@@ -91,6 +94,8 @@ uniform float glint_max_distance = 75.0;
 
 group_uniforms hull_foam;
 uniform float hull_foam_width = 0.22;
+// How far the water sinks under the middle of the hull (m).
+uniform float hull_dent = 0.6;
 uniform float hull_ripple_speed = 0.4;
 uniform float hull_ripple_reach = 1.8;
 uniform float bow_wave_width = 0.3;
@@ -140,6 +145,7 @@ uniform vec3 ripple_color : source_color = vec3(1.0);
 group_uniforms reach;
 uniform vec3 reach_color : source_color = vec3(1.0, 0.95, 0.77);
 uniform vec3 reach_warn_color : source_color = vec3(1.0, 0.48, 0.27);
+uniform vec3 tool_color : source_color = vec3(1.0, 0.85, 0.23);
 group_uniforms;
 
 varying vec3 v_world;
@@ -149,6 +155,25 @@ varying vec3 v_normal_w;
 varying float v_height;
 varying float v_cloud;
 
+// The boat's waterline outline: `local` gets the point in the boat's own space
+// (x = across, y = along the hull, bow toward -y; x squeezed by the bow pinch);
+// returns the distance (m) to the outline, negative inside the hull.
+float hull_distance(vec2 wp, out vec2 local) {
+	vec2 rel = wp - boat_pose.xy;
+	float c = cos(boat_pose.z);
+	float s = sin(boat_pose.z);
+	local = vec2(c * rel.x - s * rel.y, s * rel.x + c * rel.y);
+	local.y -= boat_hull.w;
+	vec2 ab = max(boat_hull.xy, vec2(0.05));
+	// An ellipse pinched toward the pointy bow.
+	float bow = clamp(-local.y / ab.y, 0.0, 1.0);
+	local.x /= max(1.0 - boat_hull.z * bow * bow, 0.2);
+	// Approximate distance (m) to the ellipse: its value divided by its slope.
+	float k0 = length(local / ab);
+	float k1 = length(local / (ab * ab));
+	return k0 * (k0 - 1.0) / max(k1, 1e-4);
+}
+
 void vertex() {
 	vec3 wp = VERTEX;
 	v_rest = wp.xz;
@@ -157,6 +182,13 @@ void vertex() {
 	vec3 n;
 	vec3 disp = ocean_displace(wp.xz, n);
 	wp += disp * fade;
+	// Under the middle of the hull the water sinks, so waves never poke up
+	// through a low deck (the foam ring at the hull's edge is untouched).
+	if (boat_pose.w > 0.5) {
+		vec2 local;
+		float sd = hull_distance(v_rest, local);
+		wp.y -= hull_dent * smoothstep(-0.25, -0.6, sd);
+	}
 	n = normalize(mix(vec3(0.0, 1.0, 0.0), n, fade));
 	VERTEX = wp;
 	NORMAL = n;
@@ -224,20 +256,9 @@ float hull_foam(vec2 wp) {
 	if (boat_pose.w < 0.5) {
 		return 0.0;
 	}
-	vec2 rel = wp - boat_pose.xy;
-	float c = cos(boat_pose.z);
-	float s = sin(boat_pose.z);
-	// Into the boat's own space (x = across, y = along the hull, bow toward -y).
-	vec2 local = vec2(c * rel.x - s * rel.y, s * rel.x + c * rel.y);
-	local.y -= boat_hull.w;
+	vec2 local;
+	float sd = hull_distance(wp, local);
 	vec2 ab = max(boat_hull.xy, vec2(0.05));
-	// Waterline outline: an ellipse pinched toward the pointy bow.
-	float bow = clamp(-local.y / ab.y, 0.0, 1.0);
-	local.x /= max(1.0 - boat_hull.z * bow * bow, 0.2);
-	// Approximate distance (m) to the ellipse: its value divided by its slope.
-	float k0 = length(local / ab);
-	float k1 = length(local / (ab * ab));
-	float sd = k0 * (k0 - 1.0) / max(k1, 1e-4);
 	float ang = atan(local.y, local.x);
 	float scallop = 0.035 * sin(ang * 11.0 + world_time * 2.2) + 0.02 * sin(ang * 19.0 - world_time * 3.1);
 	float fw = max(fwidth(sd), 1e-4);
@@ -435,6 +456,39 @@ float reach_mark(vec2 p, float px) {
 	return ring * dash * reach_ring.y;
 }
 
+// The outline of where a net / magnet / crane will land (a spinning dashed
+// circle), or the vacuum's cone (two edges and an arc).
+float tool_mark(vec2 p, float px) {
+	if (tool_area.w <= 0.001) {
+		return 0.0;
+	}
+	int flags = int(tool_area_shape.w + 0.5);
+	vec2 d = p - tool_area.xy;
+	float dist = length(d);
+	float w = 0.035;
+	float ang = atan(d.y, d.x);
+	if ((flags & 2) == 0) {
+		float ring = 1.0 - smoothstep(w - px, w + px, abs(dist - tool_area.z));
+		float dashes = max(floor(6.2831853 * tool_area.z / 0.3 + 0.5), 6.0);
+		float tri = abs(fract(ang / 6.2831853 * dashes + world_time * 0.6) - 0.5) * 2.0;
+		return ring * smoothstep(0.25, 0.4, tri) * tool_area.w;
+	}
+	// Cone: its two straight edges and the far arc.
+	vec2 dir = tool_area_shape.xy;
+	float c = tool_area_shape.z;
+	float s = sqrt(max(1.0 - c * c, 0.0));
+	vec2 e1 = vec2(dir.x * c - dir.y * s, dir.x * s + dir.y * c);
+	vec2 e2 = vec2(dir.x * c + dir.y * s, -dir.x * s + dir.y * c);
+	float a1 = clamp(dot(d, e1), 0.0, tool_area.z);
+	float a2 = clamp(dot(d, e2), 0.0, tool_area.z);
+	float edge = min(length(d - e1 * a1), length(d - e2 * a2));
+	float inside = step(c, dist > 1e-4 ? dot(d / dist, dir) : 1.0);
+	float arc = abs(dist - tool_area.z) + (1.0 - inside) * 10.0;
+	float line = 1.0 - smoothstep(w - px, w + px, min(edge, arc));
+	float tri = abs(fract(dist / 0.35 - world_time * 1.5) - 0.5) * 2.0;
+	return line * mix(1.0, smoothstep(0.25, 0.4, tri), step(arc, edge)) * tool_area.w * 0.8;
+}
+
 void fragment() {
 	vec3 wp = v_world;
 	vec3 cam = CAMERA_POSITION_WORLD;
@@ -520,13 +574,15 @@ void fragment() {
 	float reach = reach_mark(wp.xz, px_world);
 	vec3 reach_col = mix(reach_color, reach_warn_color, reach_ring.z);
 	col = mix(col, reach_col, reach * 0.85);
+	float tool_line = tool_mark(wp.xz, px_world);
+	col = mix(col, tool_color, tool_line * 0.9);
 
 	// 6. Clouds drifting overhead shade the water (and hide the glints).
 	v_cloud = cloud_shadow_at(wp.xz);
 	float glint = sun_glints(wp, view_w, dist) * (1.0 - clamp(v_cloud * 2.5, 0.0, 1.0)) * (1.0 - murk);
 
 	ALBEDO = col;
-	EMISSION = glint_color * glint * 1.35 + foam_lift * foam + reach_col * reach * 0.35;
+	EMISSION = glint_color * glint * 1.35 + foam_lift * foam + reach_col * reach * 0.35 + tool_color * tool_line * 0.4;
 }
 
 void light() {

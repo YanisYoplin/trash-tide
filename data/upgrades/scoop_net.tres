@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Resource" path="res://data/tools/scoop_net.tres" id="1_gcsy5"]
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="2_un3vl"]
+
+[resource]
+script = ExtResource("2_un3vl")
+id = &"scoop_net"
+display_name = "Scoop Net"
+description = "Grab a whole circle of trash at once."
+icon = &"net"
+category = 0
+base_cost = 520.0
+max_level = 1
+values = PackedFloat32Array()
+grants_tool = ExtResource("1_gcsy5")

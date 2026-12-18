@@ -30,6 +30,12 @@ global uniform vec4 trash_push_shape;
 global uniform vec4 boat_pose;
 global uniform vec4 boat_hull;
 global uniform vec4 boat_motion;
+// The tool's area (Phase 3): every piece a net / magnet / vacuum would catch
+// lights up. tool_area: xy = center (world XZ; the cone's tip), z = radius (or
+// the cone's length), w = strength 0..1. tool_area_shape: xy = cone direction,
+// z = cos(half angle), w = flags (1 circle, 2 cone, +4 metal only).
+global uniform vec4 tool_area;
+global uniform vec4 tool_area_shape;
 
 // true = a piece in the sea (MultiMesh); false = a loose piece (flying, on deck).
 uniform bool floating = true;
@@ -38,6 +44,8 @@ uniform float bob_speed = 2.2;
 uniform float tilt_follow = 0.75;
 uniform float hover_lift = 0.16;
 uniform float hover_scale = 1.12;
+// Metal trash (the magnet only lights up these).
+uniform bool metal = false;
 // Loose pieces aren't in a MultiMesh, so their numbers come from here instead.
 instance uniform vec4 free_custom = vec4(0.0, 0.0, 0.0, 0.5);
 
@@ -104,8 +112,32 @@ void boat_nudge(vec2 p, float phase, inout vec3 up, out vec3 offset) {
 	}
 }
 
-vec4 trash_custom(vec4 instance_custom) {
-	return floating ? instance_custom : free_custom;
+// How much a piece at `p` glows because it's inside the tool's area.
+float tool_glow(vec2 p) {
+	if (tool_area.w <= 0.001) {
+		return 0.0;
+	}
+	int flags = int(tool_area_shape.w + 0.5);
+	if ((flags & 4) != 0 && !metal) {
+		return 0.0;
+	}
+	vec2 d = p - tool_area.xy;
+	float dist = length(d);
+	float inside = step(dist, tool_area.z);
+	if ((flags & 2) != 0 && dist > 1e-4) {
+		inside *= step(tool_area_shape.z, dot(d / dist, tool_area_shape.xy));
+	}
+	return inside * tool_area.w * 0.65;
+}
+
+// The piece's numbers (see the top of this file), plus the tool-area glow.
+vec4 trash_custom(vec4 instance_custom, vec3 origin) {
+	if (!floating) {
+		return free_custom;
+	}
+	vec4 c = instance_custom;
+	c.y = max(c.y, tool_glow(origin.xz));
+	return c;
 }
 
 // Where this piece is this frame:

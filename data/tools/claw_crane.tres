@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="ToolDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ToolDef.gd" id="1_p4p0j"]
+
+[resource]
+script = ExtResource("1_p4p0j")
+id = &"claw_crane"
+display_name = "Claw Crane"
+description = "A deck crane drops its claw on a big clump and dumps it straight into the Recycler. Needs a Fishing Skiff or bigger."
+tier = 3
+kind = &"crane"
+icon = &"crane"
+min_boat_tier = 2
+reach = 3.6
+pieces_per_action = 24
+cooldown = 2.4
+auto_deposit = true
+area = 1
+area_radius = 1.25
+size_stat = &"crane_size"
+combo_weight = 0.25
+strike_time = 0.9
+recover_time = 1.4

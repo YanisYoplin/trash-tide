@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_0w82q"]
+
+[resource]
+script = ExtResource("1_0w82q")
+id = &"bigger_sails"
+display_name = "Bigger Sails"
+description = "More canvas: sail faster."
+icon = &"sail"
+category = 3
+base_cost = 350.0
+growth = 1.32
+max_level = 8
+stat = &"sail_speed"
+values = PackedFloat32Array()
+value_start = 1.0
+value_step = 0.08
+stat_label = "Speed"
+value_decimals = 2
+as_multiplier = true

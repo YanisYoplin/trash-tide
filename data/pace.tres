@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="PaceDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/PaceDef.gd" id="1_ss3jh"]
+
+[resource]
+script = ExtResource("1_ss3jh")
+target_minutes = PackedFloat32Array(1, 5, 10, 20, 35, 35)
+target_labels = PackedStringArray("Bigger Pockets", "Scoop Net", "First sail", "Conveyor Belt", "Fishing Skiff", "Claw Crane")

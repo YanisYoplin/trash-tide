@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Resource" path="res://data/tools/magnet_pulse.tres" id="1_udugn"]
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="2_3nh6e"]
+
+[resource]
+script = ExtResource("2_3nh6e")
+id = &"magnet_pulse"
+display_name = "Magnet Pulse"
+description = "Yank every bit of metal in a wide circle."
+icon = &"magnet"
+category = 0
+base_cost = 15000.0
+max_level = 1
+values = PackedFloat32Array()
+grants_tool = ExtResource("1_udugn")
+requires = &"claw_crane"

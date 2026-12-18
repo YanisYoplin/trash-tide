@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_yed4r"]
+
+[resource]
+script = ExtResource("1_yed4r")
+id = &"magnet_strength"
+display_name = "Magnet Strength"
+description = "A stronger pulse pulls metal from further away."
+icon = &"magnet"
+category = 0
+base_cost = 9000.0
+stat = &"magnet_size"
+values = PackedFloat32Array()
+value_start = 1.0
+value_step = 0.1
+stat_label = "Pulse"
+value_decimals = 1
+as_multiplier = true
+requires = &"magnet_pulse"

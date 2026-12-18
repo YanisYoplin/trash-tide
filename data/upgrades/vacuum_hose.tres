@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Resource" path="res://data/tools/vacuum_hose.tres" id="1_0e2hq"]
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="2_6osfb"]
+
+[resource]
+script = ExtResource("2_6osfb")
+id = &"vacuum_hose"
+display_name = "Vacuum Hose"
+description = "Hold to suck up a whole cone of trash."
+icon = &"vacuum"
+category = 0
+base_cost = 45000.0
+max_level = 1
+values = PackedFloat32Array()
+grants_tool = ExtResource("1_0e2hq")
+requires_boat_tier = 3

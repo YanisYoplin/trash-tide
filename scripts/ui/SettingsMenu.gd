@@ -16,6 +16,8 @@ var _display_grid: GridContainer
 var _graphics_grid: GridContainer
 var _controls_grid: GridContainer
 var _is_open: bool = false
+## The game state before the menu opened (restored when it closes).
+var _state_before: GameState.State = GameState.State.PLAYING
 var _resolutions: Array[Vector2i] = []
 var _presets: Array[QualityPreset] = []
 
@@ -42,6 +44,7 @@ func is_open() -> bool:
 
 func open() -> void:
 	_is_open = true
+	_state_before = GameState.state
 	_rebuild_rows()
 	_root.visible = true
 	get_tree().paused = true
@@ -59,7 +62,8 @@ func close() -> void:
 	_is_open = false
 	_root.visible = false
 	get_tree().paused = false
-	GameState.set_state(GameState.State.PLAYING)
+	# Back to whatever was going on (playing, or the NEW BOAT! show).
+	GameState.set_state(_state_before if _state_before != GameState.State.PAUSED else GameState.State.PLAYING)
 
 
 # =============================================================================

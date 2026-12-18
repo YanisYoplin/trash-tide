@@ -48,9 +48,19 @@ extends Resource
 @export var hold_pile_center: Vector3 = Vector3(-0.1, 0.075, 0.3)
 ## How far the pile spreads from its middle (m).
 @export var hold_pile_radius: float = 0.2
+## Where the deckhand stands (first person), next to the tiller.
+@export var stand_position: Vector3 = Vector3(-0.2, 0.07, 1.42)
+## Where the Claw Crane is bolted on (Phase 3; only boats with a crane mount).
+@export var crane_mount: Vector3 = Vector3(0.0, 0.0, 0.0)
+@export var has_crane_mount: bool = false
+## The Auto-Deposit Conveyor runs from the deck pile to the Recycler.
+@export var conveyor_start: Vector3 = Vector3(-0.1, 0.09, 0.42)
+@export var conveyor_end: Vector3 = Vector3(0.0, 0.09, 0.72)
+## Bigger boats push the camera behind them further back (x distance).
+@export_range(0.5, 4.0, 0.05) var camera_zoom: float = 1.0
 
 @export_group("Sailing")
-## Tool slots on deck (Phase 3).
+## How many tools fit on the hotbar (keys 1..N).
 @export var tool_slots: int = 1
 ## Top speed under full sail (m/s). The wind changes it a bit (see wind.tres).
 @export_range(0.1, 30.0, 0.05) var max_speed: float = 3.0

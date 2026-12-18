@@ -141,6 +141,14 @@ reach_segment={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+tool_area={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+tool_area_shape={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 boat_motion={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)

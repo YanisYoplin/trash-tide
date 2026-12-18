@@ -12,6 +12,9 @@ extends Node3D
 ##             "hands full": whatever you're holding gives a wiggle
 ##
 ## The game rules happen instantly (PlayerControl); the hands are the show.
+## With any other tool (Phase 3), ToolHands takes over: it sets `driven` and
+## poses both arms every frame with drive(), and hangs the tool's prop on a
+## hand (hand_node()).
 ## Positions in this script are in CAMERA space: +X right, +Y up, -Z ahead.
 ## The left hand is the right hand mirrored, so the left arm's numbers are kept
 ## in a mirrored copy of camera space (x flipped) and flipped back at the end.
@@ -84,6 +87,8 @@ var def: HandsDef
 var renderer: TrashRenderer
 ## How fast the view is turning (set by the camera every frame).
 var look_velocity := Vector2.ZERO
+## True while another script (ToolHands) poses the arms.
+var driven: bool = false
 
 var _right := Arm.new()
 var _left := Arm.new()
@@ -224,6 +229,56 @@ func shake() -> void:
 	_shake = 1.0
 
 
+## Phase 3 tools: pose both arms directly (camera space, right-hand numbers
+## for the right arm; the left wrist is given in normal camera space too).
+## `up` = 0: "palm down" means the camera's down, 1: the world's down.
+func drive(right_wrist: Vector3, right_roll: float, right_curl: float, right_up: float,
+		left_wrist: Vector3, left_roll: float, left_curl: float, left_up: float) -> void:
+	_right.wrist = right_wrist
+	_right.roll = right_roll
+	_right.curl = right_curl
+	_right.up_world = right_up
+	_left.wrist = _mirror(left_wrist)
+	_left.roll = left_roll
+	_left.curl = left_curl
+	_left.up_world = left_up
+
+
+## Hand over the arms to another script (true) or take them back (false).
+func set_driven(on: bool) -> void:
+	if on == driven:
+		return
+	driven = on
+	if not on:
+		# Ease back to the resting pose from wherever the tool left the arms.
+		_begin(Mode.RETURN, def.return_time)
+
+
+## The hand's node (props hang on it). It's scaled by HandsDef.hand_scale.
+func hand_node(right: bool) -> Node3D:
+	return _right.hand if right else _left.hand
+
+
+## Sway, bob and wiggle added to everything in your hands this frame.
+func view_offset() -> Vector3:
+	return _offset
+
+
+## The piece in your hands: x = type, y = paint job, z = seed, w = size.
+func held_info() -> Vector4:
+	return Vector4(float(_type), _paint, _seed, _scale)
+
+
+## Lets go of whatever you're carrying (switching tools): returns where it
+## was in the world, and the hands go back to resting. (Only while carrying.)
+func let_go() -> Transform3D:
+	var world: Transform3D = global_transform * Transform3D(_piece_xf.basis, _piece_xf.origin + _offset)
+	_piece.visible = false
+	_drop_pending = false
+	_begin(Mode.RETURN, def.return_time)
+	return world
+
+
 # =============================================================================
 # Every frame
 # =============================================================================
@@ -240,6 +295,9 @@ func advance(delta: float) -> void:
 	_t += delta
 	_refresh_frame()
 	_update_offset(delta)
+	if driven:
+		_apply()
+		return
 	var u: float = clampf(_t / maxf(_dur, 0.0001), 0.0, 1.0)
 	match _mode:
 		Mode.IDLE:

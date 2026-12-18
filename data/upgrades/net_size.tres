@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_j7iqe"]
+
+[resource]
+script = ExtResource("1_j7iqe")
+id = &"net_size"
+display_name = "Wider Net"
+description = "A bigger hoop: a wider circle and more pieces per scoop."
+icon = &"net"
+category = 0
+base_cost = 500.0
+growth = 1.32
+stat = &"net_size"
+values = PackedFloat32Array()
+value_start = 1.0
+value_step = 0.1
+stat_label = "Net"
+value_decimals = 1
+as_multiplier = true
+requires = &"scoop_net"

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Resource" path="res://data/tools/claw_crane.tres" id="1_tkuqm"]
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="2_a34xe"]
+
+[resource]
+script = ExtResource("2_a34xe")
+id = &"claw_crane"
+display_name = "Claw Crane"
+description = "A deck crane that drops big clumps straight into the Recycler."
+icon = &"crane"
+category = 0
+base_cost = 4500.0
+max_level = 1
+values = PackedFloat32Array()
+grants_tool = ExtResource("1_tkuqm")
+requires_boat_tier = 2

@@ -4,6 +4,7 @@
 
 [resource]
 script = ExtResource("1_ll826")
+is_metal = true
 id = &"shopping_cart"
 display_name = "Shopping Cart"
 value = 25.0

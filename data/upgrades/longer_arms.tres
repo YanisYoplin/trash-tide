@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_bewbj"]
+
+[resource]
+script = ExtResource("1_bewbj")
+id = &"longer_arms"
+display_name = "Longer Arms"
+description = "Stretchier arms: every tool reaches further from the boat."
+icon = &"arms"
+category = 0
+base_cost = 90.0
+growth = 1.35
+max_level = 8
+stat = &"reach_bonus"
+values = PackedFloat32Array()
+value_step = 0.25
+stat_label = "Extra reach"
+value_suffix = " m"
+value_decimals = 2

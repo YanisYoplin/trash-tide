@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_cswtg"]
+
+[resource]
+script = ExtResource("1_cswtg")
+id = &"premium_sorting"
+display_name = "Premium Sorting"
+description = "Sort the good stuff out first: more coins for every piece."
+icon = &"coins"
+category = 2
+base_cost = 250.0
+growth = 1.33
+max_level = 12
+stat = &"recycler_value"
+values = PackedFloat32Array()
+value_start = 1.0
+value_step = 0.15
+stat_label = "Value"
+value_decimals = 2
+as_multiplier = true

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_np0gy"]
+
+[resource]
+script = ExtResource("1_np0gy")
+id = &"quick_hands"
+display_name = "Quick Hands"
+description = "Less waiting between grabs, for every tool."
+icon = &"quick"
+category = 0
+base_cost = 140.0
+growth = 1.33
+max_level = 8
+stat = &"cooldown_mult"
+values = PackedFloat32Array(1, 0.9, 0.82, 0.75, 0.69, 0.64, 0.6, 0.57, 0.54)
+stat_label = "Wait between grabs"
+as_percent = true

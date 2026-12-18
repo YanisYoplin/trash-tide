@@ -48,7 +48,7 @@ signal hold_changed(held: int, capacity: int)
 signal action_refused(reason: StringName, world_position: Vector3)
 ## The recycler finished one piece and paid out (coins pop out of its chute).
 @warning_ignore("unused_signal")
-signal piece_recycled(type_index: int, coins: float, world_position: Vector3)
+signal piece_recycled(type_index: int, coins: float, world_position: Vector3, combo: float)
 ## Someone grabbed a jackpot piece (the golden duck)!
 @warning_ignore("unused_signal")
 signal jackpot_found(type_index: int, world_position: Vector3)
@@ -58,6 +58,29 @@ signal aim_changed(kind: StringName)
 ## The mouse started (true) or stopped (false) steering the first-person view.
 @warning_ignore("unused_signal")
 signal look_captured(captured: bool)
+
+# --- Shop, tools and combos (Phase 3) -------------------------------------------
+## You bought `levels` levels of an upgrade for `cost` coins.
+@warning_ignore("unused_signal")
+signal upgrade_purchased(upgrade: UpgradeDef, levels: int, cost: float)
+## The tool in your hands changed (hotbar slot `slot`).
+@warning_ignore("unused_signal")
+signal tool_changed(tool: ToolDef, slot: int)
+## The hotbar changed (a new tool, a new boat with more slots, a swap).
+@warning_ignore("unused_signal")
+signal hotbar_changed()
+## The combo multiplier went up (x1.0 .. x3.0).
+@warning_ignore("unused_signal")
+signal combo_changed(multiplier: float)
+## The combo ran out; `best` is the multiplier it reached.
+@warning_ignore("unused_signal")
+signal combo_ended(best: float)
+## The shop opened (true) or closed (false).
+@warning_ignore("unused_signal")
+signal shop_toggled(open: bool)
+## A new boat is on its way: the "NEW BOAT!" show starts (and ends).
+@warning_ignore("unused_signal")
+signal new_boat_show(boat: BoatDef, started: bool)
 
 # --- Stream (Phase 8) -----------------------------------------------------------
 @warning_ignore("unused_signal")

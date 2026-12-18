@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_xi6hl"]
+
+[resource]
+script = ExtResource("1_xi6hl")
+id = &"bigger_hopper"
+display_name = "Bigger Hopper"
+description = "More trash can wait inside the Recycler (the conveyor and crane love this)."
+icon = &"hopper"
+category = 2
+base_cost = 400.0
+stat = &"hopper_bonus"
+values = PackedFloat32Array()
+value_step = 3.0
+stat_label = "Hopper"
+value_suffix = " pcs"

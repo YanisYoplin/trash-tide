@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ToolDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ToolDef.gd" id="1_t8rik"]
+
+[resource]
+script = ExtResource("1_t8rik")
+id = &"vacuum_hose"
+display_name = "Vacuum Hose"
+description = "Hold the button: it sucks up everything in a cone in front of you, one piece after another."
+tier = 5
+kind = &"vacuum"
+icon = &"vacuum"
+reach = 0.0
+cooldown = 0.055
+hold_to_use = true
+area = 2
+area_radius = 3.4
+cone_half_angle_deg = 24.0
+size_stat = &"vacuum_size"
+combo_weight = 0.12
+strike_time = 0.0
+recover_time = 0.0

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_xafqo"]
+
+[resource]
+script = ExtResource("1_xafqo")
+description = "Carry more trash before you have to empty it into the Recycler."
+base_cost = 80.0
+growth = 1.35
+max_level = 14
+stat = &"hold_capacity"
+values = PackedFloat32Array(1, 2, 3, 5, 7, 10, 13, 17, 21, 25, 30, 36, 43, 50, 60)
+stat_label = "Hold"
+value_suffix = " pcs"

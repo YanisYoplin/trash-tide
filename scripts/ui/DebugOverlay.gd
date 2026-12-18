@@ -124,7 +124,38 @@ func _refresh_text() -> void:
 			Economy.group_digits(f.remaining), Economy.group_digits(f.removed),
 			Economy.group_digits(f.trash_cells), Economy.format_percent(f.removed, f.total_trash)])
 		trash.stat_dirty_peak = 0
+	_add_pace_lines(lines)
 	_label.text = "\n".join(lines)
+
+
+## Pacing (spec sections 12 + 20): each target from data/pace.tres, its
+## target time, and when it really happened in this run ("--" = not yet;
+## "!" = it's already late).
+func _add_pace_lines(lines: PackedStringArray) -> void:
+	var world := get_tree().get_first_node_in_group(&"world") as World
+	if world == null or world.pace_def == null:
+		return
+	var pace: PaceDef = world.pace_def
+	var now: float = GameState.play_time_seconds
+	var parts: PackedStringArray = []
+	for i: int in mini(pace.target_ids.size(), pace.target_minutes.size()):
+		var target: float = pace.target_minutes[i] * 60.0
+		var label: String = pace.target_labels[i] if i < pace.target_labels.size() else String(pace.target_ids[i])
+		var got: String = "--"
+		if GameState.milestone_times.has(pace.target_ids[i]):
+			var at: float = GameState.milestone_times[pace.target_ids[i]]
+			got = "%s (%s%s)" % [_clock(at), "+" if at >= target else "-", _clock(absf(at - target))]
+		elif now > target:
+			got = "! late"
+		parts.append("%s %s/%s" % [label, _clock(target), got])
+	lines.append("pace  play %s" % _clock(now))
+	for k: int in range(0, parts.size(), 2):
+		lines.append("   " + "    ".join(parts.slice(k, k + 2)))
+
+
+static func _clock(seconds: float) -> String:
+	var s: int = int(seconds)
+	return "%d:%02d" % [floori(seconds / 60.0), s % 60]
 
 
 static func _short(v: float) -> String:

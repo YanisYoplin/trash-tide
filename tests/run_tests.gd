@@ -32,6 +32,12 @@ func _run() -> void:
 	_test_wind()
 	_test_hull_shape()
 	_test_sailing()
+	_test_shop_data()
+	_test_progress()
+	_test_combo()
+	_test_tools()
+	_test_buy_flow()
+	_test_boat_models()
 	print("\n%d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -440,10 +446,10 @@ func _test_economy() -> void:
 	fridge.value = 50.0
 	var rusty := RecyclerDef.new()
 	rusty.value_multiplier = 1.0
-	_check(Economy.coins_for_piece(bottle, rusty) == 1.0, "a bottle pays 1 coin")
-	_check(Economy.coins_for_piece(fridge, rusty, 2.0, 1.5) == 150.0, "value x recycler x skills x combo")
+	_check(Economy.coins_for_piece(bottle, rusty.value_multiplier) == 1.0, "a bottle pays 1 coin")
+	_check(Economy.coins_for_piece(fridge, rusty.value_multiplier, 2.0, 1.5) == 150.0, "value x recycler x skills x combo")
 	rusty.value_multiplier = 3.0
-	_check(Economy.coins_for_piece(fridge, rusty) == 150.0, "recycler multiplier applies")
+	_check(Economy.coins_for_piece(fridge, rusty.value_multiplier) == 150.0, "recycler multiplier applies")
 	_check(is_equal_approx(Economy.upgrade_cost(10.0, 1.15, 2), 13.225), "upgrade cost = base x growth^level")
 	var cases: Dictionary[float, String] = {
 		0.0: "0", 7.9: "7", 999.0: "999", 1234.0: "1,234", 9999.0: "9,999", 12345.0: "12.3K",
@@ -541,9 +547,9 @@ func _test_first_person_data() -> void:
 		return
 	_check(fp.pitch_min < fp.pitch_default and fp.pitch_default < fp.pitch_max, "starting pitch is inside the limits")
 	_check(fp.eye_height > 0.8 and fp.near_clip > 0.0 and fp.near_clip < 0.1, "eye height and near clip make sense")
-	_check(absf(fp.stand_position.x) < boat.hull_half_width and absf(fp.stand_position.z) < boat.hull_half_length,
+	_check(absf(boat.stand_position.x) < boat.hull_half_width and absf(boat.stand_position.z) < boat.hull_half_length,
 			"you stand inside the boat")
-	var eye: Vector3 = fp.stand_position + Vector3(0.0, fp.eye_height, 0.0)
+	var eye: Vector3 = boat.stand_position + Vector3(0.0, fp.eye_height, 0.0)
 	var hopper: Vector3 = boat.recycler_mount + RecyclerModels.RUSTY_HOPPER_TOP
 	_check(eye.distance_to(hopper) + fp.lean_distance < fp.interact_distance,
 			"the Recycler is within arm's length of your eyes (%.2f m)" % eye.distance_to(hopper))
@@ -833,3 +839,252 @@ func _test_sailing() -> void:
 func _sail(boat: Node3D, seconds: float, dt: float) -> void:
 	for _i: int in int(seconds / dt):
 		boat.call(&"sail_step", dt)
+
+
+# -----------------------------------------------------------------------------
+# Phase 3: shop, tools, combos, boats
+# -----------------------------------------------------------------------------
+
+const KNOWN_ICONS: Array[StringName] = [&"hands", &"stick", &"net", &"crane", &"magnet", &"vacuum",
+	&"pockets", &"arms", &"quick", &"gears", &"coins", &"hopper", &"sail", &"boat", &"belt", &"lock"]
+const KNOWN_KINDS: Array[StringName] = [&"hands", &"stick", &"net", &"crane", &"magnet", &"vacuum"]
+
+
+func _test_shop_data() -> void:
+	print("\n[shop data]")
+	var shop := load("res://data/shop.tres") as ShopDef
+	_check(shop != null and shop.upgrades.size() >= 15, "shop.tres loads with %d upgrades" % (shop.upgrades.size() if shop else 0))
+	if shop == null:
+		return
+	_check(shop.starting_tool != null and shop.starting_tool.kind == &"hands", "you start with bare hands")
+	_check(shop.starting_boat != null and shop.starting_boat.tier == 1, "you start on the tier 1 boat")
+	var ids: Dictionary[StringName, bool] = {}
+	var all_ok: bool = true
+	var tabs: Array[int] = [0, 0, 0, 0, 0]
+	for u: UpgradeDef in shop.upgrades:
+		var ok: bool = not ids.has(u.id) and u.base_cost > 0.0 and u.max_level >= 1 \
+				and KNOWN_ICONS.has(u.icon) and u.display_name != "" and u.description != ""
+		if u.requires != &"":
+			ok = ok and shop.find(u.requires) != null
+		if u.grants_tool != null:
+			ok = ok and u.max_level == 1 and KNOWN_KINDS.has(u.grants_tool.kind)
+		if u.grants_boat != null:
+			ok = ok and u.max_level == 1 and u.grants_boat.tier >= 2
+		if not u.is_one_time():
+			ok = ok and u.stat != &"" and u.value_at(u.max_level) != u.value_at(0)
+		if not ok:
+			printerr("    bad upgrade: %s" % u.id)
+		all_ok = all_ok and ok
+		ids[u.id] = true
+		tabs[int(u.category)] += 1
+	_check(all_ok, "every upgrade has a unique id, price, icon, text and a real effect")
+	_check(not tabs.has(0), "all five shop tabs have something in them %s" % [tabs])
+	var tools: Array[StringName] = []
+	for u: UpgradeDef in shop.upgrades:
+		if u.grants_tool != null:
+			tools.append(u.grants_tool.kind)
+	_check(tools.has(&"stick") and tools.has(&"net") and tools.has(&"crane") and tools.has(&"magnet") and tools.has(&"vacuum"),
+			"tools 1-5 are for sale (stick, net, crane, magnet, vacuum)")
+	var skiff := load("res://data/boats/fishing_skiff.tres") as BoatDef
+	var trawler := load("res://data/boats/trawler.tres") as BoatDef
+	var dinghy: BoatDef = shop.starting_boat
+	_check(skiff.tier == 2 and trawler.tier == 3, "the skiff is tier 2, the trawler tier 3")
+	_check(dinghy.tool_slots == 1 and skiff.tool_slots == 2 and trawler.tool_slots == 3, "tool slots 1 / 2 / 3")
+	_check(skiff.has_crane_mount and trawler.has_crane_mount and not dinghy.has_crane_mount, "bigger boats have a crane mount")
+	_check(dinghy.max_speed < skiff.max_speed and skiff.max_speed < trawler.max_speed, "each boat is faster")
+	_check(dinghy.camera_zoom < skiff.camera_zoom and skiff.camera_zoom < trawler.camera_zoom, "the camera pulls back for bigger boats")
+	_check(dinghy.waterline_half_width < skiff.waterline_half_width and skiff.waterline_half_width < trawler.waterline_half_width,
+			"bigger hulls need wider lanes")
+	var pace := load("res://data/pace.tres") as PaceDef
+	var pace_ok: bool = pace != null and pace.target_ids.size() == pace.target_minutes.size() \
+			and pace.target_ids.size() == pace.target_labels.size()
+	if pace_ok:
+		for i: int in pace.target_ids.size():
+			pace_ok = pace_ok and (pace.target_ids[i] == &"first_sail" or shop.find(pace.target_ids[i]) != null)
+			if i > 0:
+				pace_ok = pace_ok and pace.target_minutes[i] >= pace.target_minutes[i - 1]
+	_check(pace_ok, "pace.tres: every target is a real upgrade (or first_sail), in time order")
+
+
+func _test_progress() -> void:
+	print("\n[progress]")
+	var shop := load("res://data/shop.tres") as ShopDef
+	var p := Progress.new(shop)
+	_check(p.slots.size() == 1 and p.active_tool() == shop.starting_tool and p.boat_tier() == 1,
+			"a new game: one slot, bare hands, the dinghy")
+	var pockets: UpgradeDef = shop.find(&"bigger_pockets")
+	_check(is_equal_approx(Progress.price(pockets, 0, 1, 1.0), pockets.base_cost), "level 1 costs the base price")
+	var three: float = pockets.base_cost * (1.0 + pockets.growth + pockets.growth * pockets.growth)
+	_check(absf(Progress.price(pockets, 0, 3, 1.0) - three) < 0.01, "3 levels cost base x (1 + g + g^2)")
+	_check(is_equal_approx(Progress.price(pockets, 0, 1, 2.0), pockets.base_cost * 0.5), "global pace 2 halves prices")
+	var plan: Vector2 = p.plan(pockets, Progress.BUY_MAX, three + 1.0, 1.0)
+	_check(int(plan.x) == 3 and absf(plan.y - three) < 0.01, "MAX buys as many levels as you can afford (3)")
+	_check(int(p.plan(pockets, 10, three + 1.0, 1.0).x) == 3, "x10 with money for 3 buys 3")
+	var poor: Vector2 = p.plan(pockets, 1, 1.0, 1.0)
+	_check(poor.x == 0.0 and is_equal_approx(poor.y, pockets.base_cost), "too poor: buys nothing, shows the price")
+	p.apply(pockets, 3)
+	_check(int(p.stat(Progress.HOLD_CAPACITY, 1.0)) == int(pockets.value_at(3)), "Bigger Pockets 3 sets the hold to %d" % int(pockets.value_at(3)))
+	var crane: UpgradeDef = shop.find(&"claw_crane")
+	_check(not p.is_unlocked(crane, 0.0) and p.lock_reason(crane, 0.0).contains("boat"),
+			"the Claw Crane needs a bigger boat ('%s')" % p.lock_reason(crane, 0.0))
+	var net: UpgradeDef = shop.find(&"scoop_net")
+	p.apply(net, 1)
+	_check(p.owns_tool(&"scoop_net") and p.active_tool().id == &"scoop_net" and p.slots.size() == 1,
+			"on the dinghy the new net takes the only slot")
+	_check(p.owns_tool(shop.starting_tool.id), "...but you still own your bare hands")
+	p.apply(shop.find(&"fishing_skiff"), 1)
+	_check(p.boat_tier() == 2 and p.slots.size() == 2 and p.slot_of(shop.starting_tool.id) == 1,
+			"the skiff adds a slot, and your hands fill it")
+	_check(p.is_unlocked(crane, 0.0), "on the skiff the Claw Crane unlocks")
+	p.apply(crane, 1)
+	_check(p.slot_of(&"claw_crane") >= 0 and p.slot_of(&"scoop_net") >= 0 and p.slot_of(shop.starting_tool.id) < 0,
+			"a full hotbar: the crane replaces the weakest tool (hands), the net stays")
+	_check(p.active_tool().id == &"claw_crane", "...and the new tool is in your hands")
+	_check(p.select_slot(p.slot_of(&"scoop_net")) and p.active_tool().id == &"scoop_net", "number keys switch tools")
+	_check(not p.select_slot(5), "a slot you don't have does nothing")
+	p.equip(shop.starting_tool, 0)
+	_check(p.slots[0] == shop.starting_tool and p.active_slot == 0, "re-equipping from the shop puts a tool back")
+	_check(not p.is_unlocked(shop.find(&"fishing_skiff"), 0.0), "you can't buy the boat you already have")
+	var magnet: UpgradeDef = shop.find(&"magnet_strength")
+	_check(p.lock_reason(magnet, 0.0).begins_with("Needs"), "size upgrades wait for their tool")
+
+
+func _test_combo() -> void:
+	print("\n[combo]")
+	var b := load("res://data/balance.tres") as BalanceDef
+	var c := Combo.new(b)
+	_check(c.multiplier() == 1.0 and not c.is_active(), "no combo at the start (x1.0)")
+	c.add(1.0)
+	c.add(1.0)
+	_check(is_equal_approx(c.multiplier(), 1.0 + 2.0 * b.combo_step), "two quick grabs: x%.1f" % c.multiplier())
+	c.add(1000.0)
+	_check(is_equal_approx(c.multiplier(), b.combo_max), "it tops out at x%.1f" % b.combo_max)
+	_check(not c.tick(b.combo_window * 0.5) and c.is_active(), "half the window later it's still going")
+	c.add(0.5)
+	_check(not c.tick(b.combo_window * 0.9), "a grab refills the window")
+	_check(c.tick(b.combo_window * 0.2) and c.multiplier() == 1.0, "wait too long and it drops back to x1.0")
+	_check(is_equal_approx(c.best, b.combo_max), "the best combo is remembered")
+
+
+func _test_tools() -> void:
+	print("\n[tools]")
+	var b := load("res://data/balance.tres") as BalanceDef
+	var shop := load("res://data/shop.tres") as ShopDef
+	var p := Progress.new(shop)
+	var field := TrashField.new()
+	field.generate(b)
+	var kinds: Dictionary[StringName, String] = {
+		&"hands": "Hands", &"stick": "GrabberStick", &"net": "ScoopNet", &"crane": "ClawCrane",
+		&"magnet": "MagnetPulse", &"vacuum": "VacuumHose",
+	}
+	var made_ok: bool = true
+	var defs: Dictionary[StringName, ToolDef] = {&"hands": shop.starting_tool}
+	for u: UpgradeDef in shop.upgrades:
+		if u.grants_tool != null:
+			defs[u.grants_tool.kind] = u.grants_tool
+	for k: StringName in defs:
+		var t := CleanupTool.create(defs[k], p)
+		made_ok = made_ok and t != null and (t.get_script() as Script).get_global_name() == StringName(kinds[k])
+	_check(made_ok, "each tool kind makes its own tool")
+	# Find a busy spot of water to test on.
+	var spot := Vector2.ZERO
+	var probe: Array[Vector2i] = []
+	for r: float in [6.0, 10.0, 16.0, 24.0]:
+		if field.gather_capsule(Vector4(r, 0.0, r, 0.0), 1.0, 20, -1, probe) >= 20:
+			spot = Vector2(r, 0.0)
+			break
+	_check(spot != Vector2.ZERO, "found a trashy spot at %s" % spot)
+	var out: Array[Vector2i] = []
+	var net := CleanupTool.create(defs[&"net"], p)
+	var n: int = net.targets(field, Vector2i(-1, -1), spot, Vector2.ZERO, Vector2.RIGHT, 99, out)
+	var inside: bool = true
+	for t: Vector2i in out:
+		inside = inside and field.slot_position(t.x, t.y).distance_to(spot) <= net.area_radius() + 1e-3
+	_check(n > 1 and n <= net.max_pieces() and inside, "the net scoops %d pieces, all inside its circle" % n)
+	_check(net.targets(field, Vector2i(-1, -1), spot, Vector2.ZERO, Vector2.RIGHT, 2, out) == 2, "...but never more than the hold has room for")
+	var magnet := CleanupTool.create(defs[&"magnet"], p)
+	# Some stretches of sea are all plastic: find one with metal in it first.
+	var metal_spot := Vector2.INF
+	for k: int in 64:
+		var a: float = float(k) * 0.7
+		var s := Vector2(cos(a), sin(a)) * (6.0 + float(k))
+		if field.gather_capsule(Vector4(s.x, s.y, s.x, s.y), magnet.area_radius(), 4, field.metal_mask(), probe) >= 4:
+			metal_spot = s
+			break
+	n = magnet.targets(field, Vector2i(-1, -1), metal_spot, Vector2.ZERO, Vector2.RIGHT, 99, out) if metal_spot.is_finite() else 0
+	var metal: bool = true
+	for t: Vector2i in out:
+		metal = metal and field.types[field.slot_type(t.x, t.y)].is_metal
+	_check(n > 0 and metal, "the magnet pulls only metal (%d pieces)" % n)
+	var vac := CleanupTool.create(defs[&"vacuum"], p)
+	var apex: Vector2 = spot - Vector2(2.0, 0.0)
+	n = vac.targets(field, Vector2i(-1, -1), Vector2.ZERO, apex, Vector2.RIGHT, 99, out)
+	var in_cone: bool = true
+	var half: float = deg_to_rad(defs[&"vacuum"].cone_half_angle_deg)
+	for t: Vector2i in out:
+		var d: Vector2 = field.slot_position(t.x, t.y) - apex
+		in_cone = in_cone and d.length() <= vac.area_radius() + 1e-3 and absf(d.angle_to(Vector2.RIGHT)) <= half + 1e-3
+	_check(n > 0 and in_cone, "the vacuum sucks from its cone, one piece per puff (%d)" % n)
+	# Upgrades change the numbers.
+	var stick := CleanupTool.create(defs[&"stick"], p)
+	var reach0: float = stick.reach()
+	var cool0: float = stick.cooldown()
+	p.apply(shop.find(&"longer_arms"), 2)
+	p.apply(shop.find(&"quick_hands"), 2)
+	p.apply(shop.find(&"net_size"), 3)
+	_check(is_equal_approx(stick.reach(), reach0 + 0.5), "Longer Arms 2: reach %.2f -> %.2f m" % [reach0, stick.reach()])
+	_check(stick.cooldown() < cool0, "Quick Hands: less waiting (%.2f -> %.2f s)" % [cool0, stick.cooldown()])
+	_check(net.area_radius() > defs[&"net"].area_radius and net.max_pieces() > defs[&"net"].pieces_per_action,
+			"a wider net catches more (%d pieces)" % net.max_pieces())
+	stick.start_cooldown()
+	_check(not stick.ready_to_use() and stick.charge() < 0.1, "after a use the tool recharges")
+	stick.tick(10.0)
+	_check(stick.ready_to_use() and is_equal_approx(stick.charge(), 1.0), "...and is ready again")
+
+
+func _test_buy_flow() -> void:
+	print("\n[buying]")
+	var bus: Node = get_root().get_node(^"EventBus")
+	var gs: Node = get_root().get_node(^"GameState")
+	var b := load("res://data/balance.tres") as BalanceDef
+	var shop := load("res://data/shop.tres") as ShopDef
+	gs.call(&"reset_progress", b, shop)
+	var bought: Array[StringName] = []
+	var on_buy := func(u: UpgradeDef, _n: int, _c: float) -> void: bought.append(u.id)
+	bus.connect(&"upgrade_purchased", on_buy)
+	var pockets: UpgradeDef = shop.find(&"bigger_pockets")
+	_check(gs.call(&"buy", pockets, 1) == 0 and bought.is_empty(), "no coins, no sale")
+	gs.call(&"add_coins", pockets.base_cost)
+	_check(gs.call(&"buy", pockets, 1) == 1 and gs.get(&"coins") == 0.0, "with exactly enough: bought, purse empty")
+	_check(gs.get(&"hold_capacity") == int(pockets.value_at(1)), "the hold grows at once (%d)" % gs.get(&"hold_capacity"))
+	_check(bought == [&"bigger_pockets"], "the purchase is announced")
+	_check((gs.get(&"milestone_times") as Dictionary).has(&"bigger_pockets"), "...and noted for the F1 pace line")
+	var crane: UpgradeDef = shop.find(&"claw_crane")
+	gs.call(&"add_coins", 1e9)
+	_check(gs.call(&"buy", crane, 1) == 0, "a locked upgrade can't be bought, even when rich")
+	var tools_changed: Array[StringName] = []
+	var on_tool := func(t: ToolDef, _slot: int) -> void: tools_changed.append(t.id)
+	bus.connect(&"tool_changed", on_tool)
+	_check(gs.call(&"buy", shop.find(&"scoop_net"), 1) == 1 and tools_changed == [&"scoop_net"], "buying a tool puts it in your hands")
+	gs.call(&"grant", shop.find(&"fishing_skiff"), 1)
+	_check(gs.call(&"select_tool", 1) and tools_changed.back() == shop.starting_tool.id, "key 2 picks the second slot")
+	bus.disconnect(&"upgrade_purchased", on_buy)
+	bus.disconnect(&"tool_changed", on_tool)
+	gs.call(&"reset_progress", b, shop)
+	_check(gs.get(&"coins") == 0.0 and (gs.get(&"milestone_times") as Dictionary).is_empty(), "a new game forgets it all")
+
+
+func _test_boat_models() -> void:
+	print("\n[boat models]")
+	for path: String in ["res://data/boats/leaky_dinghy.tres", "res://data/boats/fishing_skiff.tres", "res://data/boats/trawler.tres"]:
+		var d := load(path) as BoatDef
+		var parts: BoatModels.Parts = BoatModels.build(d.model_builder)
+		var ok: bool = parts.hull != null and parts.hull.get_surface_count() > 0 and parts.boom != null \
+				and parts.pennant != null and parts.rudder != null
+		_check(ok, "%s builds (hull %d vertices)" % [d.display_name,
+				parts.hull.surface_get_array_len(0) if ok else 0])
+		var foot: PackedVector2Array = HullShape.footprint(d)
+		var inside: bool = true
+		for v: Vector3 in [d.recycler_mount, d.hold_pile_center, d.stand_position, d.conveyor_start, d.conveyor_end]:
+			inside = inside and absf(v.x) < d.waterline_half_width + 0.2 and absf(v.z - d.waterline_center_offset) < d.waterline_half_length + 0.2
+		_check(foot.size() > 8 and inside, "%s: recycler, pile, helm and belt are all on deck" % d.display_name)

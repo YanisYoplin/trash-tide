@@ -24,13 +24,13 @@ var _types := PackedInt32Array()
 var _paints := PackedFloat32Array()
 var _seeds := PackedFloat32Array()
 var _scales := PackedFloat32Array()
+var _combos := PackedFloat32Array()
 var _bounce := PackedFloat32Array()
 
 
 func setup(trash_renderer: TrashRenderer, boat_def: BoatDef) -> void:
 	renderer = trash_renderer
-	center = boat_def.hold_pile_center
-	radius = boat_def.hold_pile_radius
+	set_boat(boat_def)
 	for i: int in MAX_SHOWN:
 		var mi: MeshInstance3D = renderer.make_loose_piece(0)
 		mi.name = "Held%d" % i
@@ -40,6 +40,13 @@ func setup(trash_renderer: TrashRenderer, boat_def: BoatDef) -> void:
 		_pieces.append(mi)
 	_bounce.resize(MAX_SHOWN)
 	_bounce.fill(1.0)
+
+
+## A new boat: the pile moves to its deck (Phase 3).
+func set_boat(boat_def: BoatDef) -> void:
+	center = boat_def.hold_pile_center
+	radius = boat_def.hold_pile_radius
+	_relayout()
 
 
 func count() -> int:
@@ -62,9 +69,11 @@ func slot_world(i: int) -> Vector3:
 
 
 ## Shows a freshly landed piece on deck.
-func add_piece(type_index: int, paint: float, seed_value: float, piece_scale: float) -> void:
+func add_piece(type_index: int, paint: float, seed_value: float, piece_scale: float,
+		combo: float = 1.0) -> void:
 	var i: int = _types.size()
 	_types.append(type_index)
+	_combos.append(combo)
 	_paints.append(paint)
 	_seeds.append(seed_value)
 	_scales.append(piece_scale)
@@ -85,12 +94,47 @@ func piece_info(i: int) -> Vector4:
 	return Vector4(float(_types[i]), _paints[i], _seeds[i], _scales[i])
 
 
+## The combo multiplier piece i was grabbed at.
+func piece_combo(i: int) -> float:
+	return _combos[i]
+
+
+## Takes the oldest piece off the heap (the conveyor carried it away); the
+## rest shuffle down to fill the gap.
+func remove_first() -> void:
+	if _types.is_empty():
+		return
+	_types.remove_at(0)
+	_paints.remove_at(0)
+	_seeds.remove_at(0)
+	_scales.remove_at(0)
+	_combos.remove_at(0)
+	_relayout()
+
+
+## Re-dresses every shown piece from the lists (after a removal or a new boat).
+func _relayout() -> void:
+	for i: int in _pieces.size():
+		var mi: MeshInstance3D = _pieces[i]
+		if i >= _types.size():
+			mi.visible = false
+			continue
+		renderer.dress_loose_piece(mi, _types[i], int(_paints[i]), _seeds[i])
+		mi.position = slot_local(i)
+		mi.rotation = Vector3(0.0, _seeds[i] * TAU, 0.0)
+		mi.scale = Vector3.ONE * _scales[i] * PILE_SCALE
+		mi.visible = true
+		mi.reset_physics_interpolation()
+		_bounce[i] = 1.0
+
+
 ## Empties the heap (the pieces are flying to the recycler now).
 func clear() -> void:
 	_types.clear()
 	_paints.clear()
 	_seeds.clear()
 	_scales.clear()
+	_combos.clear()
 	for mi: MeshInstance3D in _pieces:
 		mi.visible = false
 

@@ -25,6 +25,16 @@ extends Node
 ##   --sail             clear a lane, sail down it (first person, then V to the
 ##                      camera behind), turn, bump the end, show a flapping sail;
 ##                      saves sail_00.png ... and prints what happened
+##   --coins=N          start with N coins (Phase 3)
+##   --buy=ID[:LV],...  get shop upgrades for free first (e.g. scoop_net,conveyor_belt,
+##                      bigger_pockets:5); tools land on the hotbar, boats swap in
+##                      (the NEW BOAT! show is skipped)
+##   --shop             open the shop before the screenshots (--shop-tab=N: 0 = Tools
+##                      ... 4 = Automation)
+##   --showcase         play the NEW BOAT! show for the next boat and save show_00.png ...
+##   --tools            use every owned tool for real, first person (net, magnet, crane,
+##                      vacuum...), then let the conveyor work; saves tool_NN_*.png and
+##                      prints what each one took (combine with --buy=...)
 ## The game quits by itself when done. Dev runs never grab the mouse.
 
 const WARMUP_FRAMES: int = 150
@@ -43,6 +53,12 @@ var _third_person: bool = false
 var _sail: bool = false
 var _bench_sailing: bool = false
 var _show_cheats: bool = false
+var _coins: float = 0.0
+var _buys: PackedStringArray = []
+var _show_shop: bool = false
+var _shop_tab: int = 0
+var _showcase: bool = false
+var _tools: bool = false
 var _auto_index: int = 0
 var _world: World
 
@@ -90,6 +106,19 @@ func _parse_args() -> void:
 			_bench_sailing = true
 		elif arg == "--cheats":
 			_show_cheats = true
+		elif arg.begins_with("--coins="):
+			_coins = arg.trim_prefix("--coins=").to_float()
+		elif arg.begins_with("--buy="):
+			_buys = arg.trim_prefix("--buy=").split(",", false)
+		elif arg == "--shop":
+			_show_shop = true
+		elif arg.begins_with("--shop-tab="):
+			_show_shop = true
+			_shop_tab = arg.trim_prefix("--shop-tab=").to_int()
+		elif arg == "--showcase":
+			_showcase = true
+		elif arg == "--tools":
+			_tools = true
 		elif arg.begins_with("--tweak="):
 			tweaks.append(arg.trim_prefix("--tweak="))
 	_apply_tweaks(tweaks)
@@ -136,6 +165,14 @@ func _run() -> void:
 		if overlay != null:
 			overlay.visible = true
 	await _frames(WARMUP_FRAMES)
+	await _apply_buys()
+	if _coins > 0.0:
+		GameState.add_coins(_coins)
+	if _showcase and _out_dir != "":
+		await _run_showcase()
+	if _show_shop:
+		_world.shop_screen.show_tab(_shop_tab)
+		_world.shop_screen.open()
 	if _show_menu:
 		var menu: Node = get_tree().root.find_child("SettingsMenu", true, false)
 		if menu != null and menu.has_method(&"open"):
@@ -158,6 +195,8 @@ func _run() -> void:
 			await _run_autoplay_overview()
 		else:
 			await _run_autoplay()
+	if _tools and _out_dir != "":
+		await _run_tools()
 	if _sail and _out_dir != "":
 		await _run_sail()
 	if _bench_seconds > 0.0:
@@ -166,6 +205,108 @@ func _run() -> void:
 			_start_circling()
 		await _bench()
 	get_tree().quit()
+
+
+## --buy: free upgrades. Boats swap straight in (no show) so screenshots are calm.
+func _apply_buys() -> void:
+	for item: String in _buys:
+		var bits: PackedStringArray = item.split(":")
+		var u: UpgradeDef = _world.shop.find(StringName(bits[0]))
+		if u == null:
+			push_warning("[DevCapture] no upgrade '%s'" % bits[0])
+			continue
+		GameState.grant(u, bits[1].to_int() if bits.size() > 1 else 1)
+		if u.grants_boat != null:
+			await _frames(2)
+			_world.showcase.skip()
+	await _frames(SETTLE_FRAMES)
+
+
+## --tools: every tool you own, used for real through the same buttons a player
+## presses (first person), then the conveyor gets a few seconds to work.
+func _run_tools() -> void:
+	var w: World = _world
+	var shown: int = 0
+	_view(Vector3(w.first_person_def.yaw_default, w.first_person_def.pitch_default, -1.0))
+	for t: ToolDef in GameState.progress.owned_tools.duplicate():
+		if t.kind == &"hands":
+			continue
+		GameState.equip_tool(t, 0)
+		await _seconds(0.9)
+		var used := CleanupTool.create(t, GameState.progress)
+		# (The vacuum has no arm reach: it sucks from a cone in front of the nozzle.)
+		var reach: float = maxf(used.reach(), used.area_radius() * 0.6)
+		var target: Vector2i = _nearest_piece(reach * 0.8, 0.0)
+		if t.metal_only:
+			target = _nearest_metal(reach * 0.8)
+		if target.x < 0:
+			print("[DevCapture] tools: %s: nothing in reach" % t.display_name)
+			continue
+		await _look_at_piece(target)
+		var removed: int = w.field.removed
+		var hold_before: int = GameState.hold.size()
+		_save("tool_%02d_%s_aim.png" % [shown, t.id])
+		if t.hold_to_use:
+			var press := InputEventAction.new()
+			press.action = &"grab"
+			press.pressed = true
+			Input.parse_input_event(press)
+			await _seconds(0.6)
+			_save("tool_%02d_%s_use.png" % [shown, t.id])
+			await _seconds(0.9)
+			var release := InputEventAction.new()
+			release.action = &"grab"
+			release.pressed = false
+			Input.parse_input_event(release)
+		else:
+			await _tap(&"grab")
+			await _seconds(t.strike_time * 0.8)
+			_save("tool_%02d_%s_use.png" % [shown, t.id])
+			await _seconds(t.strike_time * 0.4 + t.recover_time * 0.6)
+			_save("tool_%02d_%s_after.png" % [shown, t.id])
+			await _seconds(t.recover_time * 0.6)
+		print("[DevCapture] tools: %s took %d pieces (hold %d -> %d, combo x%.1f)" % [
+				t.display_name, w.field.removed - removed, hold_before, GameState.hold.size(),
+				GameState.combo.multiplier()])
+		shown += 1
+	# The conveyor carries the deck pile into the Recycler by itself.
+	var held: int = GameState.hold.size()
+	var coins: float = GameState.coins
+	await _seconds(3.0)
+	_save("tool_%02d_conveyor.png" % shown)
+	print("[DevCapture] tools: conveyor: hold %d -> %d in 3 s, coins %.0f -> %.0f" % [
+			held, GameState.hold.size(), coins, GameState.coins])
+
+
+func _nearest_metal(max_dist: float) -> Vector2i:
+	var f: TrashField = _world.field
+	var found: Array[Vector2i] = []
+	var seg: Vector4 = _world.player_control.reach_segment()
+	var hull_r: float = _world.player_control.boat.boat_def.waterline_half_width
+	f.gather_capsule(seg, hull_r + max_dist, 1, f.metal_mask(), found)
+	return found[0] if not found.is_empty() else Vector2i(-1, -1)
+
+
+## --showcase: the NEW BOAT! show for the next boat, a few frames saved.
+func _run_showcase() -> void:
+	var next: UpgradeDef = null
+	for u: UpgradeDef in _world.shop.upgrades:
+		if u.grants_boat != null and u.grants_boat.tier == GameState.progress.boat_tier() + 1:
+			next = u
+	if next == null:
+		return
+	GameState.grant(next, 1)
+	var marks: Array[float] = [0.12, 0.45, 0.9, 1.5, 2.05]
+	var started: int = Time.get_ticks_msec()
+	for i: int in marks.size():
+		while float(Time.get_ticks_msec() - started) / 1000.0 < marks[i]:
+			await get_tree().process_frame
+		_save("show_%02d.png" % i)
+	while _world.showcase.is_playing():
+		await get_tree().process_frame
+	await _frames(SETTLE_FRAMES)
+	print("[DevCapture] showcase: boat is now %s, %d tool slots" % [
+			(_world.get_node(^"Boat") as Boat).boat_def.display_name, GameState.progress.slots.size()])
 
 
 ## Switch to a view from --shots.
@@ -236,7 +377,7 @@ func _run_autoplay() -> void:
 	_view(Vector3(w.first_person_def.yaw_default, w.first_person_def.pitch_default, -1.0))
 	await _frames(SETTLE_FRAMES)
 	# 1. Look at the nearest piece: it lifts and glows, the crosshair snaps on.
-	var target: Vector2i = _nearest_piece(w.starting_tool.reach * 0.9, 0.0)
+	var target: Vector2i = _nearest_piece(w.shop.starting_tool.reach * 0.9, 0.0)
 	if target.x < 0:
 		push_warning("[DevCapture] autoplay: nothing within reach.")
 		return
@@ -253,7 +394,7 @@ func _run_autoplay() -> void:
 	_save_auto("carry")
 	print("[DevCapture] autoplay: carrying=%s hold=%d" % [w.hands.is_carrying(), GameState.hold.size()])
 	# 3. Try to grab another one: your hands are full.
-	var other: Vector2i = _nearest_piece(w.starting_tool.reach * 0.9, 0.0)
+	var other: Vector2i = _nearest_piece(w.shop.starting_tool.reach * 0.9, 0.0)
 	if other.x >= 0:
 		await _look_at_piece(other)
 		await _tap(&"grab")
@@ -276,7 +417,7 @@ func _run_autoplay() -> void:
 	await _seconds(0.5)
 	_save_auto("coins")
 	# 6. Something big: both hands hug it aboard, then into the funnel it goes.
-	var big: Vector2i = _nearest_piece(w.starting_tool.reach * 0.95, 0.0, 1)
+	var big: Vector2i = _nearest_piece(w.shop.starting_tool.reach * 0.95, 0.0, 1)
 	if big.x >= 0:
 		await _wait_hands_free()
 		await _look_at_piece(big)
@@ -294,7 +435,7 @@ func _run_autoplay() -> void:
 	else:
 		print("[DevCapture] autoplay: no big piece within reach")
 	# 7. Too far: click a piece outside the circle; the arm falls short.
-	var far: Vector2i = _nearest_piece(9.0, w.starting_tool.reach + 1.0)
+	var far: Vector2i = _nearest_piece(9.0, w.shop.starting_tool.reach + 1.0)
 	if far.x >= 0:
 		await _look_at_piece(far)
 		await _tap(&"grab")
@@ -304,7 +445,7 @@ func _run_autoplay() -> void:
 	# 8. A busy minute: grab, turn, drop, again and again.
 	var cycles: int = 0
 	for i: int in 14:
-		var t: Vector2i = _nearest_piece(w.starting_tool.reach * 0.95, 0.0)
+		var t: Vector2i = _nearest_piece(w.shop.starting_tool.reach * 0.95, 0.0)
 		if t.x < 0:
 			break
 		await _wait_hands_free()
@@ -367,7 +508,7 @@ func _run_autoplay_overview() -> void:
 	var pc: PlayerControl = w.player_control
 	_view(Vector3(25.0, 38.0, 6.5))
 	await _frames(SETTLE_FRAMES)
-	var target: Vector2i = _nearest_piece(w.starting_tool.reach * 0.9, 0.0)
+	var target: Vector2i = _nearest_piece(w.shop.starting_tool.reach * 0.9, 0.0)
 	w.trash_renderer.set_hover(target.x, target.y)
 	await _frames(20)
 	_save_auto("hover")
@@ -377,7 +518,7 @@ func _run_autoplay_overview() -> void:
 	_save_auto("grab_midflight")
 	await _frames(60)
 	_save_auto("grab_landed")
-	pc.grab(_nearest_piece(w.starting_tool.reach * 0.9, 0.0))
+	pc.grab(_nearest_piece(w.shop.starting_tool.reach * 0.9, 0.0))
 	await _frames(10)
 	_save_auto("hold_full")
 	pc.deposit()

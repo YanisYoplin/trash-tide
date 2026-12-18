@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="ShopDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ShopDef.gd" id="1_kstvt"]
+[ext_resource type="Resource" path="res://data/boats/leaky_dinghy.tres" id="2_258o1"]
+[ext_resource type="Resource" path="res://data/tools/bare_hands.tres" id="3_j8f2f"]
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="4_by3hp"]
+[ext_resource type="Resource" path="res://data/upgrades/grabber_stick.tres" id="5_fwcum"]
+[ext_resource type="Resource" path="res://data/upgrades/scoop_net.tres" id="6_cmhhk"]
+[ext_resource type="Resource" path="res://data/upgrades/claw_crane.tres" id="7_1ds5d"]
+[ext_resource type="Resource" path="res://data/upgrades/magnet_pulse.tres" id="8_pns58"]
+[ext_resource type="Resource" path="res://data/upgrades/vacuum_hose.tres" id="9_cx40l"]
+[ext_resource type="Resource" path="res://data/upgrades/longer_arms.tres" id="10_uvnl0"]
+[ext_resource type="Resource" path="res://data/upgrades/quick_hands.tres" id="11_6orxg"]
+[ext_resource type="Resource" path="res://data/upgrades/net_size.tres" id="12_x6c8b"]
+[ext_resource type="Resource" path="res://data/upgrades/claw_size.tres" id="13_oomsm"]
+[ext_resource type="Resource" path="res://data/upgrades/magnet_strength.tres" id="14_qjm2i"]
+[ext_resource type="Resource" path="res://data/upgrades/vacuum_power.tres" id="15_wm11m"]
+[ext_resource type="Resource" path="res://data/upgrades/bigger_pockets.tres" id="16_v3lpx"]
+[ext_resource type="Resource" path="res://data/upgrades/recycler_overclock.tres" id="17_lhl48"]
+[ext_resource type="Resource" path="res://data/upgrades/premium_sorting.tres" id="18_h6uji"]
+[ext_resource type="Resource" path="res://data/upgrades/bigger_hopper.tres" id="19_w2uck"]
+[ext_resource type="Resource" path="res://data/upgrades/bigger_sails.tres" id="20_4y54f"]
+[ext_resource type="Resource" path="res://data/upgrades/fishing_skiff.tres" id="21_bcgtq"]
+[ext_resource type="Resource" path="res://data/upgrades/trawler.tres" id="22_iwpou"]
+[ext_resource type="Resource" path="res://data/upgrades/conveyor_belt.tres" id="23_enina"]
+[ext_resource type="Resource" path="res://data/upgrades/belt_speed.tres" id="24_hauif"]
+
+[resource]
+script = ExtResource("1_kstvt")
+upgrades = Array[ExtResource("4_by3hp")]([ExtResource("5_fwcum"), ExtResource("6_cmhhk"), ExtResource("7_1ds5d"), ExtResource("8_pns58"), ExtResource("9_cx40l"), ExtResource("10_uvnl0"), ExtResource("11_6orxg"), ExtResource("12_x6c8b"), ExtResource("13_oomsm"), ExtResource("14_qjm2i"), ExtResource("15_wm11m"), ExtResource("16_v3lpx"), ExtResource("17_lhl48"), ExtResource("18_h6uji"), ExtResource("19_w2uck"), ExtResource("20_4y54f"), ExtResource("21_bcgtq"), ExtResource("22_iwpou"), ExtResource("23_enina"), ExtResource("24_hauif")])
+starting_tool = ExtResource("3_j8f2f")
+starting_boat = ExtResource("2_258o1")

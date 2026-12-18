@@ -71,3 +71,11 @@ extends Resource
 @export_group("Hold")
 ## How many pieces the boat's hold carries at the very start.
 @export var starting_hold_capacity: int = 1
+
+@export_group("Combo")
+## Grab again within this many seconds to keep your combo going.
+@export var combo_window: float = 3.0
+## Each grab adds this much to the coin multiplier (times the tool's combo weight).
+@export var combo_step: float = 0.1
+## The combo multiplier never goes above this.
+@export var combo_max: float = 3.0

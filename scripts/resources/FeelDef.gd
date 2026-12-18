@@ -27,7 +27,7 @@ extends Resource
 @export var drop_fall_time: float = 0.2
 @export var drop_arc_height: float = 0.04
 ## How many flying pieces can be in the air at once (pool size).
-@export var flying_pool_size: int = 32
+@export var flying_pool_size: int = 96
 
 ## How many times a grabbed piece tumbles head over heels on its way in.
 @export var grab_spin_turns: float = 1.25
@@ -74,3 +74,43 @@ extends Resource
 @export var jackpot_hitstop: float = 0.14
 ## Coin icons thrown for a jackpot.
 @export var jackpot_coins: int = 14
+
+@export_group("Tools (Phase 3)")
+## Seconds between pieces leaving the net (they hop out one after another).
+@export var net_stagger: float = 0.025
+## The magnet's pulse ring: how long it takes to spread out (s).
+@export var magnet_pulse_time: float = 0.55
+## How wide metal pieces spiral on their way to the deck (m).
+@export var magnet_swirl_radius: float = 0.35
+## Turns they spiral.
+@export var magnet_swirl_turns: float = 1.25
+## Magnet flights take this many times longer than a normal grab flight.
+@export var magnet_flight_stretch: float = 1.6
+## Seconds a piece takes to get sucked into the vacuum nozzle.
+@export var vacuum_flight_time: float = 0.3
+## Crane: seconds between pieces dropping from the claw into the hopper.
+@export var crane_drop_stagger: float = 0.04
+## Conveyor: seconds a piece takes to ride the belt into the hopper.
+@export var belt_ride_time: float = 0.6
+
+@export_group("Combo (Phase 3)")
+## Colors of the combo meter as it climbs (x1 .. x3).
+@export var combo_colors: PackedColorArray = PackedColorArray([
+	Color("fff4d8"), Color("ffd23f"), Color("ff9a3c"), Color("ff5a3c"), Color("ff3cac"),
+])
+
+@export_group("NEW BOAT! show (Phase 3)")
+## Seconds the camera circles your new boat.
+@export var show_seconds: float = 2.2
+## How far round the boat the camera travels in that time (degrees).
+@export var show_orbit_degrees: float = 200.0
+## Camera distance from the boat (grows with the boat's camera zoom).
+@export var show_distance: float = 6.5
+## Camera height above the water.
+@export var show_height: float = 2.6
+## Smoke puffs in the "poof" that hides the old boat.
+@export var show_puffs: int = 22
+## Confetti pieces.
+@export var show_confetti: int = 180
+## How far the new boat squashes and springs back when it appears (0..1).
+@export var show_bounce: float = 0.45

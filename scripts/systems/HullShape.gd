@@ -16,6 +16,8 @@ extends RefCounted
 ## Points around the waterline and down the middle of the footprint.
 const OUTLINE_POINTS: int = 24
 const CENTER_SPACING: float = 0.5
+## A new hull clears trash this far past its waterline (m), so it never starts stuck.
+const HULL_CLEAR_MARGIN: float = 0.35
 
 
 ## The footprint (boat space X/Z), pulled in by `BoatDef.footprint_inset`.
@@ -52,6 +54,17 @@ static func reach_segment(d: BoatDef, origin: Vector3, heading: float) -> Vector
 	var a: Vector2 = to_world(Vector2(0.0, d.waterline_center_offset - half), origin.x, origin.z, heading)
 	var b: Vector2 = to_world(Vector2(0.0, d.waterline_center_offset + half), origin.x, origin.z, heading)
 	return Vector4(a.x, a.y, b.x, b.y)
+
+
+## The hull itself as a capsule (same middle line as the reach zone). When you
+## buy a bigger boat, every piece inside it is cleared (and paid for).
+static func hull_segment(d: BoatDef, origin: Vector3, heading: float) -> Vector4:
+	return reach_segment(d, origin, heading)
+
+
+## Radius of that capsule: a little past the waterline so the new hull fits.
+static func hull_clear_radius(d: BoatDef) -> float:
+	return d.waterline_half_width + HULL_CLEAR_MARGIN
 
 
 ## How far a point can be from the reach capsule's middle line and still be

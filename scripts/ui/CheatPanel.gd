@@ -4,8 +4,9 @@ extends CanvasLayer
 ## (running from Godot) or when the game is started with `-- --debug`.
 ##
 ## Phase 2 buttons: coins, clean water around the boat, "+1% cleaned",
-## time speed x1 / x5 / x20 and "boat back to start". Later phases add eco
-## points, unlocks, milestones and a new ocean.
+## time speed x1 / x5 / x20 and "boat back to start". Phase 3 adds a million
+## coins, "next boat" (plays the NEW BOAT! show) and "all tools". Later phases
+## add eco points, milestones and a new ocean.
 
 ## How much "+1%" and "clean around me" clear at most per press.
 const ONE_PERCENT: float = 0.01
@@ -21,6 +22,7 @@ var field: TrashField
 var boat: Boat
 var hud: HUD
 var sailing_fx: SailingFx
+var world: World
 
 var _panel: PanelContainer
 var _speed_label: Label
@@ -31,7 +33,8 @@ static func allowed() -> bool:
 	return OS.is_debug_build() or OS.get_cmdline_user_args().has("--debug")
 
 
-func setup(trash_field: TrashField, the_boat: Boat, the_hud: HUD, fx: SailingFx) -> void:
+func setup(trash_field: TrashField, the_boat: Boat, the_hud: HUD, fx: SailingFx, the_world: World) -> void:
+	world = the_world
 	field = trash_field
 	boat = the_boat
 	hud = the_hud
@@ -65,6 +68,7 @@ func _build() -> void:
 	title.add_theme_color_override(&"font_color", UiTheme.INK)
 	box.add_child(title)
 	_row(box, [["+100 coins", _add_coins.bind(100.0)], ["+10,000 coins", _add_coins.bind(10000.0)]])
+	_row(box, [["+1,000,000 coins", _add_coins.bind(1000000.0)], ["Next boat", _next_boat], ["All tools", _all_tools]])
 	_row(box, [["Clean around boat", _clean_around.bind(SMALL_CLEAN_RADIUS)],
 			["Clean a big area", _clean_around.bind(BIG_CLEAN_RADIUS)]])
 	_row(box, [["+1% cleaned", _clean_percent.bind(ONE_PERCENT)], ["Boat back to start", _back_to_start]])
@@ -92,6 +96,26 @@ func _row(parent: Container, buttons: Array) -> void:
 
 func _add_coins(amount: float) -> void:
 	GameState.add_coins(amount)
+
+
+## Gives you the next bigger boat for free (with the NEW BOAT! show).
+func _next_boat() -> void:
+	var p: Progress = GameState.progress
+	var best: UpgradeDef = null
+	for u: UpgradeDef in p.shop.upgrades:
+		if u.grants_boat == null or u.grants_boat.tier <= p.boat_tier():
+			continue
+		if best == null or u.grants_boat.tier < best.grants_boat.tier:
+			best = u
+	if best != null:
+		GameState.grant(best, 1)
+
+
+## Gives you every tool for free.
+func _all_tools() -> void:
+	for u: UpgradeDef in GameState.progress.shop.upgrades:
+		if u.grants_tool != null and not GameState.progress.owns_tool(u.grants_tool.id):
+			GameState.grant(u, 1)
 
 
 func _clean_around(radius: float) -> void:

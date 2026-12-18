@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Resource" path="res://data/boats/fishing_skiff.tres" id="1_o1xqe"]
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="2_4f2nj"]
+
+[resource]
+script = ExtResource("2_4f2nj")
+id = &"fishing_skiff"
+display_name = "Fishing Skiff"
+description = "A real little work boat: faster, a second tool slot, and a crane mount."
+icon = &"boat"
+category = 3
+base_cost = 5000.0
+max_level = 1
+values = PackedFloat32Array()
+grants_boat = ExtResource("1_o1xqe")

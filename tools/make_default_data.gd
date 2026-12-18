@@ -110,7 +110,267 @@ func _initialize() -> void:
 	# Phase 2: the wind and how sailing looks and feels.
 	_save(WindDef.new(), "res://data/wind.tres")
 	_save(SailingDef.new(), "res://data/sailing.tres")
+	_phase_3()
 	quit()
+
+
+## Phase 3: tools 1-5, boats 2-3, the shop's upgrades, the shop and the pace.
+func _phase_3() -> void:
+	for dir: String in ["res://data/upgrades", "res://data/boats", "res://data/tools"]:
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+	var tools: Dictionary[StringName, ToolDef] = {}
+	tools[&"bare_hands"] = load("res://data/tools/bare_hands.tres") as ToolDef
+	for spec: Dictionary in tool_specs:
+		var path: String = "res://data/tools/%s.tres" % spec["id"]
+		_save(_make(ToolDef.new(), spec), path)
+		tools[spec["id"]] = load(path) as ToolDef
+	var boats: Dictionary[StringName, BoatDef] = {}
+	boats[&"leaky_dinghy"] = load("res://data/boats/leaky_dinghy.tres") as BoatDef
+	for spec: Dictionary in boat_specs:
+		var path: String = "res://data/boats/%s.tres" % spec["boat_id"]
+		_save(_make(BoatDef.new(), spec), path)
+		boats[spec["boat_id"]] = load(path) as BoatDef
+	var shop := ShopDef.new()
+	shop.starting_tool = tools[&"bare_hands"]
+	shop.starting_boat = boats[&"leaky_dinghy"]
+	var upgrades: Array[UpgradeDef] = []
+	for spec: Dictionary in upgrade_specs:
+		var u := UpgradeDef.new()
+		for key: String in spec:
+			if key == "tool":
+				u.grants_tool = tools[spec[key]]
+			elif key == "boat":
+				u.grants_boat = boats[spec[key]]
+			else:
+				u.set(key, spec[key])
+		var path: String = "res://data/upgrades/%s.tres" % spec["id"]
+		_save(u, path)
+		upgrades.append(load(path) as UpgradeDef)
+	shop.upgrades = upgrades
+	_save(shop, "res://data/shop.tres")
+	_save(PaceDef.new(), "res://data/pace.tres")
+
+
+func _make(res: Resource, spec: Dictionary) -> Resource:
+	for key: String in spec:
+		res.set(key, spec[key])
+	return res
+
+
+## Tools 1-5 (spec section 7). Bare Hands (tool 0) uses the ToolDef defaults.
+var tool_specs: Array[Dictionary] = [
+	{
+		"id": &"grabber_stick", "display_name": "Grabber Stick", "tier": 1, "kind": &"stick",
+		"icon": &"stick", "reach": 2.3, "cooldown": 0.18, "strike_time": 0.16, "recover_time": 0.18,
+		"description": "A long pincer on a pole. Reaches further, snaps faster, and flicks the trash onto your deck.",
+	},
+	{
+		"id": &"scoop_net", "display_name": "Scoop Net", "tier": 2, "kind": &"net", "icon": &"net",
+		"reach": 1.8, "area": ToolDef.Area.CIRCLE, "area_radius": 0.7, "pieces_per_action": 8,
+		"cooldown": 0.65, "size_stat": &"net_size", "combo_weight": 0.5, "strike_time": 0.28,
+		"recover_time": 0.32,
+		"description": "Scoops up every piece in a circle where you aim. The first big \"ooh\".",
+	},
+	{
+		"id": &"claw_crane", "display_name": "Claw Crane", "tier": 3, "kind": &"crane", "icon": &"crane",
+		"min_boat_tier": 2, "reach": 3.6, "area": ToolDef.Area.CIRCLE, "area_radius": 1.25,
+		"pieces_per_action": 24, "cooldown": 2.4, "auto_deposit": true, "size_stat": &"crane_size",
+		"combo_weight": 0.25, "strike_time": 0.9, "recover_time": 1.4,
+		"description": "A deck crane drops its claw on a big clump and dumps it straight into the Recycler. Needs a Fishing Skiff or bigger.",
+	},
+	{
+		"id": &"magnet_pulse", "display_name": "Magnet Pulse", "tier": 4, "kind": &"magnet",
+		"icon": &"magnet", "reach": 3.0, "area": ToolDef.Area.CIRCLE, "area_radius": 2.1,
+		"pieces_per_action": 30, "metal_only": true, "cooldown": 1.1, "size_stat": &"magnet_size",
+		"combo_weight": 0.3, "strike_time": 0.24, "recover_time": 0.45,
+		"description": "A big pulse that yanks every bit of METAL in a wide circle: cans, barrels, carts, fridges.",
+	},
+	{
+		"id": &"vacuum_hose", "display_name": "Vacuum Hose", "tier": 5, "kind": &"vacuum",
+		"icon": &"vacuum", "reach": 0.0, "area": ToolDef.Area.CONE, "area_radius": 3.4,
+		"cone_half_angle_deg": 24.0, "cooldown": 0.055, "hold_to_use": true,
+		"size_stat": &"vacuum_size", "combo_weight": 0.12, "strike_time": 0.0, "recover_time": 0.0,
+		"description": "Hold the button: it sucks up everything in a cone in front of you, one piece after another.",
+	},
+]
+
+
+## Boats 2-3 (spec section 9). The Leaky Dinghy uses the BoatDef defaults.
+## Deck spots must match the models in scripts/entities/BoatModels.gd.
+var boat_specs: Array[Dictionary] = [
+	{
+		"boat_id": &"fishing_skiff", "display_name": "Fishing Skiff", "tier": 2,
+		"model_builder": &"fishing_skiff", "hull_half_length": 2.4, "hull_half_width": 1.0,
+		"waterline_half_width": 0.84, "waterline_half_length": 2.3, "waterline_bow_pinch": 0.55,
+		"waterline_center_offset": -0.1, "heave_frequency": 2.8, "tilt_frequency": 2.3,
+		"pitch_scale": 1.05, "roll_scale": 1.15, "max_tilt_deg": 12.0, "idle_rock_deg": 1.0,
+		"recycler_mount": Vector3(0.2, 0.305, 1.2), "hold_pile_center": Vector3(-0.25, 0.095, 0.4),
+		"hold_pile_radius": 0.3, "stand_position": Vector3(-0.3, 0.09, 1.9),
+		"crane_mount": Vector3(0.6, 0.09, 0.55), "has_crane_mount": true,
+		"conveyor_start": Vector3(-0.15, 0.11, 0.62), "conveyor_end": Vector3(0.1, 0.11, 0.97),
+		"camera_zoom": 1.3, "tool_slots": 2, "max_speed": 4.0, "reverse_speed": 1.1,
+		"acceleration": 1.9, "coast_drag": 0.7, "brake": 3.2, "turn_rate_deg": 54.0,
+		"turn_rate_still_deg": 22.0, "turn_full_speed": 1.4, "turn_response": 4.0,
+		"footprint_inset": 0.1,
+	},
+	{
+		"boat_id": &"trawler", "display_name": "Trawler", "tier": 3, "model_builder": &"trawler",
+		"hull_half_length": 3.4, "hull_half_width": 1.36, "waterline_half_width": 1.18,
+		"waterline_half_length": 3.25, "waterline_bow_pinch": 0.5, "waterline_center_offset": -0.1,
+		"heave_frequency": 2.2, "tilt_frequency": 1.9, "pitch_scale": 0.95, "roll_scale": 0.95,
+		"max_tilt_deg": 10.0, "idle_rock_deg": 0.8,
+		"recycler_mount": Vector3(-0.45, 0.335, 1.45), "hold_pile_center": Vector3(0.1, 0.195, -0.15),
+		"hold_pile_radius": 0.42, "stand_position": Vector3(-0.35, 0.42, 2.6),
+		"crane_mount": Vector3(0.8, 0.12, 1.15), "has_crane_mount": true,
+		"conveyor_start": Vector3(-0.1, 0.2, 0.25), "conveyor_end": Vector3(-0.38, 0.14, 1.12),
+		"camera_zoom": 1.65, "tool_slots": 3, "max_speed": 5.2, "reverse_speed": 1.3,
+		"acceleration": 2.0, "coast_drag": 0.75, "brake": 3.4, "turn_rate_deg": 44.0,
+		"turn_rate_still_deg": 18.0, "turn_full_speed": 1.6, "turn_response": 3.4,
+		"keel_grip": 5.5, "footprint_inset": 0.12,
+	},
+]
+
+
+## The shop (spec section 10), in card order. "tool" / "boat" = what it gives
+## you. Prices are tuned with tools/pace_sim.gd to hit the pacing table (§12).
+var upgrade_specs: Array[Dictionary] = [
+	# --- Tools ---
+	{
+		"id": &"grabber_stick", "display_name": "Grabber Stick", "icon": &"stick",
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 150.0, "max_level": 1, "tool": &"grabber_stick",
+		"description": "Longer reach, faster grabs. Your hands will thank you.",
+	},
+	{
+		"id": &"scoop_net", "display_name": "Scoop Net", "icon": &"net",
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 520.0, "max_level": 1, "tool": &"scoop_net",
+		"description": "Grab a whole circle of trash at once.",
+	},
+	{
+		"id": &"claw_crane", "display_name": "Claw Crane", "icon": &"crane",
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 4500.0, "max_level": 1, "tool": &"claw_crane",
+		"requires_boat_tier": 2,
+		"description": "A deck crane that drops big clumps straight into the Recycler.",
+	},
+	{
+		"id": &"magnet_pulse", "display_name": "Magnet Pulse", "icon": &"magnet",
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 15000.0, "max_level": 1, "tool": &"magnet_pulse",
+		"requires": &"claw_crane",
+		"description": "Yank every bit of metal in a wide circle.",
+	},
+	{
+		"id": &"vacuum_hose", "display_name": "Vacuum Hose", "icon": &"vacuum",
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 45000.0, "max_level": 1, "tool": &"vacuum_hose",
+		"requires_boat_tier": 3,
+		"description": "Hold to suck up a whole cone of trash.",
+	},
+	{
+		"id": &"longer_arms", "display_name": "Longer Arms", "icon": &"arms",
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 90.0, "growth": 1.35, "max_level": 8,
+		"stat": &"reach_bonus", "value_start": 0.0, "value_step": 0.25, "stat_label": "Extra reach",
+		"value_suffix": " m", "value_decimals": 2,
+		"description": "Stretchier arms: every tool reaches further from the boat.",
+	},
+	{
+		"id": &"quick_hands", "display_name": "Quick Hands", "icon": &"quick",
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 140.0, "growth": 1.33, "max_level": 8,
+		"stat": &"cooldown_mult",
+		"values": PackedFloat32Array([1.0, 0.9, 0.82, 0.75, 0.69, 0.64, 0.6, 0.57, 0.54]),
+		"stat_label": "Wait between grabs", "as_percent": true,
+		"description": "Less waiting between grabs, for every tool.",
+	},
+	{
+		"id": &"net_size", "display_name": "Wider Net", "icon": &"net",
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 500.0, "growth": 1.32, "max_level": 10,
+		"stat": &"net_size", "value_start": 1.0, "value_step": 0.1, "stat_label": "Net",
+		"as_multiplier": true, "value_decimals": 1, "requires": &"scoop_net",
+		"description": "A bigger hoop: a wider circle and more pieces per scoop.",
+	},
+	{
+		"id": &"claw_size", "display_name": "Bigger Claw", "icon": &"crane",
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 6000.0, "growth": 1.3, "max_level": 10,
+		"stat": &"crane_size", "value_start": 1.0, "value_step": 0.1, "stat_label": "Claw",
+		"as_multiplier": true, "value_decimals": 1, "requires": &"claw_crane",
+		"description": "A bigger claw grabs a bigger clump.",
+	},
+	{
+		"id": &"magnet_strength", "display_name": "Magnet Strength", "icon": &"magnet",
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 9000.0, "growth": 1.3, "max_level": 10,
+		"stat": &"magnet_size", "value_start": 1.0, "value_step": 0.1, "stat_label": "Pulse",
+		"as_multiplier": true, "value_decimals": 1, "requires": &"magnet_pulse",
+		"description": "A stronger pulse pulls metal from further away.",
+	},
+	{
+		"id": &"vacuum_power", "display_name": "Vacuum Power", "icon": &"vacuum",
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 25000.0, "growth": 1.3, "max_level": 10,
+		"stat": &"vacuum_size", "value_start": 1.0, "value_step": 0.1, "stat_label": "Suction",
+		"as_multiplier": true, "value_decimals": 1, "requires": &"vacuum_hose",
+		"description": "A longer, wider cone of suction.",
+	},
+	# --- Hold ---
+	{
+		"id": &"bigger_pockets", "display_name": "Bigger Pockets", "icon": &"pockets",
+		"category": UpgradeDef.Category.HOLD, "base_cost": 80.0, "growth": 1.35, "max_level": 14,
+		"stat": &"hold_capacity",
+		"values": PackedFloat32Array([1, 2, 3, 5, 7, 10, 13, 17, 21, 25, 30, 36, 43, 50, 60]),
+		"stat_label": "Hold", "value_suffix": " pcs",
+		"description": "Carry more trash before you have to empty it into the Recycler.",
+	},
+	# --- Recycler ---
+	{
+		"id": &"recycler_overclock", "display_name": "Recycler Overclock", "icon": &"gears",
+		"category": UpgradeDef.Category.RECYCLER, "base_cost": 300.0, "growth": 1.3, "max_level": 10,
+		"stat": &"recycler_speed", "value_start": 1.0, "value_step": 0.25, "stat_label": "Crunch speed",
+		"as_multiplier": true, "value_decimals": 2,
+		"description": "The Recycler crunches trash faster.",
+	},
+	{
+		"id": &"premium_sorting", "display_name": "Premium Sorting", "icon": &"coins",
+		"category": UpgradeDef.Category.RECYCLER, "base_cost": 250.0, "growth": 1.33, "max_level": 12,
+		"stat": &"recycler_value", "value_start": 1.0, "value_step": 0.15, "stat_label": "Value",
+		"as_multiplier": true, "value_decimals": 2,
+		"description": "Sort the good stuff out first: more coins for every piece.",
+	},
+	{
+		"id": &"bigger_hopper", "display_name": "Bigger Hopper", "icon": &"hopper",
+		"category": UpgradeDef.Category.RECYCLER, "base_cost": 400.0, "growth": 1.3, "max_level": 10,
+		"stat": &"hopper_bonus", "value_start": 0.0, "value_step": 3.0, "stat_label": "Hopper",
+		"value_suffix": " pcs",
+		"description": "More trash can wait inside the Recycler (the conveyor and crane love this).",
+	},
+	# --- Boat ---
+	{
+		"id": &"bigger_sails", "display_name": "Bigger Sails", "icon": &"sail",
+		"category": UpgradeDef.Category.BOAT, "base_cost": 350.0, "growth": 1.32, "max_level": 8,
+		"stat": &"sail_speed", "value_start": 1.0, "value_step": 0.08, "stat_label": "Speed",
+		"as_multiplier": true, "value_decimals": 2,
+		"description": "More canvas: sail faster.",
+	},
+	{
+		"id": &"fishing_skiff", "display_name": "Fishing Skiff", "icon": &"boat",
+		"category": UpgradeDef.Category.BOAT, "base_cost": 5000.0, "max_level": 1, "boat": &"fishing_skiff",
+		"description": "A real little work boat: faster, a second tool slot, and a crane mount.",
+	},
+	{
+		"id": &"trawler", "display_name": "Trawler", "icon": &"boat",
+		"category": UpgradeDef.Category.BOAT, "base_cost": 40000.0, "max_level": 1, "boat": &"trawler",
+		"requires_boat_tier": 2,
+		"description": "A chunky workhorse: faster still, three tool slots. Needs wider lanes!",
+	},
+	# --- Automation ---
+	{
+		"id": &"conveyor_belt", "display_name": "Conveyor Belt", "icon": &"belt",
+		"category": UpgradeDef.Category.AUTOMATION, "base_cost": 3000.0, "max_level": 1,
+		"stat": &"conveyor", "value_start": 0.0, "value_step": 1.0,
+		"description": "Never deposit by hand again: a belt carries your trash pile into the Recycler.",
+	},
+	{
+		"id": &"belt_speed", "display_name": "Belt Speed", "icon": &"belt",
+		"category": UpgradeDef.Category.AUTOMATION, "base_cost": 900.0, "growth": 1.3, "max_level": 10,
+		"stat": &"belt_speed", "value_start": 1.5, "value_step": 0.5, "stat_label": "Belt",
+		"value_suffix": "/s", "value_decimals": 1, "requires": &"conveyor_belt",
+		"description": "The belt carries more pieces per second.",
+	},
+]
 
 
 ## The ten trash types (spec section 4.2), in type-index order. No brands, ever.
@@ -125,7 +385,7 @@ var trash_type_specs: Array[Dictionary] = [
 		"paint_secondary": PackedColorArray([Color("f2564a"), Color("ffd34d"), Color("3fa7e0"), Color("ff8fb0")]),
 	},
 	{
-		"id": &"soda_can", "display_name": "Soda Can", "value": 2.0, "rarity_weight": 22.0,
+		"id": &"soda_can", "is_metal": true, "display_name": "Soda Can", "value": 2.0, "rarity_weight": 22.0,
 		"mesh_builder": &"soda_can", "scale_range": Vector2(0.9, 1.1), "bob_amplitude": 0.02,
 		"bob_speed": 2.6, "tilt_follow": 0.8, "pick_radius": 0.15, "pick_height": 0.03,
 		"crust_color": Color("e8564a"),
@@ -157,7 +417,7 @@ var trash_type_specs: Array[Dictionary] = [
 		"paint_secondary": PackedColorArray([Color("7a4a28"), Color("6a3a2a"), Color("3d5f80"), Color("5a7040")]),
 	},
 	{
-		"id": &"oil_barrel", "display_name": "Oil Barrel", "value": 10.0, "rarity_weight": 5.0,
+		"id": &"oil_barrel", "is_metal": true, "display_name": "Oil Barrel", "value": 10.0, "rarity_weight": 5.0,
 		"mesh_builder": &"oil_barrel", "scale_range": Vector2(0.92, 1.08), "bob_amplitude": 0.04,
 		"bob_speed": 1.4, "tilt_follow": 0.6, "pick_radius": 0.32, "pick_height": 0.06,
 		"crust_color": Color("d8433a"), "is_small": false, "casts_shadow": true, "cache_weight": 3.0,
@@ -174,7 +434,7 @@ var trash_type_specs: Array[Dictionary] = [
 		"paint_secondary": PackedColorArray([Color("f2f2f2"), Color("e8c547"), Color("f2f2f2"), Color("e86a5a")]),
 	},
 	{
-		"id": &"shopping_cart", "display_name": "Shopping Cart", "value": 25.0, "rarity_weight": 1.2,
+		"id": &"shopping_cart", "is_metal": true, "display_name": "Shopping Cart", "value": 25.0, "rarity_weight": 1.2,
 		"mesh_builder": &"shopping_cart", "scale_range": Vector2(0.95, 1.05), "bob_amplitude": 0.03,
 		"bob_speed": 1.2, "tilt_follow": 0.5, "pick_radius": 0.4, "pick_height": 0.12,
 		"crust_color": Color("c3ccd6"), "is_small": false, "casts_shadow": true,
@@ -183,7 +443,7 @@ var trash_type_specs: Array[Dictionary] = [
 		"paint_secondary": PackedColorArray([Color("c3ccd6")]),
 	},
 	{
-		"id": &"fridge", "display_name": "Fridge", "value": 50.0, "rarity_weight": 0.5,
+		"id": &"fridge", "is_metal": true, "display_name": "Fridge", "value": 50.0, "rarity_weight": 0.5,
 		"mesh_builder": &"fridge", "scale_range": Vector2(0.95, 1.05), "bob_amplitude": 0.035,
 		"bob_speed": 1.1, "tilt_follow": 0.45, "pick_radius": 0.42, "pick_height": 0.1,
 		"crust_color": Color("9fd8c6"), "is_small": false, "casts_shadow": true,

@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ToolDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ToolDef.gd" id="1_7t3c2"]
+
+[resource]
+script = ExtResource("1_7t3c2")
+id = &"magnet_pulse"
+display_name = "Magnet Pulse"
+description = "A big pulse that yanks every bit of METAL in a wide circle: cans, barrels, carts, fridges."
+tier = 4
+kind = &"magnet"
+icon = &"magnet"
+reach = 3.0
+pieces_per_action = 30
+cooldown = 1.1
+area = 1
+area_radius = 2.1
+metal_only = true
+size_stat = &"magnet_size"
+combo_weight = 0.3
+strike_time = 0.24
+recover_time = 0.45

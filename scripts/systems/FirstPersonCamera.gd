@@ -98,7 +98,7 @@ func look_at_point(world: Vector3) -> void:
 
 ## Your feet on the deck, in the world. Also the center of your reach.
 func feet_position() -> Vector3:
-	return boat.get_global_transform_interpolated() * def.stand_position
+	return boat.get_global_transform_interpolated() * boat.boat_def.stand_position
 
 
 ## Lean toward a point while reaching for it (amount 0 = stand up straight).
@@ -120,7 +120,8 @@ func kick(amount: float = 1.0) -> void:
 # =============================================================================
 
 func _input(event: InputEvent) -> void:
-	if not _active or get_tree().paused:
+	# No looking around while a menu, the shop or the NEW BOAT! show is up.
+	if not _active or get_tree().paused or not GameState.is_playing():
 		return
 	var button := event as InputEventMouseButton
 	if button != null and button.pressed and not _captured and capture_allowed:
@@ -162,7 +163,8 @@ func _release() -> void:
 
 ## The pause menu needs a mouse pointer; give it back, and take it again after.
 func _follow_pause() -> void:
-	var paused: bool = get_tree().paused
+	# The shop wants a mouse pointer too (to click its buttons).
+	var paused: bool = get_tree().paused or GameState.state == GameState.State.SHOP
 	if paused == _was_paused:
 		return
 	_was_paused = paused
@@ -202,7 +204,7 @@ func _place(delta: float) -> void:
 	_last_yaw = yaw
 	_last_pitch = pitch
 	_level = Basis(Vector3.UP, LookMath.heading_of(bt.basis)) * Basis(_tilt)
-	var feet: Vector3 = bt * def.stand_position
+	var feet: Vector3 = bt * boat.boat_def.stand_position
 	var head_up: float = def.eye_height + sin(_breathe * TAU) * def.breathe_amount
 	var eye: Vector3 = feet + _level * Vector3(0.0, head_up, 0.0) + _lean
 	var b: Basis = _level * Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch - _kick)
