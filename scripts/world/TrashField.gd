@@ -1,0 +1,676 @@
+class_name TrashField
+extends RefCounted
+## The trash grid: the ONE place that knows where every piece of trash is
+## (spec sections 3.3 and 4.1). Renderers and tools only read from it or ask
+## it to change; nothing else keeps its own copy of the truth.
+##
+## The ocean is a square of `size x size` cells (about 1 m each). Per cell:
+##   count[i]      how many pieces float there (0 = clear water)
+##   type_mix[i]   the cell's dominant trash type (low 4 bits) + a "valuable
+##                 cache" flag (top bit)
+##   clean_age[i]  how long ago the cell was cleaned (Phase 2 animates this)
+##   alive[i]      which of the cell's 32 "slots" still hold a piece (1 bit each)
+##
+## Every slot has its own fixed spot in the cell, spin, size and trash type,
+## all worked out from a hash of (cell, slot). So the field never has to store
+## per-piece data, yet a piece always looks the same and is worth the same.
+##
+## Cell (x, z) has index z * size + x. Cell x runs along world X, z along world Z.
+## World (0, 0) is the middle of the grid, where the boat starts.
+
+# Whole-number division that rounds down is used on purpose in this file.
+@warning_ignore_start("integer_division")
+
+const SLOTS: int = 32 ## Most pieces a cell can hold (one bit each in `alive`).
+const SLOT_GRID: int = 6 ## Slots sit on a jittered 6 x 6 pattern inside the cell.
+const SLOT_SPOTS: int = SLOT_GRID * SLOT_GRID
+const SLOT_JITTER: float = 0.75 ## How far a piece wanders from its spot (fraction of a spot).
+const TYPE_MASK: int = 0x0F
+const CACHE_FLAG: int = 0x80
+const MASK32: int = 0xFFFFFFFF
+## clean_age value for water that has been clean for a long time.
+const CLEAN_AGE_SETTLED: int = 255
+## Hash "salts": different numbers give independent random values.
+const SALT_SPOT: int = 11
+const SALT_LOOK: int = 13
+const SALT_TYPE: int = 17
+const SALT_FIX: int = 23
+
+## The order in which a cell fills its 36 spots: each new piece takes the spot
+## farthest from the ones already used (wrapping around the cell edges), so
+## even 3 or 4 pieces spread out nicely. Each cell then flips, turns and
+## shifts this order its own way (288 variants), so no pattern repeats.
+static var _spot_order: PackedByteArray = _make_spot_order()
+
+var size: int = 0
+var cell_size: float = 1.0
+var origin := Vector2.ZERO ## World X/Z of the outer corner of cell (0, 0).
+var field_seed: int = 0
+var chunk_size: int = 16
+var chunks_per_side: int = 0
+
+var count := PackedByteArray()
+var type_mix := PackedByteArray()
+var clean_age := PackedByteArray()
+var alive := PackedInt32Array()
+var chunk_counts := PackedInt32Array()
+
+## Running totals: kept up to date on every change, never re-counted per frame.
+var total_trash: int = 0
+var remaining: int = 0
+var removed: int = 0
+var trash_cells: int = 0
+
+var types: Array[TrashType] = []
+var navigable_threshold: int = 0
+
+## Change log for the renderers, emptied by them once per frame.
+## pending_removed holds slot keys (cell index * 32 + slot) of pieces taken out.
+var pending_removed := PackedInt32Array()
+var pending_removed_types := PackedByteArray()
+## Cells changed since the last clear_dirty() (zero size = nothing changed).
+var dirty_rect := Rect2i()
+
+var _mix_cdf := PackedFloat32Array()
+var _dominant_cdf := PackedFloat32Array()
+var _cache_cdf := PackedFloat32Array()
+var _dominant_share: float = 0.55
+var _cache_share: float = 0.3
+
+
+# =============================================================================
+# Building the ocean
+# =============================================================================
+
+## Fills the grid from the balance settings. Same seed = same ocean, always.
+func generate(b: BalanceDef) -> void:
+	size = maxi(b.grid_size, 8)
+	cell_size = maxf(b.cell_size, 0.1)
+	origin = Vector2(-0.5 * float(size) * cell_size, -0.5 * float(size) * cell_size)
+	field_seed = b.field_seed
+	chunk_size = maxi(b.chunk_size, 4)
+	chunks_per_side = ceili(float(size) / float(chunk_size))
+	navigable_threshold = b.navigable_threshold
+	types = b.trash_types.duplicate()
+	if types.is_empty():
+		types.append(TrashType.new())
+	_dominant_share = b.dominant_share
+	_cache_share = b.cache_dominant_share
+	_build_type_tables()
+
+	var n: int = size * size
+	count.resize(n)
+	count.fill(0)
+	type_mix.resize(n)
+	type_mix.fill(0)
+	clean_age.resize(n)
+	clean_age.fill(0)
+	alive.resize(n)
+	alive.fill(0)
+	pending_removed.clear()
+	pending_removed_types.clear()
+	dirty_rect = Rect2i()
+
+	var weights: PackedFloat32Array = _density_weights(b)
+	_assign_counts(b, weights)
+	_place_lucky_duck(b)
+
+	# Slots 0..count-1 start alive. Totals and per-chunk sums follow.
+	chunk_counts.resize(chunks_per_side * chunks_per_side)
+	chunk_counts.fill(0)
+	total_trash = 0
+	trash_cells = 0
+	for i: int in n:
+		var c: int = count[i]
+		if c == 0:
+			clean_age[i] = CLEAN_AGE_SETTLED
+			continue
+		alive[i] = _low_bits(c)
+		total_trash += c
+		trash_cells += 1
+		chunk_counts[chunk_of_index(i)] += c
+	remaining = total_trash
+	removed = 0
+
+
+## Per-cell "how much trash belongs here" (0 = none, about 1 = densest).
+## -1 marks the clear starting pocket.
+func _density_weights(b: BalanceDef) -> PackedFloat32Array:
+	# Godot fills these noise images in native code: much faster than asking
+	# for 150,000 noise values one by one from a script.
+	var patch := FastNoiseLite.new()
+	patch.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	patch.seed = field_seed
+	patch.frequency = b.patch_frequency * cell_size
+	patch.fractal_type = FastNoiseLite.FRACTAL_FBM
+	patch.fractal_octaves = b.patch_octaves
+	var patch_px: PackedByteArray = patch.get_image(size, size, false, false, true).get_data()
+
+	var channel := FastNoiseLite.new()
+	channel.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	channel.seed = field_seed + 1
+	channel.frequency = b.channel_frequency * cell_size
+	channel.fractal_type = FastNoiseLite.FRACTAL_FBM
+	channel.fractal_octaves = 2
+	var channel_px: PackedByteArray = channel.get_image(size, size, false, false, false).get_data()
+
+	var cache := FastNoiseLite.new()
+	cache.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	cache.seed = field_seed + 2
+	cache.frequency = b.cache_frequency * cell_size
+	var cache_px: PackedByteArray = cache.get_image(size, size, false, false, true).get_data()
+
+	# Dominant-type regions: Voronoi cells, each with one random value.
+	var region := FastNoiseLite.new()
+	region.noise_type = FastNoiseLite.TYPE_CELLULAR
+	region.seed = field_seed + 3
+	region.frequency = b.type_region_frequency * cell_size
+	region.cellular_return_type = FastNoiseLite.RETURN_CELL_VALUE
+	region.cellular_jitter = 1.0
+	var region_px: PackedByteArray = region.get_image(size, size, false, false, false).get_data()
+
+	var n: int = size * size
+	var w := PackedFloat32Array()
+	w.resize(n)
+	var pocket_r2: float = b.start_pocket_radius * b.start_pocket_radius
+	var spawn_r: float = maxf(b.spawn_area_radius, b.start_pocket_radius + 0.01)
+	var inv_255: float = 1.0 / 255.0
+	var half: float = 0.5 * float(size)
+	for z: int in size:
+		var cz: float = (float(z) + 0.5 - half) * cell_size
+		for x: int in size:
+			var i: int = z * size + x
+			var cx: float = (float(x) + 0.5 - half) * cell_size
+			var r2: float = cx * cx + cz * cz
+			if r2 < pocket_r2:
+				w[i] = -1.0
+				continue
+			var d: float = pow(float(patch_px[i]) * inv_255, b.patch_contrast)
+			# Channels: thin winding lanes where the channel noise crosses zero.
+			var ch: float = absf(float(channel_px[i]) * inv_255 * 2.0 - 1.0)
+			d *= lerpf(b.channel_floor, 1.0, smoothstep(0.0, b.channel_width, ch))
+			var h: int = _hash(i, 0, SALT_FIX)
+			d *= 1.0 + (_unit(h) - 0.5) * 2.0 * b.cell_jitter
+			# A friendly, even field around the spawn point for first impressions.
+			var r: float = sqrt(r2)
+			if r < spawn_r:
+				var k: float = smoothstep(b.start_pocket_radius, spawn_r, r)
+				d = lerpf(b.spawn_area_density, d, k)
+			# Rare caches of valuable trash.
+			var dominant: int
+			if float(cache_px[i]) * inv_255 > b.cache_threshold and r > spawn_r:
+				d += b.cache_density_boost
+				dominant = _pick(_cache_cdf, _unit(_hash(i, 1, SALT_FIX))) | CACHE_FLAG
+			elif _unit(_hash(i, 2, SALT_FIX)) < b.type_region_purity:
+				dominant = _pick(_dominant_cdf, float(region_px[i]) * inv_255)
+			else:
+				dominant = _pick(_dominant_cdf, _unit(_hash(i, 3, SALT_FIX)))
+			type_mix[i] = dominant
+			w[i] = maxf(d, 0.0)
+	return w
+
+
+## Turns weights into whole piece counts that add up to EXACTLY total_trash.
+##   count = min_per_cell + round(scale * weight), capped at max_per_cell
+## The scale is found with a binary search on a histogram of the weights (fast),
+## rounding is random-but-seeded (so it is fair on average), and the last few
+## pieces are handed out or taken back one by one in a fixed shuffled order.
+func _assign_counts(b: BalanceDef, w: PackedFloat32Array) -> void:
+	var n: int = w.size()
+	var lo_c: int = clampi(b.min_per_cell, 0, SLOTS)
+	var hi_c: int = clampi(b.max_per_cell, maxi(lo_c, 1), SLOTS)
+	var span: int = hi_c - lo_c
+	const BINS: int = 2048
+	var max_w: float = 0.0
+	var trash_n: int = 0
+	for i: int in n:
+		if w[i] >= 0.0:
+			trash_n += 1
+			max_w = maxf(max_w, w[i])
+	max_w = maxf(max_w, 1e-6)
+	var hist := PackedInt32Array()
+	hist.resize(BINS)
+	for i: int in n:
+		if w[i] >= 0.0:
+			hist[mini(int(w[i] / max_w * float(BINS)), BINS - 1)] += 1
+	var goal: int = mini(b.total_trash, trash_n * hi_c)
+	var base: int = trash_n * lo_c
+	var lo_s: float = 0.0
+	var hi_s: float = float(span) * 4.0 / max_w + 1.0
+	for _iter: int in 48:
+		var s: float = 0.5 * (lo_s + hi_s)
+		var expected: float = float(base)
+		for bin: int in BINS:
+			var c: int = hist[bin]
+			if c > 0:
+				var wb: float = (float(bin) + 0.5) / float(BINS) * max_w
+				expected += float(c) * minf(s * wb, float(span))
+		if expected > float(goal):
+			hi_s = s
+		else:
+			lo_s = s
+	var scale: float = 0.5 * (lo_s + hi_s)
+
+	var total: int = 0
+	for i: int in n:
+		if w[i] < 0.0:
+			continue
+		var r: float = _unit(_hash(i, 4, SALT_FIX))
+		var c: int = lo_c + mini(int(floor(scale * w[i] + r)), span)
+		count[i] = c
+		total += c
+	# Fix the small leftover difference, visiting cells in a fixed shuffled order.
+	var diff: int = goal - total
+	var stride: int = _coprime_stride(n)
+	var start: int = _hash(field_seed, 5, SALT_FIX) % n
+	var guard: int = 0
+	var idx: int = start
+	while diff != 0 and guard < n * 2:
+		if w[idx] >= 0.0:
+			var c: int = count[idx]
+			if diff > 0 and c < hi_c:
+				count[idx] = c + 1
+				diff -= 1
+			elif diff < 0 and c > lo_c:
+				count[idx] = c - 1
+				diff += 1
+		idx = (idx + stride) % n
+		guard += 1
+
+
+## One guaranteed golden duck near the start (a sparkly reason to set sail).
+## It simply turns slot 0 of one cell into a duck, so the total never changes.
+func _place_lucky_duck(b: BalanceDef) -> void:
+	_lucky_cell = -1
+	_lucky_slot = -1
+	if _jackpot_type() < 0 or b.lucky_duck_distance <= 0.0:
+		return
+	var ang: float = deg_to_rad(b.lucky_duck_angle_deg)
+	var cell: Vector2i = world_to_cell(sin(ang) * b.lucky_duck_distance, -cos(ang) * b.lucky_duck_distance)
+	if not in_bounds(cell):
+		return
+	var i: int = index_of(cell)
+	if count[i] == 0:
+		return
+	_lucky_cell = i
+	_lucky_slot = 0
+
+
+## The guaranteed duck: cell index and slot (-1 when there is none).
+var _lucky_cell: int = -1
+var _lucky_slot: int = -1
+
+
+func lucky_duck() -> Vector2i:
+	return Vector2i(_lucky_cell, _lucky_slot)
+
+
+func _jackpot_type() -> int:
+	for t: int in types.size():
+		if types[t].is_jackpot:
+			return t
+	return -1
+
+
+func _build_type_tables() -> void:
+	var mix := PackedFloat32Array()
+	var dom := PackedFloat32Array()
+	var cache := PackedFloat32Array()
+	for t: TrashType in types:
+		mix.append(maxf(t.rarity_weight, 0.0))
+		dom.append(maxf(t.rarity_weight, 0.0) if t.can_dominate else 0.0)
+		cache.append(maxf(t.cache_weight, 0.0))
+	_mix_cdf = _to_cdf(mix)
+	_dominant_cdf = _to_cdf(dom)
+	_cache_cdf = _to_cdf(cache)
+
+
+static func _to_cdf(weights: PackedFloat32Array) -> PackedFloat32Array:
+	var cdf := PackedFloat32Array()
+	var total: float = 0.0
+	for v: float in weights:
+		total += v
+	var acc: float = 0.0
+	var last_real: int = 0
+	for i: int in weights.size():
+		acc += weights[i]
+		if weights[i] > 0.0:
+			last_real = i
+		cdf.append(acc / total if total > 0.0 else 1.0)
+	# Rounding must never leave a gap at the top of the table.
+	for i: int in range(last_real, cdf.size()):
+		cdf[i] = 1.0
+	return cdf
+
+
+## Picks an index from a cumulative table with a 0..1 number.
+## Entries with zero weight (the table doesn't grow there) are never picked.
+static func _pick(cdf: PackedFloat32Array, u: float) -> int:
+	var prev: float = 0.0
+	var last_real: int = 0
+	for i: int in cdf.size():
+		if cdf[i] > prev:
+			last_real = i
+			if u < cdf[i]:
+				return i
+		prev = cdf[i]
+	return last_real
+
+
+# =============================================================================
+# Reading the field
+# =============================================================================
+
+func in_bounds(cell: Vector2i) -> bool:
+	return cell.x >= 0 and cell.y >= 0 and cell.x < size and cell.y < size
+
+
+func world_to_cell(x: float, z: float) -> Vector2i:
+	return Vector2i(floori((x - origin.x) / cell_size), floori((z - origin.y) / cell_size))
+
+
+func index_of(cell: Vector2i) -> int:
+	return cell.y * size + cell.x
+
+
+func cell_of_index(i: int) -> Vector2i:
+	return Vector2i(i % size, i / size)
+
+
+func cell_center(cell: Vector2i) -> Vector2:
+	return origin + (Vector2(cell) + Vector2(0.5, 0.5)) * cell_size
+
+
+func chunk_of_index(i: int) -> int:
+	var x: int = i % size
+	var z: int = i / size
+	return (z / chunk_size) * chunks_per_side + (x / chunk_size)
+
+
+## Cell rectangle covered by a chunk (clipped to the grid).
+func chunk_rect(chunk: int) -> Rect2i:
+	var cx: int = (chunk % chunks_per_side) * chunk_size
+	var cz: int = (chunk / chunks_per_side) * chunk_size
+	return Rect2i(cx, cz, mini(chunk_size, size - cx), mini(chunk_size, size - cz))
+
+
+func pieces_at(cell: Vector2i) -> int:
+	return count[index_of(cell)] if in_bounds(cell) else 0
+
+
+## Can a boat float here? (Outside the grid never counts as open water.)
+func is_navigable(cell: Vector2i) -> bool:
+	return in_bounds(cell) and count[index_of(cell)] <= navigable_threshold
+
+
+func is_slot_alive(cell_index: int, slot: int) -> bool:
+	return (alive[cell_index] >> slot) & 1 == 1
+
+
+## Share of all trash removed, 0..100.
+func percent_cleaned() -> float:
+	if total_trash <= 0:
+		return 100.0
+	return 100.0 * float(removed) / float(total_trash)
+
+
+func dominant_type(cell_index: int) -> int:
+	return type_mix[cell_index] & TYPE_MASK
+
+
+## Where a slot's piece rests, in world X/Z (before the waves move it).
+func slot_position(cell_index: int, slot: int) -> Vector2:
+	var v: int = _hash(cell_index, 0, SALT_SPOT)
+	var g: int = _spot_order[slot % SLOT_SPOTS]
+	var gx: int = g % SLOT_GRID
+	var gz: int = g / SLOT_GRID
+	if v & 1:
+		gx = SLOT_GRID - 1 - gx
+	if v & 2:
+		gz = SLOT_GRID - 1 - gz
+	if v & 4:
+		var swap: int = gx
+		gx = gz
+		gz = swap
+	gx = (gx + (v >> 3)) % SLOT_GRID
+	gz = (gz + (v >> 11)) % SLOT_GRID
+	var h: int = _hash(cell_index, slot, SALT_SPOT)
+	var jx: float = (float(h & 0xFFFF) / 65535.0 - 0.5) * SLOT_JITTER
+	var jz: float = (float((h >> 16) & 0xFFFF) / 65535.0 - 0.5) * SLOT_JITTER
+	var fx: float = (float(gx) + 0.5 + jx) / float(SLOT_GRID)
+	var fz: float = (float(gz) + 0.5 + jz) / float(SLOT_GRID)
+	var cx: int = cell_index % size
+	var cz: int = cell_index / size
+	return origin + Vector2((float(cx) + fx) * cell_size, (float(cz) + fz) * cell_size)
+
+
+## A slot's looks: x = spin (radians), y = size roll 0..1, z = bob phase 0..1,
+## w = a spare random number 0..1 (paint choice, wobble).
+func slot_look(cell_index: int, slot: int) -> Vector4:
+	var h: int = _hash(cell_index, slot, SALT_LOOK)
+	return Vector4(
+			float(h & 0xFF) / 256.0 * TAU,
+			float((h >> 8) & 0xFF) / 255.0,
+			float((h >> 16) & 0xFF) / 256.0,
+			float((h >> 24) & 0xFF) / 255.0)
+
+
+## Which trash type sits in a slot (fixed for the whole game).
+func slot_type(cell_index: int, slot: int) -> int:
+	if cell_index == _lucky_cell and slot == _lucky_slot:
+		return _jackpot_type()
+	var mix: int = type_mix[cell_index]
+	var u: float = _unit(_hash(cell_index, slot, SALT_TYPE))
+	var share: float = _cache_share if (mix & CACHE_FLAG) != 0 else _dominant_share
+	if u < share:
+		return mix & TYPE_MASK
+	return _pick(_mix_cdf, (u - share) / maxf(1.0 - share, 1e-6))
+
+
+## How many pieces of one type are still floating (slow: tests and tools only).
+func count_type(type_index: int) -> int:
+	var total: int = 0
+	for i: int in size * size:
+		var c: int = count[i]
+		if c == 0:
+			continue
+		var bits: int = alive[i]
+		for slot: int in SLOTS:
+			if (bits >> slot) & 1 == 1 and slot_type(i, slot) == type_index:
+				total += 1
+	return total
+
+
+# =============================================================================
+# Picking (which piece is under the mouse?)
+# =============================================================================
+
+## Finds the floating piece closest to a mouse ray.
+## Returns Vector2i(cell index, slot), or Vector2i(-1, -1) if nothing is hit.
+## reach_center / reach: only pieces within `reach` meters (flat distance) count.
+## t: the wave clock, so we look where the water actually is right now.
+func pick(ray_from: Vector3, ray_dir: Vector3, t: float, reach_center: Vector3, reach: float,
+		search_cells: int = 1) -> Vector2i:
+	var hit: Vector3 = ray_water_hit(ray_from, ray_dir, t)
+	if hit == Vector3.INF:
+		return Vector2i(-1, -1)
+	# Pieces close together move together: one wave sample serves them all.
+	var disp: Vector3 = WaveMath.displacement(hit.x, hit.z, t)
+	var rest_hit := Vector2(hit.x - disp.x, hit.z - disp.z)
+	var center_cell: Vector2i = world_to_cell(rest_hit.x, rest_hit.y)
+	var best := Vector2i(-1, -1)
+	var best_score: float = 1.0
+	var reach2: float = reach * reach
+	for dz: int in range(-search_cells, search_cells + 1):
+		for dx: int in range(-search_cells, search_cells + 1):
+			var cell := Vector2i(center_cell.x + dx, center_cell.y + dz)
+			if not in_bounds(cell):
+				continue
+			var ci: int = index_of(cell)
+			var bits: int = alive[ci]
+			if bits == 0:
+				continue
+			for slot: int in SLOTS:
+				if (bits >> slot) & 1 == 0:
+					continue
+				var p2: Vector2 = slot_position(ci, slot)
+				var fx: float = p2.x - reach_center.x
+				var fz: float = p2.y - reach_center.z
+				if fx * fx + fz * fz > reach2:
+					continue
+				var ty: int = slot_type(ci, slot)
+				var tt: TrashType = types[ty]
+				var look: Vector4 = slot_look(ci, slot)
+				var sc: float = lerpf(tt.scale_range.x, tt.scale_range.y, look.y)
+				var p := Vector3(p2.x + disp.x, disp.y + tt.waterline_offset + tt.pick_height * sc, p2.y + disp.z)
+				var v: Vector3 = p - ray_from
+				var along: float = v.dot(ray_dir)
+				if along <= 0.0:
+					continue
+				var off: float = (v - ray_dir * along).length()
+				var score: float = off / maxf(tt.pick_radius * sc, 0.01)
+				if score < best_score:
+					best_score = score
+					best = Vector2i(ci, slot)
+	return best
+
+
+## Where a ray meets the wavy water surface (Vector3.INF if it points up).
+func ray_water_hit(ray_from: Vector3, ray_dir: Vector3, t: float) -> Vector3:
+	if ray_dir.y > -1e-4:
+		return Vector3.INF
+	var h: float = 0.0
+	var hit := Vector3.ZERO
+	for _i: int in 3:
+		var dist: float = (h - ray_from.y) / ray_dir.y
+		hit = ray_from + ray_dir * dist
+		h = WaveMath.height_at(hit.x, hit.z, t)
+	return hit
+
+
+## World position (rest X/Z, water line Y = 0) of a slot's piece, for effects.
+func slot_world_position(cell_index: int, slot: int) -> Vector3:
+	var p: Vector2 = slot_position(cell_index, slot)
+	return Vector3(p.x, 0.0, p.y)
+
+
+# =============================================================================
+# Changing the field
+# =============================================================================
+
+## Takes one piece out of the ocean. Returns its type index, or -1 if that
+## slot was already empty.
+func remove_piece(cell_index: int, slot: int) -> int:
+	if cell_index < 0 or cell_index >= count.size() or slot < 0 or slot >= SLOTS:
+		return -1
+	if not is_slot_alive(cell_index, slot):
+		return -1
+	var ty: int = slot_type(cell_index, slot)
+	alive[cell_index] = _clear_bit(alive[cell_index], slot)
+	var c: int = count[cell_index] - 1
+	count[cell_index] = c
+	remaining -= 1
+	removed += 1
+	chunk_counts[chunk_of_index(cell_index)] -= 1
+	if c == 0:
+		trash_cells -= 1
+		# Phase 2 animates the murky-to-blue change from 0 upward; until then
+		# freshly cleaned water is shown as fully clean.
+		clean_age[cell_index] = CLEAN_AGE_SETTLED
+	pending_removed.append(cell_index * SLOTS + slot)
+	pending_removed_types.append(ty)
+	_mark_dirty(cell_index % size, cell_index / size)
+	return ty
+
+
+## Called by the renderer once it has caught up with all changes.
+func clear_dirty() -> void:
+	pending_removed.clear()
+	pending_removed_types.clear()
+	dirty_rect = Rect2i()
+
+
+func _mark_dirty(x: int, z: int) -> void:
+	var r := Rect2i(x, z, 1, 1)
+	dirty_rect = r if dirty_rect.size == Vector2i.ZERO else dirty_rect.merge(r)
+
+
+# =============================================================================
+# Small helpers
+# =============================================================================
+
+## A fast integer hash of (a, b, salt) mixed with the field seed (0 .. 2^32-1).
+## Multipliers stay below 2^31 so the 64-bit math can never overflow.
+func _hash(a: int, b: int, salt: int) -> int:
+	var x: int = (a * 0x45d9f3b + b * 0x119de1f3 + salt * 0x3f1c6a5b + field_seed) & MASK32
+	x ^= x >> 16
+	x = (x * 0x7feb352d) & MASK32
+	x ^= x >> 15
+	x = (x * 0x46ca68b5) & MASK32
+	x ^= x >> 16
+	return x
+
+
+## Hash -> 0..1 (never quite 1).
+## Builds the spot order (see _spot_order). Runs once when the game starts.
+static func _make_spot_order() -> PackedByteArray:
+	var order := PackedByteArray()
+	var used := PackedByteArray()
+	used.resize(SLOT_SPOTS)
+	used.fill(0)
+	var best_spot: int = 0
+	for _n: int in SLOT_SPOTS:
+		order.append(best_spot)
+		used[best_spot] = 1
+		# Next: the free spot whose nearest used spot is farthest away.
+		var best_d: int = -1
+		for s: int in SLOT_SPOTS:
+			if used[s] == 1:
+				continue
+			var nearest: int = 1 << 20
+			for o: int in order:
+				var dx: int = absi(s % SLOT_GRID - o % SLOT_GRID)
+				var dz: int = absi(s / SLOT_GRID - o / SLOT_GRID)
+				dx = mini(dx, SLOT_GRID - dx)
+				dz = mini(dz, SLOT_GRID - dz)
+				nearest = mini(nearest, dx * dx + dz * dz)
+			# Ties go to a scrambled spot (not always the top-left one).
+			var score: int = nearest * 64 + (s * 23 + 7) % 37
+			if score > best_d:
+				best_d = score
+				best_spot = s
+	return order
+
+
+static func _unit(h: int) -> float:
+	return float(h & 0xFFFFFF) / 16777216.0
+
+
+## A number with the lowest `n` bits set (n = 0..32), stored safely as 32 bits.
+static func _low_bits(n: int) -> int:
+	if n >= 32:
+		return -1 # all 32 bits set
+	return (1 << n) - 1
+
+
+static func _clear_bit(bits: int, slot: int) -> int:
+	var v: int = (bits & MASK32) & ~(1 << slot)
+	return v - 0x100000000 if v >= 0x80000000 else v
+
+
+## A step size that visits every index of an n-long list exactly once.
+static func _coprime_stride(n: int) -> int:
+	var s: int = int(float(n) * 0.6180339) | 1
+	while _gcd(s, n) != 1:
+		s += 2
+	return s
+
+
+static func _gcd(a: int, b: int) -> int:
+	var x: int = a
+	var y: int = b
+	while y != 0:
+		var tmp: int = x % y
+		x = y
+		y = tmp
+	return x

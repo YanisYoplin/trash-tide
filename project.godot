@@ -45,6 +45,7 @@ common/physics_interpolation=true
 
 renderer/rendering_method="forward_plus"
 anti_aliasing/quality/msaa_3d=2
+driver/depth_prepass/enable=false
 lights_and_shadows/directional_shadow/size=4096
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=0
 lights_and_shadows/positional_shadow/soft_shadow_filter_quality=0
@@ -123,4 +124,16 @@ boat_pose={
 boat_hull={
 "type": "vec4",
 "value": Vector4(0.75, 1.7, 0.35, 0)
+}
+trash_field={
+"type": "vec4",
+"value": Vector4(-192, -192, 0.0026041667, 1)
+}
+trash_near={
+"type": "vec4",
+"value": Vector4(0, 0, 26, 32)
+}
+reach_ring={
+"type": "vec4",
+"value": Vector4(4.5, 0, 0, 0)
 }

@@ -1,0 +1,355 @@
+class_name HUD
+extends CanvasLayer
+## The heads-up display (spec section 17):
+##   top center   a big carved plaque: "% CLEANED" with 4 decimals,
+##                pieces left, and a rope tube filling with water
+##   top left     coins
+##   bottom left  the hold (one slot per piece of capacity)
+##   bottom       friendly hints for new players (they fade once you get it)
+## Built in code with Control anchors, so it scales from 720p to 4K and
+## ultrawide (plus the UI-scale setting). Text is only rebuilt when a number
+## actually changes, never every frame.
+
+const INK := Color("2b1a0e")
+const CREAM := Color("fff4d8")
+const GOLD := Color("ffd23f")
+const PLAQUE_WOOD := Color("9b6131")
+const PLAQUE_EDGE := Color("5e3618")
+const PILL := Color(0.99, 0.93, 0.78, 0.94)
+const WARN_RED := Color("ff5a3c")
+## Seconds a temporary hint stays up.
+const HINT_TIME: float = 2.6
+
+enum Hint { NONE, START, HOLD_FULL, TOO_FAR, NICE, EMPTY }
+
+var field: TrashField
+var feel: FeelDef
+var types: Array[TrashType] = []
+
+var _percent_label: Label
+var _left_label: Label
+var _rope: RopeBar
+var _plaque: PanelContainer
+var _coin_icon: CoinIcon
+var _coins_label: Label
+var _coins_box: PanelContainer
+var _hold_slots: HoldSlots
+var _hold_label: Label
+var _hold_box: PanelContainer
+var _hint_box: PanelContainer
+var _hint_label: Label
+
+var _in_flight: float = 0.0
+var _shown_coins: int = -1
+var _shown_removed: int = -1
+var _hint: Hint = Hint.NONE
+var _hint_timer: float = 0.0
+var _taught_grab: bool = false
+var _taught_deposit: bool = false
+var _hold_warn: float = 0.0
+var _hold_full: bool = false
+var _hold_shake: float = 0.0
+var _hold_box_home := Vector2.ZERO
+var _hint_alpha: float = 0.0
+
+
+func setup(trash_field: TrashField, game_feel: FeelDef) -> void:
+	field = trash_field
+	feel = game_feel
+	process_mode = Node.PROCESS_MODE_PAUSABLE
+	types = field.types
+	layer = 10
+	_build()
+	EventBus.trash_collected.connect(_on_trash_collected)
+	EventBus.hold_changed.connect(_on_hold_changed)
+	EventBus.action_refused.connect(_on_action_refused)
+	EventBus.trash_deposited.connect(_on_deposited)
+	_refresh_percent(false)
+	_refresh_coins(false)
+	_on_hold_changed(GameState.hold.size(), GameState.hold_capacity)
+	_show_hint(Hint.START, 0.0)
+
+
+## Where flying coins should go (screen position of the coin icon).
+func coin_target() -> Vector2:
+	return _coin_icon.get_global_rect().get_center()
+
+
+## Coins that are on their way (already counted in GameState, not shown yet).
+func expect_coins(amount: float) -> void:
+	_in_flight += amount
+
+
+func coin_arrived(amount: float) -> void:
+	_in_flight = maxf(_in_flight - amount, 0.0)
+	_refresh_coins(true)
+
+
+func _process(delta: float) -> void:
+	_refresh_coins(false)
+	# Hold: warning flash + shake, gentle pulse while full.
+	_hold_warn = move_toward(_hold_warn, 0.0, delta * 2.5)
+	_hold_shake = move_toward(_hold_shake, 0.0, delta * 3.0)
+	var pulse: float = (0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)) if _hold_full else 0.0
+	if _hold_slots.warn != _hold_warn or _hold_slots.full_pulse != pulse:
+		_hold_slots.warn = _hold_warn
+		_hold_slots.full_pulse = pulse
+		_hold_slots.queue_redraw()
+	_hold_box.position.x = _hold_box_home.x + sin(Time.get_ticks_msec() * 0.07) * 10.0 * _hold_shake
+	_hold_label.add_theme_color_override(&"font_color", INK.lerp(WARN_RED, _hold_warn))
+	# Hints fade in and out.
+	if _hint_timer > 0.0:
+		_hint_timer -= delta
+		if _hint_timer <= 0.0:
+			_hint = _persistent_hint()
+			_apply_hint_text()
+	var want: float = 1.0 if _hint != Hint.NONE else 0.0
+	if not is_equal_approx(_hint_alpha, want):
+		_hint_alpha = move_toward(_hint_alpha, want, delta * 3.0)
+		_hint_box.modulate.a = _hint_alpha
+
+
+# =============================================================================
+# Numbers
+# =============================================================================
+
+func _refresh_percent(bump: bool) -> void:
+	if field == null or field.removed == _shown_removed:
+		return
+	_shown_removed = field.removed
+	_percent_label.text = Economy.format_percent(field.removed, field.total_trash)
+	_left_label.text = "%s pieces left" % Economy.group_digits(field.remaining)
+	_rope.fraction = float(field.removed) / float(maxi(field.total_trash, 1))
+	if bump:
+		_bump(_plaque, 1.06)
+
+
+func _refresh_coins(bump: bool) -> void:
+	var shown: int = int(floor(maxf(GameState.coins - _in_flight, 0.0)))
+	if shown == _shown_coins:
+		return
+	var grew: bool = shown > _shown_coins and _shown_coins >= 0
+	_shown_coins = shown
+	_coins_label.text = Economy.format_big(float(shown))
+	if bump or grew:
+		_bump(_coins_box, feel.counter_bump_scale)
+
+
+func _on_trash_collected(_cell: Vector2i, _type_index: int, _count: int) -> void:
+	_refresh_percent(true)
+	if not _taught_grab:
+		_taught_grab = true
+		_show_hint(_persistent_hint(), 0.0)
+
+
+func _on_hold_changed(held: int, capacity: int) -> void:
+	_hold_slots.capacity = capacity
+	var cols := PackedColorArray()
+	for i: int in mini(held, GameState.hold.size()):
+		cols.append(types[GameState.hold[i]].crust_color)
+	_hold_slots.set_contents(cols)
+	_hold_label.text = "%d/%d" % [held, capacity]
+	var was_full: bool = _hold_full
+	_hold_full = held >= capacity
+	if _hold_full != was_full:
+		_bump(_hold_box, 1.1)
+	if _hint_timer <= 0.0:
+		_hint = _persistent_hint()
+		_apply_hint_text()
+
+
+func _on_action_refused(reason: StringName, _where: Vector3) -> void:
+	match reason:
+		&"hold_full":
+			_hold_warn = 1.0
+			_hold_shake = 1.0
+			_show_hint(Hint.HOLD_FULL, HINT_TIME)
+		&"too_far":
+			_show_hint(Hint.TOO_FAR, HINT_TIME)
+		&"hold_empty":
+			_show_hint(Hint.EMPTY, HINT_TIME)
+
+
+func _on_deposited(_count: int, _coins: float) -> void:
+	if not _taught_deposit:
+		_taught_deposit = true
+		_show_hint(Hint.NICE, HINT_TIME * 1.6)
+
+
+## The hint that should show when nothing temporary is up.
+func _persistent_hint() -> Hint:
+	if not _taught_grab:
+		return Hint.START
+	if not _taught_deposit and _hold_full:
+		return Hint.HOLD_FULL
+	return Hint.NONE
+
+
+func _show_hint(h: Hint, seconds: float) -> void:
+	_hint = h
+	_hint_timer = seconds
+	_apply_hint_text()
+	if h != Hint.NONE:
+		_bump(_hint_box, 1.08)
+
+
+func _apply_hint_text() -> void:
+	match _hint:
+		Hint.START:
+			_hint_label.text = "Click floating trash inside the dashed circle to grab it!"
+		Hint.HOLD_FULL:
+			_hint_label.text = "Your hold is full! Press E or click the Recycler to turn it into coins."
+		Hint.TOO_FAR:
+			_hint_label.text = "Too far! You can only reach trash inside the dashed circle."
+		Hint.NICE:
+			_hint_label.text = "Ka-ching! Every piece counts. Keep cleaning!"
+		Hint.EMPTY:
+			_hint_label.text = "Nothing to recycle yet. Grab some trash first!"
+
+
+func _bump(c: Control, amount: float) -> void:
+	c.pivot_offset = c.size * 0.5
+	var tw: Tween = c.create_tween()
+	tw.tween_property(c, "scale", Vector2.ONE * amount, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(c, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+
+# =============================================================================
+# Building the layout
+# =============================================================================
+
+func _build() -> void:
+	var root := Control.new()
+	root.name = "HUDRoot"
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = UiTheme.get_theme()
+	add_child(root)
+
+	# --- Top center: the % plaque ------------------------------------------
+	var top := CenterContainer.new()
+	top.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	top.anchor_left = 0.0
+	top.anchor_right = 1.0
+	top.offset_top = 14.0
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(top)
+	_plaque = PanelContainer.new()
+	_plaque.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var wood := UiTheme.panel_box(PLAQUE_WOOD, PLAQUE_EDGE, 7, 22)
+	wood.content_margin_left = 34.0
+	wood.content_margin_right = 34.0
+	wood.content_margin_top = 8.0
+	wood.content_margin_bottom = 14.0
+	_plaque.add_theme_stylebox_override(&"panel", wood)
+	top.add_child(_plaque)
+	var col := VBoxContainer.new()
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override(&"separation", 2)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_plaque.add_child(col)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override(&"separation", 12)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(row)
+	_percent_label = _label(UiTheme.display_font(), 58, CREAM, 14)
+	_percent_label.text = "0.0000%"
+	row.add_child(_percent_label)
+	var cleaned: Label = _label(UiTheme.display_font(), 30, GOLD, 10)
+	cleaned.text = "CLEANED"
+	cleaned.size_flags_vertical = Control.SIZE_SHRINK_END
+	row.add_child(cleaned)
+	_left_label = _label(UiTheme.body_font(900), 20, CREAM, 7)
+	_left_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(_left_label)
+	_rope = RopeBar.new()
+	_rope.custom_minimum_size = Vector2(380, 24)
+	_rope.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	col.add_child(_rope)
+
+	# --- Top left: coins -----------------------------------------------------
+	_coins_box = _pill()
+	_coins_box.position = Vector2(24, 24)
+	root.add_child(_coins_box)
+	var coins_row := HBoxContainer.new()
+	coins_row.add_theme_constant_override(&"separation", 10)
+	coins_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_coins_box.add_child(coins_row)
+	_coin_icon = CoinIcon.new()
+	_coin_icon.custom_minimum_size = Vector2(40, 40)
+	coins_row.add_child(_coin_icon)
+	_coins_label = _label(UiTheme.display_font(), 36, GOLD, 10)
+	_coins_label.custom_minimum_size = Vector2(90, 0)
+	_coins_label.text = "0"
+	coins_row.add_child(_coins_label)
+
+	# --- Bottom left: the hold -------------------------------------------------
+	var bottom_left := Control.new()
+	bottom_left.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	bottom_left.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(bottom_left)
+	_hold_box = _pill()
+	bottom_left.add_child(_hold_box)
+	var hold_col := VBoxContainer.new()
+	hold_col.add_theme_constant_override(&"separation", 4)
+	hold_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hold_box.add_child(hold_col)
+	var hold_title: Label = _label(UiTheme.display_font(), 22, Color("6a3f1d"), 0)
+	hold_title.text = "HOLD"
+	hold_col.add_child(hold_title)
+	var hold_row := HBoxContainer.new()
+	hold_row.add_theme_constant_override(&"separation", 12)
+	hold_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hold_col.add_child(hold_row)
+	_hold_slots = HoldSlots.new()
+	hold_row.add_child(_hold_slots)
+	_hold_label = _label(UiTheme.display_font(), 26, INK, 0)
+	_hold_label.text = "0/1"
+	hold_row.add_child(_hold_label)
+	_hold_box.resized.connect(_place_hold_box)
+	_place_hold_box()
+
+	# --- Bottom center: hints --------------------------------------------------
+	var bottom := CenterContainer.new()
+	bottom.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	bottom.anchor_left = 0.0
+	bottom.anchor_right = 1.0
+	bottom.offset_top = -96.0
+	bottom.offset_bottom = -40.0
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(bottom)
+	_hint_box = _pill()
+	_hint_box.modulate.a = 0.0
+	bottom.add_child(_hint_box)
+	_hint_label = _label(UiTheme.body_font(800), 21, INK, 0)
+	_hint_box.add_child(_hint_label)
+
+
+func _place_hold_box() -> void:
+	_hold_box_home = Vector2(24.0, -_hold_box.size.y - 24.0)
+	_hold_box.position = _hold_box_home
+
+
+func _pill() -> PanelContainer:
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := UiTheme.panel_box(PILL, Color("8e5a2e"), 4, 18)
+	sb.content_margin_left = 16.0
+	sb.content_margin_right = 18.0
+	sb.content_margin_top = 8.0
+	sb.content_margin_bottom = 8.0
+	p.add_theme_stylebox_override(&"panel", sb)
+	return p
+
+
+func _label(font: Font, font_size: int, color: Color, outline: int) -> Label:
+	var l := Label.new()
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_font_override(&"font", font)
+	l.add_theme_font_size_override(&"font_size", font_size)
+	l.add_theme_color_override(&"font_color", color)
+	if outline > 0:
+		l.add_theme_color_override(&"font_outline_color", INK)
+		l.add_theme_constant_override(&"outline_size", outline)
+	return l

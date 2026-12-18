@@ -8,11 +8,21 @@
 [ext_resource type="PackedScene" path="res://scenes/Boat.tscn" id="6_boat"]
 [ext_resource type="Script" path="res://scripts/systems/CameraRig.gd" id="7_rig"]
 [ext_resource type="Resource" path="res://data/camera_rig.tres" id="8_rigdef"]
+[ext_resource type="Resource" path="res://data/balance.tres" id="9_balance"]
+[ext_resource type="Resource" path="res://data/feel.tres" id="10_feel"]
+[ext_resource type="Resource" path="res://data/trash_look.tres" id="11_trashlook"]
+[ext_resource type="Resource" path="res://data/tools/bare_hands.tres" id="12_hands"]
+[ext_resource type="Resource" path="res://data/recyclers/rusty_compactor.tres" id="13_recycler"]
 
 [node name="World" type="Node3D"]
 script = ExtResource("1_world")
 world_look = ExtResource("2_look")
 ocean_def = ExtResource("3_ocean")
+balance = ExtResource("9_balance")
+feel = ExtResource("10_feel")
+trash_look = ExtResource("11_trashlook")
+starting_tool = ExtResource("12_hands")
+starting_recycler = ExtResource("13_recycler")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 

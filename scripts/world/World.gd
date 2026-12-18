@@ -14,11 +14,28 @@ const CLOUD_PATTERN_PERIOD: float = 256.0
 
 @export var world_look: WorldLook
 @export var ocean_def: OceanDef
+## Phase 1: the trash field, its look, game feel, and the starting gear.
+@export var balance: BalanceDef
+@export var feel: FeelDef
+@export var trash_look: TrashLookDef
+@export var starting_tool: ToolDef
+@export var starting_recycler: RecyclerDef
 
 @onready var _world_env: WorldEnvironment = $WorldEnvironment
 @onready var _sun: DirectionalLight3D = $Sun
 @onready var _sky: SkyDome = $Sky
 @onready var _ocean: Ocean = $Ocean
+@onready var _boat: Boat = $Boat
+@onready var _camera_rig: CameraRig = $CameraRig
+
+## The million pieces of trash (pure data) and the systems built around them.
+var field: TrashField
+var trash_renderer: TrashRenderer
+var recycler: Recycler
+var hold_pile: HoldPile
+var hud: HUD
+var juice: Juice
+var player_control: PlayerControl
 
 var _environment: Environment
 var _last_tick_dt: float = 1.0 / 60.0
@@ -49,6 +66,7 @@ func _ready() -> void:
 	_setup_sun()
 	_push_static_globals()
 	_ocean.setup(ocean_def, preset.ocean_inner_spacing, preset.foam_detail)
+	_setup_cleanup()
 	_apply_graphics()
 	EventBus.settings_changed.connect(_on_settings_changed)
 	EventBus.quality_preset_changed.connect(_on_quality_preset_changed)
@@ -64,6 +82,7 @@ func _process(delta: float) -> void:
 	# tick; use the same moment for the water.
 	var frac: float = Engine.get_physics_interpolation_fraction()
 	var t: float = WaveMath.sim_time - _last_tick_dt * (1.0 - frac)
+	WaveMath.shader_time = t
 	WaveMath.push_shader_globals(t)
 	RenderingServer.global_shader_parameter_set(&"world_time", fposmod(t, WORLD_TIME_WRAP))
 	var a: Vector2 = ocean_def.foam_scroll_a
@@ -149,6 +168,55 @@ func _setup_sun() -> void:
 	RenderingServer.global_shader_parameter_set(&"sun_dir", to_sun)
 
 
+## Builds the trash field and everything you clean it with (Phase 1).
+func _setup_cleanup() -> void:
+	if balance == null:
+		balance = BalanceDef.new()
+	if feel == null:
+		feel = FeelDef.new()
+	if trash_look == null:
+		trash_look = TrashLookDef.new()
+	if starting_tool == null:
+		starting_tool = ToolDef.new()
+	if starting_recycler == null:
+		starting_recycler = RecyclerDef.new()
+	var t0: int = Time.get_ticks_msec()
+	field = TrashField.new()
+	field.generate(balance)
+	GameState.reset_progress(balance)
+	trash_renderer = TrashRenderer.new()
+	trash_renderer.name = "Trash"
+	add_child(trash_renderer)
+	trash_renderer.setup(field, trash_look, feel, Settings.get_active_preset(), _boat)
+	_ocean.set_trash(trash_renderer.density_texture, field.size, field.types, balance.dominant_share)
+	# The recycler and the deck pile ride on the boat.
+	recycler = Recycler.new()
+	recycler.name = "Recycler"
+	recycler.process_mode = Node.PROCESS_MODE_PAUSABLE
+	_boat.add_child(recycler)
+	recycler.position = _boat.boat_def.recycler_mount
+	recycler.setup(starting_recycler, feel, field.types)
+	hold_pile = HoldPile.new()
+	hold_pile.name = "HoldPile"
+	_boat.add_child(hold_pile)
+	hold_pile.setup(trash_renderer, _boat.boat_def)
+	hud = HUD.new()
+	hud.name = "HUD"
+	add_child(hud)
+	hud.setup(field, feel)
+	juice = Juice.new()
+	juice.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(juice)
+	juice.setup(feel, trash_renderer, hold_pile, recycler, hud, _camera_rig)
+	player_control = PlayerControl.new()
+	player_control.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(player_control)
+	player_control.setup(field, trash_renderer, _boat, recycler, hold_pile, juice, _ocean,
+			_camera_rig, feel, Hands.new(starting_tool))
+	print("Trash Tide: %s pieces of trash ready in %d ms." % [
+			Economy.group_digits(field.total_trash), Time.get_ticks_msec() - t0])
+
+
 func _push_static_globals() -> void:
 	var look: WorldLook = world_look
 	RenderingServer.global_shader_parameter_set(&"toon_shadow_tint", _linear3(look.toon_shadow_tint))
@@ -171,6 +239,8 @@ func _apply_graphics() -> void:
 	_environment.glow_enabled = Settings.glow
 	_ocean.set_quality(preset.ocean_inner_spacing, preset.foam_detail)
 	_sky.set_cloud_count(preset.cloud_count)
+	if trash_renderer != null:
+		trash_renderer.apply_preset(preset)
 
 
 func _on_settings_changed(section: StringName, _key: StringName) -> void:

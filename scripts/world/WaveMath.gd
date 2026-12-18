@@ -16,6 +16,9 @@ const WAVE_SLOTS: int = 4
 
 ## Simulated ocean time in seconds (advanced by World every physics tick).
 static var sim_time: float = 0.0
+## The wave clock moment being drawn this frame (set by World; used for effects
+## that start "now", like ripple rings).
+static var shader_time: float = 0.0
 
 static var _dir_x: PackedFloat64Array = PackedFloat64Array([0.0, 0.0, 0.0, 0.0])
 static var _dir_z: PackedFloat64Array = PackedFloat64Array([0.0, 0.0, 0.0, 0.0])

@@ -20,6 +20,11 @@ global uniform vec3 outline_color;
 global uniform vec4 outline_params;
 // Per-material multiplier (e.g. thinner outlines on small trash).
 uniform float thickness_scale = 1.0;
+// Per-object highlight: rgb = color, a = strength (0 = normal ink). Used to
+// light up the recycler in yellow when the mouse is over it.
+instance uniform vec4 outline_override = vec4(0.0);
+
+varying flat vec4 v_override;
 
 void vertex() {
 	vec3 v = toon_flex(VERTEX, UV2, MODEL_MATRIX);
@@ -36,11 +41,12 @@ void vertex() {
 	screen_n = len > 1e-5 ? screen_n / len : vec2(0.0);
 	float dist = max(-view_pos.z, 0.001);
 	float scale = clamp(outline_params.y / dist, outline_params.z, 1.0);
-	float px = outline_params.x * thickness_scale * scale;
+	v_override = outline_override;
+	float px = outline_params.x * thickness_scale * scale * (1.0 + outline_override.a * 0.5);
 	clip.xy += screen_n * px * 2.0 / VIEWPORT_SIZE * clip.w;
 	POSITION = clip;
 }
 
 void fragment() {
-	ALBEDO = outline_color;
+	ALBEDO = mix(outline_color, v_override.rgb, v_override.a);
 }

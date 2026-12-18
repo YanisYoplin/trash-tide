@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="TrashType" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/TrashType.gd" id="1_xfdre"]
+
+[resource]
+script = ExtResource("1_xfdre")
+id = &"fridge"
+display_name = "Fridge"
+value = 50.0
+rarity_weight = 0.5
+mesh_builder = &"fridge"
+paint_primary = PackedColorArray(0.95686275, 0.9372549, 0.8862745, 1, 0.62352943, 0.84705883, 0.7764706, 1, 0.9647059, 0.84313726, 0.48235294, 1, 0.9490196, 0.654902, 0.627451, 1)
+paint_secondary = PackedColorArray(0.7882353, 0.827451, 0.8627451, 1, 0.9137255, 0.7058824, 0.29803923, 1, 0.7882353, 0.827451, 0.8627451, 1, 0.7882353, 0.827451, 0.8627451, 1)
+scale_range = Vector2(0.95, 1.05)
+bob_amplitude = 0.035
+bob_speed = 1.1
+tilt_follow = 0.45
+pick_radius = 0.42
+pick_height = 0.1
+crust_color = Color(0.62352943, 0.84705883, 0.7764706, 1)
+is_small = false
+casts_shadow = true
+can_dominate = false
+cache_weight = 0.5

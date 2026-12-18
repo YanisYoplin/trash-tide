@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="BalanceDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/BalanceDef.gd" id="1_nrj84"]
+[ext_resource type="Script" path="res://scripts/resources/TrashType.gd" id="2_4d5og"]
+[ext_resource type="Resource" path="res://data/trash_types/plastic_bottle.tres" id="3_wc6uy"]
+[ext_resource type="Resource" path="res://data/trash_types/soda_can.tres" id="4_tg4km"]
+[ext_resource type="Resource" path="res://data/trash_types/plastic_bag.tres" id="5_iptrd"]
+[ext_resource type="Resource" path="res://data/trash_types/takeout_box.tres" id="6_mcp0g"]
+[ext_resource type="Resource" path="res://data/trash_types/crate.tres" id="7_e1y4e"]
+[ext_resource type="Resource" path="res://data/trash_types/oil_barrel.tres" id="8_qm5k3"]
+[ext_resource type="Resource" path="res://data/trash_types/tire.tres" id="9_vucmg"]
+[ext_resource type="Resource" path="res://data/trash_types/shopping_cart.tres" id="10_5odho"]
+[ext_resource type="Resource" path="res://data/trash_types/fridge.tres" id="11_gnkvf"]
+[ext_resource type="Resource" path="res://data/trash_types/golden_duck.tres" id="12_sft51"]
+
+[resource]
+script = ExtResource("1_nrj84")
+trash_types = Array[ExtResource("2_4d5og")]([ExtResource("3_wc6uy"), ExtResource("4_tg4km"), ExtResource("5_iptrd"), ExtResource("6_mcp0g"), ExtResource("7_e1y4e"), ExtResource("8_qm5k3"), ExtResource("9_vucmg"), ExtResource("10_5odho"), ExtResource("11_gnkvf"), ExtResource("12_sft51")])

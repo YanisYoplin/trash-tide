@@ -21,6 +21,11 @@ func _run() -> void:
 	_test_wave_math()
 	_test_settings_round_trip()
 	_test_input_actions()
+	_test_trash_data()
+	_test_trash_field()
+	_test_trash_renderer()
+	_test_economy()
+	_test_hold_and_recycler()
 	print("\n%d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -185,3 +190,300 @@ func _test_input_actions() -> void:
 	for needed: StringName in [&"sail_forward", &"grab", &"deposit", &"camera_orbit", &"pause",
 			&"toggle_debug", &"toggle_fullscreen"]:
 		_check(InputMap.has_action(needed), "action %s exists" % needed)
+
+
+# -----------------------------------------------------------------------------
+# Phase 1: trash, money, hold, recycler
+# -----------------------------------------------------------------------------
+
+func _test_trash_data() -> void:
+	print("\n[trash data]")
+	var b := load("res://data/balance.tres") as BalanceDef
+	_check(b != null, "balance.tres loads")
+	if b == null:
+		return
+	_check(b.trash_types.size() == 10, "there are 10 trash types (%d)" % b.trash_types.size())
+	var ids: Dictionary[StringName, bool] = {}
+	var jackpots: int = 0
+	for t: TrashType in b.trash_types:
+		ids[t.id] = true
+		_check(t.value > 0.0 and t.rarity_weight > 0.0, "%s has a value and a rarity" % t.id)
+		_check(t.scale_range.x > 0.0 and t.scale_range.x <= t.scale_range.y, "%s size range is sane" % t.id)
+		_check(t.mesh_builder in TrashModels.BUILDERS, "%s has a known 3D model" % t.id)
+		var mesh: ArrayMesh = TrashModels.build(t.mesh_builder)
+		_check(mesh != null and mesh.get_surface_count() == 1 and mesh.surface_get_array_len(0) > 0,
+				"%s model builds" % t.id)
+		if t.is_jackpot:
+			jackpots += 1
+	_check(ids.size() == b.trash_types.size(), "trash type ids are unique")
+	_check(jackpots == 1, "exactly one jackpot type (the golden duck)")
+	_check(b.trash_types[0].value == 1.0, "plastic bottles are worth 1 coin (spec 4.2)")
+	_check(load("res://data/feel.tres") is FeelDef, "feel.tres loads")
+	_check(load("res://data/trash_look.tres") is TrashLookDef, "trash_look.tres loads")
+	var hands := load("res://data/tools/bare_hands.tres") as ToolDef
+	_check(hands != null and hands.pieces_per_action == 1 and hands.reach > 0.0, "bare hands: 1 piece per grab")
+	_check(load("res://data/recyclers/rusty_compactor.tres") is RecyclerDef, "rusty_compactor.tres loads")
+	_check(b.starting_hold_capacity == 1, "the hold starts with room for 1 piece")
+
+
+func _test_trash_field() -> void:
+	print("\n[trash field]")
+	var b := load("res://data/balance.tres") as BalanceDef
+	var ocean := load("res://data/ocean.tres") as OceanDef
+	if b == null or ocean == null:
+		_check(false, "balance + ocean data available")
+		return
+	WaveMath.configure(ocean)
+	var t0: int = Time.get_ticks_msec()
+	var f := TrashField.new()
+	f.generate(b)
+	var gen_ms: int = Time.get_ticks_msec() - t0
+	_check(gen_ms < 3000, "generating the field takes under 3 s (%d ms)" % gen_ms)
+	_check(f.total_trash == b.total_trash and f.remaining == b.total_trash, "exactly %s pieces" % Economy.group_digits(b.total_trash))
+
+	# Scan everything once: totals, limits, bit masks, chunk counts.
+	var sum: int = 0
+	var cells: int = 0
+	var over: int = 0
+	var under: int = 0
+	var bit_mismatch: int = 0
+	var chunk_sum := PackedInt32Array()
+	chunk_sum.resize(f.chunk_counts.size())
+	for i: int in f.size * f.size:
+		var c: int = f.count[i]
+		sum += c
+		chunk_sum[f.chunk_of_index(i)] += c
+		if c > 0:
+			cells += 1
+			if c < b.min_per_cell:
+				under += 1
+		if c > b.max_per_cell:
+			over += 1
+		var bits: int = f.alive[i] & TrashField.MASK32
+		var pop: int = 0
+		while bits != 0:
+			bits &= bits - 1
+			pop += 1
+		if pop != c:
+			bit_mismatch += 1
+	_check(sum == f.total_trash, "cell counts add up to the total (%d)" % sum)
+	_check(cells == f.trash_cells, "trash cell count is right (%d)" % cells)
+	_check(over == 0 and under == 0, "every cell holds between %d and %d pieces" % [b.min_per_cell, b.max_per_cell])
+	_check(bit_mismatch == 0, "every cell's piece flags match its count")
+	_check(chunk_sum == f.chunk_counts, "chunk totals match the cells")
+
+	# The starting pocket is clear, and the boat's cell is navigable.
+	var center: Vector2i = f.world_to_cell(0.0, 0.0)
+	var pocket_clear: bool = true
+	var r: int = ceili(b.start_pocket_radius)
+	for dz: int in range(-r, r + 1):
+		for dx: int in range(-r, r + 1):
+			var cell: Vector2i = center + Vector2i(dx, dz)
+			if f.cell_center(cell).length() < b.start_pocket_radius and f.pieces_at(cell) > 0:
+				pocket_clear = false
+	_check(pocket_clear, "the starting pocket (radius %.0f m) is clear" % b.start_pocket_radius)
+	_check(f.is_navigable(center), "the spawn cell is navigable")
+	_check(not f.is_navigable(Vector2i(-1, 0)), "outside the grid is not navigable")
+	_check(f.percent_cleaned() == 0.0, "0%% cleaned at the start")
+
+	# Same seed -> same ocean; another seed -> a different one.
+	var f2 := TrashField.new()
+	f2.generate(b)
+	_check(f2.count == f.count and f2.alive == f.alive and f2.type_mix == f.type_mix, "same seed, same ocean")
+	var b3: BalanceDef = b.duplicate()
+	b3.field_seed = b.field_seed + 1
+	var f3 := TrashField.new()
+	f3.generate(b3)
+	_check(f3.count != f.count and f3.total_trash == f.total_trash, "another seed, another ocean (same total)")
+
+	# Pieces sit inside their own cell; types follow the rarity order.
+	var outside: int = 0
+	var hist := PackedInt32Array()
+	hist.resize(f.types.size())
+	for k: int in 6000:
+		var ci: int = (k * 7919 + 13) % (f.size * f.size)
+		var cell: Vector2i = f.cell_of_index(ci)
+		for s: int in f.count[ci]:
+			var p: Vector2 = f.slot_position(ci, s)
+			if f.world_to_cell(p.x, p.y) != cell:
+				outside += 1
+			hist[f.slot_type(ci, s)] += 1
+	_check(outside == 0, "every piece floats inside its own cell")
+	_check(hist[0] > hist[1] and hist[1] > hist[4] and hist[4] > hist[8], "bottles > cans > crates > fridges")
+	var duck: Vector2i = f.lucky_duck()
+	_check(duck.x >= 0 and f.is_slot_alive(duck.x, duck.y) and f.types[f.slot_type(duck.x, duck.y)].is_jackpot,
+			"a lucky golden duck floats near the start")
+
+	# Picking with a mouse ray straight down onto a piece finds that piece.
+	var target := Vector2i(-1, -1)
+	for ci: int in range(f.index_of(center + Vector2i(5, 0)), f.size * f.size):
+		if f.count[ci] > 0:
+			for s: int in TrashField.SLOTS:
+				if f.is_slot_alive(ci, s):
+					target = Vector2i(ci, s)
+					break
+			break
+	var at: Vector2 = f.slot_position(target.x, target.y)
+	var d: Vector3 = WaveMath.displacement(at.x, at.y, 0.0)
+	var above := Vector3(at.x + d.x, 10.0, at.y + d.z)
+	_check(f.pick(above, Vector3.DOWN, 0.0, above, 2.0) == target, "a mouse ray onto a piece picks it")
+	_check(f.pick(above, Vector3.DOWN, 0.0, above + Vector3(50.0, 0.0, 0.0), 5.0) == Vector2i(-1, -1),
+			"pieces out of reach can't be picked")
+	_check(f.pick(above, Vector3.UP, 0.0, above, 5.0) == Vector2i(-1, -1), "looking at the sky picks nothing")
+
+	# Removing pieces.
+	var ty: int = f.slot_type(target.x, target.y)
+	f.clear_dirty()
+	_check(f.remove_piece(target.x, target.y) == ty, "removing a piece returns its type")
+	_check(f.remaining == f.total_trash - 1 and f.removed == 1, "totals go down by one")
+	_check(Economy.format_percent(f.removed, f.total_trash) == "0.0001%", "one piece = 0.0001%")
+	_check(f.pending_removed.size() == 1 and f.dirty_rect.has_point(f.cell_of_index(target.x)),
+			"the change is logged for the renderer")
+	_check(f.remove_piece(target.x, target.y) == -1 and f.removed == 1, "a piece can't be removed twice")
+	_check(f.remove_piece(-5, 0) == -1 and f.remove_piece(0, 99) == -1, "bad slots are ignored")
+	var cells_before: int = f.trash_cells
+	for s: int in TrashField.SLOTS:
+		f.remove_piece(target.x, s)
+	_check(f.count[target.x] == 0 and f.alive[target.x] == 0, "a cell can be emptied")
+	_check(f.trash_cells == cells_before - 1 and f.is_navigable(f.cell_of_index(target.x)),
+			"an empty cell becomes clear, navigable water")
+	f.clear_dirty()
+	_check(f.pending_removed.is_empty() and f.dirty_rect.size == Vector2i.ZERO, "the change log clears")
+
+
+func _test_trash_renderer() -> void:
+	print("\n[trash renderer]")
+	var b := load("res://data/balance.tres") as BalanceDef
+	var look := load("res://data/trash_look.tres") as TrashLookDef
+	var feel := load("res://data/feel.tres") as FeelDef
+	var preset := load("res://data/quality_presets/high.tres") as QualityPreset
+	if b == null or look == null or feel == null or preset == null:
+		_check(false, "renderer data available")
+		return
+	_check(look.detail_radius >= look.small_outline_fade.y,
+			"outlines fade out before the outline-free band starts")
+	var f := TrashField.new()
+	f.generate(b)
+	# The renderer follows a "focus" node (the boat); here it sits at the origin.
+	var focus := Node3D.new()
+	get_root().add_child(focus)
+	var r := TrashRenderer.new()
+	get_root().add_child(r)
+	r.setup(f, look, feel, preset, focus)
+	_check(r.stat_instances > 0 and r.stat_instances <= preset.trash_instance_budget,
+			"near field fits the budget (%d of %d)" % [r.stat_instances, preset.trash_instance_budget])
+	# Every chunk is in exactly the right band: detail (outlines) if close, outer if not.
+	var cs_m: float = float(f.chunk_size) * f.cell_size
+	var bands_ok: bool = true
+	var detail_count: int = 0
+	for chunk: int in r._included:
+		var rect: Rect2i = f.chunk_rect(chunk)
+		var x0: float = f.origin.x + float(rect.position.x) * f.cell_size
+		var z0: float = f.origin.y + float(rect.position.y) * f.cell_size
+		var dx: float = maxf(maxf(x0, -(x0 + cs_m)), 0.0)
+		var dz: float = maxf(maxf(z0, -(z0 + cs_m)), 0.0)
+		var near: bool = sqrt(dx * dx + dz * dz) < look.detail_radius
+		var band: int = r._chunks[chunk].band
+		if near:
+			detail_count += 1
+		if band != (0 if near else 1) or r._detail_chunks.has(chunk) != near:
+			bands_ok = false
+	_check(bands_ok, "chunks near the boat get outlines, far ones don't")
+	_check(detail_count > 0 and detail_count < r._included.size(), "both bands are in use")
+	var drawn: int = 0
+	for mm: MultiMesh in r._mm:
+		drawn += mm.instance_count
+	_check(drawn == r.stat_instances, "the two bands together draw every near piece")
+	# Grab one piece from a far-band chunk: the renderer must hide it there.
+	var hidden: bool = false
+	for chunk: int in r._included:
+		var data: TrashRenderer.ChunkData = r._chunks[chunk]
+		if data.band != 1:
+			continue
+		for ty: int in data.keys.size():
+			if data.keys[ty].is_empty():
+				continue
+			var key: int = data.keys[ty][0]
+			@warning_ignore("integer_division")
+			f.remove_piece(key / TrashField.SLOTS, key % TrashField.SLOTS)
+			r._process(1.0 / 60.0)
+			hidden = data.keys[ty][0] == -1 and data.buffers[ty][0] == 0.0
+			break
+		break
+	_check(hidden, "a grabbed piece in the outer band disappears")
+	r.queue_free()
+	focus.queue_free()
+
+
+func _test_economy() -> void:
+	print("\n[economy]")
+	var bottle := TrashType.new()
+	bottle.value = 1.0
+	var fridge := TrashType.new()
+	fridge.value = 50.0
+	var rusty := RecyclerDef.new()
+	rusty.value_multiplier = 1.0
+	_check(Economy.coins_for_piece(bottle, rusty) == 1.0, "a bottle pays 1 coin")
+	_check(Economy.coins_for_piece(fridge, rusty, 2.0, 1.5) == 150.0, "value x recycler x skills x combo")
+	rusty.value_multiplier = 3.0
+	_check(Economy.coins_for_piece(fridge, rusty) == 150.0, "recycler multiplier applies")
+	_check(is_equal_approx(Economy.upgrade_cost(10.0, 1.15, 2), 13.225), "upgrade cost = base x growth^level")
+	var cases: Dictionary[float, String] = {
+		0.0: "0", 7.9: "7", 999.0: "999", 1234.0: "1,234", 9999.0: "9,999", 12345.0: "12.3K",
+		999999.0: "999K", 4561234.0: "4.56M", 78900000000.0: "78.9B", 1.0e12: "1.00T",
+	}
+	for v: float in cases:
+		_check(Economy.format_big(v) == cases[v], "format %s -> %s (got %s)" % [v, cases[v], Economy.format_big(v)])
+	_check(Economy.group_digits(1000000) == "1,000,000" and Economy.group_digits(-4500) == "-4,500", "digit grouping")
+	_check(Economy.format_percent(0, 1000000) == "0.0000%", "0.0000% at the start")
+	_check(Economy.format_percent(999999, 1000000) == "99.9999%", "never rounds up to 100%")
+	_check(Economy.format_percent(1000000, 1000000) == "100.0000%", "100.0000% when it's all gone")
+	_check(Economy.format_percent(123456, 1000000) == "12.3456%", "4 decimal places")
+
+
+func _test_hold_and_recycler() -> void:
+	print("\n[hold + recycler]")
+	# (Autoloads are looked up by name: this test script is compiled before they exist.)
+	var bus: Node = get_root().get_node(^"EventBus")
+	var gs: Node = get_root().get_node(^"GameState")
+	var b := load("res://data/balance.tres") as BalanceDef
+	var coin_events: Array[float] = []
+	var on_coins := func(_total: float, delta: float) -> void: coin_events.append(delta)
+	bus.connect(&"coins_changed", on_coins)
+	gs.call(&"reset_progress", b)
+	_check(gs.get(&"coins") == 0.0 and (gs.get(&"hold") as PackedInt32Array).is_empty() and gs.get(&"hold_capacity") == 1, "fresh start: no coins, empty hold")
+	_check(gs.call(&"hold_push", 2), "a piece fits in the empty hold")
+	_check(gs.call(&"is_hold_full") and not gs.call(&"hold_push", 0), "a full hold refuses more")
+	var taken: PackedInt32Array = gs.call(&"hold_take_all")
+	_check(taken == PackedInt32Array([2]) and (gs.get(&"hold") as PackedInt32Array).is_empty(), "depositing empties the hold")
+	gs.call(&"add_coins", 5.0)
+	_check(gs.get(&"coins") == 5.0 and gs.get(&"lifetime_coins") == 5.0, "coins add up")
+
+	# The recycler crunches queued pieces at its speed and pays for each.
+	# (Loaded by path at run time: Recycler.gd uses the autoloads too.)
+	var recycler_script: GDScript = load("res://scripts/entities/Recycler.gd")
+	var r: Node3D = recycler_script.new()
+	get_root().add_child(r)
+	var rdef := RecyclerDef.new()
+	rdef.process_speed = 2.0
+	r.call(&"setup", rdef, FeelDef.new(), b.trash_types)
+	gs.call(&"reset_progress", b)
+	coin_events.clear()
+	r.call(&"accept", 0)
+	r.call(&"accept", 4)
+	r.call(&"accept", 8)
+	_check((r.get(&"queue") as PackedInt32Array).size() == 3 and gs.get(&"coins") == 0.0, "pieces wait in the recycler queue")
+	for _i: int in 60:
+		r.call(&"_physics_process", 1.0 / 60.0)
+	var expected: float = b.trash_types[0].value + b.trash_types[4].value
+	_check((r.get(&"queue") as PackedInt32Array).size() == 1 and is_equal_approx(gs.get(&"coins"), expected),
+			"2 pieces/s: after 1 s two are recycled (%s coins)" % gs.get(&"coins"))
+	for _i: int in 60:
+		r.call(&"_physics_process", 1.0 / 60.0)
+	_check((r.get(&"queue") as PackedInt32Array).is_empty() and is_equal_approx(gs.get(&"coins"), expected + b.trash_types[8].value),
+			"the fridge pays 50 too")
+	_check(coin_events.size() >= 3, "coins_changed fires for each payout")
+	_check(gs.get(&"pieces_recycled") == 3, "recycled pieces are counted")
+	bus.disconnect(&"coins_changed", on_coins)
+	r.free()
+	gs.call(&"reset_progress", b)

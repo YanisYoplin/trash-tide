@@ -1,0 +1,580 @@
+class_name Juice
+extends Node3D
+## "Juice": all the little animations that make actions feel great.
+##   * grabbed trash arcs through the air, tumbling, and lands on deck
+##   * deposited trash hops from the deck into the recycler's funnel
+##   * splash crowns + droplets + ripple rings where trash leaves the water
+##   * "+3" number popups and refusals ("Hold full!") floating up from the world
+##   * coins that fly from the recycler's chute into the HUD coin counter
+##   * JACKPOT: big popup, a fountain of coins and a split-second hit-stop
+##
+## Everything is pooled: nodes are made once at startup and reused, so a busy
+## second of cleaning never creates or frees anything. Effects animate every
+## rendered frame and aim at the boat's *interpolated* position, so they stay
+## glued to the bobbing deck at any frame rate.
+
+enum Goal { DECK, HOPPER }
+
+const CROWN_POOL: int = 8
+const DROPLET_POOL: int = 64
+const POPUP_POOL: int = 16
+const COIN_POOL: int = 32
+const CROWN_SPIKES: int = 9
+const DROPLET_LIFE: float = 0.6
+const DROPLET_SIZE: float = 0.05
+## Size of a piece when it disappears into the recycler's funnel.
+const SWALLOW_SCALE: float = 0.3
+const POPUP_COIN_COLOR := Color("ffd23f")
+const POPUP_WARN_COLOR := Color("ff7a45")
+const POPUP_JACKPOT_COLOR := Color("ffe14d")
+const INK := Color("2b1a0e")
+const ZERO_XFORM := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3.ZERO)
+
+
+## One piece of trash in the air.
+class Flight:
+	var mi: MeshInstance3D
+	var active: bool = false
+	var goal: int = Goal.DECK
+	var type_index: int = 0
+	var paint: float = 0.0
+	var seed_value: float = 0.0
+	var piece_scale: float = 1.0
+	var end_scale: float = 1.0
+	var start_world := Vector3.ZERO
+	var start_node: Node3D = null ## If set, the start point rides along with this node.
+	var start_local := Vector3.ZERO
+	var deck_index: int = 0
+	var delay: float = 0.0
+	var time: float = 0.0
+	var duration: float = 0.4
+	var arc: float = 1.0
+	var spin_axis := Vector3.RIGHT
+	var spin_turns: float = 1.0
+	var yaw: float = 0.0
+
+
+class Crown:
+	var mi: MeshInstance3D
+	var time: float = -1.0
+	var size: float = 1.0
+	var where := Vector3.ZERO
+
+
+class TextPopup:
+	var label: Label
+	var time: float = -1.0
+	var duration: float = 1.0
+	var anchor := Vector3.ZERO
+	var rise: float = 70.0
+	var big: bool = false
+
+
+class Coin:
+	var icon: CoinIcon
+	var time: float = -1.0
+	var delay: float = 0.0
+	var duration: float = 0.6
+	var amount: float = 0.0
+	var start := Vector2.ZERO
+	var bend := Vector2.ZERO
+
+
+var feel: FeelDef
+var renderer: TrashRenderer
+var pile: HoldPile
+var recycler: Recycler
+var hud: HUD
+var camera_rig: CameraRig
+
+var _flights: Array[Flight] = []
+var _crowns: Array[Crown] = []
+var _popups: Array[TextPopup] = []
+var _coins: Array[Coin] = []
+var _droplets: MultiMeshInstance3D
+var _drop_pos := PackedVector3Array()
+var _drop_vel := PackedVector3Array()
+var _drop_age := PackedFloat32Array()
+var _next_drop: int = 0
+var _drops_alive: int = 0
+var _canvas: CanvasLayer
+var _rng := RandomNumberGenerator.new()
+var _hitstop_left: float = 0.0
+var _hitstop_start_usec: int = 0
+
+
+func setup(game_feel: FeelDef, trash_renderer: TrashRenderer, hold_pile: HoldPile,
+		the_recycler: Recycler, the_hud: HUD, rig: CameraRig) -> void:
+	feel = game_feel
+	renderer = trash_renderer
+	pile = hold_pile
+	recycler = the_recycler
+	hud = the_hud
+	camera_rig = rig
+	name = "Juice"
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	# Run after the camera has moved this frame (so popups line up exactly).
+	process_priority = 20
+	_rng.seed = 7
+	_build_flights()
+	_build_splashes()
+	_build_canvas()
+	EventBus.piece_recycled.connect(_on_piece_recycled)
+	EventBus.action_refused.connect(_on_action_refused)
+	EventBus.jackpot_found.connect(_on_jackpot)
+
+
+# =============================================================================
+# Flights
+# =============================================================================
+
+## A piece just grabbed from the sea: fly it onto the deck pile.
+func launch_grab(type_index: int, paint: float, seed_value: float, piece_scale: float,
+		from: Vector3, deck_index: int) -> void:
+	var f: Flight = _free_flight()
+	if f == null:
+		# Pool exhausted (only possible with a huge burst): land it instantly.
+		pile.add_piece(type_index, paint, seed_value, piece_scale)
+		return
+	_prepare(f, type_index, paint, seed_value, piece_scale)
+	f.goal = Goal.DECK
+	f.start_world = from
+	f.start_node = null
+	f.deck_index = deck_index
+	f.delay = 0.0
+	f.duration = feel.grab_flight_time
+	f.arc = feel.grab_arc_height
+	f.end_scale = piece_scale * HoldPile.PILE_SCALE
+	_place_flight(f, 0.0)
+
+
+## A held piece hops from deck slot `deck_index` into the recycler.
+func launch_deposit(type_index: int, paint: float, seed_value: float, piece_scale: float,
+		deck_index: int, delay: float) -> void:
+	var f: Flight = _free_flight()
+	if f == null:
+		recycler.accept(type_index)
+		return
+	_prepare(f, type_index, paint, seed_value, piece_scale)
+	f.goal = Goal.HOPPER
+	f.start_node = pile
+	f.start_local = pile.slot_local(mini(deck_index, HoldPile.MAX_SHOWN - 1))
+	f.delay = delay
+	f.duration = feel.deposit_flight_time
+	f.arc = feel.deposit_arc_height
+	f.piece_scale = piece_scale * HoldPile.PILE_SCALE
+	f.end_scale = piece_scale * SWALLOW_SCALE
+	f.spin_turns *= 0.5
+	_place_flight(f, 0.0)
+
+
+## Pieces still flying toward the deck (they'll join the pile when they land).
+func deck_flights() -> int:
+	var n: int = 0
+	for f: Flight in _flights:
+		if f.active and f.goal == Goal.DECK:
+			n += 1
+	return n
+
+
+## Deposit pressed while pieces are still in the air: send them straight to
+## the recycler instead of the deck.
+func redirect_to_hopper() -> void:
+	for f: Flight in _flights:
+		if not f.active or f.goal != Goal.DECK:
+			continue
+		f.start_world = f.mi.global_position
+		f.start_node = null
+		f.goal = Goal.HOPPER
+		f.time = 0.0
+		f.delay = 0.0
+		f.duration = feel.deposit_flight_time
+		f.arc = feel.deposit_arc_height * 0.6
+		f.piece_scale = f.mi.scale.y
+		f.end_scale = f.piece_scale * SWALLOW_SCALE
+
+
+func _prepare(f: Flight, type_index: int, paint: float, seed_value: float, piece_scale: float) -> void:
+	f.active = true
+	f.type_index = type_index
+	f.paint = paint
+	f.seed_value = seed_value
+	f.piece_scale = piece_scale
+	f.time = 0.0
+	f.yaw = seed_value * TAU
+	f.spin_turns = feel.grab_spin_turns * (0.75 + _rng.randf() * 0.5) * (1.0 if _rng.randf() < 0.5 else -1.0)
+	f.spin_axis = Vector3(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-0.3, 0.3), _rng.randf_range(-1.0, 1.0)).normalized()
+	renderer.dress_loose_piece(f.mi, type_index, int(paint), seed_value)
+	f.mi.visible = true
+
+
+func _free_flight() -> Flight:
+	for f: Flight in _flights:
+		if not f.active:
+			return f
+	return null
+
+
+func _flight_start(f: Flight) -> Vector3:
+	if f.start_node != null:
+		return f.start_node.get_global_transform_interpolated() * f.start_local
+	return f.start_world
+
+
+func _flight_end(f: Flight) -> Vector3:
+	if f.goal == Goal.DECK:
+		return pile.slot_world(f.deck_index)
+	return recycler.hopper_world_position()
+
+
+func _place_flight(f: Flight, u: float) -> void:
+	var p0: Vector3 = _flight_start(f)
+	var p1: Vector3 = _flight_end(f)
+	# A curved path (quadratic Bezier) that peaks `arc` meters above the line.
+	var ctrl: Vector3 = (p0 + p1) * 0.5 + Vector3.UP * (f.arc * 2.0)
+	var a: Vector3 = p0.lerp(ctrl, u)
+	var b: Vector3 = ctrl.lerp(p1, u)
+	var pos: Vector3 = a.lerp(b, u)
+	# Tumble, plus a cartoon stretch in the middle of the flight.
+	var spin := Basis(f.spin_axis, f.spin_turns * TAU * u) * Basis(Vector3.UP, f.yaw)
+	var stretch: float = sin(u * PI) * 0.18
+	var s: float = lerpf(f.piece_scale, f.end_scale, u * u)
+	spin = spin.scaled(Vector3(s * (1.0 - stretch * 0.5), s * (1.0 + stretch), s * (1.0 - stretch * 0.5)))
+	f.mi.global_transform = Transform3D(spin, pos)
+
+
+func _arrive(f: Flight) -> void:
+	f.active = false
+	f.mi.visible = false
+	if f.goal == Goal.DECK:
+		pile.add_piece(f.type_index, f.paint, f.seed_value, f.piece_scale)
+	else:
+		recycler.accept(f.type_index)
+
+
+# =============================================================================
+# Splashes
+# =============================================================================
+
+## A splash crown + droplets where something leaves (or hits) the water.
+func splash(where: Vector3, strength: float = 1.0) -> void:
+	var crown: Crown = _crowns[0]
+	for c: Crown in _crowns:
+		if c.time < 0.0:
+			crown = c
+			break
+		if c.time > crown.time:
+			crown = c # all busy: reuse the oldest
+	crown.time = 0.0
+	crown.size = feel.splash_size * strength
+	crown.where = where
+	crown.mi.visible = true
+	_place_crown(crown, 0.0)
+	var n: int = int(round(float(feel.splash_droplets) * strength))
+	for i: int in n:
+		var ang: float = TAU * (float(i) + _rng.randf() * 0.6) / float(maxi(n, 1))
+		var out: float = feel.droplet_speed * _rng.randf_range(0.25, 0.5)
+		var up: float = feel.droplet_speed * _rng.randf_range(0.75, 1.15) * sqrt(strength)
+		var k: int = _next_drop
+		_next_drop = (_next_drop + 1) % DROPLET_POOL
+		if _drop_age[k] >= DROPLET_LIFE:
+			_drops_alive += 1
+		_drop_pos[k] = where + Vector3(cos(ang), 0.0, sin(ang)) * 0.08
+		_drop_vel[k] = Vector3(cos(ang) * out, up, sin(ang) * out)
+		_drop_age[k] = 0.0
+
+
+func _place_crown(c: Crown, u: float) -> void:
+	# Shoots up fast, then sinks back down while spreading out.
+	var rise: float = sin(minf(u * 1.6, 1.0) * PI * 0.5) * (1.0 - smoothstep(0.45, 1.0, u))
+	var spread: float = c.size * (0.55 + 0.6 * u)
+	var h: float = c.size * maxf(rise, 0.001)
+	var y: float = WaveMath.height_at(c.where.x, c.where.z, WaveMath.shader_time)
+	c.mi.global_transform = Transform3D(Basis.from_scale(Vector3(spread, h, spread)),
+			Vector3(c.where.x, y - 0.02, c.where.z))
+
+
+# =============================================================================
+# Popups & coins (screen space)
+# =============================================================================
+
+## Floating text that rises from a point in the world.
+func popup(text: String, anchor: Vector3, color: Color, big: bool = false) -> void:
+	var p: TextPopup = _popups[0]
+	for q: TextPopup in _popups:
+		if q.time < 0.0:
+			p = q
+			break
+		if q.time > p.time:
+			p = q
+	p.time = 0.0
+	p.anchor = anchor
+	p.big = big
+	p.duration = feel.popup_time * (1.8 if big else 1.0)
+	p.rise = feel.popup_rise * (1.4 if big else 1.0)
+	p.label.text = text
+	p.label.add_theme_color_override(&"font_color", color)
+	p.label.add_theme_font_size_override(&"font_size", 64 if big else 34)
+	p.label.visible = false
+	p.label.reset_size()
+
+
+## Throws `count` coins from a point in the world to the HUD counter,
+## together carrying `amount` coins.
+func throw_coins(from: Vector3, amount: float, count: int, spread_time: float = 0.25) -> void:
+	var cam: Camera3D = camera_rig.camera
+	if cam.is_position_behind(from):
+		hud.coin_arrived(amount)
+		return
+	var start: Vector2 = cam.unproject_position(from)
+	var n: int = maxi(count, 1)
+	var share: float = amount / float(n)
+	var thrown: float = 0.0
+	for i: int in n:
+		var c: Coin = _free_coin()
+		if c == null:
+			break
+		c.time = 0.0
+		c.delay = spread_time * float(i) / float(n)
+		c.duration = feel.coin_fly_time * _rng.randf_range(0.85, 1.15)
+		c.amount = share
+		thrown += share
+		c.start = start
+		c.bend = Vector2(_rng.randf_range(-110.0, 110.0), _rng.randf_range(-200.0, -120.0))
+		c.icon.visible = false
+	# Whatever didn't fit in the pool shows up right away.
+	if amount - thrown > 0.0001:
+		hud.coin_arrived(amount - thrown)
+
+
+func _free_coin() -> Coin:
+	for c: Coin in _coins:
+		if c.time < 0.0:
+			return c
+	return null
+
+
+func _on_piece_recycled(type_index: int, coins: float, where: Vector3) -> void:
+	hud.expect_coins(coins)
+	var count: int = clampi(ceili(coins), 1, feel.max_coins_per_payout)
+	if renderer.types[type_index].is_jackpot:
+		count = feel.jackpot_coins
+	throw_coins(where, coins, count)
+	if Settings.number_popups:
+		popup("+%s" % Economy.format_big(coins), where + Vector3.UP * 0.25, POPUP_COIN_COLOR)
+
+
+func _on_action_refused(reason: StringName, where: Vector3) -> void:
+	match reason:
+		&"hold_full":
+			popup("Hold full!", where + Vector3.UP * 0.3, POPUP_WARN_COLOR)
+		&"too_far":
+			popup("Too far!", where + Vector3.UP * 0.3, POPUP_WARN_COLOR)
+
+
+func _on_jackpot(_type_index: int, where: Vector3) -> void:
+	popup("JACKPOT!", where + Vector3.UP * 0.5, POPUP_JACKPOT_COLOR, true)
+	splash(where, 2.0)
+	# Hit-stop: a split second of slow motion so the moment lands.
+	if feel.jackpot_hitstop > 0.0:
+		Engine.time_scale = feel.jackpot_time_scale
+		_hitstop_left = feel.jackpot_hitstop
+		_hitstop_start_usec = Time.get_ticks_usec()
+
+
+# =============================================================================
+# Per-frame update
+# =============================================================================
+
+func _process(delta: float) -> void:
+	if _hitstop_left > 0.0:
+		var real: float = float(Time.get_ticks_usec() - _hitstop_start_usec) * 0.000001
+		if real >= _hitstop_left:
+			_hitstop_left = 0.0
+			Engine.time_scale = 1.0
+	for f: Flight in _flights:
+		if not f.active:
+			continue
+		f.time += delta
+		var u: float = clampf((f.time - f.delay) / maxf(f.duration, 0.01), 0.0, 1.0)
+		if u >= 1.0:
+			_arrive(f)
+		else:
+			_place_flight(f, u)
+	for c: Crown in _crowns:
+		if c.time < 0.0:
+			continue
+		c.time += delta
+		var u: float = c.time / maxf(feel.splash_time, 0.01)
+		if u >= 1.0:
+			c.time = -1.0
+			c.mi.visible = false
+		else:
+			_place_crown(c, u)
+	if _drops_alive > 0:
+		_update_droplets(delta)
+	_update_popups(delta)
+	_update_coins(delta)
+
+
+func _update_droplets(delta: float) -> void:
+	var mm: MultiMesh = _droplets.multimesh
+	var g: float = feel.droplet_gravity
+	for k: int in DROPLET_POOL:
+		var age: float = _drop_age[k]
+		if age >= DROPLET_LIFE:
+			continue
+		age += delta
+		_drop_age[k] = age
+		if age >= DROPLET_LIFE:
+			_drops_alive -= 1
+			mm.set_instance_transform(k, ZERO_XFORM)
+			continue
+		var v: Vector3 = _drop_vel[k]
+		v.y -= g * delta
+		_drop_vel[k] = v
+		var p: Vector3 = _drop_pos[k] + v * delta
+		_drop_pos[k] = p
+		var s: float = DROPLET_SIZE * (1.0 - age / DROPLET_LIFE * 0.6)
+		# Stretch droplets along their motion a little.
+		var b := Basis.from_scale(Vector3(s, s * (1.0 + absf(v.y) * 0.25), s))
+		mm.set_instance_transform(k, Transform3D(b, p))
+
+
+func _update_popups(delta: float) -> void:
+	var cam: Camera3D = camera_rig.camera
+	for p: TextPopup in _popups:
+		if p.time < 0.0:
+			continue
+		p.time += delta
+		var u: float = p.time / p.duration
+		if u >= 1.0 or cam.is_position_behind(p.anchor):
+			p.time = -1.0
+			p.label.visible = false
+			continue
+		var screen: Vector2 = cam.unproject_position(p.anchor)
+		var ease_up: float = 1.0 - pow(1.0 - u, 3.0)
+		p.label.visible = true
+		p.label.pivot_offset = p.label.size * 0.5
+		p.label.position = screen - p.label.size * 0.5 - Vector2(0.0, p.rise * ease_up)
+		# Pop in with an overshoot, fade out at the end.
+		var pop: float = minf(u * 6.0, 1.0)
+		var s: float = (1.0 + sin(pop * PI) * (0.5 if p.big else 0.3)) * pop
+		p.label.scale = Vector2(s, s)
+		p.label.modulate.a = 1.0 - smoothstep(0.65, 1.0, u)
+
+
+func _update_coins(delta: float) -> void:
+	var target: Vector2 = hud.coin_target()
+	for c: Coin in _coins:
+		if c.time < 0.0:
+			continue
+		c.time += delta
+		var u: float = (c.time - c.delay) / c.duration
+		if u < 0.0:
+			continue
+		if u >= 1.0:
+			c.time = -1.0
+			c.icon.visible = false
+			hud.coin_arrived(c.amount)
+			continue
+		# Pop up out of the chute, then swoop into the counter.
+		var e: float = u * u * (3.0 - 2.0 * u)
+		var ctrl: Vector2 = c.start + c.bend
+		var a: Vector2 = c.start.lerp(ctrl, e)
+		var b: Vector2 = ctrl.lerp(target, e)
+		c.icon.visible = true
+		c.icon.position = a.lerp(b, e) - c.icon.size * 0.5
+		var s: float = lerpf(0.7, 1.15, sin(u * PI)) * (1.0 - 0.25 * u)
+		c.icon.scale = Vector2(s, s)
+
+
+# =============================================================================
+# Building the pools
+# =============================================================================
+
+func _build_flights() -> void:
+	for i: int in feel.flying_pool_size:
+		var f := Flight.new()
+		f.mi = renderer.make_loose_piece(0)
+		f.mi.name = "Flying%d" % i
+		f.mi.visible = false
+		add_child(f.mi)
+		_flights.append(f)
+
+
+func _build_splashes() -> void:
+	var crown_mesh: ArrayMesh = _crown_mesh()
+	for i: int in CROWN_POOL:
+		var c := Crown.new()
+		c.mi = MeshInstance3D.new()
+		c.mi.name = "Splash%d" % i
+		c.mi.mesh = crown_mesh
+		c.mi.material_override = ToonMaterials.toon_outlined()
+		c.mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		c.mi.visible = false
+		add_child(c.mi)
+		_crowns.append(c)
+	var kit := MeshKit.new()
+	kit.ellipsoid(Vector3.ZERO, Vector3.ONE, 3, 6, Color.WHITE)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = kit.commit()
+	mm.instance_count = DROPLET_POOL
+	for k: int in DROPLET_POOL:
+		mm.set_instance_transform(k, ZERO_XFORM)
+	mm.custom_aabb = AABB(Vector3(-1e5, -100.0, -1e5), Vector3(2e5, 200.0, 2e5))
+	_droplets = MultiMeshInstance3D.new()
+	_droplets.name = "Droplets"
+	_droplets.multimesh = mm
+	_droplets.material_override = ToonMaterials.toon_plain()
+	_droplets.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_droplets)
+	_drop_pos.resize(DROPLET_POOL)
+	_drop_vel.resize(DROPLET_POOL)
+	_drop_age.resize(DROPLET_POOL)
+	_drop_age.fill(DROPLET_LIFE)
+
+
+## A cartoon splash crown: a ring of white spikes leaning outward (unit size).
+func _crown_mesh() -> ArrayMesh:
+	var kit := MeshKit.new()
+	var white := Color("ffffff")
+	for i: int in CROWN_SPIKES:
+		var ang: float = TAU * float(i) / float(CROWN_SPIKES)
+		var out := Vector3(cos(ang), 0.0, sin(ang))
+		var tall: float = 0.75 + 0.25 * sin(float(i) * 2.7)
+		kit.frustum(out * 0.42, (Vector3.UP + out * 0.55).normalized(), tall, 0.13, 0.02, 5, white, false, false)
+	kit.torus(Vector3.ZERO, Vector3.UP, 0.45, 0.1, CROWN_SPIKES * 2, 4, white)
+	return kit.commit()
+
+
+func _build_canvas() -> void:
+	_canvas = CanvasLayer.new()
+	_canvas.name = "JuiceCanvas"
+	_canvas.layer = 11
+	add_child(_canvas)
+	for i: int in POPUP_POOL:
+		var p := TextPopup.new()
+		p.label = Label.new()
+		p.label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		p.label.add_theme_font_override(&"font", UiTheme.display_font())
+		p.label.add_theme_color_override(&"font_outline_color", INK)
+		p.label.add_theme_constant_override(&"outline_size", 12)
+		p.label.visible = false
+		_canvas.add_child(p.label)
+		_popups.append(p)
+	for i: int in COIN_POOL:
+		var c := Coin.new()
+		c.icon = CoinIcon.new()
+		c.icon.size = Vector2(30, 30)
+		c.icon.pivot_offset = Vector2(15, 15)
+		c.icon.visible = false
+		_canvas.add_child(c.icon)
+		_coins.append(c)
+
+
+func _exit_tree() -> void:
+	# Never leave the game stuck in slow motion.
+	if _hitstop_left > 0.0:
+		Engine.time_scale = 1.0

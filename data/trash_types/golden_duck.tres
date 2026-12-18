@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="TrashType" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/TrashType.gd" id="1_guvv4"]
+
+[resource]
+script = ExtResource("1_guvv4")
+id = &"golden_duck"
+display_name = "Golden Rubber Duck"
+value = 500.0
+rarity_weight = 0.004
+mesh_builder = &"golden_duck"
+paint_primary = PackedColorArray(1, 1, 1, 1)
+paint_secondary = PackedColorArray(1, 1, 1, 1)
+scale_range = Vector2(1, 1)
+bob_amplitude = 0.045
+bob_speed = 2.0
+tilt_follow = 0.7
+pick_radius = 0.26
+pick_height = 0.1
+crust_color = Color(1, 0.7882353, 0.23529412, 1)
+emission_strength = 0.35
+is_small = false
+casts_shadow = true
+can_dominate = false
+is_jackpot = true

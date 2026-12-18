@@ -114,6 +114,16 @@ func _refresh_text() -> void:
 		"%s" % RenderingServer.get_video_adapter_name(),
 		"ocean t %.1f s   play %.0f s" % [WaveMath.sim_time, GameState.play_time_seconds],
 	]
+	var trash := get_tree().get_first_node_in_group(&"trash_renderer") as TrashRenderer
+	if trash != null and trash.field != null:
+		var f: TrashField = trash.field
+		lines.append("trash %s / %s pieces drawn   near %.0f m   chunks %d   dirty %d/frame" % [
+			Economy.group_digits(trash.stat_instances), Economy.group_digits(preset.trash_instance_budget),
+			trash.stat_near_radius, trash.stat_chunks, trash.stat_dirty_peak])
+		lines.append("grid %s left   %s removed   %s cells with trash   %s" % [
+			Economy.group_digits(f.remaining), Economy.group_digits(f.removed),
+			Economy.group_digits(f.trash_cells), Economy.format_percent(f.removed, f.total_trash)])
+		trash.stat_dirty_peak = 0
 	_label.text = "\n".join(lines)
 
 

@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="TrashType" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/TrashType.gd" id="1_0hqgj"]
+
+[resource]
+script = ExtResource("1_0hqgj")
+id = &"oil_barrel"
+display_name = "Oil Barrel"
+value = 10.0
+rarity_weight = 5.0
+mesh_builder = &"oil_barrel"
+paint_primary = PackedColorArray(0.84705883, 0.2627451, 0.22745098, 1, 0.23921569, 0.47058824, 0.7882353, 1, 0.9490196, 0.7607843, 0.20392157, 1, 0.30588236, 0.6509804, 0.3647059, 1)
+paint_secondary = PackedColorArray(0.95686275, 0.9411765, 0.9019608, 1, 0.95686275, 0.9411765, 0.9019608, 1, 0.1764706, 0.1764706, 0.21960784, 1, 0.95686275, 0.9411765, 0.9019608, 1)
+scale_range = Vector2(0.92, 1.08)
+bob_amplitude = 0.04
+bob_speed = 1.4
+tilt_follow = 0.6
+pick_radius = 0.32
+pick_height = 0.06
+crust_color = Color(0.84705883, 0.2627451, 0.22745098, 1)
+is_small = false
+casts_shadow = true
+cache_weight = 3.0

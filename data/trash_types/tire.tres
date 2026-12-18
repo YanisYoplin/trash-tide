@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="TrashType" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/TrashType.gd" id="1_t600n"]
+
+[resource]
+script = ExtResource("1_t600n")
+id = &"tire"
+display_name = "Tire"
+value = 15.0
+rarity_weight = 2.5
+mesh_builder = &"tire"
+paint_primary = PackedColorArray(0.22745098, 0.22745098, 0.27450982, 1, 0.2509804, 0.23137255, 0.28235295, 1, 0.21176471, 0.21960784, 0.2901961, 1, 0.23921569, 0.23921569, 0.2509804, 1)
+paint_secondary = PackedColorArray(0.9490196, 0.9490196, 0.9490196, 1, 0.9098039, 0.77254903, 0.2784314, 1, 0.9490196, 0.9490196, 0.9490196, 1, 0.9098039, 0.41568628, 0.3529412, 1)
+scale_range = Vector2(0.9, 1.1)
+bob_amplitude = 0.02
+bob_speed = 1.5
+tilt_follow = 0.7
+pick_radius = 0.3
+crust_color = Color(0.22745098, 0.22745098, 0.27450982, 1)
+is_small = false
+casts_shadow = true
+can_dominate = false
+cache_weight = 2.0

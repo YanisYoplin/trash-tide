@@ -41,6 +41,14 @@ extends Resource
 ## Little extra idle rocking so the boat never looks frozen (degrees).
 @export_range(0.0, 10.0, 0.1) var idle_rock_deg: float = 1.2
 
+@export_group("Deck layout")
+## Where the recycler sits on deck (boat space: +X right, +Y up, bow toward -Z).
+@export var recycler_mount: Vector3 = Vector3(0.0, 0.285, 0.98)
+## Middle of the spot where grabbed trash piles up on deck.
+@export var hold_pile_center: Vector3 = Vector3(-0.1, 0.075, 0.3)
+## How far the pile spreads from its middle (m).
+@export var hold_pile_radius: float = 0.2
+
 @export_group("Sailing (used from Phase 2 on)")
 @export var tool_slots: int = 1
 @export var max_speed: float = 3.0

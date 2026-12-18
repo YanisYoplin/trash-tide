@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="TrashType" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/TrashType.gd" id="1_lbfej"]
+
+[resource]
+script = ExtResource("1_lbfej")
+id = &"soda_can"
+display_name = "Soda Can"
+value = 2.0
+rarity_weight = 22.0
+mesh_builder = &"soda_can"
+paint_primary = PackedColorArray(0.9098039, 0.26666668, 0.22745098, 1, 0.24705882, 0.68235296, 0.3529412, 1, 0.23529412, 0.49803922, 0.8509804, 1, 0.9529412, 0.6039216, 0.16862746, 1)
+paint_secondary = PackedColorArray(1, 0.9607843, 0.88235295, 1, 1, 0.84705883, 0.2901961, 1, 1, 0.9607843, 0.88235295, 1, 0.16862746, 0.1764706, 0.25882354, 1)
+scale_range = Vector2(0.9, 1.1)
+bob_amplitude = 0.02
+bob_speed = 2.6
+tilt_follow = 0.8
+pick_radius = 0.15
+crust_color = Color(0.9098039, 0.3372549, 0.2901961, 1)

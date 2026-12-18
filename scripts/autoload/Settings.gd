@@ -266,7 +266,14 @@ func _sanitize() -> void:
 # Saving / loading
 # =============================================================================
 
+## Dev tools (screenshots, benchmarks) switch this off so they never
+## overwrite the player's real settings file.
+var persist: bool = true
+
+
 func save() -> void:
+	if not persist:
+		return
 	var err := save_to(SETTINGS_PATH)
 	if err != OK:
 		push_warning("Settings: could not save %s (error %d)" % [SETTINGS_PATH, err])

@@ -93,3 +93,42 @@ const MAX_WAVES: int = 4
 @export var hull_ripple_speed: float = 0.4
 ## How far (m) a ripple ring travels before fading.
 @export var hull_ripple_reach: float = 1.5
+
+@export_group("Trash water (murk)")
+## Murky olive water where trash floats, near the camera...
+@export var murk_near: Color = Color("6f9a80")
+## ...and far away.
+@export var murk_far: Color = Color("4f7a6c")
+## Color of the lazy oily swirl lines drawn instead of white foam in murk.
+@export var murk_swirl: Color = Color("3d5e52")
+## Pale oily sheen patches drifting on the murk.
+@export var murk_sheen: Color = Color("a9c79c")
+## How murky water with a single piece of trash looks (0..1).
+@export_range(0.0, 1.0, 0.01) var murk_min: float = 0.7
+## Pieces per cell at which the murk is at its thickest.
+@export var murk_full_pieces: float = 10.0
+
+@export_group("Trash crust (far away)")
+## Size (m) of one painted trash blob cell.
+@export var crust_cell_size: float = 0.34
+## How much of the sea the blobs cover per piece of trash.
+@export var crust_coverage: float = 1.5
+## Dark edge around each blob.
+@export var crust_ink: Color = Color("2b2a22")
+## Far away, blobs grow so they always stay at least this many pixels wide.
+@export var crust_min_pixels: float = 8.0
+## How much of each paint job's second color (labels, caps) shows in the crust.
+@export_range(0.0, 1.0, 0.01) var crust_label_mix: float = 0.3
+
+@export_group("Pickup ripples")
+## Seconds a ripple ring lives.
+@export var ripple_time: float = 1.15
+## How far a ripple ring spreads (m).
+@export var ripple_radius: float = 1.4
+@export var ripple_color: Color = Color("ffffff")
+
+@export_group("Reach ring")
+## Dashed circle on the water showing how far you can grab.
+@export var reach_color: Color = Color("fff2c4")
+## Color it flashes when you try to grab something too far away.
+@export var reach_warn_color: Color = Color("ff7a45")

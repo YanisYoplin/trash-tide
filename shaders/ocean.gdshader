@@ -7,8 +7,9 @@
 //   * four-point toon star sun glints that twinkle
 //   * a scalloped foam ring + ripples hugging the boat hull
 //   * drifting cloud shadows
-//
-// Phase 1 will add the trash "crust" and the murky/clean water mask here.
+//   * trash water: murky olive where the grid still has trash, a painted
+//     "trash crust" far away (the 3D pieces take over up close), toon ripple
+//     rings from pickups and the dashed reach circle around the boat
 // =============================================================================
 shader_type spatial;
 render_mode world_vertex_coords, cull_back, depth_draw_opaque;
@@ -27,6 +28,13 @@ global uniform vec4 boat_pose;
 // Waterline outline of the hull: x = half width, y = half length (m),
 // z = how much the bow pinches in (0..1), w = center offset along the hull (m).
 global uniform vec4 boat_hull;
+// Trash grid: xy = world X/Z of its corner, z = 1 / its width (m), w = pollution 0..1
+// (share of all trash still floating; tints the sea outside the grid).
+global uniform vec4 trash_field;
+// Near field of 3D trash: xy = center, z = fade start, w = fade end (m).
+global uniform vec4 trash_near;
+// Reach circle: x = radius (m), y = visibility 0..1, z = "too far!" warning flash 0..1.
+global uniform vec4 reach_ring;
 
 group_uniforms water;
 uniform vec3 color_near : source_color = vec3(0.18, 0.45, 0.88);
@@ -76,15 +84,55 @@ group_uniforms hull_foam;
 uniform float hull_foam_width = 0.22;
 uniform float hull_ripple_speed = 0.4;
 uniform float hull_ripple_reach = 1.8;
+
+group_uniforms trash_water;
+// One pixel per grid cell: R = pieces (x8), G = dominant type, B = clean age.
+uniform sampler2D trash_density : filter_linear, repeat_disable;
+uniform float grid_texels = 384.0;
+uniform vec3 murk_near : source_color = vec3(0.56, 0.6, 0.32);
+uniform vec3 murk_far : source_color = vec3(0.37, 0.43, 0.24);
+uniform vec3 murk_swirl : source_color = vec3(0.3, 0.34, 0.19);
+uniform vec3 murk_sheen : source_color = vec3(0.7, 0.68, 0.43);
+uniform float murk_min = 0.7;
+// Density (0..1 = 0..32 pieces) where the murk is thickest.
+uniform float murk_full_density = 0.31;
+
+group_uniforms trash_crust;
+uniform float crust_cell = 0.34;
+uniform float crust_coverage = 1.5;
+uniform vec3 crust_ink : source_color = vec3(0.17, 0.16, 0.13);
+// Blobs never get smaller than this many pixels: further away each blob
+// stands for a whole clump of trash (no shimmering confetti).
+uniform float crust_min_pixels = 8.0;
+// Linear colors (4 paint jobs per trash type), the mix odds and the average color.
+uniform vec3 crust_colors[64];
+uniform float crust_cdf[16];
+uniform int crust_type_count = 10;
+uniform float crust_dominant_share = 0.55;
+uniform vec3 crust_mean = vec3(0.5);
+
+group_uniforms ripples;
+// Ring buffer of pickup ripples: x, z = where, z = start time (world_time), w = strength.
+uniform vec4 ripples[8];
+uniform float ripple_time = 1.15;
+uniform float ripple_radius = 1.4;
+uniform vec3 ripple_color : source_color = vec3(1.0);
+
+group_uniforms reach;
+uniform vec3 reach_color : source_color = vec3(1.0, 0.95, 0.77);
+uniform vec3 reach_warn_color : source_color = vec3(1.0, 0.48, 0.27);
 group_uniforms;
 
 varying vec3 v_world;
+// Calm-water (rest) position: trash marks are painted here so they ride the waves.
+varying vec2 v_rest;
 varying vec3 v_normal_w;
 varying float v_height;
 varying float v_cloud;
 
 void vertex() {
 	vec3 wp = VERTEX;
+	v_rest = wp.xz;
 	float d = length(wp.xz - CAMERA_POSITION_WORLD.xz);
 	float fade = 1.0 - smoothstep(amp_fade_start, amp_fade_end, d);
 	vec3 n;
@@ -217,30 +265,205 @@ float sun_glints(vec3 wp, vec3 view_w, float dist) {
 	return smoothstep(0.0, fw + 0.04, star) * far_fade;
 }
 
+// How much trash floats at rest position p (0..1 = 0..32 pieces per cell).
+// Outside the grid the sea mirrors the nearest edge, scaled by how polluted
+// the whole ocean still is, so the horizon clears up as you clean.
+float trash_density_at(vec2 p) {
+	vec2 uv = (p - trash_field.xy) * trash_field.z;
+	float d = textureLod(trash_density, uv, 0.0).r;
+	bool inside = uv.x >= 0.0 && uv.y >= 0.0 && uv.x < 1.0 && uv.y < 1.0;
+	return inside ? d : d * trash_field.w;
+}
+
+// 0..1 "is there trash here", smoothed over neighboring cells so clean
+// water gets rounded, organic edges instead of 1 m squares.
+float trash_presence(vec2 p) {
+	float s = 0.0;
+	s += clamp(trash_density_at(p + vec2(-0.5, -0.5)) * 31.875, 0.0, 1.0);
+	s += clamp(trash_density_at(p + vec2(0.5, -0.5)) * 31.875, 0.0, 1.0);
+	s += clamp(trash_density_at(p + vec2(-0.5, 0.5)) * 31.875, 0.0, 1.0);
+	s += clamp(trash_density_at(p + vec2(0.5, 0.5)) * 31.875, 0.0, 1.0);
+	return s * 0.25;
+}
+
+// Picks a trash type index for a crust blob (dominant type, else by rarity).
+int crust_type(vec2 cell_uv, float h) {
+	ivec2 texel = clamp(ivec2(cell_uv * grid_texels), ivec2(0), ivec2(int(grid_texels) - 1));
+	int dom = int(texelFetch(trash_density, texel, 0).g * 255.0 + 0.5);
+	if (h < crust_dominant_share) {
+		return clamp(dom, 0, 15);
+	}
+	float u = (h - crust_dominant_share) / max(1.0 - crust_dominant_share, 1e-4);
+	for (int i = 0; i < 16; i++) {
+		if (i >= crust_type_count) {
+			break;
+		}
+		if (u < crust_cdf[i]) {
+			return i;
+		}
+	}
+	return 0;
+}
+
+// One layer of flat, ink-edged trash blobs (bottle/bag-shaped capsules).
+// px = meters per pixel. rgb/alpha out; far away the blobs melt into an
+// average color instead of shimmering.
+void crust_layer(vec2 p, float cell, float salt, float px, out vec3 rgb, out float alpha) {
+	vec2 q = p / cell;
+	vec2 id = floor(q) + salt;
+	vec2 f = fract(q) - 0.5;
+	vec2 center = (floor(q) + 0.5) * cell;
+	float dens = trash_density_at(center);
+	float pieces = dens * 32.0;
+	float odds = pieces * cell * cell * crust_coverage;
+	float present = step(hash12(id + 0.37), odds);
+	// Blob shape: a capsule with a random direction, length and fatness.
+	float ang = hash12(id + 3.3) * 6.2831853;
+	vec2 dir = vec2(cos(ang), sin(ang));
+	vec2 jit = (hash22(id + 1.7) - 0.5) * 0.22;
+	vec2 pm = (f - jit) * cell;
+	float half_len = mix(0.03, 0.1, hash12(id + 5.5)) * cell / 0.34;
+	float rad = mix(0.035, 0.065, hash12(id + 9.9)) * cell / 0.34;
+	float along = clamp(dot(pm, dir), -half_len, half_len);
+	vec2 to_edge = pm - dir * along;
+	float sd = length(to_edge) - rad;
+	float body = 1.0 - smoothstep(-px, px, sd);
+	float ink = 1.0 - smoothstep(-px, px, sd - max(0.016, px * 1.1));
+	vec2 trash_uv = (center - trash_field.xy) * trash_field.z;
+	int ty = crust_type(trash_uv, hash12(id + 7.1));
+	vec3 bc = crust_colors[ty * 4 + clamp(int(hash12(id + 2.9) * 4.0), 0, 3)];
+	// Toon shading: the side facing away from the sun is darker.
+	float lit = step(-0.25, dot(normalize(to_edge + vec2(1e-5)), normalize(sun_dir.xz + vec2(1e-5))));
+	bc = mix(bc * 0.68, bc, lit);
+	vec3 near_rgb = mix(crust_ink, bc, body);
+	float near_a = ink * present;
+	// Far away: average color, covering about as much as the blobs would.
+	float far_a = clamp(odds, 0.0, 1.0) * 0.6;
+	vec3 far_rgb = mix(crust_ink, crust_mean, 0.85);
+	float detail = smoothstep(3.0, 9.0, cell / max(px, 1e-5));
+	rgb = mix(far_rgb, near_rgb, detail);
+	alpha = mix(far_a, near_a, detail);
+}
+
+// Toon ripple rings spreading from where trash was picked up.
+float ripple_rings(vec2 p, float px) {
+	float v = 0.0;
+	for (int i = 0; i < 8; i++) {
+		vec4 r = ripples[i];
+		if (r.w <= 0.0) {
+			continue;
+		}
+		float age = mod(world_time - r.z + 3600.0, 3600.0);
+		float t = age / ripple_time;
+		if (t >= 1.0) {
+			continue;
+		}
+		float d = length(p - r.xy);
+		for (int k = 0; k < 2; k++) {
+			float tk = clamp(t * (1.0 + float(k) * 0.55) - float(k) * 0.12, 0.0, 1.0);
+			float ease = 1.0 - (1.0 - tk) * (1.0 - tk);
+			float rad = 0.12 + ease * ripple_radius * (1.0 - float(k) * 0.35);
+			float w = mix(0.06, 0.012, tk) * r.w;
+			float ring = 1.0 - smoothstep(w - px, w + px, abs(d - rad));
+			v = max(v, ring * (1.0 - tk) * step(0.001, tk));
+		}
+	}
+	return v;
+}
+
+// Dashed circle around the boat: how far you can reach.
+float reach_mark(vec2 p, float px) {
+	if (reach_ring.y <= 0.001 || boat_pose.w < 0.5) {
+		return 0.0;
+	}
+	vec2 rel = p - boat_pose.xy;
+	float r = length(rel);
+	float w = 0.045 + 0.02 * reach_ring.z;
+	float ring = 1.0 - smoothstep(w - px, w + px, abs(r - reach_ring.x));
+	float param = atan(rel.y, rel.x) / 6.2831853 * 40.0 - world_time * 0.35;
+	float tri = abs(fract(param) - 0.5) * 2.0;
+	float dash = smoothstep(0.3, 0.42, tri);
+	return ring * dash * reach_ring.y;
+}
+
 void fragment() {
 	vec3 wp = v_world;
 	vec3 cam = CAMERA_POSITION_WORLD;
 	float dist = length(wp.xz - cam.xz);
 	vec3 view_w = normalize(cam - wp);
+	// Meters per pixel (taken up here: derivatives must not sit inside branches).
+	float px = max(max(fwidth(v_rest.x), fwidth(v_rest.y)), 1e-5);
+	float px_world = max(max(fwidth(wp.x), fwidth(wp.z)), 1e-5);
 
 	// 1. Water body: friendly blue up close, deep cobalt further out.
-	vec3 col = mix(color_near, color_deep, smoothstep(near_distance, far_distance, dist));
+	float far_t = smoothstep(near_distance, far_distance, dist);
+	vec3 col = mix(color_near, color_deep, far_t);
 	float trough = 1.0 - smoothstep(trough_threshold - 0.03, trough_threshold + 0.03, v_height);
 	float crest = smoothstep(crest_threshold - 0.03, crest_threshold + 0.03, v_height);
 	float bands = 1.0 - smoothstep(band_fade_start, band_fade_end, dist);
 	col = mix(col, color_trough, trough * trough_strength * bands);
 	col = mix(col, color_crest, crest * crest_strength * bands);
 
-	// 2. Foam: curly squiggles + the ring around the boat.
-	float foam = clamp(max(foam_squiggles(wp.xz, dist), hull_foam(wp.xz)), 0.0, 1.0);
-	col = mix(col, foam_color, foam);
+	// 2. Trash water: murky wherever the grid still has trash. The edge is
+	//    smoothed and pushed around by noise, so cleared areas look like
+	//    organic pools instead of 1 m squares.
+	vec2 uv = v_rest / foam_tile_meters;
+	vec2 warp = vec2(texture(warp_noise, uv * 2.3).r, texture(warp_noise, uv * 2.3 + vec2(0.37, 0.71)).r) - 0.5;
+	float dens = trash_density_at(v_rest);
+	float presence = trash_presence(v_rest + warp * 0.9);
+	float edge_aa = max(fwidth(presence), 0.02);
+	float murk_mask = smoothstep(0.5 - edge_aa, 0.5 + edge_aa, presence);
+	float murk = murk_mask * mix(murk_min, 1.0, smoothstep(0.0, murk_full_density, dens));
+	vec3 murk_col = mix(murk_near, murk_far, far_t);
+	float sheen = smoothstep(0.58, 0.78, texture(warp_noise, uv * 0.35 + ocean_scroll.zw * 0.6).r);
+	murk_col = mix(murk_col, murk_sheen, sheen * 0.32);
+	murk_col *= mix(1.0, 0.84, trough * bands);
+	murk_col = mix(murk_col, murk_col * 1.18, crest * bands * 0.7);
+	col = mix(col, murk_col, murk);
 
-	// 3. Clouds drifting overhead shade the water (and hide the glints).
+	// 3. Foam: white curly squiggles on clean water; on murky water the same
+	//    curls become lazy, oily swirl lines.
+	float squiggles = foam_squiggles(wp.xz, dist);
+	float hull = hull_foam(wp.xz);
+	col = mix(col, murk_swirl, squiggles * murk * 0.55);
+	float foam = clamp(max(squiggles * (1.0 - murk), hull), 0.0, 1.0);
+
+	// 4. Far-away trash crust (the 3D pieces take over inside the near field).
+	float crust_vis = smoothstep(trash_near.z, trash_near.w, length(v_rest - trash_near.xy)) * murk_mask;
+	if (crust_vis > 0.001) {
+		// Two blob sizes, cross-faded, keep every blob at least a few pixels wide.
+		float lod = max(log2(px * crust_min_pixels / crust_cell), 0.0);
+		float l0 = floor(lod);
+		float lt = lod - l0;
+		float c0 = crust_cell * exp2(l0);
+		vec3 c_rgb;
+		float c_a;
+		crust_layer(v_rest, c0, l0 * 17.0, px, c_rgb, c_a);
+		col = mix(col, c_rgb, c_a * crust_vis * (1.0 - lt));
+		crust_layer(v_rest, c0 * 2.0, l0 * 17.0 + 17.0, px, c_rgb, c_a);
+		col = mix(col, c_rgb, c_a * crust_vis * lt);
+		if (l0 < 0.5) {
+			// Up close, a second offset layer makes the crust denser.
+			crust_layer(v_rest + crust_cell * 0.5, crust_cell * 0.8, 41.0, px, c_rgb, c_a);
+			col = mix(col, c_rgb, c_a * crust_vis * 0.85 * (1.0 - lt));
+		}
+	}
+
+	// 5. Pickup ripples and the reach circle.
+	float ripple = ripple_rings(wp.xz, px_world);
+	foam = max(foam, ripple * 0.95);
+	col = mix(col, foam_color, foam);
+	col = mix(col, ripple_color, ripple * murk * 0.4);
+	float reach = reach_mark(wp.xz, px_world);
+	vec3 reach_col = mix(reach_color, reach_warn_color, reach_ring.z);
+	col = mix(col, reach_col, reach * 0.85);
+
+	// 6. Clouds drifting overhead shade the water (and hide the glints).
 	v_cloud = cloud_shadow_at(wp.xz);
-	float glint = sun_glints(wp, view_w, dist) * (1.0 - clamp(v_cloud * 2.5, 0.0, 1.0));
+	float glint = sun_glints(wp, view_w, dist) * (1.0 - clamp(v_cloud * 2.5, 0.0, 1.0)) * (1.0 - murk);
 
 	ALBEDO = col;
-	EMISSION = glint_color * glint * 1.35 + foam_lift * foam;
+	EMISSION = glint_color * glint * 1.35 + foam_lift * foam + reach_col * reach * 0.35;
 }
 
 void light() {

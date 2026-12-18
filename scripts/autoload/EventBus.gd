@@ -36,6 +36,18 @@ signal coins_changed(total: float, delta: float)
 signal eco_points_changed(total: int, delta: int)
 @warning_ignore("unused_signal")
 signal milestone_reached(index: int, percent: float)
+## The hold's contents changed (pieces held, room in total).
+@warning_ignore("unused_signal")
+signal hold_changed(held: int, capacity: int)
+## A grab or deposit was refused: reason is &"hold_full", &"too_far" or &"hold_empty".
+@warning_ignore("unused_signal")
+signal action_refused(reason: StringName, world_position: Vector3)
+## The recycler finished one piece and paid out (coins pop out of its chute).
+@warning_ignore("unused_signal")
+signal piece_recycled(type_index: int, coins: float, world_position: Vector3)
+## Someone grabbed a jackpot piece (the golden duck)!
+@warning_ignore("unused_signal")
+signal jackpot_found(type_index: int, world_position: Vector3)
 
 # --- Stream (Phase 8) -----------------------------------------------------------
 @warning_ignore("unused_signal")

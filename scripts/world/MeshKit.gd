@@ -25,6 +25,24 @@ var _outline_dir := PackedVector3Array()
 var shininess: float = 0.0
 ## Cloth flex weights for the next shapes (x = billow, y = flutter). Usually zero.
 var flex: Vector2 = Vector2.ZERO
+## Moves/turns every shape added after it is set (e.g. to tip a whole model over).
+var xform: Transform3D = Transform3D.IDENTITY
+
+## Vertex-color alpha values that mark "paintable" areas. Trash pieces come in
+## several paint jobs: the trash shader swaps these areas for the piece's colors
+## (see shaders/trash_instance.gdshader). Everything else keeps alpha 1.
+const PAINT_PRIMARY_ALPHA: float = 0.25
+const PAINT_SECONDARY_ALPHA: float = 0.5
+
+
+## A "paint here" color for the main paint job. shade < 1 darkens it (e.g. 0.8).
+static func primary(shade: float = 1.0) -> Color:
+	return Color(shade, shade, shade, PAINT_PRIMARY_ALPHA)
+
+
+## A "paint here" color for the accent paint job (labels, stripes, handles...).
+static func secondary(shade: float = 1.0) -> Color:
+	return Color(shade, shade, shade, PAINT_SECONDARY_ALPHA)
 
 
 func vertex_count() -> int:
@@ -126,6 +144,100 @@ func disc(center: Vector3, normal: Vector3, radius: float, sides: int, color: Co
 				center + (u * cos(a1) + v * sin(a1)) * radius, color, up)
 
 
+## A squashed ball. rings = slices from top to bottom, segments = around.
+## jitter > 0 crumples it a little (same crumple every time for the same `bump_seed`).
+func ellipsoid(center: Vector3, radii: Vector3, rings: int, segments: int, color: Color,
+		rot: Basis = Basis.IDENTITY, jitter: float = 0.0, bump_seed: int = 1) -> void:
+	var pts: Array[Vector3] = []
+	for r: int in rings + 1:
+		var phi: float = PI * float(r) / float(rings)
+		for s: int in segments:
+			var th: float = TAU * float(s) / float(segments)
+			var unit := Vector3(sin(phi) * cos(th), cos(phi), sin(phi) * sin(th))
+			var k: float = 1.0
+			if jitter > 0.0 and r > 0 and r < rings:
+				k += jitter * (_bump(r * 31 + s * 7 + bump_seed * 131) - 0.5) * 2.0
+			pts.append(center + rot * (unit * radii * k))
+	for r: int in rings:
+		for s: int in segments:
+			var s1: int = (s + 1) % segments
+			var a: Vector3 = pts[r * segments + s]
+			var b: Vector3 = pts[r * segments + s1]
+			var c: Vector3 = pts[(r + 1) * segments + s1]
+			var d: Vector3 = pts[(r + 1) * segments + s]
+			var mid: Vector3 = (a + b + c + d) * 0.25
+			quad(a, b, c, d, color, mid - center)
+
+
+## A "turned" shape (bottle, barrel, can...) along `axis`.
+## profile: x = radius, y = distance along the axis, from the base upward.
+## colors: one color per band between profile points (profile.size() - 1).
+func lathe(base: Vector3, axis: Vector3, profile: PackedVector2Array, sides: int,
+		colors: PackedColorArray, cap_start: bool = true, cap_end: bool = true) -> void:
+	var up: Vector3 = axis.normalized()
+	var ref: Vector3 = Vector3.UP if absf(up.dot(Vector3.UP)) < 0.95 else Vector3.RIGHT
+	var u: Vector3 = up.cross(ref).normalized()
+	var v: Vector3 = up.cross(u).normalized()
+	var last: int = profile.size() - 1
+	for k: int in last:
+		var p0: Vector2 = profile[k]
+		var p1: Vector2 = profile[k + 1]
+		var col: Color = colors[mini(k, colors.size() - 1)]
+		for i: int in sides:
+			var a0: float = TAU * float(i) / float(sides)
+			var a1: float = TAU * float(i + 1) / float(sides)
+			var d0: Vector3 = u * cos(a0) + v * sin(a0)
+			var d1: Vector3 = u * cos(a1) + v * sin(a1)
+			var outward: Vector3 = (d0 + d1).normalized() * (p1.y - p0.y) - up * (p1.x - p0.x)
+			if outward.length_squared() < 1e-10:
+				outward = d0 + d1
+			quad(base + up * p0.y + d0 * p0.x, base + up * p0.y + d1 * p0.x,
+					base + up * p1.y + d1 * p1.x, base + up * p1.y + d0 * p1.x, col, outward)
+	if cap_start and profile[0].x > 0.0:
+		disc(base + up * profile[0].y, -up, profile[0].x, sides, colors[0])
+	if cap_end and profile[last].x > 0.0:
+		disc(base + up * profile[last].y, up, profile[last].x, sides, colors[colors.size() - 1])
+
+
+## A donut with its own color per face: color_fn(segment, tube_side) -> Color.
+func torus_painted(center: Vector3, axis: Vector3, major_radius: float, minor_radius: float,
+		segments: int, tube_sides: int, color_fn: Callable) -> void:
+	var up: Vector3 = axis.normalized()
+	var ref: Vector3 = Vector3.UP if absf(up.dot(Vector3.UP)) < 0.95 else Vector3.RIGHT
+	var u: Vector3 = up.cross(ref).normalized()
+	var v: Vector3 = up.cross(u).normalized()
+	for i: int in segments:
+		var a0: float = TAU * float(i) / float(segments)
+		var a1: float = TAU * float(i + 1) / float(segments)
+		var r0: Vector3 = u * cos(a0) + v * sin(a0)
+		var r1: Vector3 = u * cos(a1) + v * sin(a1)
+		var c0: Vector3 = center + r0 * major_radius
+		var c1: Vector3 = center + r1 * major_radius
+		for j: int in tube_sides:
+			var b0: float = TAU * float(j) / float(tube_sides)
+			var b1: float = TAU * float(j + 1) / float(tube_sides)
+			var p00: Vector3 = c0 + (r0 * cos(b0) + up * sin(b0)) * minor_radius
+			var p01: Vector3 = c0 + (r0 * cos(b1) + up * sin(b1)) * minor_radius
+			var p10: Vector3 = c1 + (r1 * cos(b0) + up * sin(b0)) * minor_radius
+			var p11: Vector3 = c1 + (r1 * cos(b1) + up * sin(b1)) * minor_radius
+			var mid: Vector3 = (p00 + p01 + p10 + p11) * 0.25
+			var col: Color = color_fn.call(i, j)
+			quad(p00, p10, p11, p01, col, mid - (c0 + c1) * 0.5)
+
+
+## A thin straight bar between two points (wires, handles, rails).
+func bar(from: Vector3, to: Vector3, thickness: float, color: Color) -> void:
+	var d: Vector3 = to - from
+	var length: float = d.length()
+	if length < 1e-5:
+		return
+	var y: Vector3 = d / length
+	var ref: Vector3 = Vector3.UP if absf(y.dot(Vector3.UP)) < 0.95 else Vector3.RIGHT
+	var x: Vector3 = y.cross(ref).normalized()
+	var z: Vector3 = x.cross(y).normalized()
+	box((from + to) * 0.5, Vector3(thickness, length, thickness), color, Basis(x, y, z))
+
+
 ## A double-sided cloth sheet (sail, flag...) over a patch P(s, t), s and t in 0..1.
 ##   point_fn(s, t) -> Vector3     where each point of the sheet is
 ##   color_fn(s, t) -> Color       color of the cell centered at (s, t)
@@ -213,28 +325,32 @@ func commit() -> ArrayMesh:
 
 func _tri_full(a: Vector3, b: Vector3, c: Vector3, color: Color, facing: Vector3,
 		fa: Vector2, fb: Vector2, fc: Vector2, oa: Vector3, ob: Vector3, oc: Vector3) -> void:
-	var n: Vector3 = (b - a).cross(c - a)
+	var pa: Vector3 = xform * a
+	var pb: Vector3 = xform * b
+	var pc: Vector3 = xform * c
+	var face: Vector3 = xform.basis * facing
+	var ola: Vector3 = xform.basis * oa
+	var olb: Vector3 = xform.basis * ob
+	var olc: Vector3 = xform.basis * oc
+	var n: Vector3 = (pb - pa).cross(pc - pa)
 	if n.length_squared() < 1e-14:
 		return # zero-area triangle: skip
-	var pa: Vector3 = a
-	var pb: Vector3 = b
-	var pc: Vector3 = c
 	var flb: Vector2 = fb
 	var flc: Vector2 = fc
-	var olb: Vector3 = ob
-	var olc: Vector3 = oc
-	if n.dot(facing) < 0.0:
-		pb = c
-		pc = b
+	if n.dot(face) < 0.0:
+		var tmp_p: Vector3 = pb
+		pb = pc
+		pc = tmp_p
 		flb = fc
 		flc = fb
-		olb = oc
-		olc = ob
+		var tmp_o: Vector3 = olb
+		olb = olc
+		olc = tmp_o
 		n = -n
 	n = n.normalized()
 	var lin: Color = color.srgb_to_linear()
 	# Godot treats clockwise triangles as front-facing, so emit a, c, b.
-	_push(pa, n, lin, fa, oa)
+	_push(pa, n, lin, fa, ola)
 	_push(pc, n, lin, flc, olc)
 	_push(pb, n, lin, flb, olb)
 
@@ -250,3 +366,12 @@ func _push(p: Vector3, n: Vector3, col: Color, f: Vector2, o: Vector3) -> void:
 
 static func _key(p: Vector3) -> Vector3i:
 	return Vector3i(roundi(p.x * 1000.0), roundi(p.y * 1000.0), roundi(p.z * 1000.0))
+
+
+## A repeatable pseudo-random number 0..1 for crumpling shapes.
+static func _bump(n: int) -> float:
+	var x: int = (n * 0x2c1b3c6d + 0x297a2d39) & 0xFFFFFFFF
+	x ^= x >> 15
+	x = (x * 0x2c1b3c6d) & 0xFFFFFFFF
+	x ^= x >> 13
+	return float(x & 0xFFFF) / 65535.0

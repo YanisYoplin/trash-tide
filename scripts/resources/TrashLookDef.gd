@@ -1,0 +1,39 @@
+class_name TrashLookDef
+extends Resource
+## How the floating trash is drawn (res://data/trash_look.tres).
+## Gameplay never depends on these: they only trade looks for speed.
+
+@export_group("Near field (3D pieces)")
+## Pieces shrink away over this many meters at the edge of the near field,
+## where the painted "crust" on the sea takes over (no popping).
+@export var near_fade_width: float = 6.0
+## Re-pick which chunks get 3D pieces once the boat has moved this far (m).
+@export var near_rebuild_distance: float = 4.0
+## Also re-check every this many seconds (cleaning frees up budget over time).
+@export var near_recheck_seconds: float = 1.0
+## Milliseconds per frame spent building chunks while sailing (keeps it smooth).
+@export var chunk_build_budget_ms: float = 2.0
+## More pieces than this vanishing in one frame rebuilds whole chunks instead.
+@export var mass_removal_threshold: int = 256
+
+@export_group("Outlines")
+## Ink outline thickness for small pieces (1 = same as boats).
+@export var outline_scale_small: float = 0.7
+## Ink outline thickness for big pieces.
+@export var outline_scale_big: float = 0.95
+## Distances from the boat (m) over which small trash loses its outline. Past this
+## the line would be thinner than a pixel, and skipping it saves lots of GPU time.
+@export var small_outline_fade: Vector2 = Vector2(12.0, 18.0)
+## The same for big trash (crates and up), which stays readable further out.
+@export var big_outline_fade: Vector2 = Vector2(70.0, 110.0)
+## Chunks closer to the boat than this (m) are drawn with outlines on every
+## piece; further out, small pieces skip their outline. Keep this at least
+## as big as the end of small_outline_fade so no outline is ever cut off.
+@export var detail_radius: float = 18.0
+
+@export_group("Sparkles")
+## Star sparkles circling each jackpot piece (golden duck).
+@export var sparkles_per_jackpot: int = 5
+@export var sparkle_orbit_radius: float = 0.24
+@export var sparkle_height: float = 0.22
+@export var sparkle_size: float = 0.17
