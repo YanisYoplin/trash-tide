@@ -1,0 +1,124 @@
+class_name CheatPanel
+extends CanvasLayer
+## F3 cheat panel for testing (spec section 20). Only exists in debug builds
+## (running from Godot) or when the game is started with `-- --debug`.
+##
+## Phase 2 buttons: coins, clean water around the boat, "+1% cleaned",
+## time speed x1 / x5 / x20 and "boat back to start". Later phases add eco
+## points, unlocks, milestones and a new ocean.
+
+## How much "+1%" and "clean around me" clear at most per press.
+const ONE_PERCENT: float = 0.01
+const SMALL_CLEAN_RADIUS: float = 6.0
+const BIG_CLEAN_RADIUS: float = 20.0
+## "+1%" searches outward from the boat, doubling the radius until it has
+## found enough trash (m).
+const SEARCH_START_RADIUS: float = 8.0
+const SEARCH_MAX_RADIUS: float = 400.0
+const TIME_SCALES: Array[float] = [1.0, 5.0, 20.0]
+
+var field: TrashField
+var boat: Boat
+var hud: HUD
+var sailing_fx: SailingFx
+
+var _panel: PanelContainer
+var _speed_label: Label
+
+
+## True if cheats are allowed in this run.
+static func allowed() -> bool:
+	return OS.is_debug_build() or OS.get_cmdline_user_args().has("--debug")
+
+
+func setup(trash_field: TrashField, the_boat: Boat, the_hud: HUD, fx: SailingFx) -> void:
+	field = trash_field
+	boat = the_boat
+	hud = the_hud
+	sailing_fx = fx
+	name = "CheatPanel"
+	layer = 90
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_build()
+	visible = false
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"toggle_cheats"):
+		visible = not visible
+		get_viewport().set_input_as_handled()
+
+
+func _build() -> void:
+	_panel = PanelContainer.new()
+	_panel.theme = UiTheme.get_theme()
+	_panel.add_theme_stylebox_override(&"panel", UiTheme.panel_box())
+	_panel.position = Vector2(24, 120)
+	add_child(_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override(&"separation", 6)
+	_panel.add_child(box)
+	var title := Label.new()
+	title.text = "Cheats (F3)"
+	title.add_theme_font_override(&"font", UiTheme.display_font())
+	title.add_theme_font_size_override(&"font_size", 26)
+	title.add_theme_color_override(&"font_color", UiTheme.INK)
+	box.add_child(title)
+	_row(box, [["+100 coins", _add_coins.bind(100.0)], ["+10,000 coins", _add_coins.bind(10000.0)]])
+	_row(box, [["Clean around boat", _clean_around.bind(SMALL_CLEAN_RADIUS)],
+			["Clean a big area", _clean_around.bind(BIG_CLEAN_RADIUS)]])
+	_row(box, [["+1% cleaned", _clean_percent.bind(ONE_PERCENT)], ["Boat back to start", _back_to_start]])
+	var speed_row: Array = []
+	for s: float in TIME_SCALES:
+		speed_row.append(["x%d" % int(s), _set_speed.bind(s)])
+	_row(box, speed_row)
+	_speed_label = Label.new()
+	_speed_label.add_theme_color_override(&"font_color", UiTheme.INK)
+	box.add_child(_speed_label)
+	_show_speed()
+
+
+func _row(parent: Container, buttons: Array) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 6)
+	parent.add_child(row)
+	for b: Array in buttons:
+		var button := Button.new()
+		button.text = b[0]
+		button.focus_mode = Control.FOCUS_NONE
+		button.pressed.connect(b[1])
+		row.add_child(button)
+
+
+func _add_coins(amount: float) -> void:
+	GameState.add_coins(amount)
+
+
+func _clean_around(radius: float) -> void:
+	var p: Vector3 = boat.global_position
+	field.clear_nearest(Vector2(p.x, p.z), TrashField.SLOTS * int(radius * radius * 4.0), radius)
+	hud.refresh_progress()
+
+
+func _clean_percent(share: float) -> void:
+	var p: Vector3 = boat.global_position
+	var want: int = int(ceil(float(field.total_trash) * share))
+	var radius: float = SEARCH_START_RADIUS
+	while want > 0 and radius <= SEARCH_MAX_RADIUS:
+		want -= field.clear_nearest(Vector2(p.x, p.z), want, radius)
+		radius *= 2.0
+	hud.refresh_progress()
+
+
+func _back_to_start() -> void:
+	boat.place(0.0, 0.0, 0.0)
+	sailing_fx.reset_wake()
+
+
+func _set_speed(speed: float) -> void:
+	Engine.time_scale = speed
+	_show_speed()
+
+
+func _show_speed() -> void:
+	_speed_label.text = "Time speed: x%d" % int(Engine.time_scale)

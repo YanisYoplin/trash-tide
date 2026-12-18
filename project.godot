@@ -137,7 +137,23 @@ reach_ring={
 "type": "vec4",
 "value": Vector4(4.5, 0, 0, 0)
 }
-reach_center={
-"type": "vec2",
-"value": Vector2(0, 0)
+reach_segment={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+boat_motion={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+sail_state={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+trash_push={
+"type": "vec4",
+"value": Vector4(0, 0, 1000, 0)
+}
+trash_push_shape={
+"type": "vec4",
+"value": Vector4(4.5, 1.4, 2.2, 0.06)
 }

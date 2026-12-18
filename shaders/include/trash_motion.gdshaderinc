@@ -3,9 +3,10 @@
 //
 // A million pieces can't each have a script, so ALL of their motion happens
 // here on the GPU: riding the waves (same wave math as the sea), bobbing,
-// tipping with the slope, a lazy spin, the hover "lift + jiggle", and shrinking
+// tipping with the slope, a lazy spin, the hover "lift + jiggle", shrinking
 // away at the edge of the near field (where the far-away trash "crust" painted
-// on the sea takes over).
+// on the sea takes over), and being stirred by the boat: a ring of bobbing
+// when it bumps into the trash, and a dip-and-lean as it sails past.
 //
 // Per-piece numbers arrive in INSTANCE_CUSTOM (or free_custom for loose pieces):
 //   x = bob phase 0..1, y = hover 0..1, z = paint job index, w = random seed 0..1
@@ -17,6 +18,18 @@ global uniform float world_time;
 // Near field: xy = center (world XZ), z = radius where pieces start shrinking,
 // w = radius where they are gone (m).
 global uniform vec4 trash_near;
+// The boat stirs the trash (Phase 2).
+// trash_push: xy = where the boat bumped into trash (world XZ), z = seconds
+// since, w = how high the pieces bob (m).
+global uniform vec4 trash_push;
+// trash_push_shape: x = how far the bump ring spreads (m), y = how long it
+// lasts (s), z = how close the hull must pass to rock a piece (m), w = how far
+// those pieces dip and lean away (m).
+global uniform vec4 trash_push_shape;
+// The boat: see ocean.gdshader for what is packed in these.
+global uniform vec4 boat_pose;
+global uniform vec4 boat_hull;
+global uniform vec4 boat_motion;
 
 // true = a piece in the sea (MultiMesh); false = a loose piece (flying, on deck).
 uniform bool floating = true;
@@ -55,6 +68,42 @@ mat3 tip_to(vec3 up) {
 	return rot_axis(axis / s, atan(s, up.y));
 }
 
+// How the boat stirs a piece at `p`: moves it by `offset` and tips its `up`.
+void boat_nudge(vec2 p, float phase, inout vec3 up, out vec3 offset) {
+	offset = vec3(0.0);
+	// 1. A bump sends a ring of bobbing out through the trash.
+	if (trash_push.z < trash_push_shape.y) {
+		vec2 from_hit = p - trash_push.xy;
+		float dist = length(from_hit);
+		float life = trash_push.z / max(trash_push_shape.y, 0.01);
+		float behind = life * trash_push_shape.x - dist; // > 0 once the ring has passed
+		float amount = step(0.0, behind) * (1.0 - smoothstep(0.0, trash_push_shape.x, dist)) * (1.0 - life);
+		float bob = sin(behind * 6.0) * amount;
+		offset.y += bob * trash_push.w;
+		up = normalize(up + vec3(from_hit.x, 0.0, from_hit.y) / max(dist, 0.05) * bob * 0.35);
+	}
+	// 2. Sailing past: pieces next to the hull dip, bob and lean away from it.
+	float speed = abs(boat_motion.z);
+	if (speed > 0.01 && boat_pose.w > 0.5) {
+		vec2 rel = p - boat_pose.xy;
+		float c = cos(boat_pose.z);
+		float s = sin(boat_pose.z);
+		// Into the boat's own space, then the closest point on its middle line.
+		vec2 local = vec2(c * rel.x - s * rel.y, s * rel.x + c * rel.y);
+		local.y -= boat_hull.w;
+		float half_len = max(boat_hull.y - boat_hull.x, 0.0);
+		vec2 off_line = vec2(local.x, local.y - clamp(local.y, -half_len, half_len));
+		float gap = length(off_line);
+		float near = 1.0 - smoothstep(boat_hull.x, boat_hull.x + trash_push_shape.z, gap);
+		vec2 away_l = off_line / max(gap, 0.05);
+		vec2 away = vec2(c * away_l.x + s * away_l.y, -s * away_l.x + c * away_l.y);
+		float sway = near * speed;
+		offset.y += (sin(world_time * 6.0 + phase * 5.0) * 0.5 - 0.5) * trash_push_shape.w * sway;
+		offset.xz += away * sway * trash_push_shape.w;
+		up = normalize(up + vec3(away.x, 0.0, away.y) * sway * 0.4);
+	}
+}
+
 vec4 trash_custom(vec4 instance_custom) {
 	return floating ? instance_custom : free_custom;
 }
@@ -77,9 +126,11 @@ void trash_motion(vec3 origin, vec4 custom, out vec3 move, out mat3 rot, out flo
 		vec3 wobble = vec3(sin(world_time * bob_speed * 0.63 + phase * 1.7) * 0.13,
 				0.0, sin(world_time * bob_speed * 0.47 + phase * 2.3) * 0.1) * rock;
 		up = normalize(up + wobble * tilt_follow);
+		vec3 nudge;
+		boat_nudge(origin.xz, phase, up, nudge);
 		float spin = sin(world_time * 0.23 + phase * 3.1) * 0.4 * (seed - 0.5);
 		rot = tip_to(up) * rot_y(spin);
-		move = d + vec3(0.0, sin(world_time * bob_speed + phase) * bob_amplitude, 0.0);
+		move = d + nudge + vec3(0.0, sin(world_time * bob_speed + phase) * bob_amplitude, 0.0);
 	} else {
 		scale = 1.0;
 		rot = mat3(1.0);

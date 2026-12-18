@@ -1,9 +1,13 @@
 class_name CameraRig
 extends Node3D
-## Third-person orbit camera that smoothly follows the boat.
+## Third-person camera behind the boat (press V to switch to it and back).
 ##
-##   right-drag  = orbit around the boat
+##   right-drag  = look around the boat
 ##   mouse wheel = zoom in / out (clamped)
+##
+## It swings around to stay behind the boat as you turn. After you look
+## around, it drifts back behind the boat once you sail on. It looks a little
+## ahead while you sail, and shakes when you bump into trash.
 ## Everything is damped (eased), so motion always feels buttery. The camera is
 ## updated every rendered frame from the boat's *interpolated* position, so it
 ## stays smooth at 144 fps even though the simulation ticks at 60 Hz.
@@ -13,14 +17,21 @@ extends Node3D
 
 var camera: Camera3D
 
+## Angle around the boat chosen by right-dragging (radians, 0 = right behind).
+var _look_yaw: float = 0.0
 var _yaw: float = 0.0
 var _pitch: float = 0.0
 var _distance: float = 10.0
-var _yaw_goal: float = 0.0
 var _pitch_goal: float = 0.0
 var _distance_goal: float = 10.0
+## The boat's heading as the camera follows it (lags a little behind turns).
+var _follow_heading: float = 0.0
 var _focus: Vector3 = Vector3.ZERO
 var _orbiting: bool = false
+## Seconds since the last right-drag (the camera recenters after a while).
+var _since_look: float = 100.0
+var _shake: float = 0.0
+var _shake_time: float = 0.0
 
 
 func _ready() -> void:
@@ -50,16 +61,45 @@ func set_active(on: bool) -> void:
 		camera.clear_current(false)
 
 
-## Jump instantly to a view (degrees, degrees, meters). Used at start and by dev tools.
+## True while this is the camera you see through.
+func is_active() -> bool:
+	return is_processing()
+
+
+## Jump instantly to a view: degrees around the boat (0 = behind it), degrees
+## looking down, meters away. Used at start and by dev tools.
 func snap_to(yaw_deg: float, pitch_deg: float, distance: float) -> void:
-	_yaw_goal = deg_to_rad(yaw_deg)
+	_look_yaw = deg_to_rad(yaw_deg)
+	_since_look = 0.0
 	_pitch_goal = deg_to_rad(clampf(pitch_deg, rig_def.pitch_min, rig_def.pitch_max))
 	_distance_goal = clampf(distance, rig_def.distance_min, rig_def.distance_max)
-	_yaw = _yaw_goal
+	_follow_heading = _target_heading()
+	_yaw = _follow_heading + _look_yaw
 	_pitch = _pitch_goal
 	_distance = _distance_goal
 	_focus = _target_focus()
 	_place_camera()
+
+
+## Switching here from first person: start exactly where your head was and
+## glide back to the usual spot behind the boat.
+func glide_from(head: Transform3D) -> void:
+	_follow_heading = _target_heading()
+	_focus = _target_focus()
+	var offset: Vector3 = head.origin - _focus
+	_distance = maxf(offset.length(), 0.5)
+	_pitch = asin(clampf(offset.y / _distance, -1.0, 1.0))
+	_yaw = atan2(offset.x, offset.z)
+	_look_yaw = 0.0
+	_since_look = 100.0
+	_pitch_goal = deg_to_rad(clampf(rig_def.chase_pitch, rig_def.pitch_min, rig_def.pitch_max))
+	_distance_goal = clampf(rig_def.chase_distance, rig_def.distance_min, rig_def.distance_max)
+	_place_camera()
+
+
+## Shakes the camera (bumps). `amount` = how far it jumps (m), dying down fast.
+func shake(amount: float) -> void:
+	_shake = maxf(_shake, amount)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -77,18 +117,33 @@ func _unhandled_input(event: InputEvent) -> void:
 	var motion := event as InputEventMouseMotion
 	if motion != null and _orbiting:
 		var sens: float = deg_to_rad(rig_def.orbit_sensitivity)
-		_yaw_goal -= motion.relative.x * sens
+		_look_yaw = wrapf(_look_yaw - motion.relative.x * sens, -PI, PI)
+		_since_look = 0.0
 		_pitch_goal = clampf(_pitch_goal + motion.relative.y * sens,
 				deg_to_rad(rig_def.pitch_min), deg_to_rad(rig_def.pitch_max))
 
 
 func _process(delta: float) -> void:
 	# Frame-rate independent easing: same feel at 60 or 240 fps.
-	_focus = _focus.lerp(_target_focus(), 1.0 - exp(-rig_def.follow_sharpness * delta))
-	var rot_t: float = 1.0 - exp(-rig_def.rotate_sharpness * delta)
-	_yaw = lerp_angle(_yaw, _yaw_goal, rot_t)
+	var d: CameraRigDef = rig_def
+	_follow_heading = lerp_angle(_follow_heading, _target_heading(), 1.0 - exp(-d.chase_turn_sharpness * delta))
+	# Looked around? Once the boat sails on, drift back behind it.
+	var boat := target as Boat
+	var moving: bool = boat != null and absf(boat.forward_speed()) > d.recenter_min_speed
+	if not _orbiting:
+		_since_look += delta
+	if moving and not _orbiting and _since_look > d.recenter_delay:
+		_look_yaw = lerp_angle(_look_yaw, 0.0, 1.0 - exp(-d.recenter_sharpness * delta))
+	var goal: Vector3 = _target_focus()
+	if boat != null:
+		goal += Vector3(boat.velocity.x, 0.0, boat.velocity.y) * d.look_ahead
+	_focus = _focus.lerp(goal, 1.0 - exp(-d.follow_sharpness * delta))
+	var rot_t: float = 1.0 - exp(-d.rotate_sharpness * delta)
+	_yaw = lerp_angle(_yaw, _follow_heading + _look_yaw, rot_t)
 	_pitch = lerpf(_pitch, _pitch_goal, rot_t)
-	_distance = lerpf(_distance, _distance_goal, 1.0 - exp(-rig_def.zoom_sharpness * delta))
+	_distance = lerpf(_distance, _distance_goal, 1.0 - exp(-d.zoom_sharpness * delta))
+	_shake *= exp(-d.shake_recover * delta)
+	_shake_time += delta
 	_place_camera()
 
 
@@ -99,6 +154,14 @@ func _target_focus() -> Vector3:
 	return p + Vector3(0.0, rig_def.focus_height, 0.0)
 
 
+func _target_heading() -> float:
+	if target == null:
+		return 0.0
+	return LookMath.heading_of(target.get_global_transform_interpolated().basis)
+
+
 func _place_camera() -> void:
 	var offset := Vector3(sin(_yaw) * cos(_pitch), sin(_pitch), cos(_yaw) * cos(_pitch)) * _distance
-	camera.global_transform = Transform3D(Basis.IDENTITY, _focus + offset).looking_at(_focus, Vector3.UP)
+	var t: float = _shake_time
+	var jolt := Vector3(sin(t * 37.0), sin(t * 43.0 + 1.0), sin(t * 31.0 + 2.0)) * _shake
+	camera.global_transform = Transform3D(Basis.IDENTITY, _focus + offset + jolt).looking_at(_focus, Vector3.UP)

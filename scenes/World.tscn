@@ -15,6 +15,8 @@
 [ext_resource type="Resource" path="res://data/recyclers/rusty_compactor.tres" id="13_recycler"]
 [ext_resource type="Resource" path="res://data/first_person.tres" id="14_firstperson"]
 [ext_resource type="Resource" path="res://data/hands.tres" id="15_handsdef"]
+[ext_resource type="Resource" path="res://data/wind.tres" id="16_wind"]
+[ext_resource type="Resource" path="res://data/sailing.tres" id="17_sailing"]
 
 [node name="World" type="Node3D"]
 script = ExtResource("1_world")
@@ -27,6 +29,8 @@ starting_tool = ExtResource("12_hands")
 starting_recycler = ExtResource("13_recycler")
 first_person_def = ExtResource("14_firstperson")
 hands_def = ExtResource("15_handsdef")
+wind_def = ExtResource("16_wind")
+sailing_def = ExtResource("17_sailing")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 

@@ -107,6 +107,9 @@ func _initialize() -> void:
 	# Phase 1.5: first person.
 	_save(FirstPersonDef.new(), "res://data/first_person.tres")
 	_save(HandsDef.new(), "res://data/hands.tres")
+	# Phase 2: the wind and how sailing looks and feels.
+	_save(WindDef.new(), "res://data/wind.tres")
+	_save(SailingDef.new(), "res://data/sailing.tres")
 	quit()
 
 

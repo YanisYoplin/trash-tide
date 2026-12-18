@@ -49,8 +49,47 @@ extends Resource
 ## How far the pile spreads from its middle (m).
 @export var hold_pile_radius: float = 0.2
 
-@export_group("Sailing (used from Phase 2 on)")
+@export_group("Sailing")
+## Tool slots on deck (Phase 3).
 @export var tool_slots: int = 1
-@export var max_speed: float = 3.0
-@export var acceleration: float = 1.6
-@export var turn_rate_deg: float = 70.0
+## Top speed under full sail (m/s). The wind changes it a bit (see wind.tres).
+@export_range(0.1, 30.0, 0.05) var max_speed: float = 3.0
+## Top speed backing up (m/s): a quick paddle with the oar.
+@export_range(0.0, 10.0, 0.05) var reverse_speed: float = 0.9
+## Speeding up (m/s gained per second).
+@export_range(0.05, 20.0, 0.05) var acceleration: float = 1.6
+## Slowing down by itself when you let go of W/S (m/s lost per second).
+@export_range(0.0, 20.0, 0.05) var coast_drag: float = 0.65
+## Braking with S while still moving forward (m/s lost per second).
+@export_range(0.05, 20.0, 0.05) var brake: float = 2.8
+## Fastest turn, once moving (degrees per second).
+@export_range(1.0, 360.0, 1.0) var turn_rate_deg: float = 62.0
+## Turning on the spot while standing still (degrees per second).
+@export_range(0.0, 360.0, 1.0) var turn_rate_still_deg: float = 26.0
+## The full turn rate kicks in at this speed (m/s).
+@export_range(0.05, 10.0, 0.05) var turn_full_speed: float = 1.2
+## Turning inertia: how quickly the turn follows the tiller (per second).
+@export_range(0.5, 40.0, 0.1) var turn_response: float = 4.5
+## Grip of the keel against sliding sideways (per second): lower = drifty turns.
+@export_range(0.1, 40.0, 0.1) var keel_grip: float = 5.0
+## How far the tiller swings when you steer (degrees).
+@export_range(0.0, 60.0, 0.5) var tiller_swing_deg: float = 32.0
+## How quickly the tiller follows your hand (higher = snappier).
+@export_range(1.0, 40.0, 0.5) var tiller_sharpness: float = 10.0
+
+@export_group("Sailing feel")
+## Lean into turns (degrees, at full speed and full turn).
+@export_range(0.0, 30.0, 0.1) var turn_bank_deg: float = 6.0
+## The bow lifts while speeding up (degrees, at full acceleration).
+@export_range(0.0, 20.0, 0.1) var accel_pitch_deg: float = 2.6
+## The bow rides a little higher at top speed (degrees).
+@export_range(0.0, 20.0, 0.1) var speed_pitch_deg: float = 1.4
+
+@export_group("Hitting trash")
+## The hull's waterline is checked against the trash grid. The check points
+## are pulled in by this much (m), so the boat fits a 2-cell-wide channel.
+@export_range(0.0, 0.4, 0.005) var footprint_inset: float = 0.08
+## Bounce back off trash (0 = dead stop, 1 = full bounce).
+@export_range(0.0, 1.0, 0.01) var bump_bounce: float = 0.3
+## Bumps slower than this (m/s) just stop the boat, without the big fuss.
+@export_range(0.0, 5.0, 0.01) var bump_min_speed: float = 0.35

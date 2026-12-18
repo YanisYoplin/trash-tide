@@ -18,7 +18,12 @@ extends Node3D
 ##
 ## FAR away: the ocean shader paints a "trash crust" from a small texture that
 ## mirrors the grid (1 pixel per cell). Only the cells that changed are
-## rewritten, once per frame.
+## rewritten, once per frame. Freshly cleaned cells fade from murky to blue
+## over about a second (their pixels are redrawn a few dozen times a second
+## until they settle), and each one sends `water_cleaned` for a sparkle ring.
+
+## A cell just became clean water (center of the cell, at the water line).
+signal water_cleaned(where: Vector3)
 
 # Whole-number division that rounds down is used on purpose in this file.
 @warning_ignore_start("integer_division")
@@ -111,6 +116,10 @@ var _fade_amount: float = 0.0
 var _dirty_flags := PackedByteArray()
 var _touched := PackedInt32Array()
 var _last_pollution: float = -1.0
+## Cells fading from murky to blue, and when they were last redrawn.
+var _fresh := PackedInt32Array()
+var _fresh_timer: float = 0.0
+var _upload: bool = false
 
 
 # =============================================================================
@@ -252,6 +261,8 @@ func _process(delta: float) -> void:
 		return
 	stat_dirty_chunks = 0
 	_apply_field_changes()
+	_collect_cleaned()
+	_age_fresh(delta)
 	_update_density_texture()
 	field.clear_dirty()
 	_recheck_timer -= delta
@@ -328,23 +339,66 @@ func _apply_field_changes() -> void:
 		_rebuild_sparkles()
 
 
-## Rewrites only the density pixels of cells that changed.
+## Rewrites the density pixels of cells that changed, then uploads the texture.
 func _update_density_texture() -> void:
 	var r: Rect2i = field.dirty_rect
-	if r.size == Vector2i.ZERO:
+	if r.size != Vector2i.ZERO:
+		for z: int in range(r.position.y, r.end.y):
+			for x: int in range(r.position.x, r.end.x):
+				density_image.set_pixel(x, z, _density_color(z * field.size + x))
+		_upload = true
+	if _upload:
+		_upload = false
+		density_texture.update(density_image)
+
+
+## New clean water: start fading it to blue and send the sparkles.
+func _collect_cleaned() -> void:
+	var cleaned: PackedInt32Array = field.newly_cleaned
+	for k: int in cleaned.size():
+		var i: int = cleaned[k]
+		_fresh.append(i)
+		if k < look.cleaned_sparkles_per_frame:
+			var c: Vector2 = field.cell_center(field.cell_of_index(i))
+			water_cleaned.emit(Vector3(c.x, 0.0, c.y))
+
+
+## Fades fresh cells a step toward blue, a few dozen times a second.
+func _age_fresh(delta: float) -> void:
+	if _fresh.is_empty():
+		_fresh_timer = 0.0
 		return
-	for z: int in range(r.position.y, r.end.y):
-		for x: int in range(r.position.x, r.end.x):
-			density_image.set_pixel(x, z, _density_color(z * field.size + x))
-	density_texture.update(density_image)
+	_fresh_timer += delta
+	if _fresh_timer < 1.0 / look.clean_fade_updates:
+		return
+	var step: int = maxi(int(_fresh_timer / maxf(look.clean_fade_time, 0.01) * 255.0), 1)
+	_fresh_timer = 0.0
+	var k: int = 0
+	while k < _fresh.size():
+		var i: int = _fresh[k]
+		var age: int = mini(field.clean_age[i] + step, TrashField.CLEAN_AGE_SETTLED)
+		field.clean_age[i] = age
+		density_image.set_pixel(i % field.size, i / field.size, _density_color(i))
+		if age >= TrashField.CLEAN_AGE_SETTLED or field.count[i] > 0:
+			# Settled (or trash came back): stop tracking it. Swap-remove = no shifting.
+			_fresh[k] = _fresh[_fresh.size() - 1]
+			_fresh.resize(_fresh.size() - 1)
+		else:
+			k += 1
+	_upload = true
 
 
+## One density pixel: R = pieces (x8), G = dominant type, B = clean age,
+## A = "trash here" (255 = trash, fading to 0 as fresh clean water settles).
+## The ocean shader smooths A between cells for soft, round shorelines.
 func _density_color(i: int) -> Color:
+	var c: int = field.count[i]
+	var presence: int = 255 if c > 0 else TrashField.CLEAN_AGE_SETTLED - field.clean_age[i]
 	return Color(
-			float(mini(field.count[i] * DENSITY_SCALE, 255)) / 255.0,
+			float(mini(c * DENSITY_SCALE, 255)) / 255.0,
 			float(field.dominant_type(i)) / 255.0,
 			float(field.clean_age[i]) / 255.0,
-			1.0)
+			float(presence) / 255.0)
 
 
 func _init_density() -> void:
@@ -356,7 +410,7 @@ func _init_density() -> void:
 		data[o] = mini(field.count[i] * DENSITY_SCALE, 255)
 		data[o + 1] = field.dominant_type(i)
 		data[o + 2] = field.clean_age[i]
-		data[o + 3] = 255
+		data[o + 3] = 255 if field.count[i] > 0 else 0
 	density_image = Image.create_from_data(field.size, field.size, false, Image.FORMAT_RGBA8, data)
 	density_texture = ImageTexture.create_from_image(density_image)
 	_push_field_globals()

@@ -88,10 +88,6 @@ extends Resource
 @export_range(0.0, 1.0, 0.01) var vignette_strength: float = 0.28
 @export var vignette_color: Color = Color("0d1640")
 
-@export_group("Wind")
-## Compass direction the wind blows toward (degrees).
-@export_range(-180.0, 180.0, 1.0) var wind_direction_deg: float = 35.0
-## 0 = calm, 1 = normal breeze, 2 = gale.
-@export_range(0.0, 2.0, 0.01) var wind_strength: float = 1.0
-## Clouds drift this many m/s at wind strength 1.
+@export_group("Clouds")
+## Clouds drift this many m/s at wind strength 1 (the wind itself is in wind.tres).
 @export var cloud_drift_speed: float = 6.0

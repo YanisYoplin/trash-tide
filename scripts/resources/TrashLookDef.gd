@@ -37,3 +37,11 @@ extends Resource
 @export var sparkle_orbit_radius: float = 0.24
 @export var sparkle_height: float = 0.22
 @export var sparkle_size: float = 0.17
+
+@export_group("Clean water")
+## Seconds a freshly cleaned cell takes to fade from murky to blue (spec: about 1 s).
+@export_range(0.05, 10.0, 0.05) var clean_fade_time: float = 1.0
+## How many times a second fading cells are redrawn (lower = cheaper).
+@export_range(5.0, 144.0, 1.0) var clean_fade_updates: float = 30.0
+## Most sparkle rings started in one frame (a huge clear would flood the screen).
+@export_range(0, 64) var cleaned_sparkles_per_frame: int = 6

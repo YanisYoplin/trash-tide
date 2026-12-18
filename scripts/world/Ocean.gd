@@ -92,6 +92,14 @@ func _apply_look() -> void:
 	m.set_shader_parameter(&"hull_foam_width", def.hull_foam_width)
 	m.set_shader_parameter(&"hull_ripple_speed", def.hull_ripple_speed)
 	m.set_shader_parameter(&"hull_ripple_reach", def.hull_ripple_reach)
+	m.set_shader_parameter(&"bow_wave_width", def.bow_wave_width)
+	m.set_shader_parameter(&"shore_band", def.shore_band)
+	m.set_shader_parameter(&"shore_breathe", def.shore_breathe)
+	m.set_shader_parameter(&"shore_breathe_speed", def.shore_breathe_speed)
+	m.set_shader_parameter(&"shore_scallop", def.shore_scallop)
+	m.set_shader_parameter(&"shore_line_level", def.shore_line_level)
+	m.set_shader_parameter(&"shore_line_width", def.shore_line_width)
+	m.set_shader_parameter(&"shore_ink", def.shore_ink)
 	m.set_shader_parameter(&"foam_noise", _make_noise(FOAM_NOISE_SIZE, def.foam_noise_seed,
 			def.foam_noise_frequency, 2))
 	m.set_shader_parameter(&"warp_noise", _make_noise(WARP_NOISE_SIZE, def.foam_noise_seed + 101,

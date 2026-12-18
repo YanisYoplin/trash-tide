@@ -3,12 +3,27 @@ extends RefCounted
 ## Original, procedurally built boat models (one builder per boat tier).
 ##
 ## Conventions: the bow points toward -Z, +Y is up, +X is starboard (right),
-## and y = 0 is the calm water line. Everything is built with MeshKit, so each
-## boat is ONE mesh with ONE toon material (one draw call + one outline pass).
+## and y = 0 is the calm water line. Everything is built with MeshKit and shares
+## ONE toon material. A boat comes in a few parts: the hull (everything that
+## never moves) plus the bits that do: the boom and sail (they swing with the
+## wind), the masthead pennant (it points downwind) and the rudder + tiller
+## (they turn when you steer).
+
+
+## A boat model in parts. Each moving part's mesh is built around its own
+## pivot (boat space), so turning the part's node around Y swings it correctly.
+class Parts:
+	extends RefCounted
+	var hull: ArrayMesh
+	var boom: ArrayMesh
+	var boom_pivot := Vector3.ZERO
+	var pennant: ArrayMesh
+	var pennant_pivot := Vector3.ZERO
+	var rudder: ArrayMesh
+	var rudder_pivot := Vector3.ZERO
+
 
 # Paint palette (sRGB). Art constants, not gameplay tuning.
-## How far the boom and sail swing out to starboard (degrees; 0 = straight back).
-const BOOM_SWING_DEG: float = 30.0
 const HULL_TEAL := Color("4ea79c")
 const HULL_BOTTOM := Color("c4492f")
 const HULL_STRIPE := Color("f4e8c9")
@@ -46,9 +61,17 @@ const DINGHY_STATIONS: Array[Vector4] = [
 const DECK_Y: float = 0.07
 const WALL: float = 0.06
 const RIM_H: float = 0.035
+## Leaky Dinghy rig: where the mast stands, how long the boom is (it ends
+## before the Recycler, so it can swing right across the boat), and where
+## the rudder post is.
+const MAST_Z: float = -0.62
+const BOOM_LENGTH: float = 1.12
+const BOOM_HEIGHT: float = 0.7
+const PENNANT_HEIGHT: float = 2.47
+const RUDDER_Z: float = 1.6
 
 
-static func build(model_id: StringName) -> ArrayMesh:
+static func build(model_id: StringName) -> Parts:
 	match model_id:
 		&"leaky_dinghy":
 			return _leaky_dinghy()
@@ -60,13 +83,21 @@ static func build(model_id: StringName) -> ArrayMesh:
 # Tier 1: the Leaky Dinghy. Beat-up, patched, lovable.
 # =============================================================================
 
-static func _leaky_dinghy() -> ArrayMesh:
+static func _leaky_dinghy() -> Parts:
+	var parts := Parts.new()
 	var kit := MeshKit.new()
 	_dinghy_hull(kit)
 	_dinghy_interior(kit)
-	_dinghy_rig(kit)
+	_dinghy_mast(kit)
 	_dinghy_props(kit)
-	return kit.commit()
+	parts.hull = kit.commit()
+	parts.boom_pivot = Vector3(0.0, 0.0, MAST_Z)
+	parts.boom = _dinghy_boom()
+	parts.pennant_pivot = Vector3(0.0, PENNANT_HEIGHT, MAST_Z)
+	parts.pennant = _dinghy_pennant()
+	parts.rudder_pivot = Vector3(0.0, 0.0, RUDDER_Z)
+	parts.rudder = _dinghy_rudder()
+	return parts
 
 
 ## One cross-section of the hull: 7 points from port gunwale, round the keel, to starboard gunwale.
@@ -187,27 +218,28 @@ static func _dinghy_interior(kit: MeshKit) -> void:
 		kit.box(Vector3(0.0, 0.16, seat_z), Vector3(0.08, 0.18, 0.08), WOOD_DARK)
 
 
-static func _dinghy_rig(kit: MeshKit) -> void:
-	var mast_z: float = -0.62
-	# The boom and sail swing out over the starboard side (as if sailing across
-	# the wind). That keeps the stern clear for the Recycler and gives the
-	# deckhand a view past the sail. (Phase 2 lets the wind swing them.)
-	var swing := Basis(Vector3.UP, deg_to_rad(BOOM_SWING_DEG))
-	var pivot := Vector3(0.0, 0.0, mast_z)
-	var swung := func(p: Vector3) -> Vector3:
-		return pivot + swing * (p - pivot)
+static func _dinghy_mast(kit: MeshKit) -> void:
 	# Mast step, mast, gold knob on top.
-	kit.box(Vector3(0.0, DECK_Y + 0.05, mast_z), Vector3(0.16, 0.1, 0.16), WOOD_DARK)
-	kit.frustum(Vector3(0.0, DECK_Y, mast_z), Vector3.UP, 2.5, 0.05, 0.038, 6, WOOD_DARK)
+	kit.box(Vector3(0.0, DECK_Y + 0.05, MAST_Z), Vector3(0.16, 0.1, 0.16), WOOD_DARK)
+	kit.frustum(Vector3(0.0, DECK_Y, MAST_Z), Vector3.UP, 2.5, 0.05, 0.038, 6, WOOD_DARK)
 	kit.shininess = 0.8
-	kit.frustum(Vector3(0.0, DECK_Y + 2.5, mast_z), Vector3.UP, 0.07, 0.055, 0.0, 6, KNOB)
+	kit.frustum(Vector3(0.0, DECK_Y + 2.5, MAST_Z), Vector3.UP, 0.07, 0.055, 0.0, 6, KNOB)
 	kit.shininess = 0.0
-	# Boom.
-	kit.frustum(swung.call(Vector3(0.0, 0.7, mast_z + 0.04)), swing * Vector3(0.0, 0.02, 1.0), 1.62, 0.035, 0.03, 6, WOOD_DARK)
-	# Patched sail: tack (A) at the boom/mast, clew (B) at the boom end, head (C) at the masthead.
-	var tack: Vector3 = swung.call(Vector3(0.0, 0.76, mast_z + 0.06))
-	var clew: Vector3 = swung.call(Vector3(0.0, 0.79, 0.98))
-	var head: Vector3 = swung.call(Vector3(0.0, 2.42, mast_z + 0.06))
+	# A rope collar where the boom meets the mast.
+	kit.torus(Vector3(0.0, BOOM_HEIGHT, MAST_Z), Vector3.UP, 0.055, 0.016, 8, 3, ROPE)
+
+
+## Boom + patched sail, built pointing straight back (+Z) from the mast.
+## The sail's middle can billow out sideways in the wind (cloth weights).
+static func _dinghy_boom() -> ArrayMesh:
+	var kit := MeshKit.new()
+	kit.frustum(Vector3(0.0, BOOM_HEIGHT, 0.04), Vector3(0.0, 0.02, 1.0), BOOM_LENGTH, 0.035, 0.03, 6, WOOD_DARK)
+	# A little rope loop at the boom's end.
+	kit.torus(Vector3(0.0, BOOM_HEIGHT + 0.01, BOOM_LENGTH - 0.04), Vector3.FORWARD, 0.045, 0.012, 8, 3, ROPE)
+	# Sail corners: tack (A) at the boom/mast, clew (B) at the boom end, head (C) at the masthead.
+	var tack := Vector3(0.0, BOOM_HEIGHT + 0.06, 0.06)
+	var clew := Vector3(0.0, BOOM_HEIGHT + 0.09, BOOM_LENGTH - 0.03)
+	var head := Vector3(0.0, 2.42, 0.06)
 	var sail_point := func(s: float, t: float) -> Vector3:
 		return tack + (clew - tack) * s * (1.0 - t) + (head - tack) * t
 	var sail_color := func(s: float, t: float) -> Color:
@@ -221,11 +253,16 @@ static func _dinghy_rig(kit: MeshKit) -> void:
 	# Billow: zero along the mast and boom (attached), most in the middle.
 	var sail_flex := func(s: float, t: float) -> Vector2:
 		return Vector2((1.0 - (1.0 - s) * (1.0 - s)) * sin(PI * t), 0.0)
-	kit.cloth(sail_point, sail_color, sail_flex, 10, 12, swing * Vector3.RIGHT)
-	# Two-tone pennant at the masthead, streaming aft.
-	var flag_top := Vector3(0.0, 2.56, mast_z)
-	var flag_bottom := Vector3(0.0, 2.38, mast_z)
-	var flag_tip := Vector3(0.0, 2.47, mast_z + 0.62)
+	kit.cloth(sail_point, sail_color, sail_flex, 10, 12, Vector3.RIGHT)
+	return kit.commit()
+
+
+## Two-tone pennant, streaming back (+Z) from the masthead; it flutters.
+static func _dinghy_pennant() -> ArrayMesh:
+	var kit := MeshKit.new()
+	var flag_top := Vector3(0.0, 0.09, 0.0)
+	var flag_bottom := Vector3(0.0, -0.09, 0.0)
+	var flag_tip := Vector3(0.0, 0.0, 0.62)
 	var flag_point := func(s: float, t: float) -> Vector3:
 		return flag_top.lerp(flag_bottom, t).lerp(flag_tip, s)
 	var flag_color := func(s: float, _t: float) -> Color:
@@ -233,7 +270,19 @@ static func _dinghy_rig(kit: MeshKit) -> void:
 	var flag_flex := func(s: float, _t: float) -> Vector2:
 		return Vector2(0.0, s)
 	kit.cloth(flag_point, flag_color, flag_flex, 7, 2, Vector3.RIGHT)
+	return kit.commit()
 
+
+## Rudder blade (behind the transom) and tiller (pointing forward), built
+## around the rudder post. Push the tiller one way, the boat turns the other.
+static func _dinghy_rudder() -> ArrayMesh:
+	var kit := MeshKit.new()
+	kit.box(Vector3(0.0, 0.06, 0.02), Vector3(0.04, 0.52, 0.22), WOOD_DARK)
+	kit.box(Vector3(0.0, 0.5, -0.24), Vector3(0.035, 0.035, 0.5), OAR)
+	kit.shininess = 0.6
+	kit.box(Vector3(0.0, 0.5, -0.47), Vector3(0.05, 0.05, 0.09), KNOB)
+	kit.shininess = 0.0
+	return kit.commit()
 
 static func _dinghy_props(kit: MeshKit) -> void:
 	# Coiled rope.
@@ -250,9 +299,6 @@ static func _dinghy_props(kit: MeshKit) -> void:
 	var oar_c := Vector3(0.3, 0.31, 0.38)
 	kit.box(oar_c, Vector3(0.04, 0.04, 1.5), OAR, oar_rot)
 	kit.box(oar_c + oar_rot * Vector3(0.0, 0.0, 0.86), Vector3(0.13, 0.016, 0.34), OAR, oar_rot)
-	# Rudder + tiller at the stern.
-	kit.box(Vector3(0.0, 0.06, 1.62), Vector3(0.04, 0.52, 0.22), WOOD_DARK)
-	kit.box(Vector3(0.0, 0.5, 1.36), Vector3(0.035, 0.035, 0.5), OAR)
 	# Duct-tape "X" over a leak on the starboard side.
 	var tape_c := Vector3(_hull_half_width_at(0.05) * 0.985 + 0.004, 0.25, 0.05)
 	for ang: float in [35.0, -35.0]:

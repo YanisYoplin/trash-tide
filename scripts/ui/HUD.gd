@@ -24,7 +24,12 @@ const HINT_TIME: float = 2.6
 ## How far from the screen edges the Recycler arrow stays (px: left/right, top, bottom).
 const ARROW_MARGIN := Vector3(80.0, 150.0, 150.0)
 
-enum Hint { NONE, START, HOLD_FULL, TOO_FAR, NICE, EMPTY, CARRY, LOOK_RECYCLER }
+## Seconds after you first sail before the "press V" tip, and the gap between
+## two "trash in the way" tips.
+const VIEW_TIP_DELAY: float = 8.0
+const BLOCKED_TIP_GAP: float = 6.0
+
+enum Hint { NONE, START, HOLD_FULL, TOO_FAR, NICE, EMPTY, CARRY, LOOK_RECYCLER, SAIL, BLOCKED, VIEW }
 
 var field: TrashField
 var feel: FeelDef
@@ -59,6 +64,10 @@ var _hint: Hint = Hint.NONE
 var _hint_timer: float = 0.0
 var _taught_grab: bool = false
 var _taught_deposit: bool = false
+var _taught_sail: bool = false
+var _taught_view: bool = false
+var _sailed_for: float = 0.0
+var _blocked_gap: float = 0.0
 var _hold_warn: float = 0.0
 var _hold_full: bool = false
 var _hold_shake: float = 0.0
@@ -79,6 +88,8 @@ func setup(trash_field: TrashField, game_feel: FeelDef) -> void:
 	EventBus.trash_deposited.connect(_on_deposited)
 	EventBus.aim_changed.connect(_on_aim_changed)
 	EventBus.look_captured.connect(_on_look_captured)
+	EventBus.boat_bumped.connect(_on_boat_bumped)
+	EventBus.view_toggled.connect(_on_view_toggled)
 	_refresh_percent(false)
 	_refresh_coins(false)
 	_on_hold_changed(GameState.hold.size(), GameState.hold_capacity)
@@ -91,6 +102,11 @@ func set_first_person(on: bool) -> void:
 	_crosshair.visible = on
 	_refresh_look_prompt()
 	_apply_hint_text()
+
+
+## Redraws "% cleaned" right away (the cheat panel clears trash without grabbing it).
+func refresh_progress() -> void:
+	_refresh_percent(true)
 
 
 ## The Recycler the green arrow points toward while you carry trash.
@@ -125,6 +141,19 @@ func _process(delta: float) -> void:
 		_hold_slots.queue_redraw()
 	_hold_box.position.x = _hold_box_home.x + sin(Time.get_ticks_msec() * 0.07) * 10.0 * _hold_shake
 	_hold_label.add_theme_color_override(&"font_color", INK.lerp(WARN_RED, _hold_warn))
+	# Sailing tips: once you sail, and a while later "press V".
+	_blocked_gap = maxf(_blocked_gap - delta, 0.0)
+	var sailing: bool = Input.is_action_pressed(&"sail_forward") or Input.is_action_pressed(&"sail_back") \
+			or Input.is_action_pressed(&"sail_left") or Input.is_action_pressed(&"sail_right")
+	if sailing and not _taught_sail:
+		_taught_sail = true
+		if _hint == Hint.SAIL:
+			_show_hint(Hint.NONE, 0.0)
+	if _taught_sail and not _taught_view:
+		_sailed_for += delta
+		if _sailed_for > VIEW_TIP_DELAY and _hint_timer <= 0.0:
+			_taught_view = true
+			_show_hint(Hint.VIEW, HINT_TIME * 1.6)
 	# Hints fade in and out.
 	if _hint_timer > 0.0:
 		_hint_timer -= delta
@@ -201,6 +230,20 @@ func _on_action_refused(reason: StringName, _where: Vector3) -> void:
 			_show_hint(Hint.LOOK_RECYCLER, HINT_TIME)
 
 
+func _on_boat_bumped(_where: Vector3, _strength: float) -> void:
+	# Teach it the first few times; after that only now and then.
+	if _blocked_gap > 0.0 or (_hint_timer > 0.0 and _hint != Hint.BLOCKED):
+		return
+	_blocked_gap = BLOCKED_TIP_GAP
+	_show_hint(Hint.BLOCKED, HINT_TIME)
+
+
+func _on_view_toggled(_first_person: bool) -> void:
+	_taught_view = true
+	if _hint == Hint.VIEW:
+		_show_hint(Hint.NONE, 0.0)
+
+
 func _on_deposited(_count: int, _coins: float) -> void:
 	if not _taught_deposit:
 		_taught_deposit = true
@@ -215,6 +258,8 @@ func _persistent_hint() -> Hint:
 		return Hint.CARRY
 	if not _taught_deposit and _hold_full:
 		return Hint.HOLD_FULL
+	if _taught_deposit and not _taught_sail:
+		return Hint.SAIL
 	return Hint.NONE
 
 
@@ -231,9 +276,9 @@ func _apply_hint_text() -> void:
 	match _hint:
 		Hint.START:
 			if first_person:
-				_hint_label.text = "Look at floating trash inside the dashed circle and click to grab it!"
+				_hint_label.text = "Look at floating trash inside the dashed line and click to grab it!"
 			else:
-				_hint_label.text = "Click floating trash inside the dashed circle to grab it!"
+				_hint_label.text = "Click floating trash inside the dashed line to grab it!"
 		Hint.CARRY:
 			_hint_label.text = "Got it! Follow the green arrow to the Recycler and click to drop it in."
 		Hint.HOLD_FULL:
@@ -246,11 +291,17 @@ func _apply_hint_text() -> void:
 		Hint.LOOK_RECYCLER:
 			_hint_label.text = "Look at the Recycler (follow the green arrow) to drop your trash in."
 		Hint.TOO_FAR:
-			_hint_label.text = "Too far! You can only reach trash inside the dashed circle."
+			_hint_label.text = "Too far! You can only reach trash inside the dashed line around your boat."
 		Hint.NICE:
 			_hint_label.text = "Ka-ching! Every piece counts. Keep cleaning!"
 		Hint.EMPTY:
 			_hint_label.text = "Nothing to recycle yet. Grab some trash first!"
+		Hint.SAIL:
+			_hint_label.text = "W A S D to sail! Your boat only fits through clean water, so clear a path."
+		Hint.BLOCKED:
+			_hint_label.text = "Bonk! Trash in the way. Grab it to clear a path."
+		Hint.VIEW:
+			_hint_label.text = "Press V to watch from behind the boat (and V again to come back)."
 
 
 func _on_aim_changed(kind: StringName) -> void:

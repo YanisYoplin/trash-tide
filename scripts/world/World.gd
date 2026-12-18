@@ -23,6 +23,9 @@ const CLOUD_PATTERN_PERIOD: float = 256.0
 ## Phase 1.5: standing on deck in first person, and your two hands.
 @export var first_person_def: FirstPersonDef
 @export var hands_def: HandsDef
+## Phase 2: the wind, and how sailing looks and feels (wake, spray, bumps).
+@export var wind_def: WindDef
+@export var sailing_def: SailingDef
 
 @onready var _world_env: WorldEnvironment = $WorldEnvironment
 @onready var _sun: DirectionalLight3D = $Sun
@@ -42,6 +45,10 @@ var player_control: PlayerControl
 ## Your eyes on deck (first person) and the hands you see in front of you.
 var view: FirstPersonCamera
 var hands: DeckhandHands
+## The one breeze for the whole ocean.
+var wind: Wind
+## Wake, bow spray, bumps and clean-water stars.
+var sailing_fx: SailingFx
 
 var _environment: Environment
 var _last_tick_dt: float = 1.0 / 60.0
@@ -55,6 +62,9 @@ func _enter_tree() -> void:
 		world_look = WorldLook.new()
 	if ocean_def == null:
 		ocean_def = OceanDef.new()
+	if sailing_def == null:
+		sailing_def = SailingDef.new()
+	wind = Wind.new(wind_def)
 	WaveMath.configure(ocean_def)
 	WaveMath.sim_time = 0.0
 	WaveMath.push_shader_globals(0.0)
@@ -95,19 +105,16 @@ func _process(delta: float) -> void:
 	var b: Vector2 = ocean_def.foam_scroll_b
 	RenderingServer.global_shader_parameter_set(&"ocean_scroll", Vector4(
 			fposmod(t * a.x, 1.0), fposmod(t * a.y, 1.0), fposmod(t * b.x, 1.0), fposmod(t * b.y, 1.0)))
-	# Wind pushes the cloud shadows and the sky's clouds along.
-	var wind_velocity: Vector2 = wind_direction() * world_look.cloud_drift_speed * world_look.wind_strength
+	# The wind: sails and flags read it from a shader global; it pushes the
+	# cloud shadows and the sky's clouds along.
+	wind.push_shader_globals(t)
+	var wind_strength: float = wind.strength_at(t)
+	var wind_velocity: Vector2 = wind.direction_at(t) * world_look.cloud_drift_speed * wind_strength
 	var scale_per_m: float = world_look.cloud_shadow_scale
 	_cloud_drift_x = fposmod(_cloud_drift_x - wind_velocity.x * delta * scale_per_m, CLOUD_PATTERN_PERIOD)
 	_cloud_drift_z = fposmod(_cloud_drift_z - wind_velocity.y * delta * scale_per_m, CLOUD_PATTERN_PERIOD)
 	RenderingServer.global_shader_parameter_set(&"cloud_drift", Vector2(_cloud_drift_x, _cloud_drift_z))
-	_sky.advance(delta, wind_velocity, world_look.wind_strength)
-
-
-## Unit vector (world XZ) the wind blows toward.
-func wind_direction() -> Vector2:
-	var ang: float = deg_to_rad(world_look.wind_direction_deg)
-	return Vector2(sin(ang), -cos(ang))
+	_sky.advance(delta, wind_velocity, wind_strength)
 
 
 # =============================================================================
@@ -194,6 +201,10 @@ func _setup_cleanup() -> void:
 	field = TrashField.new()
 	field.generate(balance)
 	GameState.reset_progress(balance)
+	# The boat sails on this grid, in this wind.
+	_boat.field = field
+	_boat.wind = wind
+	_boat.settle_rig()
 	trash_renderer = TrashRenderer.new()
 	trash_renderer.name = "Trash"
 	add_child(trash_renderer)
@@ -232,20 +243,45 @@ func _setup_cleanup() -> void:
 	add_child(player_control)
 	player_control.setup(field, trash_renderer, _boat, recycler, hold_pile, juice, _ocean,
 			_camera_rig, view, hands, feel, Hands.new(starting_tool))
+	# Sailing looks and feels: wake, spray, bumps, clean-water stars.
+	sailing_fx = SailingFx.new()
+	sailing_fx.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(sailing_fx)
+	sailing_fx.setup(sailing_def, _boat, juice, trash_renderer, view, _camera_rig)
 	hud.track_recycler(recycler)
+	# F3 cheats, for testing (debug builds only).
+	if CheatPanel.allowed():
+		var cheats := CheatPanel.new()
+		add_child(cheats)
+		cheats.setup(field, _boat, hud, sailing_fx)
 	set_first_person(true)
 	print("Trash Tide: %s pieces of trash ready in %d ms." % [
 			Economy.group_digits(field.total_trash), Time.get_ticks_msec() - t0])
 
 
-## Switches between first person (standing on deck, hands out) and the
-## third-person overview camera. (A player-facing toggle comes with sailing.)
-func set_first_person(on: bool) -> void:
+## Switches between first person (standing at the tiller, hands out) and the
+## camera behind the boat. `glide` = ease the camera out of your head (V key)
+## instead of cutting.
+func set_first_person(on: bool, glide: bool = false) -> void:
+	if not on and glide and view.is_active():
+		_camera_rig.glide_from(view.camera.global_transform)
 	view.set_active(on)
 	_camera_rig.set_active(not on)
 	hands.visible = on
 	player_control.first_person = on
 	hud.set_first_person(on)
+
+
+## True while you look through your own eyes (not the camera behind the boat).
+func is_first_person() -> bool:
+	return view.is_active()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"toggle_view") and GameState.is_playing() and not get_tree().paused:
+		set_first_person(not view.is_active(), true)
+		EventBus.view_toggled.emit(view.is_active())
+		get_viewport().set_input_as_handled()
 
 
 func _push_static_globals() -> void:
@@ -257,8 +293,6 @@ func _push_static_globals() -> void:
 	RenderingServer.global_shader_parameter_set(&"cloud_shadow_params", Vector4(
 			look.cloud_shadow_scale, look.cloud_shadow_coverage, look.cloud_shadow_strength,
 			look.cloud_shadow_softness))
-	var w: Vector2 = wind_direction()
-	RenderingServer.global_shader_parameter_set(&"wind", Vector4(w.x, w.y, look.wind_strength, 0.0))
 
 
 func _apply_graphics() -> void:

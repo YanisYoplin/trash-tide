@@ -6,8 +6,11 @@ extends Node
 ##   look at trash (the dot in the middle of the screen) -> it lifts and glows
 ##   left click  -> your hand reaches out, grabs it and pulls it aboard
 ##   look at the Recycler and click (or press E) -> drop your trash in for coins
-## THIRD PERSON (the overview camera; a sailing option from Phase 2):
+## THIRD PERSON (the sailing camera behind the boat, V switches):
 ##   the mouse pointer aims instead, and grabbed trash flies onto the deck.
+##
+## Either way you can reach any trash inside the dashed line around the hull
+## (your cartoon arms stretch); W/A/S/D sail the boat (see Boat).
 ##
 ## The rules happen instantly here (the piece leaves the grid, your hold fills,
 ## coins are counted); the hands and flying pieces are the show. Picking never
@@ -77,11 +80,15 @@ func aim() -> StringName:
 	return _aim
 
 
-## The center of your reach: your feet (first person) or the boat (third person).
-func reach_center() -> Vector3:
-	if first_person:
-		return view.feet_position()
-	return boat.get_global_transform_interpolated().origin
+## The middle line of your reach zone around the hull, on the sea (from x, y to z, w).
+func reach_segment() -> Vector4:
+	var bt: Transform3D = boat.get_global_transform_interpolated()
+	return HullShape.reach_segment(boat.boat_def, bt.origin, LookMath.heading_of(bt.basis))
+
+
+## How far from that line you can grab (m).
+func reach_radius() -> float:
+	return HullShape.reach_radius(boat.boat_def, tool.reach())
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -109,13 +116,12 @@ func _process(delta: float) -> void:
 		_clear_hover()
 	_enabled = can
 	_update_aim()
-	# The dashed reach circle on the water (brighter while you aim at something).
+	# The dashed reach line on the water (brighter while you aim at something).
 	var aiming: bool = _aim != &"none"
 	_ring = move_toward(_ring, 1.0 if aiming else feel.reach_ring_alpha, delta * 3.0)
-	var center: Vector3 = reach_center()
-	RenderingServer.global_shader_parameter_set(&"reach_center", Vector2(center.x, center.z))
+	RenderingServer.global_shader_parameter_set(&"reach_segment", reach_segment())
 	RenderingServer.global_shader_parameter_set(&"reach_ring",
-			Vector4(tool.reach(), _ring if can else 0.0, _warn, 0.0))
+			Vector4(reach_radius(), _ring if can else 0.0, _warn, 0.0))
 	# Third person uses the mouse pointer: show a pointing hand over targets.
 	var want_hand: bool = can and aiming and not first_person
 	if want_hand != _cursor_hand:
@@ -199,12 +205,16 @@ func _click() -> void:
 	# Clicked trash that's out of reach? Say so (instead of silently ignoring).
 	if not _update_ray():
 		return
-	var far: Vector2i = field.pick(_ray_from, _ray_dir, WaveMath.shader_time, reach_center(), INF)
+	var seg: Vector4 = reach_segment()
+	var far: Vector2i = field.pick(_ray_from, _ray_dir, WaveMath.shader_time, seg, INF)
 	if far.x >= 0:
 		var where: Vector3 = _piece_world(far)
 		_refuse(&"too_far", where)
 		if first_person:
-			hands.fall_short(where, tool.reach() + hands.def.fall_short_extra)
+			# The arm stretches as far as the dashed line (and a bit), then falls short.
+			var edge: Vector2 = HullShape.clamp_to_reach(Vector2(where.x, where.z), seg, reach_radius())
+			var edge3 := Vector3(edge.x, where.y, edge.y)
+			hands.fall_short(where, view.camera.global_position.distance_to(edge3) + hands.def.fall_short_extra)
 
 
 ## E: in first person it drops your trash in, if you're looking at the Recycler.
@@ -273,7 +283,7 @@ func _update_hover() -> void:
 	# While a hand is still out fetching a piece, don't light up the next one.
 	var busy: bool = first_person and hands.is_holding() and not hands.is_carrying()
 	if not on_recycler and not busy:
-		hit = field.pick(_ray_from, _ray_dir, WaveMath.shader_time, reach_center(), tool.reach())
+		hit = field.pick(_ray_from, _ray_dir, WaveMath.shader_time, reach_segment(), reach_radius())
 	if hit != _hovered:
 		_hovered = hit
 		renderer.set_hover(hit.x, hit.y)
@@ -321,7 +331,7 @@ func _update_ray() -> bool:
 ## Where a piece is right now (riding the waves, lifted if hovered).
 func _piece_world(t: Vector2i) -> Vector3:
 	if t.x < 0:
-		return reach_center()
+		return boat.get_global_transform_interpolated().origin
 	var p: Vector2 = field.slot_position(t.x, t.y)
 	var d: Vector3 = WaveMath.displacement(p.x, p.y, WaveMath.shader_time)
 	var ty: int = field.slot_type(t.x, t.y)

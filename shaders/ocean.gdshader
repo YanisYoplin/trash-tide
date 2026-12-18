@@ -9,7 +9,10 @@
 //   * drifting cloud shadows
 //   * trash water: murky olive where the grid still has trash, a painted
 //     "trash crust" far away (the 3D pieces take over up close), toon ripple
-//     rings from pickups and the dashed reach circle around the boat
+//     rings from pickups and the dashed reach line around the boat
+//   * foam shorelines: a thick, breathing white band around every cleared
+//     area, and fresh clean water fading in from murky
+//   * a bow wave that grows as the boat picks up speed
 // =============================================================================
 shader_type spatial;
 render_mode world_vertex_coords, cull_back, depth_draw_opaque;
@@ -28,15 +31,19 @@ global uniform vec4 boat_pose;
 // Waterline outline of the hull: x = half width, y = half length (m),
 // z = how much the bow pinches in (0..1), w = center offset along the hull (m).
 global uniform vec4 boat_hull;
+// The boat's motion: xy = velocity (m/s), z = speed along the bow as a share
+// of top speed (-1..1).
+global uniform vec4 boat_motion;
 // Trash grid: xy = world X/Z of its corner, z = 1 / its width (m), w = pollution 0..1
 // (share of all trash still floating; tints the sea outside the grid).
 global uniform vec4 trash_field;
 // Near field of 3D trash: xy = center, z = fade start, w = fade end (m).
 global uniform vec4 trash_near;
-// Reach circle: x = radius (m), y = visibility 0..1, z = "too far!" warning flash 0..1.
+// Reach line: x = how far from its middle line (m), y = visibility 0..1,
+// z = "too far!" warning flash 0..1.
 global uniform vec4 reach_ring;
-// Center of the reach circle (world xz): your feet on deck.
-global uniform vec2 reach_center;
+// Middle line of the reach zone around the hull: from xy to zw (world XZ).
+global uniform vec4 reach_segment;
 
 group_uniforms water;
 uniform vec3 color_near : source_color = vec3(0.18, 0.45, 0.88);
@@ -86,6 +93,16 @@ group_uniforms hull_foam;
 uniform float hull_foam_width = 0.22;
 uniform float hull_ripple_speed = 0.4;
 uniform float hull_ripple_reach = 1.8;
+uniform float bow_wave_width = 0.3;
+
+group_uniforms shoreline;
+uniform float shore_band = 0.36;
+uniform float shore_breathe = 0.1;
+uniform float shore_breathe_speed = 0.45;
+uniform float shore_scallop = 0.09;
+uniform float shore_line_level = 0.13;
+uniform float shore_line_width = 0.05;
+uniform float shore_ink = 0.45;
 
 group_uniforms trash_water;
 // One pixel per grid cell: R = pieces (x8), G = dominant type, B = clean age.
@@ -224,7 +241,12 @@ float hull_foam(vec2 wp) {
 	float ang = atan(local.y, local.x);
 	float scallop = 0.035 * sin(ang * 11.0 + world_time * 2.2) + 0.02 * sin(ang * 19.0 - world_time * 3.1);
 	float fw = max(fwidth(sd), 1e-4);
-	float band = 1.0 - smoothstep(hull_foam_width + scallop - fw, hull_foam_width + scallop + fw, sd);
+	// Sailing: a bow wave piles up in front (behind, when backing up).
+	float speed = clamp(boat_motion.z, -1.0, 1.0);
+	float ahead = clamp(-local.y / ab.y * sign(speed + 1e-4), 0.0, 1.0);
+	float bow_wave = bow_wave_width * abs(speed) * ahead * ahead;
+	float width = hull_foam_width + scallop + bow_wave;
+	float band = 1.0 - smoothstep(width - fw, width + fw, sd);
 	// Two thin ripple rings spreading outward, half a cycle apart.
 	float ring = 0.0;
 	for (int i = 0; i < 2; i++) {
@@ -277,15 +299,21 @@ float trash_density_at(vec2 p) {
 	return inside ? d : d * trash_field.w;
 }
 
-// 0..1 "is there trash here", smoothed over neighboring cells so clean
-// water gets rounded, organic edges instead of 1 m squares.
-float trash_presence(vec2 p) {
-	float s = 0.0;
-	s += clamp(trash_density_at(p + vec2(-0.5, -0.5)) * 31.875, 0.0, 1.0);
-	s += clamp(trash_density_at(p + vec2(0.5, -0.5)) * 31.875, 0.0, 1.0);
-	s += clamp(trash_density_at(p + vec2(-0.5, 0.5)) * 31.875, 0.0, 1.0);
-	s += clamp(trash_density_at(p + vec2(0.5, 0.5)) * 31.875, 0.0, 1.0);
-	return s * 0.25;
+// "Is there trash here?" 1 = trash, 0 = clean water, and in between for
+// freshly cleaned cells fading out (the texture's alpha; the texture filter
+// smooths it between cells, and four nearby taps soften it more, so clean
+// water gets round, organic edges instead of 1 m squares). Outside the grid
+// the sea copies the nearest edge while the ocean is still polluted.
+float presence_at(vec2 p) {
+	vec2 uv = (p - trash_field.xy) * trash_field.z;
+	float a = textureLod(trash_density, uv, 0.0).a;
+	bool inside = uv.x >= 0.0 && uv.y >= 0.0 && uv.x < 1.0 && uv.y < 1.0;
+	return inside ? a : a * clamp(trash_field.w * 8.0, 0.0, 1.0);
+}
+
+float trash_presence(vec2 p, float spread) {
+	return 0.25 * (presence_at(p + vec2(-spread, -spread)) + presence_at(p + vec2(spread, -spread))
+			+ presence_at(p + vec2(-spread, spread)) + presence_at(p + vec2(spread, spread)));
 }
 
 // Picks a trash type index for a crust blob (dominant type, else by rarity).
@@ -373,17 +401,36 @@ float ripple_rings(vec2 p, float px) {
 	return v;
 }
 
-// Dashed circle around you: how far you can reach.
+// Dashed line around the boat: how far your arms reach (a rounded "capsule"
+// hugging the hull).
 float reach_mark(vec2 p, float px) {
 	if (reach_ring.y <= 0.001 || boat_pose.w < 0.5) {
 		return 0.0;
 	}
-	vec2 rel = p - reach_center;
-	float r = length(rel);
+	vec2 a = reach_segment.xy;
+	vec2 ab = reach_segment.zw - a;
+	float len = length(ab);
+	vec2 dir = len > 1e-4 ? ab / len : vec2(1.0, 0.0);
+	vec2 nrm = vec2(-dir.y, dir.x);
+	vec2 ap = p - a;
+	float along = dot(ap, dir);
+	vec2 off = ap - dir * clamp(along, 0.0, len);
+	float r = reach_ring.x;
 	float w = 0.045 + 0.02 * reach_ring.z;
-	float ring = 1.0 - smoothstep(w - px, w + px, abs(r - reach_ring.x));
-	float param = atan(rel.y, rel.x) / 6.2831853 * 40.0 - world_time * 0.35;
-	float tri = abs(fract(param) - 0.5) * 2.0;
+	float ring = 1.0 - smoothstep(w - px, w + px, abs(length(off) - r));
+	// Distance along the outline, for the dashes: down one side, round the
+	// far end, back up the other side, round the near end.
+	float u;
+	if (along >= len) {
+		u = len + atan(dot(off, dir), dot(off, nrm)) * r;
+	} else if (along <= 0.0) {
+		u = 2.0 * len + 3.14159265 * r + atan(-dot(off, dir), -dot(off, nrm)) * r;
+	} else {
+		u = dot(off, nrm) >= 0.0 ? along : len + 3.14159265 * r + (len - along);
+	}
+	float perimeter = 2.0 * len + 6.2831853 * r;
+	float dashes = max(floor(perimeter / 0.4 + 0.5), 4.0);
+	float tri = abs(fract(u / perimeter * dashes - world_time * 0.35) - 0.5) * 2.0;
 	float dash = smoothstep(0.3, 0.42, tri);
 	return ring * dash * reach_ring.y;
 }
@@ -412,9 +459,22 @@ void fragment() {
 	vec2 uv = v_rest / foam_tile_meters;
 	vec2 warp = vec2(texture(warp_noise, uv * 2.3).r, texture(warp_noise, uv * 2.3 + vec2(0.37, 0.71)).r) - 0.5;
 	float dens = trash_density_at(v_rest);
-	float presence = trash_presence(v_rest + warp * 0.9);
+	float presence = trash_presence(v_rest + warp * 0.9, 0.35);
 	float edge_aa = max(fwidth(presence), 0.02);
 	float murk_mask = smoothstep(0.5 - edge_aa, 0.5 + edge_aa, presence);
+	// Foam shorelines: a thick scalloped white band on the clean side of every
+	// trash edge, breathing in and out (each stretch of shore at its own pace),
+	// plus a thinner line further out in the blue.
+	float scallop = (texture(warp_noise, uv * 9.0).r - 0.5) * 2.0 * shore_scallop;
+	float breathe = sin(world_time * shore_breathe_speed * 6.2831853 + warp.x * 14.0) * shore_breathe;
+	float inner = 0.5 - shore_band + breathe + scallop;
+	float shore = smoothstep(inner - edge_aa, inner + edge_aa, presence) * (1.0 - murk_mask);
+	float wide = trash_presence(v_rest + warp * 0.9, 1.05);
+	float wide_aa = max(fwidth(wide), 1e-4);
+	float line_m = abs(wide - shore_line_level + breathe * 0.35) * px / wide_aa;
+	float shore_line = (1.0 - smoothstep(shore_line_width - px, shore_line_width + px, line_m))
+			* (1.0 - murk_mask) * step(0.002, wide);
+	float ink_edge = smoothstep(0.5 + edge_aa * 2.0, 0.5, presence) * murk_mask;
 	float murk = murk_mask * mix(murk_min, 1.0, smoothstep(0.0, murk_full_density, dens));
 	vec3 murk_col = mix(murk_near, murk_far, far_t);
 	float sheen = smoothstep(0.58, 0.78, texture(warp_noise, uv * 0.35 + ocean_scroll.zw * 0.6).r);
@@ -422,13 +482,14 @@ void fragment() {
 	murk_col *= mix(1.0, 0.84, trough * bands);
 	murk_col = mix(murk_col, murk_col * 1.18, crest * bands * 0.7);
 	col = mix(col, murk_col, murk);
+	col = mix(col, murk_swirl, ink_edge * shore_ink);
 
 	// 3. Foam: white curly squiggles on clean water; on murky water the same
 	//    curls become lazy, oily swirl lines.
 	float squiggles = foam_squiggles(wp.xz, dist);
 	float hull = hull_foam(wp.xz);
 	col = mix(col, murk_swirl, squiggles * murk * 0.55);
-	float foam = clamp(max(squiggles * (1.0 - murk), hull), 0.0, 1.0);
+	float foam = clamp(max(max(squiggles * (1.0 - murk), hull), max(shore, shore_line)), 0.0, 1.0);
 
 	// 4. Far-away trash crust (the 3D pieces take over inside the near field).
 	float crust_vis = smoothstep(trash_near.z, trash_near.w, length(v_rest - trash_near.xy)) * murk_mask;

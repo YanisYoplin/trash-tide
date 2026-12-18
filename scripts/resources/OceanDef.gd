@@ -93,6 +93,26 @@ const MAX_WAVES: int = 4
 @export var hull_ripple_speed: float = 0.4
 ## How far (m) a ripple ring travels before fading.
 @export var hull_ripple_reach: float = 1.5
+## While sailing, the foam at the bow grows this much wider at top speed (m).
+@export_range(0.0, 1.0, 0.01) var bow_wave_width: float = 0.3
+
+@export_group("Foam shorelines")
+## A thick, scalloped white foam band hugs every cleared area (spec 14.2):
+## the main "I made progress" signal. Its width, in "trashiness" from the
+## trash edge (0.5) toward clean water (0): bigger = wider.
+@export_range(0.0, 0.5, 0.005) var shore_band: float = 0.28
+## How much the band breathes in and out...
+@export_range(0.0, 0.3, 0.005) var shore_breathe: float = 0.1
+## ...and how fast (breaths per second).
+@export_range(0.0, 3.0, 0.01) var shore_breathe_speed: float = 0.45
+## Size of the scallops along its edge (0 = smooth).
+@export_range(0.0, 0.3, 0.005) var shore_scallop: float = 0.09
+## A thinner second foam line further out in the clean water: where it sits
+## (lower = further out) and how thick it is (m).
+@export_range(0.0, 0.5, 0.005) var shore_line_level: float = 0.13
+@export_range(0.0, 0.3, 0.005) var shore_line_width: float = 0.05
+## A darker rim on the murky side of the shore, for a crisp cartoon edge.
+@export_range(0.0, 1.0, 0.01) var shore_ink: float = 0.45
 
 @export_group("Trash water (murk)")
 ## Murky olive water where trash floats, near the camera...

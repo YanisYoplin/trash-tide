@@ -1,17 +1,63 @@
 class_name Boat
 extends Node3D
-## The player's boat.
+## The player's boat: it floats, it sails, and it only goes where the water
+## is clean (spec section 9).
 ##
-## Phase 0: it floats. Every physics tick it samples the water height under
+## FLOATING: every physics tick (60 a second) it samples the water height under
 ## its bow, stern and both sides (WaveMath, the same math the ocean shader
-## uses), then springs toward that height and tilt. Physics interpolation
-## smooths it to any frame rate. Sailing arrives in Phase 2.
+## uses) and springs toward that height and tilt. On top of that it leans into
+## turns and lifts its bow when it speeds up.
+##
+## SAILING: W/S (or the arrow keys) set the sail: ahead, brake, back up.
+## A/D steer. The boat speeds up and slows down smoothly, turns with a little
+## inertia and drifts a touch in turns. The wind changes its top speed a bit:
+## fastest with the wind from the side, slowest straight into it.
+##
+## TRASH IS A WALL: before every move, the hull's footprint (see HullShape) is
+## checked against the trash grid. If any point of the waterline would land on
+## a cell with trash, the move is refused: the boat slides along the "shore"
+## if it can, otherwise it stops with a BUMP (EventBus.boat_bumped -> splash,
+## jolt, trash wobble). No physics engine: just a few grid lookups per tick.
+##
+## THE RIG: the boom and sail swing out to the downwind side (and flap when you
+## point into the wind), the pennant points downwind, and the tiller turns as
+## you steer. Physics interpolation smooths everything to any frame rate.
+
+## The boat never moves more than this per collision check (m), so even at
+## high time speeds (cheats) it can't skip over a thin wall of trash.
+const MAX_STEP: float = 0.2
 
 @export var boat_def: BoatDef
 
-var heading: float = 0.0 ## Compass heading in radians (0 = bow toward -Z).
+## Compass heading in radians (0 = bow toward -Z, positive = turned left).
+var heading: float = 0.0
+## The trash grid. Without one (tests), the whole sea is open water.
+var field: TrashField
+## The wind (sail trim, pennant, top speed). Without one: calm, full speed.
+var wind: Wind
+## Read W/A/S/D every tick. Dev tools and tests switch this off and set
+## `throttle` and `steer` themselves.
+var read_input: bool = true
+## Sail: -1 = back up, 0 = let go, 1 = full ahead.
+var throttle: float = 0.0
+## Tiller: -1 = turn left, 1 = turn right.
+var steer: float = 0.0
+## Speed and direction on the sea (m/s, world X/Z).
+var velocity := Vector2.ZERO
+## How fast the boat is turning (radians per second, positive = left).
+var turn_rate: float = 0.0
+## 0..1: how hard the sail is flapping (1 = pointing straight into the wind).
+var sail_luff: float = 0.0
+## Bumps so far (dev tools and tests count them).
+var bumps: int = 0
 
-var _mesh_instance: MeshInstance3D
+var _parts: BoatModels.Parts
+var _hull: MeshInstance3D
+var _boom: MeshInstance3D
+var _pennant: MeshInstance3D
+var _rudder: MeshInstance3D
+var _footprint := PackedVector2Array()
+
 var _heave: float = 0.0
 var _heave_vel: float = 0.0
 var _pitch: float = 0.0
@@ -19,16 +65,27 @@ var _pitch_vel: float = 0.0
 var _roll: float = 0.0
 var _roll_vel: float = 0.0
 
+var _forward_speed: float = 0.0
+var _accel: float = 0.0
+var _touch := Vector3.ZERO
+var _boom_angle: float = 0.0
+var _boom_vel: float = 0.0
+var _boom_side: float = 1.0
+var _pennant_angle: float = 0.0
+var _rudder_angle: float = 0.0
+
 
 func _ready() -> void:
 	add_to_group(&"player_boat")
 	if boat_def == null:
 		boat_def = BoatDef.new()
-	_mesh_instance = MeshInstance3D.new()
-	_mesh_instance.name = "Model"
-	_mesh_instance.mesh = BoatModels.build(boat_def.model_builder)
-	_mesh_instance.material_override = ToonMaterials.toon_outlined()
-	add_child(_mesh_instance)
+	_parts = BoatModels.build(boat_def.model_builder)
+	var mat: ShaderMaterial = ToonMaterials.toon_outlined()
+	_hull = _part("Model", _parts.hull, Vector3.ZERO, mat)
+	_boom = _part("Boom", _parts.boom, _parts.boom_pivot, mat)
+	_pennant = _part("Pennant", _parts.pennant, _parts.pennant_pivot, mat)
+	_rudder = _part("Rudder", _parts.rudder, _parts.rudder_pivot, mat)
+	_footprint = HullShape.footprint(boat_def)
 	RenderingServer.global_shader_parameter_set(&"boat_hull",
 			Vector4(boat_def.waterline_half_width, boat_def.waterline_half_length,
 				boat_def.waterline_bow_pinch, boat_def.waterline_center_offset))
@@ -39,7 +96,201 @@ func _ready() -> void:
 	EventBus.boat_changed.emit(boat_def)
 
 
+func _part(node_name: String, mesh: ArrayMesh, pivot: Vector3, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.position = pivot
+	add_child(mi)
+	return mi
+
+
+## Puts the boat somewhere (dev tools, cheats), stopped, facing `new_heading`.
+func place(x: float, z: float, new_heading: float) -> void:
+	heading = wrapf(new_heading, -PI, PI)
+	velocity = Vector2.ZERO
+	turn_rate = 0.0
+	_forward_speed = 0.0
+	_accel = 0.0
+	global_position = Vector3(x, global_position.y, z)
+	_heave = WaveMath.height_at(x, z, WaveMath.sim_time) + boat_def.waterline_offset
+	_apply_transform()
+	settle_rig()
+
+
+## Speed along the bow (m/s, negative = backing up).
+func forward_speed() -> float:
+	return _forward_speed
+
+
+## A knock from outside (bumping into trash): the boat rocks away from where
+## it was hit. `amount` = how hard (radians per second of tilt).
+func jolt(where: Vector3, amount: float) -> void:
+	var rel := Vector2(where.x - global_position.x, where.z - global_position.z)
+	if rel.length_squared() < 1e-6:
+		return
+	rel = rel.normalized()
+	var c: float = cos(heading)
+	var s: float = sin(heading)
+	var across: float = c * rel.x - s * rel.y # + = hit on the right side
+	var along: float = s * rel.x + c * rel.y # - = hit at the bow
+	_pitch_vel += -along * amount
+	_roll_vel += across * amount
+
+
+## True if the whole hull fits on open water at this spot and heading.
+func fits(x: float, z: float, at_heading: float) -> bool:
+	return _blocked_points(x, z, at_heading) == 0
+
+
+## The boat only sails while the game is on (not paused, not in a menu).
+func sailing_ok() -> bool:
+	return GameState.is_playing() and not get_tree().paused
+
+
 func _physics_process(delta: float) -> void:
+	if sailing_ok():
+		var steps: int = clampi(ceili(velocity.length() * delta / MAX_STEP), 1, 16)
+		for _i: int in steps:
+			_sail(delta / float(steps))
+	else:
+		throttle = 0.0
+		steer = 0.0
+	_float(delta)
+	_apply_transform()
+	_update_rig(delta)
+
+
+func _process(_delta: float) -> void:
+	# Tell the shaders where the hull is (foam ring, reach line, wake, trash
+	# rocking by), using the same smoothed transform that is drawn this frame.
+	var gt: Transform3D = get_global_transform_interpolated()
+	RenderingServer.global_shader_parameter_set(&"boat_pose",
+			Vector4(gt.origin.x, gt.origin.z, LookMath.heading_of(gt.basis), 1.0))
+	RenderingServer.global_shader_parameter_set(&"boat_motion",
+			Vector4(velocity.x, velocity.y, _forward_speed / maxf(boat_def.max_speed, 0.01), 0.0))
+	RenderingServer.global_shader_parameter_set(&"sail_state", Vector4(sail_luff, 0.0, 0.0, 0.0))
+
+
+# =============================================================================
+# Sailing
+# =============================================================================
+
+## One tick of sailing (`delta` seconds). Tests call it directly.
+func sail_step(delta: float) -> void:
+	_sail(delta)
+
+
+func _sail(delta: float) -> void:
+	var d: BoatDef = boat_def
+	if read_input:
+		throttle = Input.get_axis(&"sail_back", &"sail_forward")
+		steer = Input.get_axis(&"sail_left", &"sail_right")
+	var fwd := Vector2(-sin(heading), -cos(heading))
+	var right := Vector2(cos(heading), -sin(heading))
+	var vf: float = velocity.dot(fwd)
+	var vr: float = velocity.dot(right)
+
+	# 1. The sail sets the speed along the hull.
+	var top: float = d.max_speed * (wind.speed_factor(heading, WaveMath.sim_time) if wind != null else 1.0)
+	var goal: float = 0.0
+	var rate: float = d.coast_drag
+	if throttle > 0.01:
+		goal = throttle * top
+		rate = d.acceleration if vf < goal else d.coast_drag
+	elif throttle < -0.01:
+		goal = throttle * d.reverse_speed
+		rate = d.brake if vf > 0.0 else d.acceleration
+	var before: float = vf
+	vf = move_toward(vf, goal, rate * delta)
+	_accel = (vf - before) / maxf(delta, 1e-4)
+	# 2. The keel stops the boat from sliding sideways (a little drift is fun).
+	vr *= exp(-d.keel_grip * delta)
+	velocity = fwd * vf + right * vr
+	_forward_speed = vf
+
+	# 3. The tiller turns the boat: slowly on the spot, fully once moving.
+	var moving: float = clampf(absf(vf) / d.turn_full_speed, 0.0, 1.0)
+	var max_turn: float = deg_to_rad(lerpf(d.turn_rate_still_deg, d.turn_rate_deg, moving))
+	turn_rate = lerpf(turn_rate, -steer * max_turn, 1.0 - exp(-d.turn_response * delta))
+	var x: float = global_position.x
+	var z: float = global_position.z
+	# Normally 0. If trash ever ends up under the hull, any move that doesn't
+	# make it worse is allowed, so the boat can never get stuck for good.
+	var stuck: int = _blocked_points(x, z, heading)
+	if absf(turn_rate) > 1e-5:
+		var new_heading: float = wrapf(heading + turn_rate * delta, -PI, PI)
+		if _blocked_points(x, z, new_heading) <= stuck:
+			heading = new_heading
+		else:
+			turn_rate = 0.0 # the hull would swing into trash
+
+	# 4. Move, if the hull fits there. Otherwise slide along the trash, or bump.
+	var step: Vector2 = velocity * delta
+	if step.length_squared() < 1e-12:
+		return
+	if _blocked_points(x + step.x, z + step.y, heading) <= stuck:
+		global_position = Vector3(x + step.x, global_position.y, z + step.y)
+		return
+	var normal: Vector2 = _contact(x + step.x, z + step.y, heading)
+	var slide: Vector2 = step - normal * step.dot(normal)
+	if slide.length_squared() > 1e-12 and _blocked_points(x + slide.x, z + slide.y, heading) <= stuck:
+		global_position = Vector3(x + slide.x, global_position.y, z + slide.y)
+	var into: float = velocity.dot(normal) # negative = pushing into the trash
+	if into < 0.0:
+		velocity -= normal * into * (1.0 + d.bump_bounce)
+		_forward_speed = velocity.dot(Vector2(-sin(heading), -cos(heading)))
+		if -into >= d.bump_min_speed:
+			bumps += 1
+			EventBus.boat_bumped.emit(_touch, clampf(-into / maxf(d.max_speed, 0.01), 0.0, 1.0))
+
+
+## How many footprint points would sit on trash (0 = the hull fits).
+func _blocked_points(x: float, z: float, at_heading: float) -> int:
+	if field == null:
+		return 0
+	var n: int = 0
+	var c: float = cos(at_heading)
+	var s: float = sin(at_heading)
+	for p: Vector2 in _footprint:
+		var wx: float = x + c * p.x + s * p.y
+		var wz: float = z - s * p.x + c * p.y
+		if not field.is_navigable(field.world_to_cell(wx, wz)):
+			n += 1
+	return n
+
+
+## Which way the trash pushes back: a unit vector from the trash toward the
+## boat. Also remembers where they touch (_touch, at the water line).
+func _contact(x: float, z: float, at_heading: float) -> Vector2:
+	var c: float = cos(at_heading)
+	var s: float = sin(at_heading)
+	var push := Vector2.ZERO
+	var touch := Vector2.ZERO
+	var n: int = 0
+	for p: Vector2 in _footprint:
+		var wx: float = x + c * p.x + s * p.y
+		var wz: float = z - s * p.x + c * p.y
+		if field.is_navigable(field.world_to_cell(wx, wz)):
+			continue
+		push += Vector2(x - wx, z - wz).normalized()
+		touch += Vector2(wx, wz)
+		n += 1
+	if n == 0:
+		return Vector2.ZERO
+	touch /= float(n)
+	_touch = Vector3(touch.x, 0.0, touch.y)
+	if push.length_squared() > 1e-8:
+		return push.normalized()
+	return -Vector2(-sin(at_heading), -cos(at_heading))
+
+
+# =============================================================================
+# Floating
+# =============================================================================
+
+func _float(delta: float) -> void:
 	var t: float = WaveMath.sim_time
 	var d: BoatDef = boat_def
 	var fwd := Vector3(-sin(heading), 0.0, -cos(heading))
@@ -57,6 +308,13 @@ func _physics_process(delta: float) -> void:
 	var rock: float = deg_to_rad(d.idle_rock_deg)
 	var target_pitch: float = atan2(h_bow - h_stern, reach_l * 2.0) * d.pitch_scale + sin(t * 0.73) * rock * 0.5
 	var target_roll: float = atan2(h_star - h_port, reach_w * 2.0) * d.roll_scale + sin(t * 0.91 + 1.7) * rock
+	# Sailing: the bow lifts as you speed up and rides a bit high at speed;
+	# the boat leans into its turns.
+	var top: float = maxf(d.max_speed, 0.01)
+	target_pitch += deg_to_rad(d.accel_pitch_deg) * clampf(_accel / maxf(d.acceleration, 0.01), -1.0, 1.0)
+	target_pitch += deg_to_rad(d.speed_pitch_deg) * clampf(_forward_speed / top, -1.0, 1.0)
+	var turn_share: float = turn_rate / maxf(deg_to_rad(d.turn_rate_deg), 0.01)
+	target_roll += deg_to_rad(d.turn_bank_deg) * turn_share * clampf(absf(_forward_speed) / top, 0.0, 1.0)
 	target_pitch = clampf(target_pitch, -max_tilt, max_tilt)
 	target_roll = clampf(target_roll, -max_tilt, max_tilt)
 
@@ -69,20 +327,61 @@ func _physics_process(delta: float) -> void:
 	s = _spring(_roll, _roll_vel, target_roll, d.tilt_frequency, d.damping_ratio, delta)
 	_roll = s.x
 	_roll_vel = s.y
-	_apply_transform()
-
-
-func _process(_delta: float) -> void:
-	# Tell the ocean shader where the hull is (for the foam ring), using the
-	# same smoothed transform that is drawn this frame.
-	var gt: Transform3D = get_global_transform_interpolated()
-	RenderingServer.global_shader_parameter_set(&"boat_pose",
-			Vector4(gt.origin.x, gt.origin.z, heading, 1.0))
 
 
 func _apply_transform() -> void:
 	var b := Basis.from_euler(Vector3(_pitch, heading, _roll), EULER_ORDER_YXZ)
 	global_transform = Transform3D(b, Vector3(global_position.x, _heave, global_position.z))
+
+
+# =============================================================================
+# The rig: boom + sail, pennant, tiller
+# =============================================================================
+
+func _update_rig(delta: float) -> void:
+	# The tiller follows your steering (pushed away from the turn).
+	_rudder_angle = lerpf(_rudder_angle, steer * deg_to_rad(boat_def.tiller_swing_deg),
+			1.0 - exp(-boat_def.tiller_sharpness * delta))
+	_rudder.rotation = Vector3(0.0, _rudder_angle, 0.0)
+	if wind == null:
+		sail_luff = 0.0
+		return
+	var w: WindDef = wind.def
+	# The wind the sail feels: the real wind minus the boat's own speed, in
+	# boat space (+X = right, -Z = ahead).
+	var apparent: Vector2 = wind.velocity_at(WaveMath.sim_time) - velocity
+	var c: float = cos(heading)
+	var s: float = sin(heading)
+	var lx: float = c * apparent.x - s * apparent.y
+	var lz: float = s * apparent.x + c * apparent.y
+	var strength: float = Vector2(lx, lz).length()
+	if strength < 1e-3:
+		sail_luff = 0.0
+		return
+	# 0 = the wind comes straight over the bow, 180 = straight from behind.
+	var off: float = rad_to_deg(acos(clampf(lz / strength, -1.0, 1.0)))
+	# The boom swings out on the side the wind blows toward. With the wind
+	# almost dead astern it keeps its side (no banging back and forth).
+	if absf(lx) > strength * 0.15:
+		_boom_side = signf(lx)
+	var trim: float = clampf(off * 0.5, w.boom_min_deg, w.boom_max_deg)
+	var sp: Vector2 = _spring(_boom_angle, _boom_vel, deg_to_rad(trim) * _boom_side,
+			w.boom_frequency * 4.0, w.boom_damping, delta)
+	_boom_angle = sp.x
+	_boom_vel = sp.y
+	_boom.rotation = Vector3(0.0, _boom_angle, 0.0)
+	# Pointing into the wind: the sail can't fill, so it flaps.
+	sail_luff = 1.0 - smoothstep(w.luff_angle_deg * 0.5, w.luff_angle_deg, off)
+	# The pennant streams downwind.
+	_pennant_angle = lerp_angle(_pennant_angle, atan2(lx, lz), 1.0 - exp(-w.pennant_sharpness * delta))
+	_pennant.rotation = Vector3(0.0, _pennant_angle, 0.0)
+
+
+## Lets the boom and pennant settle where the wind puts them (start, teleports).
+func settle_rig() -> void:
+	for _i: int in 240:
+		_update_rig(1.0 / 60.0)
+	reset_physics_interpolation()
 
 
 ## One step of a damped spring. Returns (new position, new velocity).

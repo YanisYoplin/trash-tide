@@ -10,15 +10,21 @@ extends Node
 ##                        Y:P:D  third-person overview: yaw : pitch : distance (m)
 ##   --bench=SECONDS    afterwards, run uncapped (VSync off) from the first view
 ##                      and print FPS stats
+##   --bench-sailing    ...while sailing in circles in a cleared bay (wake, spray
+##                      and trash rocking all running)
 ##   --preset=ID        force a quality preset (potato/low/medium/high/ultra)
 ##   --overlay          show the F1 overlay in the screenshots
 ##   --menu             open the Esc pause/settings menu before the screenshots
 ##   --menu-tab=N       ...on tab N (0 = Display, 1 = Graphics, 2 = Controls)
 ##   --look-prompt      keep the "Click to look around" note in the screenshots
+##   --cheats           show the F3 cheat panel in the screenshots
 ##   --tweak=FIELD:VAL  change one field of the active quality preset (e.g. msaa:0)
 ##   --autoplay         play a scripted look -> grab -> carry -> drop -> coins
 ##                      sequence and save auto_00.png ... (needs --capture)
-##   --third-person     run --autoplay with the overview camera instead
+##   --third-person     run --autoplay with the camera behind the boat instead
+##   --sail             clear a lane, sail down it (first person, then V to the
+##                      camera behind), turn, bump the end, show a flapping sail;
+##                      saves sail_00.png ... and prints what happened
 ## The game quits by itself when done. Dev runs never grab the mouse.
 
 const WARMUP_FRAMES: int = 150
@@ -34,6 +40,9 @@ var _menu_tab: int = 0
 var _look_prompt: bool = false
 var _autoplay: bool = false
 var _third_person: bool = false
+var _sail: bool = false
+var _bench_sailing: bool = false
+var _show_cheats: bool = false
 var _auto_index: int = 0
 var _world: World
 
@@ -75,6 +84,12 @@ func _parse_args() -> void:
 			_autoplay = true
 		elif arg == "--third-person":
 			_third_person = true
+		elif arg == "--sail":
+			_sail = true
+		elif arg == "--bench-sailing":
+			_bench_sailing = true
+		elif arg == "--cheats":
+			_show_cheats = true
 		elif arg.begins_with("--tweak="):
 			tweaks.append(arg.trim_prefix("--tweak="))
 	_apply_tweaks(tweaks)
@@ -112,6 +127,10 @@ func _run() -> void:
 	_world.view.capture_allowed = false
 	_world.hud.look_prompt_enabled = _look_prompt
 	_world.hud.set_first_person(true)
+	if _show_cheats:
+		var cheats := get_tree().root.find_child("CheatPanel", true, false) as CanvasLayer
+		if cheats != null:
+			cheats.visible = true
 	if _show_overlay:
 		var overlay := get_tree().root.find_child("DebugOverlay", true, false) as CanvasLayer
 		if overlay != null:
@@ -139,8 +158,12 @@ func _run() -> void:
 			await _run_autoplay_overview()
 		else:
 			await _run_autoplay()
+	if _sail and _out_dir != "":
+		await _run_sail()
 	if _bench_seconds > 0.0:
 		_view(_shots[0])
+		if _bench_sailing:
+			_start_circling()
 		await _bench()
 	get_tree().quit()
 
@@ -367,15 +390,18 @@ func _run_autoplay_overview() -> void:
 	print("[DevCapture] autoplay: %d removed, %.0f coins" % [w.field.removed, GameState.coins])
 
 
-## The closest piece to where you stand, between `min_dist` and `max_dist`
-## meters away, as (cell, slot). `size_filter`: -1 = any, 0 = small only, 1 = big only.
+## The piece closest to where you stand among those between `min_dist` and
+## `max_dist` meters from the boat's edge, as (cell, slot).
+## `size_filter`: -1 = any, 0 = small only, 1 = big only.
 func _nearest_piece(max_dist: float, min_dist: float, size_filter: int = -1) -> Vector2i:
 	var f: TrashField = _world.field
-	var c: Vector3 = _world.player_control.reach_center()
+	var c: Vector3 = _world.view.feet_position()
+	var seg: Vector4 = _world.player_control.reach_segment()
+	var hull_r: float = _world.player_control.boat.boat_def.waterline_half_width
 	var center: Vector2i = f.world_to_cell(c.x, c.z)
-	var r: int = int(ceil(max_dist)) + 1
+	var r: int = int(ceil(max_dist)) + 4
 	var best := Vector2i(-1, -1)
-	var best_d: float = max_dist
+	var best_d: float = INF
 	for dz: int in range(-r, r + 1):
 		for dx: int in range(-r, r + 1):
 			var cell := Vector2i(center.x + dx, center.y + dz)
@@ -389,8 +415,12 @@ func _nearest_piece(max_dist: float, min_dist: float, size_filter: int = -1) -> 
 					var small: bool = f.types[f.slot_type(ci, s)].is_small
 					if small != (size_filter == 0):
 						continue
-				var d: float = f.slot_position(ci, s).distance_to(Vector2(c.x, c.z))
-				if d < best_d and d >= min_dist:
+				var p: Vector2 = f.slot_position(ci, s)
+				var from_hull: float = HullShape.distance_to_segment(p, seg) - hull_r
+				if from_hull > max_dist or from_hull < min_dist:
+					continue
+				var d: float = p.distance_to(Vector2(c.x, c.z))
+				if d < best_d:
 					best_d = d
 					best = Vector2i(ci, s)
 	return best
@@ -406,3 +436,92 @@ func _save(file_name: String) -> void:
 func _save_auto(label: String) -> void:
 	_save("auto_%02d_%s.png" % [_auto_index, label])
 	_auto_index += 1
+
+
+# =============================================================================
+# Sailing run (--sail): clears a lane, then sails it with the real boat code
+# (only the "keys" are pressed by this script).
+# =============================================================================
+
+## Lane: this long (m) straight ahead (-Z) from the start, this wide (radius, m).
+const LANE_LENGTH: float = 34.0
+const LANE_RADIUS: float = 3.2
+const LANE_STEP: float = 1.5
+
+
+func _run_sail() -> void:
+	var w: World = _world
+	var boat: Boat = w.player_control.boat
+	var f: TrashField = w.field
+	boat.read_input = false
+	# 1. Clean a lane ahead (the water fades from murky to blue, stars pop).
+	var z: float = 0.0
+	while z > -LANE_LENGTH:
+		f.clear_nearest(Vector2(0.0, z), TrashField.SLOTS * 64, LANE_RADIUS)
+		z -= LANE_STEP
+	# ...with a pocket off to the right at the far end, for the turn.
+	f.clear_nearest(Vector2(4.0, -LANE_LENGTH + 4.0), TrashField.SLOTS * 64, LANE_RADIUS)
+	w.hud.refresh_progress()
+	_view(Vector3(25.0, 52.0, 16.0))
+	await _seconds(0.3)
+	_save_sail("fresh_clean")
+	await _seconds(1.6)
+	_save_sail("shoreline")
+	# 2. First person: full sail ahead.
+	_view(Vector3(w.first_person_def.yaw_default, -8.0, -1.0))
+	boat.throttle = 1.0
+	await _seconds(3.0)
+	_save_sail("fp_sailing")
+	print("[DevCapture] sail: speed after 3 s = %.2f m/s, z = %.1f" % [boat.forward_speed(), boat.global_position.z])
+	# 3. V: glide out to the camera behind the boat.
+	w.set_first_person(false, true)
+	await _seconds(0.25)
+	_save_sail("glide")
+	await _seconds(1.4)
+	_save_sail("chase_wake")
+	# 4. A little turn (the boat leans into it), then straight again.
+	boat.steer = 0.6
+	await _seconds(0.9)
+	_save_sail("turn_bank")
+	boat.steer = -0.6
+	await _seconds(0.9)
+	boat.steer = 0.0
+	# 5. Keep going until the trash at the end of the lane stops the boat.
+	var bumps0: int = boat.bumps
+	var end: int = Time.get_ticks_msec() + 15000
+	while boat.bumps == bumps0 and Time.get_ticks_msec() < end:
+		await get_tree().process_frame
+	await _seconds(0.05)
+	_save_sail("bump")
+	await _seconds(0.35)
+	_save_sail("wobble")
+	print("[DevCapture] sail: bumped=%s at z = %.1f (lane ends at %.1f), speed now %.2f" % [
+			boat.bumps > bumps0, boat.global_position.z, -LANE_LENGTH, boat.forward_speed()])
+	boat.throttle = 0.0
+	# 6. Pointed straight into the wind: the sail can't fill and flaps.
+	var into: Vector2 = -w.wind.direction_at(WaveMath.sim_time)
+	boat.place(0.0, -LANE_LENGTH * 0.5, atan2(-into.x, -into.y))
+	_view(Vector3(70.0, 14.0, 7.0))
+	await _seconds(1.2)
+	_save_sail("sail_flapping")
+	print("[DevCapture] sail: luff into the wind = %.2f, bumps total %d" % [boat.sail_luff, boat.bumps])
+	boat.read_input = true
+
+
+func _save_sail(label: String) -> void:
+	_save("sail_%02d_%s.png" % [_auto_index, label])
+	_auto_index += 1
+
+
+## Bay radius (m) and tiller for --bench-sailing.
+const BENCH_BAY_RADIUS: float = 18.0
+const BENCH_STEER: float = 0.35
+
+
+func _start_circling() -> void:
+	var boat: Boat = _world.player_control.boat
+	_world.field.clear_nearest(Vector2.ZERO, 1 << 30, BENCH_BAY_RADIUS)
+	_world.hud.refresh_progress()
+	boat.read_input = false
+	boat.throttle = 1.0
+	boat.steer = BENCH_STEER

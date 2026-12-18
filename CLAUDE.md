@@ -27,6 +27,11 @@ The full design spec is `docs/GAME_SPEC.md`. Follow it exactly.
   E-to-deposit-from-anywhere and auto-flying trash. The reach circle and hover outline
   stay. Bare Hands get a short, arm's-length reach (spec: "tiny reach"). A third-person
   toggle for sailing is planned for Phase 2.
+- **Steer from the tiller (Phase 2, approved 2026-12-17).** W A S D sail the boat while
+  you stay in first person at the tiller; the mouse still looks and grabs. The reach
+  is no longer a circle around your feet: stretchy cartoon arms grab anything within
+  `ToolDef.reach` (1.5 m) of the boat's edge, shown as a dashed line hugging the hull
+  (a capsule). V switches to a camera behind the boat (mouse pointer aims there).
 
 ## Commands (run from the project folder)
 Godot: `C:\Users\Wmcag\Godot\Godot_v4.8-stable_win64_console.exe` (call it `godot` below).
@@ -39,9 +44,11 @@ Godot: `C:\Users\Wmcag\Godot\Godot_v4.8-stable_win64_console.exe` (call it `godo
 | Tests | `godot --headless --path . --script res://tests/run_tests.gd` (exit code 1 on failure) |
 | Strict warnings check | copy `tools/strict_warnings.cfg` to `override.cfg`, run `godot --headless --path . --script res://tools/check_scripts.gd`, then DELETE `override.cfg` |
 | Shader warnings check | `override.cfg` with `[debug]` `shader_language/warnings/treat_warnings_as_errors=true`, run a real-renderer capture, then delete it |
-| Screenshots | `godot --path . -- --capture=<dir> --shots=20:-17,0:50:12` (`Y:P` = first person yaw:pitch, `Y:P:D` = third-person orbit; `--overlay`, `--menu`, `--menu-tab=N`, `--look-prompt`, `--preset=id`) |
+| Screenshots | `godot --path . -- --capture=<dir> --shots=20:-17,0:50:12` (`Y:P` = first person yaw:pitch, `Y:P:D` = camera behind the boat: degrees around it (0 = behind) : pitch : distance; `--overlay`, `--menu`, `--menu-tab=N`, `--look-prompt`, `--cheats`, `--preset=id`) |
 | Benchmark | `godot --path . -- --shots=20:-17 --bench=10` (benches the first view; prints avg FPS, 1% low, GPU ms) |
-| Scripted play-through | `godot --path . -- --capture=<dir> --autoplay` (first person, real button presses: hover, reach, carry, hands full, arrow, drop, coins, big-item hug, too far, 14 cycles; saves `auto_NN_*.png`). `--third-person` runs the old overview flow |
+| Benchmark while sailing | add `--bench-sailing` (clears an 18 m bay, sails in circles: wake, spray, trash rocking all on) |
+| Scripted play-through | `godot --path . -- --capture=<dir> --autoplay` (first person, real button presses: hover, reach, carry, hands full, arrow, drop, coins, big-item hug, too far, 14 cycles; saves `auto_NN_*.png`). `--third-person` runs it with the camera behind the boat |
+| Scripted sailing | `godot --path . -- --capture=<dir> --sail` (clears a lane, sails it in first person, V-glide to the camera behind, turn, bump the lane end, flapping sail into the wind; saves `sail_NN_*.png`, prints speed and bump) |
 | Try a preset tweak | add `--tweak=FIELD:VALUE` (e.g. `msaa:0`, `trash_instance_budget:30000`) to a capture/bench run |
 
 Notes: in `--script` mode the autoloads join the tree *after* `_initialize()`, so tests run
@@ -58,9 +65,10 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
   `SaveSystem` (shell until Phase 9: saves/backups/offline earnings), `AudioBus`
   (bus setup only until Phase 7: audio).
 - `scenes/Main.tscn` = World + Vignette + SettingsMenu (Esc) + DebugOverlay (F1).
+  World adds `CheatPanel` (F3) only in debug builds or with `-- --debug`.
 - `scenes/World.tscn` = WorldEnvironment, Sun, Sky (`SkyDome`), Ocean, Boat, CameraRig
-  (third-person overview, inactive in play). World builds the rest in code and owns
-  `set_first_person(on)`.
+  (the camera behind the boat). World builds the rest in code and owns
+  `set_first_person(on, glide)` and the V toggle (`toggle_view`, `EventBus.view_toggled`).
 - **Shared wave clock**: `scripts/world/WaveMath.gd` (64-bit CPU Gerstner) mirrors
   `shaders/include/waves.gdshaderinc`. Phases are computed on the CPU and pushed as global
   shader uniforms (declared in `project.godot [shader_globals]`), so buoyancy and visuals
@@ -87,9 +95,35 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
   `released` signals trigger the splash and `Juice.launch_drop`. Hands + held trash use
   "view model" materials (`view_model_depth` uniform in toon_base/outline/trash_instance/
   trash_outline squeezes depth toward the camera) so they never clip into the boat.
-  The reach circle is centered on the feet (`reach_center` shader global). HUD adds the
+  The reach zone is a capsule around the hull (see Sailing). HUD adds the
   `Crosshair`, the "click to look around" pill and an `EdgeArrow` toward the Recycler.
   `DeckhandHands` and `LookMath` must not reference autoloads (tests compile them).
+- **Sailing** (Phase 2): `Boat` is a custom kinematic boat (no physics engine). Each
+  60 Hz tick (`_sail`, substepped to `Boat.MAX_STEP`): throttle/steer -> speed along the
+  bow (wind factor from `Wind.speed_factor`), keel grip, turn rate; then the hull
+  `HullShape.footprint` (waterline outline + centerline points) is tested against
+  `TrashField.is_navigable`; blocked -> slide along the contact normal, or stop and
+  `EventBus.boat_bumped`. A move that doesn't add blocked points is always allowed, so it
+  can't soft-lock. Speed/turning in `BoatDef`; look/feel in `data/sailing.tres`
+  (`SailingDef`). `BoatModels.build()` returns `Parts` (hull + boom/pennant/rudder built
+  around pivots); `Boat._update_rig` swings them from the apparent wind (boom spring with
+  side hysteresis, `sail_state.x` = luff -> sail flap in `toon_flex`). `Wind`
+  (`data/wind.tres`) is a pure function of time and pushes the `wind` global.
+  `SailingFx`: wake = one fixed strip mesh whose shape comes from a 48-point `trail`
+  uniform array (`wake.gdshader`), bow spray pool, bump feedback (splash, `Boat.jolt`,
+  view kick / `CameraRig.shake`, `trash_push` ring in `trash_motion`), clean-water star
+  bursts (`clean_sparkle.gdshader`). Boat-pass rocking reads `boat_pose`/`boat_motion`
+  in `trash_motion`. Reach = `HullShape.reach_segment` + `reach_radius` (half width +
+  `ToolDef.reach`), pushed as `reach_segment`/`reach_ring` globals; `TrashField.pick`
+  takes the segment. `CameraRig` follows the boat heading, recenters after a right-drag
+  once moving, looks ahead, `glide_from()` eases out of the first-person head.
+- **Clean water**: when a cell empties, `TrashField` sets `clean_age = 0` and lists it in
+  `newly_cleaned`; `TrashRenderer` emits `water_cleaned` (sparkles, capped per frame) and
+  ages fresh cells to 255 over `clean_fade_time` at `clean_fade_updates` Hz (per-cell
+  pixel writes). Density texture A = "trash here" (255 trash, fading to 0); the ocean
+  shader smooths it (4 taps) for round edges and draws the breathing, scalloped foam
+  shoreline + an outer foam line (`OceanDef` shore_*), and a speed-based bow wave.
+  `TrashField.clear_nearest` clears closest-first (cheats, tests, later big tools).
 - Rendering is vertex-bound (millions of trash triangles), so the **depth prepass is
   off** (`project.godot`): it doubled the vertex work for no visible gain.
 - Toon look: environment ambient is zeroed; every material's custom `light()`
@@ -105,13 +139,15 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
   `load()` scripts that use them (autoload names don't exist when the test compiles);
   `@warning_ignore_start` must come after the class doc comment; a shader that writes
   `POSITION` must write it on every path (write it unconditionally); dev autoplay must wait
-  in real seconds, not frames (the game runs at 144+ fps).
+  in real seconds, not frames (the game runs at 144+ fps); `Vector2/3` parameters are
+  copies (no out-params); a parameter named `scale` shadows a CanvasLayer/Node3D property;
+  in a `s|...|` perl edit, `\|` is regex alternation, not a literal bar (use `s{}{}`).
 
 ## Phase status
 - [x] Phase 0: Project & Toon Foundation
 - [x] Phase 1: Trash Field & Core Loop
 - [x] Phase 1.5: First-Person (user-approved addition)
-- [ ] Phase 2: Sailing
+- [x] Phase 2: Sailing
 - [ ] Phase 3: Economy, Shop & Tools
 - [ ] Phase 4: Skill Tree & Milestones
 - [ ] Phase 5: Late-Game Power Fantasy

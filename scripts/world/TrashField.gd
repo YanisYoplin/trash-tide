@@ -8,7 +8,8 @@ extends RefCounted
 ##   count[i]      how many pieces float there (0 = clear water)
 ##   type_mix[i]   the cell's dominant trash type (low 4 bits) + a "valuable
 ##                 cache" flag (top bit)
-##   clean_age[i]  how long ago the cell was cleaned (Phase 2 animates this)
+##   clean_age[i]  how long ago the cell was cleaned (0 = just now, 255 = long
+##                 ago): the renderer fades fresh cells from murky to blue
 ##   alive[i]      which of the cell's 32 "slots" still hold a piece (1 bit each)
 ##
 ## Every slot has its own fixed spot in the cell, spin, size and trash type,
@@ -70,6 +71,8 @@ var pending_removed := PackedInt32Array()
 var pending_removed_types := PackedByteArray()
 ## Cells changed since the last clear_dirty() (zero size = nothing changed).
 var dirty_rect := Rect2i()
+## Cells that became clean water since the last clear_dirty() (cell indices).
+var newly_cleaned := PackedInt32Array()
 
 var _mix_cdf := PackedFloat32Array()
 var _dominant_cdf := PackedFloat32Array()
@@ -109,6 +112,7 @@ func generate(b: BalanceDef) -> void:
 	alive.fill(0)
 	pending_removed.clear()
 	pending_removed_types.clear()
+	newly_cleaned.clear()
 	dirty_rect = Rect2i()
 
 	var weights: PackedFloat32Array = _density_weights(b)
@@ -487,9 +491,11 @@ func count_type(type_index: int) -> int:
 
 ## Finds the floating piece closest to a mouse ray.
 ## Returns Vector2i(cell index, slot), or Vector2i(-1, -1) if nothing is hit.
-## reach_center / reach: only pieces within `reach` meters (flat distance) count.
+## Only pieces within `reach_radius` meters (flat distance) of the line from
+## (reach_segment.x, .y) to (reach_segment.z, .w) count: the reach zone around
+## the hull (see HullShape). A circle is a line whose two ends are the same point.
 ## t: the wave clock, so we look where the water actually is right now.
-func pick(ray_from: Vector3, ray_dir: Vector3, t: float, reach_center: Vector3, reach: float,
+func pick(ray_from: Vector3, ray_dir: Vector3, t: float, reach_segment: Vector4, reach_radius: float,
 		search_cells: int = 1) -> Vector2i:
 	var hit: Vector3 = ray_water_hit(ray_from, ray_dir, t)
 	if hit == Vector3.INF:
@@ -500,7 +506,10 @@ func pick(ray_from: Vector3, ray_dir: Vector3, t: float, reach_center: Vector3, 
 	var center_cell: Vector2i = world_to_cell(rest_hit.x, rest_hit.y)
 	var best := Vector2i(-1, -1)
 	var best_score: float = 1.0
-	var reach2: float = reach * reach
+	var reach2: float = reach_radius * reach_radius
+	var seg_a := Vector2(reach_segment.x, reach_segment.y)
+	var seg_ab := Vector2(reach_segment.z, reach_segment.w) - seg_a
+	var seg_len2: float = maxf(seg_ab.length_squared(), 1e-9)
 	for dz: int in range(-search_cells, search_cells + 1):
 		for dx: int in range(-search_cells, search_cells + 1):
 			var cell := Vector2i(center_cell.x + dx, center_cell.y + dz)
@@ -514,9 +523,8 @@ func pick(ray_from: Vector3, ray_dir: Vector3, t: float, reach_center: Vector3, 
 				if (bits >> slot) & 1 == 0:
 					continue
 				var p2: Vector2 = slot_position(ci, slot)
-				var fx: float = p2.x - reach_center.x
-				var fz: float = p2.y - reach_center.z
-				if fx * fx + fz * fz > reach2:
+				var on_line: float = clampf((p2 - seg_a).dot(seg_ab) / seg_len2, 0.0, 1.0)
+				if p2.distance_squared_to(seg_a + seg_ab * on_line) > reach2:
 					continue
 				var ty: int = slot_type(ci, slot)
 				var tt: TrashType = types[ty]
@@ -574,19 +582,53 @@ func remove_piece(cell_index: int, slot: int) -> int:
 	chunk_counts[chunk_of_index(cell_index)] -= 1
 	if c == 0:
 		trash_cells -= 1
-		# Phase 2 animates the murky-to-blue change from 0 upward; until then
-		# freshly cleaned water is shown as fully clean.
-		clean_age[cell_index] = CLEAN_AGE_SETTLED
+		# Fresh clean water: the renderer counts this up to CLEAN_AGE_SETTLED
+		# while the cell fades from murky to blue.
+		clean_age[cell_index] = 0
+		newly_cleaned.append(cell_index)
 	pending_removed.append(cell_index * SLOTS + slot)
 	pending_removed_types.append(ty)
 	_mark_dirty(cell_index % size, cell_index / size)
 	return ty
 
 
+## Cleans the water around a point, closest cells first, until `max_pieces`
+## pieces are gone or nothing is left within `max_radius` meters (cheats and
+## tests; later, big tools). Returns how many pieces were removed.
+func clear_nearest(center: Vector2, max_pieces: int, max_radius: float) -> int:
+	var c: Vector2i = world_to_cell(center.x, center.y)
+	var r: int = ceili(max_radius / cell_size)
+	var order := PackedInt64Array()
+	for dz: int in range(-r, r + 1):
+		for dx: int in range(-r, r + 1):
+			var cell := Vector2i(c.x + dx, c.y + dz)
+			if not in_bounds(cell):
+				continue
+			var i: int = index_of(cell)
+			if count[i] == 0:
+				continue
+			var d: float = cell_center(cell).distance_to(center)
+			if d > max_radius:
+				continue
+			order.append((int(d * 1024.0) << 32) | i)
+	order.sort()
+	var removed_now: int = 0
+	for key: int in order:
+		var i: int = key & MASK32
+		var bits: int = alive[i]
+		for slot: int in SLOTS:
+			if removed_now >= max_pieces:
+				return removed_now
+			if (bits >> slot) & 1 == 1 and remove_piece(i, slot) >= 0:
+				removed_now += 1
+	return removed_now
+
+
 ## Called by the renderer once it has caught up with all changes.
 func clear_dirty() -> void:
 	pending_removed.clear()
 	pending_removed_types.clear()
+	newly_cleaned.clear()
 	dirty_rect = Rect2i()
 
 

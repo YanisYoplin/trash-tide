@@ -13,6 +13,7 @@ const KEY_BINDINGS: Dictionary = {
 	&"sail_left": [KEY_A, KEY_LEFT],
 	&"sail_right": [KEY_D, KEY_RIGHT],
 	&"deposit": [KEY_E],
+	&"toggle_view": [KEY_V],
 	&"tool_1": [KEY_1],
 	&"tool_2": [KEY_2],
 	&"tool_3": [KEY_3],
@@ -27,6 +28,7 @@ const KEY_BINDINGS: Dictionary = {
 	&"pause": [KEY_ESCAPE],
 	&"toggle_debug": [KEY_F1],
 	&"toggle_stream_sim": [KEY_F2],
+	&"toggle_cheats": [KEY_F3],
 	&"toggle_fullscreen": [KEY_F11],
 }
 

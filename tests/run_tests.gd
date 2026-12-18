@@ -29,6 +29,9 @@ func _run() -> void:
 	_test_look_math()
 	_test_first_person_data()
 	_test_first_person_play()
+	_test_wind()
+	_test_hull_shape()
+	_test_sailing()
 	print("\n%d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -88,7 +91,7 @@ func _test_data_resources() -> void:
 	_check(boat != null, "leaky_dinghy.tres loads")
 	if boat != null:
 		_check(boat.waterline_half_width <= boat.hull_half_width, "waterline is inside the hull")
-		_check(BoatModels.build(boat.model_builder).get_surface_count() > 0, "dinghy model builds")
+		_check(BoatModels.build(boat.model_builder).hull.get_surface_count() > 0, "dinghy model builds")
 
 
 func _test_wave_math() -> void:
@@ -337,10 +340,13 @@ func _test_trash_field() -> void:
 	var at: Vector2 = f.slot_position(target.x, target.y)
 	var d: Vector3 = WaveMath.displacement(at.x, at.y, 0.0)
 	var above := Vector3(at.x + d.x, 10.0, at.y + d.z)
-	_check(f.pick(above, Vector3.DOWN, 0.0, above, 2.0) == target, "a mouse ray onto a piece picks it")
-	_check(f.pick(above, Vector3.DOWN, 0.0, above + Vector3(50.0, 0.0, 0.0), 5.0) == Vector2i(-1, -1),
+	# A zero-length reach line = a plain circle around `above`.
+	var here := Vector4(above.x, above.z, above.x, above.z)
+	var far_away := Vector4(above.x + 50.0, above.z, above.x + 50.0, above.z)
+	_check(f.pick(above, Vector3.DOWN, 0.0, here, 2.0) == target, "a mouse ray onto a piece picks it")
+	_check(f.pick(above, Vector3.DOWN, 0.0, far_away, 5.0) == Vector2i(-1, -1),
 			"pieces out of reach can't be picked")
-	_check(f.pick(above, Vector3.UP, 0.0, above, 5.0) == Vector2i(-1, -1), "looking at the sky picks nothing")
+	_check(f.pick(above, Vector3.UP, 0.0, here, 5.0) == Vector2i(-1, -1), "looking at the sky picks nothing")
 
 	# Removing pieces.
 	var ty: int = f.slot_type(target.x, target.y)
@@ -541,7 +547,8 @@ func _test_first_person_data() -> void:
 	var hopper: Vector3 = boat.recycler_mount + RecyclerModels.RUSTY_HOPPER_TOP
 	_check(eye.distance_to(hopper) + fp.lean_distance < fp.interact_distance,
 			"the Recycler is within arm's length of your eyes (%.2f m)" % eye.distance_to(hopper))
-	_check(tool.reach > 1.5 and tool.reach < 4.0, "bare hands reach about arm's length (%.1f m)" % tool.reach)
+	_check(tool.reach >= 1.0 and tool.reach <= 3.0,
+			"bare hands reach about an arm's length past the hull (%.1f m)" % tool.reach)
 	_check(hd.reach_time > 0.0 and hd.close_time > 0.0 and hd.pull_time > 0.0 and hd.drop_move_time > 0.0
 			and hd.release_time > 0.0 and hd.return_time > 0.0 and hd.fall_short_time > 0.0, "every hand move takes time")
 	_check(hd.arm_length > 0.2 and hd.hand_scale > 0.5, "the arms have a size")
@@ -562,11 +569,12 @@ func _test_first_person_play() -> void:
 		return
 	var f := TrashField.new()
 	f.generate(b)
-	# At the start there is trash within reach of your feet, and none under the boat.
-	var feet := Vector2(fp.stand_position.x, fp.stand_position.z)
+	# At the start there is trash within reach of the boat, and none under it.
+	var seg: Vector4 = HullShape.reach_segment(boat_def, Vector3.ZERO, 0.0)
+	var radius: float = HullShape.reach_radius(boat_def, tool.reach)
 	var reachable: int = 0
 	var under_boat: int = 0
-	var r_cells: int = ceili(tool.reach) + 2
+	var r_cells: int = ceili(boat_def.waterline_half_length + tool.reach) + 2
 	for z: int in range(-r_cells, r_cells + 1):
 		for x: int in range(-r_cells, r_cells + 1):
 			var cell: Vector2i = f.world_to_cell(float(x), float(z))
@@ -577,12 +585,15 @@ func _test_first_person_play() -> void:
 				if not f.is_slot_alive(ci, s):
 					continue
 				var p: Vector2 = f.slot_position(ci, s)
-				if p.distance_to(feet) <= tool.reach:
+				if HullShape.distance_to_segment(p, seg) <= radius:
 					reachable += 1
 				if absf(p.x) < boat_def.hull_half_width and absf(p.y) < boat_def.hull_half_length:
 					under_boat += 1
-	_check(reachable >= 20, "plenty of trash within reach of your feet at the start (%d pieces)" % reachable)
+	_check(reachable >= 20, "plenty of trash within reach of the boat at the start (%d pieces)" % reachable)
 	_check(under_boat == 0, "no trash floats inside the boat's outline")
+	var ahead := Vector2(0.0, -(boat_def.waterline_half_length + tool.reach * 0.8) + boat_def.waterline_center_offset)
+	_check(HullShape.distance_to_segment(ahead, seg) <= radius,
+			"you can reach past the bow, so you can clear a path ahead")
 
 	# The hands: grab -> carry -> drop, as a timeline.
 	var focus := Node3D.new()
@@ -657,3 +668,168 @@ func _step_hands(hands: DeckhandHands, seconds: float, dt: float) -> void:
 	var steps: int = ceili(seconds / dt)
 	for _i: int in steps:
 		hands.advance(dt)
+
+
+# -----------------------------------------------------------------------------
+# Phase 2: sailing
+# -----------------------------------------------------------------------------
+
+func _test_wind() -> void:
+	print("\n[wind]")
+	var wd := load("res://data/wind.tres") as WindDef
+	var sd := load("res://data/sailing.tres") as SailingDef
+	_check(wd != null and sd != null, "wind.tres + sailing.tres load")
+	if wd == null or sd == null:
+		return
+	_check(wd.boom_min_deg < wd.boom_max_deg and wd.luff_angle_deg > 0.0, "sail trim limits make sense")
+	_check(sd.wake_life > 0.0 and sd.wake_spacing > 0.0 and sd.spray_life > 0.0, "wake and spray last a while")
+	var wind := Wind.new(wd)
+	var unit: bool = true
+	var in_range: bool = true
+	for i: int in 50:
+		var t: float = float(i) * 37.3
+		unit = unit and is_equal_approx(wind.direction_at(t).length(), 1.0)
+		var s: float = wind.strength_at(t)
+		in_range = in_range and s >= wd.strength - 1e-4 and s <= wd.strength * (1.0 + wd.gust_amount) + 1e-4
+	_check(unit, "the wind always has a direction")
+	_check(in_range, "gusts stay between calm and strength + gust")
+	var t0: float = 12.0
+	var dir: Vector2 = wind.direction_at(t0)
+	# Facing the wind (bow toward where it comes from), across it, away from it.
+	var into: float = atan2(dir.x, dir.y)
+	var up: float = wind.speed_factor(into, t0)
+	var beam: float = wind.speed_factor(into + PI * 0.5, t0)
+	var down: float = wind.speed_factor(into + PI, t0)
+	_check(is_equal_approx(Wind.angle_off_bow(into, dir), 0.0) or Wind.angle_off_bow(into, dir) < 0.01,
+			"pointing into the wind = 0 degrees off the bow")
+	_check(up < down and down < beam, "fastest across the wind, slowest into it (%.2f / %.2f / %.2f)" % [up, beam, down])
+	_check(Wind.new(null).speed_factor(0.0, 0.0) > 0.0, "a missing wind file still gives a breeze")
+
+
+func _test_hull_shape() -> void:
+	print("\n[hull shape]")
+	var d := load("res://data/boats/leaky_dinghy.tres") as BoatDef
+	if d == null:
+		_check(false, "boat data available")
+		return
+	var pts: PackedVector2Array = HullShape.footprint(d)
+	_check(pts.size() >= HullShape.OUTLINE_POINTS, "the hull footprint has %d points" % pts.size())
+	var inside: bool = true
+	for p: Vector2 in pts:
+		inside = inside and absf(p.x) <= d.waterline_half_width + 1e-4 \
+				and absf(p.y - d.waterline_center_offset) <= d.waterline_half_length + 1e-4
+	_check(inside, "every footprint point sits on or inside the waterline")
+	var bow := Vector2(0.0, -d.waterline_half_length)
+	var turned: Vector2 = HullShape.to_world(bow, 10.0, 5.0, PI * 0.5)
+	_check(turned.distance_to(Vector2(10.0 - d.waterline_half_length, 5.0)) < 1e-3,
+			"turned left a quarter, the bow points to -X")
+	var seg: Vector4 = HullShape.reach_segment(d, Vector3.ZERO, 0.0)
+	var length: float = Vector2(seg.x, seg.y).distance_to(Vector2(seg.z, seg.w))
+	_check(is_equal_approx(length, 2.0 * (d.waterline_half_length - d.waterline_half_width)),
+			"the reach line runs down the middle of the hull")
+	var r: float = HullShape.reach_radius(d, 1.5)
+	var clamped: Vector2 = HullShape.clamp_to_reach(Vector2(30.0, 0.0), seg, r)
+	_check(absf(HullShape.distance_to_segment(clamped, seg) - r) < 1e-3, "too-far points clamp onto the dashed line")
+
+
+func _test_sailing() -> void:
+	print("\n[sailing]")
+	var b := load("res://data/balance.tres") as BalanceDef
+	var d := load("res://data/boats/leaky_dinghy.tres") as BoatDef
+	var look := load("res://data/trash_look.tres") as TrashLookDef
+	var feel := load("res://data/feel.tres") as FeelDef
+	var preset := load("res://data/quality_presets/high.tres") as QualityPreset
+	if b == null or d == null or look == null or feel == null or preset == null:
+		_check(false, "sailing data available")
+		return
+	# The Boat script talks to autoloads, so it is loaded at run time.
+	var boat_script := load("res://scripts/entities/Boat.gd") as GDScript
+	var boat := boat_script.new() as Node3D
+	boat.set(&"boat_def", d)
+	get_root().add_child(boat)
+	boat.set(&"read_input", false)
+	var dt: float = 1.0 / 60.0
+
+	# 1. Open sea (no trash grid): full sail ahead, then steer.
+	boat.call(&"place", 0.0, 0.0, 0.0)
+	boat.set(&"throttle", 1.0)
+	_sail(boat, 6.0, dt)
+	var speed: float = boat.call(&"forward_speed")
+	_check(absf(speed - d.max_speed) < d.max_speed * 0.05, "full sail reaches top speed (%.2f m/s)" % speed)
+	_check(boat.global_position.z < -8.0 and absf(boat.global_position.x) < 0.01, "the boat sails straight ahead (-Z)")
+	boat.set(&"steer", 1.0)
+	_sail(boat, 1.5, dt)
+	_check(float(boat.get(&"heading")) < -0.5, "steering right turns the boat right")
+	boat.set(&"steer", 0.0)
+	boat.set(&"throttle", 0.0)
+	_sail(boat, 8.0, dt)
+	_check(absf(float(boat.call(&"forward_speed"))) < 0.3, "letting go of the sail coasts to a stop")
+
+	# 2. A trash wall: the boat stops at it (bump), and never overlaps it.
+	var f := TrashField.new()
+	f.generate(b)
+	f.clear_nearest(Vector2(0.0, -6.0), 1 << 30, 14.0)
+	_check(f.newly_cleaned.size() > 100, "cleaning reports the fresh clean water (%d cells)" % f.newly_cleaned.size())
+	_check(f.clean_age[f.newly_cleaned[0]] == 0, "fresh clean water starts murky (age 0)")
+	var wall_z: float = -10.0
+	for x: int in range(-12, 13):
+		var cell: Vector2i = f.world_to_cell(float(x), wall_z)
+		f.count[f.index_of(cell)] = 3
+	boat.set(&"field", f)
+	boat.call(&"place", 0.0, 0.0, 0.0)
+	var bumps0: int = boat.get(&"bumps")
+	boat.set(&"throttle", 1.0)
+	var overlap: bool = false
+	for _i: int in 360:
+		boat.call(&"sail_step", dt)
+		var p: Vector3 = boat.global_position
+		overlap = overlap or not bool(boat.call(&"fits", p.x, p.z, float(boat.get(&"heading"))))
+	_check(int(boat.get(&"bumps")) > bumps0, "sailing into trash makes a bump")
+	_check(not overlap, "the hull never ends up on top of trash")
+	var bow_z: float = boat.global_position.z - d.waterline_half_length + d.waterline_center_offset
+	_check(bow_z > wall_z - 0.5 and boat.global_position.z < -3.0, "the boat stopped at the wall (bow at %.1f)" % bow_z)
+	_check(absf(float(boat.call(&"forward_speed"))) < 0.5, "...and isn't pushing through it")
+
+	# 3. Hitting the wall at an angle slides along it.
+	boat.call(&"place", 0.0, -4.0, 0.6)
+	_sail(boat, 5.0, dt)
+	_check(boat.global_position.x < -2.0, "at an angle, the boat slides along the trash (x = %.1f)" % boat.global_position.x)
+
+	# 4. Clear the wall: the way is open again.
+	f.clear_dirty()
+	for x: int in range(-12, 13):
+		var cell: Vector2i = f.world_to_cell(float(x), wall_z)
+		f.count[f.index_of(cell)] = 0
+	boat.call(&"place", 0.0, 0.0, 0.0)
+	_sail(boat, 6.0, dt)
+	_check(boat.global_position.z < wall_z, "with the trash gone, the boat sails on")
+
+	# 5. Fresh clean water fades from murky to blue in about a second.
+	var focus := Node3D.new()
+	get_root().add_child(focus)
+	var r := TrashRenderer.new()
+	get_root().add_child(r)
+	r.setup(f, look, feel, preset, focus)
+	var sparkles: Array[int] = [0]
+	r.water_cleaned.connect(func(_w: Vector3) -> void: sparkles[0] += 1)
+	var removed: int = f.clear_nearest(Vector2(0.0, 30.0), 1 << 30, 3.0)
+	var fresh: PackedInt32Array = f.newly_cleaned.duplicate()
+	r._process(look.clean_fade_time * 0.3)
+	var mid: int = f.clean_age[fresh[0]]
+	for _i: int in 10:
+		r._process(look.clean_fade_time * 0.2)
+	var settled: bool = true
+	for i: int in fresh:
+		settled = settled and f.clean_age[i] == TrashField.CLEAN_AGE_SETTLED
+	_check(removed > 0 and mid > 0 and mid < TrashField.CLEAN_AGE_SETTLED, "clean water fades in gradually (age %d)" % mid)
+	_check(settled, "...and is fully blue after a couple of seconds")
+	_check(sparkles[0] > 0 and sparkles[0] <= look.cleaned_sparkles_per_frame, "fresh water sends a few sparkle bursts")
+
+	r.queue_free()
+	focus.queue_free()
+	boat.queue_free()
+
+
+func _sail(boat: Node3D, seconds: float, dt: float) -> void:
+	for _i: int in int(seconds / dt):
+		boat.call(&"sail_step", dt)
