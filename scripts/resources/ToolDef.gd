@@ -6,8 +6,8 @@ extends Resource
 @export var id: StringName = &"bare_hands"
 @export var display_name: String = "Bare Hands"
 @export var tier: int = 0
-## How far from the boat's center you can grab (m).
-@export var reach: float = 5.0
+## How far from where you stand you can grab (m). Bare hands: about arm's length.
+@export var reach: float = 2.5
 ## Pieces grabbed per click.
 @export var pieces_per_action: int = 1
 ## Seconds between grabs.

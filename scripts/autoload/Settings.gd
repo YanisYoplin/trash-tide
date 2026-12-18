@@ -37,7 +37,8 @@ const SAVED_KEYS: Dictionary = {
 	&"graphics": [&"preset_id", &"preset_modified", &"msaa", &"screen_space_aa",
 			&"shadows", &"glow", &"vignette"],
 	&"audio": [&"volume_master", &"volume_music", &"volume_sfx", &"volume_ambient"],
-	&"gameplay": [&"screen_shake", &"number_popups", &"colorblind_palette", &"pause_on_focus_loss"],
+	&"gameplay": [&"screen_shake", &"number_popups", &"colorblind_palette", &"pause_on_focus_loss",
+			&"mouse_sensitivity", &"invert_mouse_y", &"field_of_view", &"camera_sway"],
 }
 
 # --- Display ------------------------------------------------------------------
@@ -72,6 +73,12 @@ var screen_shake: float = 1.0
 var number_popups: bool = true
 var colorblind_palette: bool = false
 var pause_on_focus_loss: bool = true
+## First-person view: mouse speed (1 = normal), flip up/down, how wide you see
+## (degrees, top to bottom) and how much your head rocks with the boat (0..1).
+var mouse_sensitivity: float = 1.0
+var invert_mouse_y: bool = false
+var field_of_view: float = 72.0
+var camera_sway: float = 1.0
 
 ## All quality presets loaded from res://data/quality_presets/.
 var presets: Dictionary[StringName, QualityPreset] = {}
@@ -258,6 +265,9 @@ func _sanitize() -> void:
 	volume_sfx = clampf(volume_sfx, 0.0, 1.0)
 	volume_ambient = clampf(volume_ambient, 0.0, 1.0)
 	screen_shake = clampf(screen_shake, 0.0, 2.0)
+	mouse_sensitivity = clampf(mouse_sensitivity, 0.1, 3.0)
+	field_of_view = clampf(field_of_view, 60.0, 100.0)
+	camera_sway = clampf(camera_sway, 0.0, 1.0)
 	if not presets.is_empty() and not presets.has(preset_id):
 		preset_id = DEFAULT_PRESET
 

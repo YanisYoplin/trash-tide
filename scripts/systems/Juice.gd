@@ -3,6 +3,7 @@ extends Node3D
 ## "Juice": all the little animations that make actions feel great.
 ##   * grabbed trash arcs through the air, tumbling, and lands on deck
 ##   * deposited trash hops from the deck into the recycler's funnel
+##   * trash you let go of above the funnel drops in (first person)
 ##   * splash crowns + droplets + ripple rings where trash leaves the water
 ##   * "+3" number popups and refusals ("Hold full!") floating up from the world
 ##   * coins that fly from the recycler's chute into the HUD coin counter
@@ -52,6 +53,9 @@ class Flight:
 	var spin_axis := Vector3.RIGHT
 	var spin_turns: float = 1.0
 	var yaw: float = 0.0
+	## When set, the piece starts turned exactly like this (e.g. as it left your hand).
+	var use_start_basis: bool = false
+	var start_basis := Basis.IDENTITY
 
 
 class Crown:
@@ -85,7 +89,6 @@ var renderer: TrashRenderer
 var pile: HoldPile
 var recycler: Recycler
 var hud: HUD
-var camera_rig: CameraRig
 
 var _flights: Array[Flight] = []
 var _crowns: Array[Crown] = []
@@ -104,13 +107,12 @@ var _hitstop_start_usec: int = 0
 
 
 func setup(game_feel: FeelDef, trash_renderer: TrashRenderer, hold_pile: HoldPile,
-		the_recycler: Recycler, the_hud: HUD, rig: CameraRig) -> void:
+		the_recycler: Recycler, the_hud: HUD) -> void:
 	feel = game_feel
 	renderer = trash_renderer
 	pile = hold_pile
 	recycler = the_recycler
 	hud = the_hud
-	camera_rig = rig
 	name = "Juice"
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	# Run after the camera has moved this frame (so popups line up exactly).
@@ -168,6 +170,28 @@ func launch_deposit(type_index: int, paint: float, seed_value: float, piece_scal
 	_place_flight(f, 0.0)
 
 
+## First person: a piece you let go of above the funnel drops in. `from` is
+## where it was (and how it was turned) the moment it left your hand.
+func launch_drop(type_index: int, paint: float, seed_value: float, piece_scale: float,
+		from: Transform3D) -> void:
+	var f: Flight = _free_flight()
+	if f == null:
+		recycler.accept(type_index)
+		return
+	_prepare(f, type_index, paint, seed_value, piece_scale)
+	f.goal = Goal.HOPPER
+	f.start_world = from.origin
+	f.start_node = null
+	f.delay = 0.0
+	f.duration = feel.drop_fall_time
+	f.arc = feel.drop_arc_height
+	f.end_scale = piece_scale * SWALLOW_SCALE
+	f.use_start_basis = true
+	f.start_basis = from.basis.orthonormalized()
+	f.spin_turns *= 0.15
+	_place_flight(f, 0.0)
+
+
 ## Pieces still flying toward the deck (they'll join the pile when they land).
 func deck_flights() -> int:
 	var n: int = 0
@@ -197,6 +221,7 @@ func redirect_to_hopper() -> void:
 func _prepare(f: Flight, type_index: int, paint: float, seed_value: float, piece_scale: float) -> void:
 	f.active = true
 	f.type_index = type_index
+	f.use_start_basis = false
 	f.paint = paint
 	f.seed_value = seed_value
 	f.piece_scale = piece_scale
@@ -236,7 +261,8 @@ func _place_flight(f: Flight, u: float) -> void:
 	var b: Vector3 = ctrl.lerp(p1, u)
 	var pos: Vector3 = a.lerp(b, u)
 	# Tumble, plus a cartoon stretch in the middle of the flight.
-	var spin := Basis(f.spin_axis, f.spin_turns * TAU * u) * Basis(Vector3.UP, f.yaw)
+	var turn: Basis = f.start_basis if f.use_start_basis else Basis(Vector3.UP, f.yaw)
+	var spin: Basis = Basis(f.spin_axis, f.spin_turns * TAU * u) * turn
 	var stretch: float = sin(u * PI) * 0.18
 	var s: float = lerpf(f.piece_scale, f.end_scale, u * u)
 	spin = spin.scaled(Vector3(s * (1.0 - stretch * 0.5), s * (1.0 + stretch), s * (1.0 - stretch * 0.5)))
@@ -322,8 +348,8 @@ func popup(text: String, anchor: Vector3, color: Color, big: bool = false) -> vo
 ## Throws `count` coins from a point in the world to the HUD counter,
 ## together carrying `amount` coins.
 func throw_coins(from: Vector3, amount: float, count: int, spread_time: float = 0.25) -> void:
-	var cam: Camera3D = camera_rig.camera
-	if cam.is_position_behind(from):
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam == null or cam.is_position_behind(from):
 		hud.coin_arrived(amount)
 		return
 	var start: Vector2 = cam.unproject_position(from)
@@ -367,7 +393,8 @@ func _on_piece_recycled(type_index: int, coins: float, where: Vector3) -> void:
 func _on_action_refused(reason: StringName, where: Vector3) -> void:
 	match reason:
 		&"hold_full":
-			popup("Hold full!", where + Vector3.UP * 0.3, POPUP_WARN_COLOR)
+			var text: String = "Hands full!" if GameState.hold_capacity <= 1 else "Hold full!"
+			popup(text, where + Vector3.UP * 0.3, POPUP_WARN_COLOR)
 		&"too_far":
 			popup("Too far!", where + Vector3.UP * 0.3, POPUP_WARN_COLOR)
 
@@ -442,7 +469,9 @@ func _update_droplets(delta: float) -> void:
 
 
 func _update_popups(delta: float) -> void:
-	var cam: Camera3D = camera_rig.camera
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam == null:
+		return
 	for p: TextPopup in _popups:
 		if p.time < 0.0:
 			continue

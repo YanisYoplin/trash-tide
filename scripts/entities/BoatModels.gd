@@ -7,6 +7,8 @@ extends RefCounted
 ## boat is ONE mesh with ONE toon material (one draw call + one outline pass).
 
 # Paint palette (sRGB). Art constants, not gameplay tuning.
+## How far the boom and sail swing out to starboard (degrees; 0 = straight back).
+const BOOM_SWING_DEG: float = 30.0
 const HULL_TEAL := Color("4ea79c")
 const HULL_BOTTOM := Color("c4492f")
 const HULL_STRIPE := Color("f4e8c9")
@@ -187,6 +189,13 @@ static func _dinghy_interior(kit: MeshKit) -> void:
 
 static func _dinghy_rig(kit: MeshKit) -> void:
 	var mast_z: float = -0.62
+	# The boom and sail swing out over the starboard side (as if sailing across
+	# the wind). That keeps the stern clear for the Recycler and gives the
+	# deckhand a view past the sail. (Phase 2 lets the wind swing them.)
+	var swing := Basis(Vector3.UP, deg_to_rad(BOOM_SWING_DEG))
+	var pivot := Vector3(0.0, 0.0, mast_z)
+	var swung := func(p: Vector3) -> Vector3:
+		return pivot + swing * (p - pivot)
 	# Mast step, mast, gold knob on top.
 	kit.box(Vector3(0.0, DECK_Y + 0.05, mast_z), Vector3(0.16, 0.1, 0.16), WOOD_DARK)
 	kit.frustum(Vector3(0.0, DECK_Y, mast_z), Vector3.UP, 2.5, 0.05, 0.038, 6, WOOD_DARK)
@@ -194,11 +203,11 @@ static func _dinghy_rig(kit: MeshKit) -> void:
 	kit.frustum(Vector3(0.0, DECK_Y + 2.5, mast_z), Vector3.UP, 0.07, 0.055, 0.0, 6, KNOB)
 	kit.shininess = 0.0
 	# Boom.
-	kit.frustum(Vector3(0.0, 0.7, mast_z + 0.04), Vector3(0.0, 0.02, 1.0), 1.62, 0.035, 0.03, 6, WOOD_DARK)
+	kit.frustum(swung.call(Vector3(0.0, 0.7, mast_z + 0.04)), swing * Vector3(0.0, 0.02, 1.0), 1.62, 0.035, 0.03, 6, WOOD_DARK)
 	# Patched sail: tack (A) at the boom/mast, clew (B) at the boom end, head (C) at the masthead.
-	var tack := Vector3(0.0, 0.76, mast_z + 0.06)
-	var clew := Vector3(0.0, 0.79, 0.98)
-	var head := Vector3(0.0, 2.42, mast_z + 0.06)
+	var tack: Vector3 = swung.call(Vector3(0.0, 0.76, mast_z + 0.06))
+	var clew: Vector3 = swung.call(Vector3(0.0, 0.79, 0.98))
+	var head: Vector3 = swung.call(Vector3(0.0, 2.42, mast_z + 0.06))
 	var sail_point := func(s: float, t: float) -> Vector3:
 		return tack + (clew - tack) * s * (1.0 - t) + (head - tack) * t
 	var sail_color := func(s: float, t: float) -> Color:
@@ -212,7 +221,7 @@ static func _dinghy_rig(kit: MeshKit) -> void:
 	# Billow: zero along the mast and boom (attached), most in the middle.
 	var sail_flex := func(s: float, t: float) -> Vector2:
 		return Vector2((1.0 - (1.0 - s) * (1.0 - s)) * sin(PI * t), 0.0)
-	kit.cloth(sail_point, sail_color, sail_flex, 10, 12, Vector3.RIGHT)
+	kit.cloth(sail_point, sail_color, sail_flex, 10, 12, swing * Vector3.RIGHT)
 	# Two-tone pennant at the masthead, streaming aft.
 	var flag_top := Vector3(0.0, 2.56, mast_z)
 	var flag_bottom := Vector3(0.0, 2.38, mast_z)

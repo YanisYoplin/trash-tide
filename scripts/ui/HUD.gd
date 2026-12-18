@@ -6,6 +6,8 @@ extends CanvasLayer
 ##   top left     coins
 ##   bottom left  the hold (one slot per piece of capacity)
 ##   bottom       friendly hints for new players (they fade once you get it)
+##   center       first person: the crosshair, a "click to look around" note,
+##                and a green arrow toward the Recycler while you carry trash
 ## Built in code with Control anchors, so it scales from 720p to 4K and
 ## ultrawide (plus the UI-scale setting). Text is only rebuilt when a number
 ## actually changes, never every frame.
@@ -19,12 +21,18 @@ const PILL := Color(0.99, 0.93, 0.78, 0.94)
 const WARN_RED := Color("ff5a3c")
 ## Seconds a temporary hint stays up.
 const HINT_TIME: float = 2.6
+## How far from the screen edges the Recycler arrow stays (px: left/right, top, bottom).
+const ARROW_MARGIN := Vector3(80.0, 150.0, 150.0)
 
-enum Hint { NONE, START, HOLD_FULL, TOO_FAR, NICE, EMPTY }
+enum Hint { NONE, START, HOLD_FULL, TOO_FAR, NICE, EMPTY, CARRY, LOOK_RECYCLER }
 
 var field: TrashField
 var feel: FeelDef
 var types: Array[TrashType] = []
+## First person shows the crosshair and talks about looking; third person about pointing.
+var first_person: bool = true
+## Dev screenshots turn the "click to look around" note off.
+var look_prompt_enabled: bool = true
 
 var _percent_label: Label
 var _left_label: Label
@@ -38,6 +46,11 @@ var _hold_label: Label
 var _hold_box: PanelContainer
 var _hint_box: PanelContainer
 var _hint_label: Label
+var _crosshair: Crosshair
+var _look_box: PanelContainer
+var _arrow: EdgeArrow
+var _recycler: Recycler
+var _captured: bool = false
 
 var _in_flight: float = 0.0
 var _shown_coins: int = -1
@@ -64,10 +77,25 @@ func setup(trash_field: TrashField, game_feel: FeelDef) -> void:
 	EventBus.hold_changed.connect(_on_hold_changed)
 	EventBus.action_refused.connect(_on_action_refused)
 	EventBus.trash_deposited.connect(_on_deposited)
+	EventBus.aim_changed.connect(_on_aim_changed)
+	EventBus.look_captured.connect(_on_look_captured)
 	_refresh_percent(false)
 	_refresh_coins(false)
 	_on_hold_changed(GameState.hold.size(), GameState.hold_capacity)
 	_show_hint(Hint.START, 0.0)
+
+
+## Switches between first-person (crosshair, "look at" hints) and third-person.
+func set_first_person(on: bool) -> void:
+	first_person = on
+	_crosshair.visible = on
+	_refresh_look_prompt()
+	_apply_hint_text()
+
+
+## The Recycler the green arrow points toward while you carry trash.
+func track_recycler(recycler: Recycler) -> void:
+	_recycler = recycler
 
 
 ## Where flying coins should go (screen position of the coin icon).
@@ -107,6 +135,7 @@ func _process(delta: float) -> void:
 	if not is_equal_approx(_hint_alpha, want):
 		_hint_alpha = move_toward(_hint_alpha, want, delta * 3.0)
 		_hint_box.modulate.a = _hint_alpha
+	_update_arrow()
 
 
 # =============================================================================
@@ -168,6 +197,8 @@ func _on_action_refused(reason: StringName, _where: Vector3) -> void:
 			_show_hint(Hint.TOO_FAR, HINT_TIME)
 		&"hold_empty":
 			_show_hint(Hint.EMPTY, HINT_TIME)
+		&"look_at_recycler":
+			_show_hint(Hint.LOOK_RECYCLER, HINT_TIME)
 
 
 func _on_deposited(_count: int, _coins: float) -> void:
@@ -180,6 +211,8 @@ func _on_deposited(_count: int, _coins: float) -> void:
 func _persistent_hint() -> Hint:
 	if not _taught_grab:
 		return Hint.START
+	if not _taught_deposit and first_person and not GameState.hold.is_empty():
+		return Hint.CARRY
 	if not _taught_deposit and _hold_full:
 		return Hint.HOLD_FULL
 	return Hint.NONE
@@ -194,17 +227,77 @@ func _show_hint(h: Hint, seconds: float) -> void:
 
 
 func _apply_hint_text() -> void:
+	var hands_only: bool = GameState.hold_capacity <= 1
 	match _hint:
 		Hint.START:
-			_hint_label.text = "Click floating trash inside the dashed circle to grab it!"
+			if first_person:
+				_hint_label.text = "Look at floating trash inside the dashed circle and click to grab it!"
+			else:
+				_hint_label.text = "Click floating trash inside the dashed circle to grab it!"
+		Hint.CARRY:
+			_hint_label.text = "Got it! Follow the green arrow to the Recycler and click to drop it in."
 		Hint.HOLD_FULL:
-			_hint_label.text = "Your hold is full! Press E or click the Recycler to turn it into coins."
+			if first_person and hands_only:
+				_hint_label.text = "Your hands are full! Drop it into the Recycler first."
+			elif first_person:
+				_hint_label.text = "Your hold is full! Look at the Recycler and click to turn it into coins."
+			else:
+				_hint_label.text = "Your hold is full! Press E or click the Recycler to turn it into coins."
+		Hint.LOOK_RECYCLER:
+			_hint_label.text = "Look at the Recycler (follow the green arrow) to drop your trash in."
 		Hint.TOO_FAR:
 			_hint_label.text = "Too far! You can only reach trash inside the dashed circle."
 		Hint.NICE:
 			_hint_label.text = "Ka-ching! Every piece counts. Keep cleaning!"
 		Hint.EMPTY:
 			_hint_label.text = "Nothing to recycle yet. Grab some trash first!"
+
+
+func _on_aim_changed(kind: StringName) -> void:
+	_crosshair.set_kind(kind)
+
+
+func _on_look_captured(captured: bool) -> void:
+	_captured = captured
+	_refresh_look_prompt()
+
+
+func _refresh_look_prompt() -> void:
+	var wanted: bool = first_person and look_prompt_enabled and not _captured
+	if wanted and not _look_box.visible:
+		_bump(_look_box, 1.06)
+	_look_box.visible = wanted
+
+
+## First person: while you carry trash and the Recycler is off-screen, a green
+## arrow at the screen edge points the way.
+func _update_arrow() -> void:
+	var want: bool = first_person and _recycler != null and not GameState.hold.is_empty()
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if not want or cam == null:
+		_arrow.visible = false
+		return
+	var world: Vector3 = _recycler.hopper_world_position()
+	var rect: Rect2 = get_viewport().get_visible_rect()
+	var inner := Rect2(rect.position + Vector2(ARROW_MARGIN.x, ARROW_MARGIN.y),
+			rect.size - Vector2(ARROW_MARGIN.x * 2.0, ARROW_MARGIN.y + ARROW_MARGIN.z))
+	if not cam.is_position_behind(world) and inner.has_point(cam.unproject_position(world)):
+		_arrow.visible = false
+		return
+	# Which way to turn: the Recycler's direction as seen from the camera.
+	var local: Vector3 = cam.global_transform.affine_inverse() * world
+	var dir := Vector2(local.x, -local.y)
+	if dir.length_squared() < 0.0001:
+		dir = Vector2.DOWN
+	dir = dir.normalized()
+	# Slide out from the middle until we hit the margin box.
+	var c: Vector2 = inner.get_center()
+	var half: Vector2 = inner.size * 0.5
+	var reach: float = minf(half.x / maxf(absf(dir.x), 0.0001), half.y / maxf(absf(dir.y), 0.0001))
+	_arrow.visible = true
+	_arrow.angle = dir.angle()
+	var nudge: float = sin(Time.get_ticks_msec() * 0.009) * 7.0
+	_arrow.position = c + dir * (reach + nudge) - _arrow.size * 0.5
 
 
 func _bump(c: Control, amount: float) -> void:
@@ -324,6 +417,28 @@ func _build() -> void:
 	bottom.add_child(_hint_box)
 	_hint_label = _label(UiTheme.body_font(800), 21, INK, 0)
 	_hint_box.add_child(_hint_label)
+
+	# --- Center: first-person crosshair, look note and Recycler arrow -------
+	var middle := CenterContainer.new()
+	middle.set_anchors_preset(Control.PRESET_FULL_RECT)
+	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(middle)
+	_crosshair = Crosshair.new()
+	middle.add_child(_crosshair)
+	var look_area := CenterContainer.new()
+	look_area.set_anchors_preset(Control.PRESET_FULL_RECT)
+	look_area.offset_top = 150.0
+	look_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(look_area)
+	_look_box = _pill()
+	_look_box.visible = false
+	look_area.add_child(_look_box)
+	var look_label: Label = _label(UiTheme.body_font(900), 22, INK, 0)
+	look_label.text = "Click to look around  ·  Esc for the menu"
+	_look_box.add_child(look_label)
+	_arrow = EdgeArrow.new()
+	_arrow.visible = false
+	root.add_child(_arrow)
 
 
 func _place_hold_box() -> void:

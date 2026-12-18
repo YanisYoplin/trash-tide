@@ -1,0 +1,6 @@
+[gd_resource type="Resource" script_class="HandsDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/HandsDef.gd" id="1_a660p"]
+
+[resource]
+script = ExtResource("1_a660p")

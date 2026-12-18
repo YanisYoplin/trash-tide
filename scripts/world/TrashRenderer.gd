@@ -58,6 +58,8 @@ var types: Array[TrashType] = []
 var meshes: Array[ArrayMesh] = []
 var float_materials: Array[ShaderMaterial] = []
 var free_materials: Array[ShaderMaterial] = []
+## Copies of free_materials for trash held in your first-person hands (drawn in front).
+var view_materials: Array[ShaderMaterial] = []
 
 ## Far-field density: R = pieces, G = dominant type, B = clean age, A = 255.
 var density_image: Image
@@ -195,6 +197,12 @@ func _make_materials(t: TrashType) -> void:
 			_outline_materials.append(o)
 	float_materials.append(made[0])
 	free_materials.append(made[1])
+	var held: ShaderMaterial = made[1].duplicate() as ShaderMaterial
+	var held_outline: ShaderMaterial = made[1].next_pass.duplicate() as ShaderMaterial
+	held.set_shader_parameter(&"view_model_depth", ToonMaterials.VIEW_MODEL_DEPTH)
+	held_outline.set_shader_parameter(&"view_model_depth", ToonMaterials.VIEW_MODEL_DEPTH)
+	held.next_pass = held_outline
+	view_materials.append(held)
 
 
 func _set_motion(m: ShaderMaterial, t: TrashType, floating: bool) -> void:
@@ -685,9 +693,11 @@ func make_loose_piece(type_index: int) -> MeshInstance3D:
 
 
 ## Makes a loose piece look like a particular piece (paint job, size, type).
-func dress_loose_piece(mi: MeshInstance3D, type_index: int, paint: int, seed_value: float) -> void:
+## `in_hand` = it's held in your first-person hands (always drawn in front).
+func dress_loose_piece(mi: MeshInstance3D, type_index: int, paint: int, seed_value: float,
+		in_hand: bool = false) -> void:
 	mi.mesh = meshes[type_index]
-	mi.material_override = free_materials[type_index]
+	mi.material_override = view_materials[type_index] if in_hand else free_materials[type_index]
 	mi.set_instance_shader_parameter(&"free_custom", Vector4(0.0, 0.0, float(paint), seed_value))
 
 
@@ -701,3 +711,8 @@ func slot_paint(cell_index: int, slot: int, type_index: int) -> Vector2:
 func slot_scale(cell_index: int, slot: int, type_index: int) -> float:
 	var t: TrashType = types[type_index]
 	return lerpf(t.scale_range.x, t.scale_range.y, field.slot_look(cell_index, slot).y)
+
+
+## How a piece in the sea is turned (its random spin around "up"), without size.
+func slot_rotation(cell_index: int, slot: int) -> Basis:
+	return Basis(Vector3.UP, field.slot_look(cell_index, slot).x)

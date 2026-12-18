@@ -22,6 +22,10 @@ extends Resource
 @export var deposit_arc_height: float = 0.7
 ## Delay between pieces hopping in when depositing many at once (s).
 @export var deposit_stagger: float = 0.07
+## First person: how long a piece you let go of takes to fall into the funnel (s),
+## and how high it bounces up first (m).
+@export var drop_fall_time: float = 0.2
+@export var drop_arc_height: float = 0.04
 ## How many flying pieces can be in the air at once (pool size).
 @export var flying_pool_size: int = 32
 

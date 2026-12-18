@@ -21,7 +21,7 @@ extends Resource
 ## A cell counts as open water when it holds this many pieces or fewer.
 @export var navigable_threshold: int = 0
 ## Radius (in cells) of the clear circle you start in.
-@export var start_pocket_radius: float = 3.0
+@export var start_pocket_radius: float = 2.0
 ## Seed for the trash layout. Same seed = same ocean.
 @export var field_seed: int = 20261217
 ## Trash render chunks are CHUNK_SIZE x CHUNK_SIZE cells.

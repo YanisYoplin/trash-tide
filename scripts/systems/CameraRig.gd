@@ -38,6 +38,18 @@ func _ready() -> void:
 	snap_to(rig_def.yaw_default, rig_def.pitch_default, rig_def.distance_default)
 
 
+## Turns this camera on (it becomes the one you see through and listens to
+## the mouse) or off (it stops moving, so another camera can take over).
+func set_active(on: bool) -> void:
+	set_process(on)
+	set_process_unhandled_input(on)
+	_orbiting = false
+	if on:
+		camera.make_current()
+	elif camera.current:
+		camera.clear_current(false)
+
+
 ## Jump instantly to a view (degrees, degrees, meters). Used at start and by dev tools.
 func snap_to(yaw_deg: float, pitch_deg: float, distance: float) -> void:
 	_yaw_goal = deg_to_rad(yaw_deg)

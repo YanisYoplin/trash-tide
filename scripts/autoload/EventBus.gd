@@ -39,7 +39,8 @@ signal milestone_reached(index: int, percent: float)
 ## The hold's contents changed (pieces held, room in total).
 @warning_ignore("unused_signal")
 signal hold_changed(held: int, capacity: int)
-## A grab or deposit was refused: reason is &"hold_full", &"too_far" or &"hold_empty".
+## A grab or deposit was refused: reason is &"hold_full", &"too_far", &"hold_empty"
+## or &"look_at_recycler" (E pressed while not looking at the Recycler).
 @warning_ignore("unused_signal")
 signal action_refused(reason: StringName, world_position: Vector3)
 ## The recycler finished one piece and paid out (coins pop out of its chute).
@@ -48,6 +49,12 @@ signal piece_recycled(type_index: int, coins: float, world_position: Vector3)
 ## Someone grabbed a jackpot piece (the golden duck)!
 @warning_ignore("unused_signal")
 signal jackpot_found(type_index: int, world_position: Vector3)
+## What the first-person crosshair is over: &"none", &"grab", &"full", &"drop", &"recycler".
+@warning_ignore("unused_signal")
+signal aim_changed(kind: StringName)
+## The mouse started (true) or stopped (false) steering the first-person view.
+@warning_ignore("unused_signal")
+signal look_captured(captured: bool)
 
 # --- Stream (Phase 8) -----------------------------------------------------------
 @warning_ignore("unused_signal")

@@ -27,6 +27,8 @@ uniform float band_threshold = 0.02;
 uniform float band_softness = 0.012;
 uniform float rim_strength = 0.3;
 uniform float spec_strength = 0.9;
+// First-person hands ("view model"): squeeze depth toward the camera (0 = normal).
+uniform float view_model_depth : hint_range(0.0, 0.99) = 0.0;
 
 varying flat vec4 v_custom;
 varying float v_shiny;
@@ -45,6 +47,9 @@ void vertex() {
 	NORMAL = rot * NORMAL;
 	v_shiny = CUSTOM0.w;
 	v_world = VERTEX;
+	vec4 clip = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(VERTEX, 1.0));
+	clip.z = mix(clip.z, clip.w, view_model_depth);
+	POSITION = clip;
 }
 
 void fragment() {

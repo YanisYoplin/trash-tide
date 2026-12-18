@@ -22,6 +22,9 @@ uniform float band_threshold = 0.02;
 uniform float band_softness = 0.012;
 uniform float rim_strength = 0.28;
 uniform float spec_strength = 0.9;
+// First-person hands ("view model"): squeeze their depth toward the camera so
+// they always draw in front of the boat and the sea. 0 = a normal object.
+uniform float view_model_depth : hint_range(0.0, 0.99) = 0.0;
 
 varying float v_shiny;
 varying vec3 v_world;
@@ -31,6 +34,9 @@ void vertex() {
 	VERTEX = toon_flex(VERTEX, UV2, MODEL_MATRIX);
 	v_shiny = CUSTOM0.w;
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec4 clip = PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0));
+	clip.z = mix(clip.z, clip.w, view_model_depth);
+	POSITION = clip;
 }
 
 void fragment() {

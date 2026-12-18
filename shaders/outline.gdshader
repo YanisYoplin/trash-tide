@@ -20,6 +20,8 @@ global uniform vec3 outline_color;
 global uniform vec4 outline_params;
 // Per-material multiplier (e.g. thinner outlines on small trash).
 uniform float thickness_scale = 1.0;
+// First-person hands ("view model"): squeeze depth toward the camera (0 = normal).
+uniform float view_model_depth : hint_range(0.0, 0.99) = 0.0;
 // Per-object highlight: rgb = color, a = strength (0 = normal ink). Used to
 // light up the recycler in yellow when the mouse is over it.
 instance uniform vec4 outline_override = vec4(0.0);
@@ -44,6 +46,7 @@ void vertex() {
 	v_override = outline_override;
 	float px = outline_params.x * thickness_scale * scale * (1.0 + outline_override.a * 0.5);
 	clip.xy += screen_n * px * 2.0 / VIEWPORT_SIZE * clip.w;
+	clip.z = mix(clip.z, clip.w, view_model_depth);
 	POSITION = clip;
 }
 

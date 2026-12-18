@@ -13,6 +13,8 @@
 [ext_resource type="Resource" path="res://data/trash_look.tres" id="11_trashlook"]
 [ext_resource type="Resource" path="res://data/tools/bare_hands.tres" id="12_hands"]
 [ext_resource type="Resource" path="res://data/recyclers/rusty_compactor.tres" id="13_recycler"]
+[ext_resource type="Resource" path="res://data/first_person.tres" id="14_firstperson"]
+[ext_resource type="Resource" path="res://data/hands.tres" id="15_handsdef"]
 
 [node name="World" type="Node3D"]
 script = ExtResource("1_world")
@@ -23,6 +25,8 @@ feel = ExtResource("10_feel")
 trash_look = ExtResource("11_trashlook")
 starting_tool = ExtResource("12_hands")
 starting_recycler = ExtResource("13_recycler")
+first_person_def = ExtResource("14_firstperson")
+hands_def = ExtResource("15_handsdef")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 

@@ -2,13 +2,17 @@ class_name PlayerControl
 extends Node
 ## Turns mouse and keyboard into cleanup actions (spec sections 6 and 7).
 ##
-##   point at trash  -> it lifts out of the water and gets a yellow outline
-##   left click      -> grab it (if it's inside your reach and the hold has room)
-##   E, or click the recycler -> dump the hold into the recycler for coins
+## FIRST PERSON (how you normally play):
+##   look at trash (the dot in the middle of the screen) -> it lifts and glows
+##   left click  -> your hand reaches out, grabs it and pulls it aboard
+##   look at the Recycler and click (or press E) -> drop your trash in for coins
+## THIRD PERSON (the overview camera; a sailing option from Phase 2):
+##   the mouse pointer aims instead, and grabbed trash flies onto the deck.
 ##
-## Picking never uses the physics engine: the mouse ray is tested against the
-## trash grid (TrashField.pick), which only looks at the few cells under the
-## cursor.
+## The rules happen instantly here (the piece leaves the grid, your hold fills,
+## coins are counted); the hands and flying pieces are the show. Picking never
+## uses the physics engine: the aim ray is tested against the trash grid
+## (TrashField.pick), which only looks at the few cells under the ray.
 
 var field: TrashField
 var renderer: TrashRenderer
@@ -18,8 +22,12 @@ var pile: HoldPile
 var juice: Juice
 var ocean: Ocean
 var camera_rig: CameraRig
+var view: FirstPersonCamera
+var hands: DeckhandHands
 var feel: FeelDef
 var tool: CleanupTool
+## True = first-person play (view + hands); false = third-person overview.
+var first_person: bool = true
 
 var _hovered := Vector2i(-1, -1)
 var _hover_recycler: bool = false
@@ -28,13 +36,15 @@ var _warn: float = 0.0
 var _ring: float = 0.0
 var _cursor_hand: bool = false
 var _enabled: bool = true
+var _aim: StringName = &"none"
 var _ray_from := Vector3.ZERO
 var _ray_dir := Vector3.FORWARD
 
 
 func setup(trash_field: TrashField, trash_renderer: TrashRenderer, the_boat: Boat,
 		the_recycler: Recycler, hold_pile: HoldPile, the_juice: Juice, the_ocean: Ocean,
-		rig: CameraRig, game_feel: FeelDef, cleanup_tool: CleanupTool) -> void:
+		rig: CameraRig, first_person_view: FirstPersonCamera, deckhand_hands: DeckhandHands,
+		game_feel: FeelDef, cleanup_tool: CleanupTool) -> void:
 	field = trash_field
 	renderer = trash_renderer
 	boat = the_boat
@@ -43,21 +53,34 @@ func setup(trash_field: TrashField, trash_renderer: TrashRenderer, the_boat: Boa
 	juice = the_juice
 	ocean = the_ocean
 	camera_rig = rig
+	view = first_person_view
+	hands = deckhand_hands
 	feel = game_feel
 	tool = cleanup_tool
 	name = "PlayerControl"
-	# Pick after the camera has moved this frame, so the ray matches the picture.
+	# Aim after the camera has moved this frame, so the ray matches the picture.
 	process_priority = 10
 	_ring = feel.reach_ring_alpha
+	hands.reach_started.connect(_on_reach_started)
+	hands.reach_ended.connect(_on_reach_ended)
+	hands.touched.connect(_on_hand_touched)
+	hands.released.connect(_on_hand_released)
 
 
-## The piece under the mouse: Vector2i(cell index, slot), or (-1, -1).
+## The piece you're aiming at: Vector2i(cell index, slot), or (-1, -1).
 func hovered() -> Vector2i:
 	return _hovered
 
 
-## Where the boat is being drawn this frame (the center of your reach).
+## What the crosshair shows: &"none", &"grab", &"full" (hands full), &"drop" or &"recycler".
+func aim() -> StringName:
+	return _aim
+
+
+## The center of your reach: your feet (first person) or the boat (third person).
 func reach_center() -> Vector3:
+	if first_person:
+		return view.feet_position()
 	return boat.get_global_transform_interpolated().origin
 
 
@@ -70,7 +93,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_released(&"grab"):
 		_grab_held = false
 	elif event.is_action_pressed(&"deposit"):
-		deposit()
+		_press_deposit_key()
 
 
 func _process(delta: float) -> void:
@@ -85,12 +108,16 @@ func _process(delta: float) -> void:
 	elif _enabled:
 		_clear_hover()
 	_enabled = can
-	# The dashed reach circle on the water (brighter while you aim at trash).
-	var aiming: bool = _hovered.x >= 0 or _hover_recycler
+	_update_aim()
+	# The dashed reach circle on the water (brighter while you aim at something).
+	var aiming: bool = _aim != &"none"
 	_ring = move_toward(_ring, 1.0 if aiming else feel.reach_ring_alpha, delta * 3.0)
+	var center: Vector3 = reach_center()
+	RenderingServer.global_shader_parameter_set(&"reach_center", Vector2(center.x, center.z))
 	RenderingServer.global_shader_parameter_set(&"reach_ring",
 			Vector4(tool.reach(), _ring if can else 0.0, _warn, 0.0))
-	var want_hand: bool = can and aiming
+	# Third person uses the mouse pointer: show a pointing hand over targets.
+	var want_hand: bool = can and aiming and not first_person
 	if want_hand != _cursor_hand:
 		_cursor_hand = want_hand
 		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if want_hand else Input.CURSOR_ARROW)
@@ -106,7 +133,11 @@ func grab(target: Vector2i) -> bool:
 	if GameState.is_hold_full():
 		_refuse(&"hold_full", _piece_world(target))
 		recycler.nudge()
+		if first_person:
+			hands.shake()
 		return false
+	if first_person and not hands.can_take():
+		return false # still busy letting go of the last piece
 	var grabbed: int = 0
 	for t: Vector2i in tool.targets(field, target):
 		if GameState.is_hold_full():
@@ -114,16 +145,18 @@ func grab(target: Vector2i) -> bool:
 		var ty: int = field.slot_type(t.x, t.y)
 		var paint: Vector2 = renderer.slot_paint(t.x, t.y, ty)
 		var piece_scale: float = renderer.slot_scale(t.x, t.y, ty)
+		var rot: Basis = renderer.slot_rotation(t.x, t.y)
 		var from: Vector3 = _piece_world(t)
 		if field.remove_piece(t.x, t.y) < 0:
 			continue
 		GameState.hold_push(ty)
-		juice.launch_grab(ty, paint.x, paint.y, piece_scale, from, pile.count() + juice.deck_flights())
-		juice.splash(from)
-		ocean.add_ripple(from)
+		if first_person and hands.can_take():
+			# Your hand goes and gets it (the splash happens when it arrives).
+			hands.start_grab(ty, paint.x, paint.y, piece_scale, from, rot)
+		else:
+			juice.launch_grab(ty, paint.x, paint.y, piece_scale, from, pile.count() + juice.deck_flights())
+			_splash(ty, from)
 		EventBus.trash_collected.emit(field.cell_of_index(t.x), ty, 1)
-		if field.types[ty].is_jackpot:
-			EventBus.jackpot_found.emit(ty, from)
 		grabbed += 1
 	if grabbed > 0:
 		tool.start_cooldown()
@@ -131,7 +164,7 @@ func grab(target: Vector2i) -> bool:
 	return grabbed > 0
 
 
-## Dumps the whole hold into the recycler. Returns true if anything went in.
+## Empties the hold into the recycler. Returns true if anything went in.
 func deposit() -> bool:
 	if GameState.hold.is_empty():
 		_refuse(&"hold_empty", recycler.hopper_world_position())
@@ -141,7 +174,10 @@ func deposit() -> bool:
 	var coins: float = 0.0
 	for ty: int in held:
 		coins += Economy.coins_for_piece(field.types[ty], recycler.def)
-	# Pieces sitting on deck hop in one after another...
+	# What's in your hands gets dropped into the funnel...
+	if first_person and hands.is_holding():
+		hands.start_drop(recycler.hopper_world_position)
+	# ...pieces sitting on deck hop in one after another...
 	var on_deck: int = pile.count()
 	for i: int in on_deck:
 		var info: Vector4 = pile.piece_info(i)
@@ -165,7 +201,21 @@ func _click() -> void:
 		return
 	var far: Vector2i = field.pick(_ray_from, _ray_dir, WaveMath.shader_time, reach_center(), INF)
 	if far.x >= 0:
-		_refuse(&"too_far", _piece_world(far))
+		var where: Vector3 = _piece_world(far)
+		_refuse(&"too_far", where)
+		if first_person:
+			hands.fall_short(where, tool.reach() + hands.def.fall_short_extra)
+
+
+## E: in first person it drops your trash in, if you're looking at the Recycler.
+func _press_deposit_key() -> void:
+	if not first_person or _hover_recycler:
+		deposit()
+	elif GameState.hold.is_empty():
+		_refuse(&"hold_empty", recycler.hopper_world_position())
+	else:
+		_refuse(&"look_at_recycler", recycler.hopper_world_position())
+		recycler.nudge()
 
 
 func _refuse(reason: StringName, where: Vector3) -> void:
@@ -173,8 +223,39 @@ func _refuse(reason: StringName, where: Vector3) -> void:
 	EventBus.action_refused.emit(reason, where)
 
 
+## A piece leaves the water: splash, ripples, and the jackpot fanfare.
+func _splash(type_index: int, where: Vector3) -> void:
+	juice.splash(where)
+	ocean.add_ripple(where)
+	if field.types[type_index].is_jackpot:
+		EventBus.jackpot_found.emit(type_index, where)
+
+
 # =============================================================================
-# Hover
+# The hands report back
+# =============================================================================
+
+func _on_reach_started(where: Vector3) -> void:
+	view.lean_toward(where, 1.0)
+
+
+func _on_reach_ended() -> void:
+	view.lean_toward(Vector3.ZERO, 0.0)
+
+
+func _on_hand_touched(type_index: int, where: Vector3) -> void:
+	_splash(type_index, where)
+	view.kick(1.0)
+
+
+func _on_hand_released(type_index: int, paint: float, seed_value: float, piece_scale: float,
+		where: Transform3D) -> void:
+	juice.launch_drop(type_index, paint, seed_value, piece_scale, where)
+	view.kick(0.5)
+
+
+# =============================================================================
+# Aiming
 # =============================================================================
 
 func _update_hover() -> void:
@@ -183,11 +264,15 @@ func _update_hover() -> void:
 		return
 	# The recycler sits in front of the water, so it wins.
 	var on_recycler: bool = recycler.hit_test(_ray_from, _ray_dir)
+	if on_recycler and first_person:
+		on_recycler = _ray_from.distance_to(recycler.hopper_world_position()) <= view.def.interact_distance
 	if on_recycler != _hover_recycler:
 		_hover_recycler = on_recycler
 		recycler.set_highlight(on_recycler)
 	var hit := Vector2i(-1, -1)
-	if not on_recycler:
+	# While a hand is still out fetching a piece, don't light up the next one.
+	var busy: bool = first_person and hands.is_holding() and not hands.is_carrying()
+	if not on_recycler and not busy:
 		hit = field.pick(_ray_from, _ray_dir, WaveMath.shader_time, reach_center(), tool.reach())
 	if hit != _hovered:
 		_hovered = hit
@@ -203,15 +288,33 @@ func _clear_hover() -> void:
 		recycler.set_highlight(false)
 
 
-## Updates the mouse ray (_ray_from, _ray_dir). False if the mouse is outside the window.
+## Tells the HUD what the crosshair is over (only when it changes).
+func _update_aim() -> void:
+	var next: StringName = &"none"
+	if _hovered.x >= 0:
+		next = &"full" if GameState.is_hold_full() else &"grab"
+	elif _hover_recycler:
+		next = &"recycler" if GameState.hold.is_empty() else &"drop"
+	if next != _aim:
+		_aim = next
+		EventBus.aim_changed.emit(next)
+
+
+## Updates the aim ray (_ray_from, _ray_dir). First person aims through the
+## middle of the screen; third person through the mouse pointer. False if
+## there's nothing to aim with (pointer outside the window).
 func _update_ray() -> bool:
+	if first_person:
+		var cam: Camera3D = view.camera
+		_ray_from = cam.global_position
+		_ray_dir = -cam.global_basis.z
+		return true
 	var vp: Viewport = get_viewport()
 	var mouse: Vector2 = vp.get_mouse_position()
 	if not vp.get_visible_rect().has_point(mouse):
 		return false
-	var cam: Camera3D = camera_rig.camera
-	_ray_from = cam.project_ray_origin(mouse)
-	_ray_dir = cam.project_ray_normal(mouse)
+	_ray_from = camera_rig.camera.project_ray_origin(mouse)
+	_ray_dir = camera_rig.camera.project_ray_normal(mouse)
 	return true
 
 

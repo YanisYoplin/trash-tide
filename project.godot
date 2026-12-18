@@ -137,3 +137,7 @@ reach_ring={
 "type": "vec4",
 "value": Vector4(4.5, 0, 0, 0)
 }
+reach_center={
+"type": "vec2",
+"value": Vector2(0, 0)
+}

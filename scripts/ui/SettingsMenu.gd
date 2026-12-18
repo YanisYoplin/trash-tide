@@ -1,9 +1,9 @@
 extends CanvasLayer
-## Esc menu: pauses the game and shows the Display and Graphics settings.
+## Esc menu: pauses the game and shows the Display, Graphics and Controls settings.
 ##
 ## Every control writes straight into the Settings autoload, which applies the
-## change immediately and saves it. (Audio, Gameplay, Controls and Stream tabs
-## join in later phases; the full menu is part of Phase 9.)
+## change immediately and saves it. (Audio, Gameplay and Stream tabs join in
+## later phases; key rebinding and the full menu are part of Phase 9.)
 
 const POP_SECONDS: float = 0.28
 const LABEL_WIDTH: float = 250.0
@@ -14,6 +14,7 @@ var _dim: ColorRect
 var _panel: PanelContainer
 var _display_grid: GridContainer
 var _graphics_grid: GridContainer
+var _controls_grid: GridContainer
 var _is_open: bool = false
 var _resolutions: Array[Vector2i] = []
 var _presets: Array[QualityPreset] = []
@@ -106,6 +107,7 @@ func _build() -> void:
 	col.add_child(tabs)
 	_display_grid = _make_tab(tabs, "Display")
 	_graphics_grid = _make_tab(tabs, "Graphics")
+	_controls_grid = _make_tab(tabs, "Controls")
 
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -145,12 +147,13 @@ func _make_tab(tabs: TabContainer, tab_title: String) -> GridContainer:
 
 
 func _rebuild_rows() -> void:
-	for grid: GridContainer in [_display_grid, _graphics_grid]:
+	for grid: GridContainer in [_display_grid, _graphics_grid, _controls_grid]:
 		for child: Node in grid.get_children():
 			grid.remove_child(child)
 			child.queue_free()
 	_build_display_rows()
 	_build_graphics_rows()
+	_build_controls_rows()
 
 
 func _build_display_rows() -> void:
@@ -227,6 +230,26 @@ func _build_graphics_rows() -> void:
 	g.add_child(note)
 
 
+func _build_controls_rows() -> void:
+	var g := _controls_grid
+	_add_slider(g, "Mouse sensitivity", 10.0, 300.0, 5.0, Settings.mouse_sensitivity * 100.0, "%d%%",
+			_on_percent.bind(&"gameplay", &"mouse_sensitivity"))
+	_add_check(g, "Invert mouse up/down", Settings.invert_mouse_y,
+			_on_check.bind(&"gameplay", &"invert_mouse_y"))
+	_add_slider(g, "Field of view", 60.0, 100.0, 1.0, Settings.field_of_view, "%d°",
+			_on_value.bind(&"gameplay", &"field_of_view"))
+	_add_slider(g, "Camera sway with the waves", 0.0, 100.0, 5.0, Settings.camera_sway * 100.0, "%d%%",
+			_on_percent.bind(&"gameplay", &"camera_sway"))
+	_add_check(g, "Coin number pop-ups", Settings.number_popups,
+			_on_check.bind(&"gameplay", &"number_popups"))
+	var note := Label.new()
+	note.theme_type_variation = &"SmallLabel"
+	note.text = "Feeling seasick? Turn camera sway down to keep the horizon steady."
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	g.add_child(Control.new())
+	g.add_child(note)
+
+
 func _refresh_later() -> void:
 	_rebuild_rows.call_deferred()
 
@@ -247,6 +270,10 @@ func _on_check(on: bool, section: StringName, key: StringName) -> void:
 
 func _on_percent(value: float, section: StringName, key: StringName) -> void:
 	Settings.set_value(section, key, value / 100.0)
+
+
+func _on_value(value: float, section: StringName, key: StringName) -> void:
+	Settings.set_value(section, key, value)
 
 
 func _on_resolution(index: int) -> void:

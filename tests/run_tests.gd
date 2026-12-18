@@ -26,6 +26,9 @@ func _run() -> void:
 	_test_trash_renderer()
 	_test_economy()
 	_test_hold_and_recycler()
+	_test_look_math()
+	_test_first_person_data()
+	_test_first_person_play()
 	print("\n%d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -154,6 +157,10 @@ func _test_settings_round_trip() -> void:
 	a.set(&"resolution", Vector2i(1280, 720))
 	a.set(&"preset_id", &"ultra")
 	a.set(&"vignette", false)
+	a.set(&"mouse_sensitivity", 1.7)
+	a.set(&"invert_mouse_y", true)
+	a.set(&"field_of_view", 90.0)
+	a.set(&"camera_sway", 0.25)
 	var path: String = OS.get_user_data_dir().path_join("test_settings.cfg")
 	_check(a.call(&"save_to", path) == OK, "settings save to a file")
 	var b: Node = settings_script.new()
@@ -162,16 +169,20 @@ func _test_settings_round_trip() -> void:
 	_check(is_equal_approx(b.get(&"render_scale"), 0.75), "render scale survives")
 	_check(b.get(&"resolution") == Vector2i(1280, 720), "resolution survives")
 	_check(b.get(&"preset_id") == &"ultra" and b.get(&"vignette") == false, "preset + vignette survive")
+	_check(is_equal_approx(b.get(&"mouse_sensitivity"), 1.7) and b.get(&"invert_mouse_y") == true
+			and is_equal_approx(b.get(&"field_of_view"), 90.0) and is_equal_approx(b.get(&"camera_sway"), 0.25),
+			"first-person settings survive (mouse speed, invert, field of view, sway)")
 
 	# A broken file must never crash or poison the settings.
 	var junk := ConfigFile.new()
 	junk.set_value("display", "fps_cap", "lots")
 	junk.set_value("display", "render_scale", 99.0)
+	junk.set_value("gameplay", "field_of_view", 300.0)
 	junk.save(path)
 	var c: Node = settings_script.new()
 	c.call(&"load_from", path)
 	_check(c.get(&"fps_cap") == 0 or c.get(&"fps_cap") is int, "wrong-type values are ignored")
-	_check(c.get(&"render_scale") <= 1.0, "out-of-range values are clamped")
+	_check(c.get(&"render_scale") <= 1.0 and c.get(&"field_of_view") <= 100.0, "out-of-range values are clamped")
 	DirAccess.remove_absolute(path)
 	a.free()
 	b.free()
@@ -487,3 +498,162 @@ func _test_hold_and_recycler() -> void:
 	bus.disconnect(&"coins_changed", on_coins)
 	r.free()
 	gs.call(&"reset_progress", b)
+
+
+# -----------------------------------------------------------------------------
+# Phase 1.5: first person
+# -----------------------------------------------------------------------------
+
+func _test_look_math() -> void:
+	print("\n[look math]")
+	var worst: float = 0.0
+	for yaw_deg: float in [-170.0, -90.0, -24.0, 0.0, 20.0, 90.0, 179.0]:
+		for pitch_deg: float in [-80.0, -17.0, 0.0, 45.0]:
+			var dir: Vector3 = LookMath.direction(deg_to_rad(yaw_deg), deg_to_rad(pitch_deg))
+			var back: Vector2 = LookMath.angles_toward(dir)
+			worst = maxf(worst, absf(angle_difference(back.x, deg_to_rad(yaw_deg))))
+			worst = maxf(worst, absf(back.y - deg_to_rad(pitch_deg)))
+	_check(worst < 1e-4, "yaw/pitch -> direction -> yaw/pitch round trip (worst error %.6f rad)" % worst)
+	var tilt := Basis(Vector3.RIGHT, 0.12) * Basis(Vector3.BACK, -0.08)
+	var heading: float = LookMath.heading_of(Basis(Vector3.UP, 0.7) * tilt)
+	_check(absf(angle_difference(heading, 0.7)) < 0.02, "the boat's heading survives pitch and roll (%.3f)" % heading)
+	var b: Basis = LookMath.basis_facing(Vector3(0.3, -0.2, -1.0), Vector3.UP)
+	_check((-b.z).is_equal_approx(Vector3(0.3, -0.2, -1.0).normalized()) and b.is_conformal(),
+			"basis_facing points -Z along the given direction")
+	var straight_up: Basis = LookMath.basis_facing(Vector3.UP, Vector3.UP)
+	_check(straight_up.determinant() > 0.99, "basis_facing survives looking straight up")
+
+
+func _test_first_person_data() -> void:
+	print("\n[first person data]")
+	var fp := load("res://data/first_person.tres") as FirstPersonDef
+	var hd := load("res://data/hands.tres") as HandsDef
+	var boat := load("res://data/boats/leaky_dinghy.tres") as BoatDef
+	var tool := load("res://data/tools/bare_hands.tres") as ToolDef
+	_check(fp != null and hd != null and boat != null and tool != null, "first_person.tres + hands.tres load")
+	if fp == null or hd == null or boat == null or tool == null:
+		return
+	_check(fp.pitch_min < fp.pitch_default and fp.pitch_default < fp.pitch_max, "starting pitch is inside the limits")
+	_check(fp.eye_height > 0.8 and fp.near_clip > 0.0 and fp.near_clip < 0.1, "eye height and near clip make sense")
+	_check(absf(fp.stand_position.x) < boat.hull_half_width and absf(fp.stand_position.z) < boat.hull_half_length,
+			"you stand inside the boat")
+	var eye: Vector3 = fp.stand_position + Vector3(0.0, fp.eye_height, 0.0)
+	var hopper: Vector3 = boat.recycler_mount + RecyclerModels.RUSTY_HOPPER_TOP
+	_check(eye.distance_to(hopper) + fp.lean_distance < fp.interact_distance,
+			"the Recycler is within arm's length of your eyes (%.2f m)" % eye.distance_to(hopper))
+	_check(tool.reach > 1.5 and tool.reach < 4.0, "bare hands reach about arm's length (%.1f m)" % tool.reach)
+	_check(hd.reach_time > 0.0 and hd.close_time > 0.0 and hd.pull_time > 0.0 and hd.drop_move_time > 0.0
+			and hd.release_time > 0.0 and hd.return_time > 0.0 and hd.fall_short_time > 0.0, "every hand move takes time")
+	_check(hd.arm_length > 0.2 and hd.hand_scale > 0.5, "the arms have a size")
+
+
+func _test_first_person_play() -> void:
+	print("\n[first person play]")
+	var b := load("res://data/balance.tres") as BalanceDef
+	var look := load("res://data/trash_look.tres") as TrashLookDef
+	var feel := load("res://data/feel.tres") as FeelDef
+	var preset := load("res://data/quality_presets/high.tres") as QualityPreset
+	var fp := load("res://data/first_person.tres") as FirstPersonDef
+	var hd := load("res://data/hands.tres") as HandsDef
+	var boat_def := load("res://data/boats/leaky_dinghy.tres") as BoatDef
+	var tool := load("res://data/tools/bare_hands.tres") as ToolDef
+	if b == null or look == null or feel == null or preset == null or fp == null or hd == null or boat_def == null or tool == null:
+		_check(false, "first-person play data available")
+		return
+	var f := TrashField.new()
+	f.generate(b)
+	# At the start there is trash within reach of your feet, and none under the boat.
+	var feet := Vector2(fp.stand_position.x, fp.stand_position.z)
+	var reachable: int = 0
+	var under_boat: int = 0
+	var r_cells: int = ceili(tool.reach) + 2
+	for z: int in range(-r_cells, r_cells + 1):
+		for x: int in range(-r_cells, r_cells + 1):
+			var cell: Vector2i = f.world_to_cell(float(x), float(z))
+			if not f.in_bounds(cell):
+				continue
+			var ci: int = f.index_of(cell)
+			for s: int in TrashField.SLOTS:
+				if not f.is_slot_alive(ci, s):
+					continue
+				var p: Vector2 = f.slot_position(ci, s)
+				if p.distance_to(feet) <= tool.reach:
+					reachable += 1
+				if absf(p.x) < boat_def.hull_half_width and absf(p.y) < boat_def.hull_half_length:
+					under_boat += 1
+	_check(reachable >= 20, "plenty of trash within reach of your feet at the start (%d pieces)" % reachable)
+	_check(under_boat == 0, "no trash floats inside the boat's outline")
+
+	# The hands: grab -> carry -> drop, as a timeline.
+	var focus := Node3D.new()
+	get_root().add_child(focus)
+	var r := TrashRenderer.new()
+	get_root().add_child(r)
+	r.setup(f, look, feel, preset, focus)
+	var cam := Camera3D.new()
+	get_root().add_child(cam)
+	cam.global_transform = Transform3D(Basis(Vector3.RIGHT, deg_to_rad(-35.0)), Vector3(0.0, 1.3, 0.0))
+	var hands := DeckhandHands.new()
+	cam.add_child(hands)
+	hands.setup(hd, r)
+	var events: Array[StringName] = []
+	hands.touched.connect(func(_t: int, _w: Vector3) -> void: events.append(&"touched"))
+	hands.released.connect(func(_t: int, _p: float, _s: float, _sc: float, _w: Transform3D) -> void: events.append(&"released"))
+	hands.reach_started.connect(func(_w: Vector3) -> void: events.append(&"reach_started"))
+	hands.reach_ended.connect(func() -> void: events.append(&"reach_ended"))
+	_check(hands.is_idle() and hands.can_take(), "hands start idle and free")
+	var where := Vector3(0.4, 0.0, -1.8)
+	hands.start_grab(0, 0.0, 0.5, 1.0, where, Basis.IDENTITY)
+	_check(not hands.can_take() and hands.is_holding() and not hands.is_carrying(), "a grab starts with a reach")
+	var dt: float = 1.0 / 144.0
+	var reach_s: float = hd.reach_time + hd.reach_time_per_meter * 3.0
+	_step_hands(hands, reach_s + hd.close_time + hd.pull_time + 0.05, dt)
+	_check(hands.is_carrying(), "after reach + close + pull the piece is in your hands")
+	_check(events.has(&"reach_started") and events.count(&"touched") == 1 and events.has(&"reach_ended"),
+			"the reach leans in, splashes once, and straightens up")
+	var hopper := Vector3(0.0, 0.8, 0.6)
+	hands.start_drop(func() -> Vector3: return hopper)
+	_step_hands(hands, hd.drop_move_time + 0.02, dt)
+	_check(events.count(&"released") == 1, "dropping lets go of the piece once")
+	_step_hands(hands, hd.release_time + hd.return_time + 0.05, dt)
+	_check(hands.is_idle(), "the hands go back to rest after dropping")
+
+	# Clicking the Recycler while the hand is still on its way: it drops as soon as it can.
+	events.clear()
+	hands.start_grab(0, 0.0, 0.5, 1.0, where, Basis.IDENTITY)
+	_step_hands(hands, 0.05, dt)
+	hands.start_drop(func() -> Vector3: return hopper)
+	_step_hands(hands, reach_s + hd.close_time + hd.pull_time + hd.drop_move_time + 0.1, dt)
+	_check(events.count(&"released") == 1, "a drop asked for mid-grab happens right after the pull")
+	_step_hands(hands, hd.release_time + hd.return_time + 0.05, dt)
+
+	# Big pieces get hugged with both hands (and still drop).
+	var big_type: int = -1
+	for i: int in f.types.size():
+		if not f.types[i].is_small:
+			big_type = i
+			break
+	events.clear()
+	hands.start_grab(big_type, 0.0, 0.5, 1.0, where, Basis.IDENTITY)
+	_step_hands(hands, reach_s + hd.close_time + hd.pull_time + 0.05, dt)
+	_check(big_type >= 0 and hands.is_carrying(), "a big piece (%s) is carried too" % f.types[maxi(big_type, 0)].display_name)
+	hands.start_drop(func() -> Vector3: return hopper)
+	_step_hands(hands, hd.drop_move_time + hd.release_time + hd.return_time + 0.1, dt)
+	_check(events.count(&"released") == 1 and hands.is_idle(), "a big piece drops and the hands rest again")
+
+	# "Too far": the arm swipes, falls short and comes back empty.
+	events.clear()
+	hands.fall_short(Vector3(0.0, 0.0, -9.0), tool.reach + hd.fall_short_extra)
+	_check(not hands.is_idle() and not hands.is_holding(), "a too-far swipe holds nothing")
+	_step_hands(hands, hd.fall_short_time + 0.05, dt)
+	_check(hands.is_idle() and not events.has(&"touched") and not events.has(&"released"),
+			"after the swipe the hands rest again, no splash, no drop")
+	cam.queue_free()
+	r.queue_free()
+	focus.queue_free()
+
+
+func _step_hands(hands: DeckhandHands, seconds: float, dt: float) -> void:
+	var steps: int = ceili(seconds / dt)
+	for _i: int in steps:
+		hands.advance(dt)

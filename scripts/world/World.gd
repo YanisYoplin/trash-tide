@@ -1,6 +1,6 @@
 class_name World
 extends Node3D
-## The 3D world: environment, sun, sky, ocean, boat and camera.
+## The 3D world: environment, sun, sky, ocean, boat and cameras.
 ##
 ## World also owns the shared ocean clock. Every physics tick it advances
 ## WaveMath.sim_time; every rendered frame it hands the GPU the wave phases
@@ -20,6 +20,9 @@ const CLOUD_PATTERN_PERIOD: float = 256.0
 @export var trash_look: TrashLookDef
 @export var starting_tool: ToolDef
 @export var starting_recycler: RecyclerDef
+## Phase 1.5: standing on deck in first person, and your two hands.
+@export var first_person_def: FirstPersonDef
+@export var hands_def: HandsDef
 
 @onready var _world_env: WorldEnvironment = $WorldEnvironment
 @onready var _sun: DirectionalLight3D = $Sun
@@ -36,6 +39,9 @@ var hold_pile: HoldPile
 var hud: HUD
 var juice: Juice
 var player_control: PlayerControl
+## Your eyes on deck (first person) and the hands you see in front of you.
+var view: FirstPersonCamera
+var hands: DeckhandHands
 
 var _environment: Environment
 var _last_tick_dt: float = 1.0 / 60.0
@@ -180,6 +186,10 @@ func _setup_cleanup() -> void:
 		starting_tool = ToolDef.new()
 	if starting_recycler == null:
 		starting_recycler = RecyclerDef.new()
+	if first_person_def == null:
+		first_person_def = FirstPersonDef.new()
+	if hands_def == null:
+		hands_def = HandsDef.new()
 	var t0: int = Time.get_ticks_msec()
 	field = TrashField.new()
 	field.generate(balance)
@@ -207,14 +217,35 @@ func _setup_cleanup() -> void:
 	juice = Juice.new()
 	juice.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(juice)
-	juice.setup(feel, trash_renderer, hold_pile, recycler, hud, _camera_rig)
+	juice.setup(feel, trash_renderer, hold_pile, recycler, hud)
+	# First person: your eyes ride the boat, your hands hang in front of them.
+	view = FirstPersonCamera.new()
+	add_child(view)
+	view.setup(first_person_def, _boat)
+	hands = DeckhandHands.new()
+	hands.process_mode = Node.PROCESS_MODE_PAUSABLE
+	view.camera.add_child(hands)
+	hands.setup(hands_def, trash_renderer)
+	view.hands = hands
 	player_control = PlayerControl.new()
 	player_control.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(player_control)
 	player_control.setup(field, trash_renderer, _boat, recycler, hold_pile, juice, _ocean,
-			_camera_rig, feel, Hands.new(starting_tool))
+			_camera_rig, view, hands, feel, Hands.new(starting_tool))
+	hud.track_recycler(recycler)
+	set_first_person(true)
 	print("Trash Tide: %s pieces of trash ready in %d ms." % [
 			Economy.group_digits(field.total_trash), Time.get_ticks_msec() - t0])
+
+
+## Switches between first person (standing on deck, hands out) and the
+## third-person overview camera. (A player-facing toggle comes with sailing.)
+func set_first_person(on: bool) -> void:
+	view.set_active(on)
+	_camera_rig.set_active(not on)
+	hands.visible = on
+	player_control.first_person = on
+	hud.set_first_person(on)
 
 
 func _push_static_globals() -> void:

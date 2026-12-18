@@ -104,6 +104,9 @@ func _initialize() -> void:
 	_save(RecyclerDef.new(), "res://data/recyclers/rusty_compactor.tres")
 	_save(FeelDef.new(), "res://data/feel.tres")
 	_save(TrashLookDef.new(), "res://data/trash_look.tres")
+	# Phase 1.5: first person.
+	_save(FirstPersonDef.new(), "res://data/first_person.tres")
+	_save(HandsDef.new(), "res://data/hands.tres")
 	quit()
 
 

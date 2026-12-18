@@ -35,6 +35,8 @@ global uniform vec4 trash_field;
 global uniform vec4 trash_near;
 // Reach circle: x = radius (m), y = visibility 0..1, z = "too far!" warning flash 0..1.
 global uniform vec4 reach_ring;
+// Center of the reach circle (world xz): your feet on deck.
+global uniform vec2 reach_center;
 
 group_uniforms water;
 uniform vec3 color_near : source_color = vec3(0.18, 0.45, 0.88);
@@ -371,12 +373,12 @@ float ripple_rings(vec2 p, float px) {
 	return v;
 }
 
-// Dashed circle around the boat: how far you can reach.
+// Dashed circle around you: how far you can reach.
 float reach_mark(vec2 p, float px) {
 	if (reach_ring.y <= 0.001 || boat_pose.w < 0.5) {
 		return 0.0;
 	}
-	vec2 rel = p - boat_pose.xy;
+	vec2 rel = p - reach_center;
 	float r = length(rel);
 	float w = 0.045 + 0.02 * reach_ring.z;
 	float ring = 1.0 - smoothstep(w - px, w + px, abs(r - reach_ring.x));

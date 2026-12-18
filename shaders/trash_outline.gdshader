@@ -19,6 +19,8 @@ global uniform vec3 outline_color;
 // x = thickness in pixels, y = distance (m) with full thickness, z = min scale far away.
 global uniform vec4 outline_params;
 uniform float thickness_scale = 1.0;
+// First-person hands ("view model"): squeeze depth toward the camera (0 = normal).
+uniform float view_model_depth : hint_range(0.0, 0.99) = 0.0;
 uniform vec3 hover_color : source_color = vec3(1.0, 0.85, 0.23);
 // Outline thickness multiplier while hovered.
 uniform float hover_thickness = 2.2;
@@ -57,6 +59,7 @@ void vertex() {
 		float dist_scale = clamp(outline_params.y / dist, outline_params.z, 1.0);
 		float px = outline_params.x * thickness_scale * dist_scale * (1.0 + v_hover * (hover_thickness - 1.0)) * fade;
 		clip.xy += screen_n * px * 2.0 / VIEWPORT_SIZE * clip.w;
+		clip.z = mix(clip.z, clip.w, view_model_depth);
 		POSITION = clip;
 	}
 }
