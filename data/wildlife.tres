@@ -1,0 +1,6 @@
+[gd_resource type="Resource" script_class="WildlifeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/WildlifeDef.gd" id="1_0bpex"]
+
+[resource]
+script = ExtResource("1_0bpex")

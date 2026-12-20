@@ -16,17 +16,11 @@ signal finished()
 
 const PUFF_COLOR := Color(0.98, 0.97, 0.94)
 const PUFF_SHADE := Color(0.86, 0.88, 0.95)
-const CONFETTI_COLORS: Array[Color] = [
-	Color("ff5a3c"), Color("ffd23f"), Color("2fa79a"), Color("4f86c6"), Color("ff3cac"), Color("6cc04a"),
-]
 const SWAP_AT: float = 0.15
 const CONFETTI_AT: float = 0.25
 const BANNER_AT: float = 0.3
 const PUFF_LIFE: float = 0.9
 const PUFF_RISE: float = 1.4
-const CONFETTI_FALL: float = 1.6
-const CONFETTI_SIZE := Vector2(0.14, 0.09)
-const GRAVITY: float = 3.2
 const ZERO_XFORM := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3.ZERO)
 const INK := Color("2b1a0e")
 
@@ -34,15 +28,11 @@ var feel: FeelDef
 var boat: Boat
 var _camera: Camera3D
 var _puffs: MultiMeshInstance3D
-var _confetti: MultiMeshInstance3D
+var _confetti: ConfettiBurst
 var _puff_pos := PackedVector3Array()
 var _puff_vel := PackedVector3Array()
 var _puff_size := PackedFloat32Array()
 var _puff_age := PackedFloat32Array()
-var _bits_pos := PackedVector3Array()
-var _bits_vel := PackedVector3Array()
-var _bits_spin := PackedVector3Array()
-var _bits_rot := PackedVector3Array()
 var _rng := RandomNumberGenerator.new()
 var _banner: CanvasLayer
 var _title: Label
@@ -68,7 +58,10 @@ func setup(game_feel: FeelDef, the_boat: Boat) -> void:
 	_camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_camera)
 	_build_puffs()
-	_build_confetti()
+	_confetti = ConfettiBurst.new()
+	_confetti.name = "ShowConfetti"
+	add_child(_confetti)
+	_confetti.setup(feel.show_confetti)
 	_build_banner()
 
 
@@ -113,12 +106,11 @@ func skip() -> void:
 	_puff_age.fill(INF)
 	for k: int in _puff_age.size():
 		_puffs.multimesh.set_instance_transform(k, ZERO_XFORM)
-	_confetti.visible = false
+	_confetti.stop()
 
 
 func _process(delta: float) -> void:
 	_update_puffs(delta)
-	_update_confetti(delta)
 	if _t < 0.0:
 		return
 	_t += delta
@@ -245,80 +237,11 @@ func _update_puffs(delta: float) -> void:
 # Confetti: little paper flakes that tumble down around the boat
 # =============================================================================
 
-func _build_confetti() -> void:
-	var n: int = maxi(feel.show_confetti, 1)
-	var quad := QuadMesh.new()
-	quad.size = CONFETTI_SIZE
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.vertex_color_use_as_albedo = true
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	quad.material = mat
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = quad
-	mm.instance_count = n
-	for k: int in n:
-		mm.set_instance_transform(k, ZERO_XFORM)
-		mm.set_instance_color(k, CONFETTI_COLORS[k % CONFETTI_COLORS.size()])
-	mm.custom_aabb = AABB(Vector3(-1e5, -100.0, -1e5), Vector3(2e5, 200.0, 2e5))
-	_confetti = MultiMeshInstance3D.new()
-	_confetti.name = "ShowConfetti"
-	_confetti.multimesh = mm
-	_confetti.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_confetti.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	_confetti.visible = false
-	add_child(_confetti)
-	_bits_pos.resize(n)
-	_bits_vel.resize(n)
-	_bits_spin.resize(n)
-	_bits_rot.resize(n)
-
-
 func _throw_confetti() -> void:
 	var d: BoatDef = _next if _next != null else boat.boat_def
 	var spread: float = d.waterline_half_length * 1.3
 	var top: Vector3 = boat.global_position + Vector3(0.0, 3.0 * maxf(d.camera_zoom, 1.0), 0.0)
-	for k: int in _bits_pos.size():
-		_bits_pos[k] = top + Vector3(_rng.randf_range(-0.4, 0.4), _rng.randf_range(-0.3, 0.3), _rng.randf_range(-0.4, 0.4))
-		var dir := Vector3(_rng.randf_range(-1.0, 1.0), _rng.randf_range(0.4, 1.4), _rng.randf_range(-1.0, 1.0))
-		_bits_vel[k] = dir * spread * _rng.randf_range(0.7, 1.3)
-		_bits_spin[k] = Vector3(_rng.randf_range(-9.0, 9.0), _rng.randf_range(-6.0, 6.0), _rng.randf_range(-9.0, 9.0))
-		_bits_rot[k] = Vector3(_rng.randf() * TAU, _rng.randf() * TAU, _rng.randf() * TAU)
-	_confetti.visible = true
-
-
-func _update_confetti(delta: float) -> void:
-	if not _confetti.visible:
-		return
-	var mm: MultiMesh = _confetti.multimesh
-	var lowest: float = INF
-	var sea: float = boat.global_position.y - 0.3
-	for k: int in _bits_pos.size():
-		var v: Vector3 = _bits_vel[k]
-		# Paper: falls, but air drag quickly slows it to a gentle flutter.
-		v.y -= GRAVITY * delta
-		v *= exp(-2.2 * delta)
-		_bits_vel[k] = v
-		var p: Vector3 = _bits_pos[k] + v * delta
-		p.x += sin(_bits_rot[k].y * 2.0) * 0.6 * delta
-		_bits_pos[k] = p
-		_bits_rot[k] += _bits_spin[k] * delta
-		lowest = minf(lowest, p.y)
-		if p.y < sea:
-			mm.set_instance_transform(k, ZERO_XFORM)
-			continue
-		mm.set_instance_transform(k, Transform3D(Basis.from_euler(_bits_rot[k]), p))
-	if lowest < sea and not is_playing() and _all_landed(sea):
-		_confetti.visible = false
-
-
-func _all_landed(sea: float) -> bool:
-	for k: int in _bits_pos.size():
-		if _bits_pos[k].y >= sea:
-			return false
-	return true
+	_confetti.throw(top, spread, boat.global_position.y - 0.3)
 
 
 # =============================================================================

@@ -22,11 +22,12 @@ const HULL_CLEAR_MARGIN: float = 0.35
 
 ## The footprint (boat space X/Z), pulled in by `BoatDef.footprint_inset`.
 ## The outline matches the foam ring the ocean shader draws around the hull:
-## an oval that pinches in toward the pointy bow.
-static func footprint(d: BoatDef) -> PackedVector2Array:
+## an oval that pinches in toward the pointy bow. `size` shrinks it (Narrow
+## Keel on the sea chart: a slimmer hull slips through tighter gaps).
+static func footprint(d: BoatDef, size: float = 1.0) -> PackedVector2Array:
 	var pts := PackedVector2Array()
-	var hw: float = maxf(d.waterline_half_width - d.footprint_inset, 0.05)
-	var hl: float = maxf(d.waterline_half_length - d.footprint_inset, 0.05)
+	var hw: float = maxf((d.waterline_half_width - d.footprint_inset) * size, 0.05)
+	var hl: float = maxf((d.waterline_half_length - d.footprint_inset) * size, 0.05)
 	for i: int in OUTLINE_POINTS:
 		var a: float = TAU * float(i) / float(OUTLINE_POINTS)
 		var ex: float = hw * cos(a)

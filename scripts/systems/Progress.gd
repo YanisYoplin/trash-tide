@@ -17,6 +17,10 @@ extends RefCounted
 ##   belt_speed      Conveyor: pieces per second it carries
 ##   sail_speed      Boat: x top speed
 ##   (tool sizes)    named by each tool's ToolDef.size_stat, e.g. net_size
+##   duck_chance     Lucky Duck: chance a grabbed piece hides a golden duck
+##
+## The skill tree (Phase 4) changes stats too, on top of the shop: see
+## set_skill_mods(). Its own stats are listed with the constants below.
 
 const HOLD_CAPACITY := &"hold_capacity"
 const REACH_BONUS := &"reach_bonus"
@@ -27,6 +31,25 @@ const HOPPER_BONUS := &"hopper_bonus"
 const CONVEYOR := &"conveyor"
 const BELT_SPEED := &"belt_speed"
 const SAIL_SPEED := &"sail_speed"
+const DUCK_CHANCE := &"duck_chance"
+# Skill tree stats (Phase 4).
+const AREA_MULT := &"area_mult" ## x radius of nets, claws, magnets, hoses
+const PIECES_MULT := &"pieces_mult" ## x pieces one area swing can take
+const CRIT_CHANCE := &"crit_chance" ## chance (0..1) a grab is a CRIT
+const CRIT_BONUS := &"crit_bonus" ## + to the CRIT multiplier
+const COMBO_WINDOW := &"combo_window" ## seconds the combo lasts
+const COMBO_MAX := &"combo_max" ## highest combo multiplier
+const BONUS_COIN_CHANCE := &"bonus_coin_chance" ## Coin Fountain
+const TURN_MULT := &"turn_mult" ## x boat turning
+const HULL_SCALE := &"hull_scale" ## x hull size for trash collisions
+const PERK_NET_MAGNET := &"perk_net_magnet"
+const PERK_WHIRLPOOL := &"perk_whirlpool"
+const PERK_GRINDER := &"perk_grinder"
+const PERK_NITRO := &"perk_nitro"
+const PERK_RAM := &"perk_ram"
+const PERK_TRADE_WINDS := &"perk_trade_winds"
+const PERK_STICKY := &"perk_sticky"
+const PERK_AUTOCRANE := &"perk_autocrane"
 
 ## Buy-amount buttons in the shop: x1, x10 and "as many as I can afford".
 const BUY_MAX: int = -1
@@ -44,6 +67,9 @@ var active_slot: int = 0
 var boat: BoatDef
 
 var _stats: Dictionary[StringName, float] = {}
+## Skill tree effects: stat -> amount added / factor multiplied (Phase 4).
+var _skill_add: Dictionary[StringName, float] = {}
+var _skill_mul: Dictionary[StringName, float] = {}
 
 
 func _init(shop_def: ShopDef) -> void:
@@ -74,8 +100,26 @@ func level(upgrade_id: StringName) -> int:
 
 
 ## A stat's current value, or `fallback` if nothing you've bought sets it.
+## Skill tree stops then add to it and multiply it:
+##   (shop value + skill adds) x skill multipliers
 func stat(stat_name: StringName, fallback: float) -> float:
-	return _stats.get(stat_name, fallback)
+	var v: float = _stats.get(stat_name, fallback)
+	if _skill_add.has(stat_name):
+		v += _skill_add[stat_name]
+	if _skill_mul.has(stat_name):
+		v *= _skill_mul[stat_name]
+	return v
+
+
+## True when a skill-tree trick (a perk_... stat) is switched on.
+func perk(stat_name: StringName) -> bool:
+	return stat(stat_name, 0.0) >= 0.5
+
+
+## The skill tree's effects (see SkillTree.collect_mods). Keeps references.
+func set_skill_mods(add: Dictionary[StringName, float], mul: Dictionary[StringName, float]) -> void:
+	_skill_add = add
+	_skill_mul = mul
 
 
 func boat_tier() -> int:
@@ -86,6 +130,22 @@ func boat_tier() -> int:
 func active_tool() -> ToolDef:
 	var t: ToolDef = slots[active_slot] if active_slot < slots.size() else null
 	return t if t != null else owned_tools[0]
+
+
+## Do you own a tool of this kind (&"net", &"crane", &"drones"...)?
+func owns_tool_kind(kind: StringName) -> bool:
+	for t: ToolDef in owned_tools:
+		if t.kind == kind:
+			return true
+	return false
+
+
+## Your tool of this kind (null if you don't own one).
+func tool_of_kind(kind: StringName) -> ToolDef:
+	for t: ToolDef in owned_tools:
+		if t.kind == kind:
+			return t
+	return null
 
 
 func owns_tool(tool_id: StringName) -> bool:

@@ -35,6 +35,14 @@ extends Node
 ##   --tools            use every owned tool for real, first person (net, magnet, crane,
 ##                      vacuum...), then let the conveyor work; saves tool_NN_*.png and
 ##                      prints what each one took (combine with --buy=...)
+##   --eco=N            start with N Eco Points (Phase 4)
+##   --skills=all|ID,.. get sea-chart stops for free first
+##   --clean=PCT        clean the PCT% of the trash nearest the boat first
+##   --skill-tree       open the sea chart before the screenshots
+##   --milestone=N      play milestone number N (0 = 0.1%) and save milestone_NN.png
+##   --wildlife         clean a big bay, bring every animal, photograph each one
+##   --deckhand         photograph the Deckhand doing every move
+##   --perks            set off the sea chart's tricks one by one and photograph them
 ## The game quits by itself when done. Dev runs never grab the mouse.
 
 const WARMUP_FRAMES: int = 150
@@ -59,6 +67,14 @@ var _show_shop: bool = false
 var _shop_tab: int = 0
 var _showcase: bool = false
 var _tools: bool = false
+var _eco: int = 0
+var _skills: PackedStringArray = []
+var _clean: float = 0.0
+var _show_chart: bool = false
+var _milestone: int = -1
+var _wildlife: bool = false
+var _deckhand: bool = false
+var _perks: bool = false
 var _auto_index: int = 0
 var _world: World
 
@@ -119,6 +135,22 @@ func _parse_args() -> void:
 			_showcase = true
 		elif arg == "--tools":
 			_tools = true
+		elif arg.begins_with("--eco="):
+			_eco = arg.trim_prefix("--eco=").to_int()
+		elif arg.begins_with("--skills="):
+			_skills = arg.trim_prefix("--skills=").split(",", false)
+		elif arg.begins_with("--clean="):
+			_clean = arg.trim_prefix("--clean=").to_float()
+		elif arg == "--skill-tree":
+			_show_chart = true
+		elif arg.begins_with("--milestone="):
+			_milestone = arg.trim_prefix("--milestone=").to_int()
+		elif arg == "--wildlife":
+			_wildlife = true
+		elif arg == "--deckhand":
+			_deckhand = true
+		elif arg == "--perks":
+			_perks = true
 		elif arg.begins_with("--tweak="):
 			tweaks.append(arg.trim_prefix("--tweak="))
 	_apply_tweaks(tweaks)
@@ -168,6 +200,15 @@ func _run() -> void:
 	await _apply_buys()
 	if _coins > 0.0:
 		GameState.add_coins(_coins)
+	if _eco > 0:
+		GameState.add_eco_points(_eco)
+	for n: SkillNodeDef in GameState.skills.def.nodes:
+		if _skills.has("all") or _skills.has(String(n.id)):
+			GameState.grant_skill(n)
+	if _clean > 0.0:
+		await _clean_to(_clean)
+	if _show_chart:
+		_world.skill_screen.open()
 	if _showcase and _out_dir != "":
 		await _run_showcase()
 	if _show_shop:
@@ -197,6 +238,14 @@ func _run() -> void:
 			await _run_autoplay()
 	if _tools and _out_dir != "":
 		await _run_tools()
+	if _milestone >= 0 and _out_dir != "":
+		await _run_milestone()
+	if _wildlife and _out_dir != "":
+		await _run_wildlife()
+	if _deckhand and _out_dir != "":
+		await _run_deckhand()
+	if _perks and _out_dir != "":
+		await _run_perks()
 	if _sail and _out_dir != "":
 		await _run_sail()
 	if _bench_seconds > 0.0:
@@ -285,6 +334,169 @@ func _nearest_metal(max_dist: float) -> Vector2i:
 	var hull_r: float = _world.player_control.boat.boat_def.waterline_half_width
 	f.gather_capsule(seg, hull_r + max_dist, 1, f.metal_mask(), found)
 	return found[0] if not found.is_empty() else Vector2i(-1, -1)
+
+
+# =============================================================================
+# Phase 4: milestones, wildlife, the Deckhand, the sea chart's tricks
+# =============================================================================
+
+## --clean: removes the nearest trash until `percent` of it is gone, and skips
+## the banners that would pile up.
+func _clean_to(percent: float) -> void:
+	var f: TrashField = _world.field
+	var here: Vector3 = (_world.get_node(^"Boat") as Boat).global_position
+	var want: int = int(ceil(float(f.total_trash) * percent / 100.0)) - f.removed
+	if want > 0:
+		f.clear_nearest(Vector2(here.x, here.z), want, 1000.0)
+	_world.hud.refresh_progress()
+	await _frames(3)
+	_world.milestone_show.skip_all()
+	print("[DevCapture] cleaned to %.2f%%, %d Eco Points, %d milestones passed" % [
+			GameState.percent_cleaned, GameState.eco_points, GameState.milestones.reached])
+
+
+## --milestone=N: the banner, a few frames saved (real seconds after it starts).
+func _run_milestone() -> void:
+	_world.preview_milestone(_milestone)
+	while not _world.milestone_show.is_playing():
+		await get_tree().process_frame
+	var marks: Array[float] = [0.08, 0.3, 0.75, 1.6, 2.8]
+	var started: int = Time.get_ticks_msec()
+	for i: int in marks.size():
+		while float(Time.get_ticks_msec() - started) / 1000.0 < marks[i]:
+			await get_tree().process_frame
+		_save("milestone_%02d.png" % i)
+		if i == 0:
+			print("[DevCapture] milestone: time scale during the slam = %.2f" % Engine.time_scale)
+	while _world.milestone_show.is_playing():
+		await get_tree().process_frame
+	print("[DevCapture] milestone: time scale afterwards = %.2f" % Engine.time_scale)
+
+
+## A free camera for close-ups. Returns it already switched on.
+func _closeup_camera() -> Camera3D:
+	var cam := Camera3D.new()
+	cam.fov = 45.0
+	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_world.add_child(cam)
+	cam.make_current()
+	return cam
+
+
+## --wildlife: every animal in a clean bay, each photographed close by.
+func _run_wildlife() -> void:
+	var w: World = _world
+	w.field.clear_nearest(Vector2.ZERO, 1 << 30, 60.0)
+	w.hud.refresh_progress()
+	w.set_first_person(false)
+	await _frames(3)
+	w.milestone_show.skip_all()
+	for r: StringName in [&"fish", &"gulls", &"turtles", &"dolphins", &"orcas", &"whale"]:
+		w.wildlife.preview(r)
+		w.wildlife.welcome(r)
+	w.hud.visible = false
+	var cam: Camera3D = _closeup_camera()
+	var dist: Dictionary[StringName, float] = {&"fish": 3.5, &"gulls": 4.5, &"turtles": 3.0,
+			&"dolphins": 9.0, &"orcas": 11.0, &"whale": 22.0}
+	for r: StringName in dist:
+		if r == &"whale":
+			w.wildlife.breach_now()
+		for shot: int in 4:
+			var end: int = Time.get_ticks_msec() + (700 if r == &"whale" else 450)
+			while Time.get_ticks_msec() < end:
+				var p: Vector3 = w.wildlife.where_is(r)
+				if p != Vector3.INF:
+					cam.global_position = p + Vector3(0.55, 0.42, 0.72).normalized() * dist[r]
+					cam.look_at(p + Vector3.UP * (2.0 if r == &"whale" else 0.1))
+				await get_tree().process_frame
+			_save("life_%s_%d.png" % [r, shot])
+		print("[DevCapture] wildlife: %s at %s" % [r, w.wildlife.where_is(r)])
+	cam.queue_free()
+	_view(Vector3(25.0, 22.0, 16.0))
+	await _seconds(1.0)
+	_save("life_zoo.png")
+	w.hud.visible = true
+
+
+## --deckhand: every move, from in front and behind.
+func _run_deckhand() -> void:
+	var w: World = _world
+	w.set_first_person(false)
+	w.hud.visible = false
+	var boat := w.get_node(^"Boat") as Boat
+	var cam: Camera3D = _closeup_camera()
+	var moves: Array[Deckhand.Move] = [Deckhand.Move.IDLE, Deckhand.Move.REACH, Deckhand.Move.TOSS, Deckhand.Move.WIPE,
+			Deckhand.Move.CHEER, Deckhand.Move.FLINCH, Deckhand.Move.PANIC, Deckhand.Move.DANCE]
+	var names: PackedStringArray = ["idle", "reach", "toss", "wipe", "cheer", "flinch", "panic", "dance"]
+	for i: int in moves.size():
+		if moves[i] == Deckhand.Move.REACH:
+			w.deckhand.reach_for(boat.global_transform * Vector3(-2.4, 0.0, -0.6))
+		else:
+			w.deckhand.play(moves[i])
+		for shot: int in 2:
+			var end: int = Time.get_ticks_msec() + (220 if moves[i] == Deckhand.Move.REACH else 420)
+			while Time.get_ticks_msec() < end:
+				var bt: Transform3D = boat.get_global_transform_interpolated()
+				var at: Vector3 = bt * (boat.boat_def.stand_position + Vector3(0.0, 0.62, 0.0))
+				cam.global_position = bt * (boat.boat_def.stand_position + Vector3(-1.3, 1.25, 2.2))
+				cam.look_at(at)
+				await get_tree().process_frame
+			_save("hand_%02d_%s_%d.png" % [i, names[i], shot])
+	cam.queue_free()
+	_view(Vector3(150.0, 18.0, 5.0))
+	w.deckhand.play(Deckhand.Move.IDLE)
+	await _seconds(0.8)
+	_save("hand_front.png")
+	_view(Vector3(20.0, 30.0, 8.0))
+	await _seconds(0.8)
+	_save("hand_chase.png")
+	w.hud.visible = true
+
+
+## --perks: sets off the sea chart's tricks (combine with --skills=all and --buy=...).
+func _run_perks() -> void:
+	var w: World = _world
+	var boat := w.get_node(^"Boat") as Boat
+	_view(Vector3(w.first_person_def.yaw_default, -24.0, -1.0))
+	await _seconds(0.3)
+	var before: int = w.field.removed
+	w.perks.open_whirlpool()
+	_view(Vector3(40.0, 48.0, 13.0))
+	for i: int in 4:
+		await _seconds(0.5)
+		_save("perk_whirl_%d.png" % i)
+	await _seconds(1.6)
+	print("[DevCapture] perks: whirlpool swallowed %d pieces" % (w.field.removed - before))
+	# Nitro down a clean lane that ends in trash: gust, then ram scoop.
+	w.field.clear_nearest(Vector2(0.0, -8.0), 1 << 30, 9.0)
+	w.hud.refresh_progress()
+	boat.read_input = false
+	boat.throttle = 1.0
+	_view(Vector3(w.first_person_def.yaw_default, -10.0, -1.0))
+	await _seconds(1.0)
+	var cruise: float = boat.forward_speed()
+	await _tap(&"dash")
+	await _seconds(0.5)
+	_save("perk_nitro.png")
+	print("[DevCapture] perks: cruising %.2f m/s, nitro %.2f m/s" % [cruise, boat.forward_speed()])
+	before = w.field.removed
+	var bumps: int = boat.bumps
+	var end: int = Time.get_ticks_msec() + 9000
+	while boat.bumps == bumps and Time.get_ticks_msec() < end:
+		await get_tree().process_frame
+	await _seconds(0.25)
+	_save("perk_ram.png")
+	await _seconds(1.5)
+	print("[DevCapture] perks: ram scoop + sticky hull took %d pieces in %d bumps" % [
+			w.field.removed - before, boat.bumps - bumps])
+	boat.throttle = 0.0
+	if w.crane != null:
+		before = w.field.removed
+		_view(Vector3(40.0, 35.0, 12.0))
+		await _seconds(6.0)
+		_save("perk_autocrane.png")
+		print("[DevCapture] perks: crane autopilot took %d pieces in 6 s" % (w.field.removed - before))
+	boat.read_input = true
 
 
 ## --showcase: the NEW BOAT! show for the next boat, a few frames saved.

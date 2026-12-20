@@ -5,8 +5,8 @@ extends Node
 ##   BOOT -> TITLE -> PLAYING <-> (SHOP | SKILL_TREE | SETTINGS | PAUSED)
 ##        -> WIN_SEQUENCE -> POST_GAME
 ## Coins and the hold arrived in Phase 1; the shop, tools and combos in
-## Phase 3 (`progress`, `combo`). Eco points and the rest of the stats join
-## with the phases that need them. (Saving comes in Phase 9.)
+## Phase 3 (`progress`, `combo`); Eco Points, the skill tree and the %
+## milestones in Phase 4 (`skills`, `milestones`). (Saving comes in Phase 9.)
 
 ## CINEMATIC = a short show (the NEW BOAT! orbit) that takes over the camera.
 enum State { BOOT, TITLE, PLAYING, SHOP, SKILL_TREE, SETTINGS, PAUSED, WIN_SEQUENCE, POST_GAME, CINEMATIC }
@@ -34,7 +34,7 @@ var progress: Progress
 var combo: Combo
 ## The game's global pace (balance.tres): 2 = everything costs half.
 var pace: float = 1.0
-## How much of the ocean is cleaned, 0..100 (kept up to date by the HUD).
+## How much of the ocean is cleaned, 0..100 (World keeps it up to date).
 var percent_cleaned: float = 0.0
 ## When (play-time seconds) each pacing milestone happened: upgrade ids the
 ## first time you buy them, plus "first_sail". The F1 overlay compares these
@@ -42,6 +42,26 @@ var percent_cleaned: float = 0.0
 var milestone_times: Dictionary[StringName, float] = {}
 ## Starting hold size (before upgrades).
 var _base_hold: int = 1
+
+## Eco Points: the skill tree's currency (from % milestones and golden ducks).
+var eco_points: int = 0
+var lifetime_eco_points: int = 0
+## The sea-chart skill tree: which stops you own (Phase 4).
+var skills: SkillTree
+## Which % milestones you've passed (Phase 4).
+var milestones: Milestones
+## Parts of the game that later phases switch on (&"saves", &"streamer").
+## Skill stops that need them stay closed until then.
+var features: Dictionary[StringName, bool] = {}
+var _skill_add: Dictionary[StringName, float] = {}
+var _skill_mul: Dictionary[StringName, float] = {}
+var _new_milestones := PackedInt32Array()
+var _combo_window: float = 3.0
+var _combo_max: float = 3.0
+
+
+func _ready() -> void:
+	EventBus.jackpot_found.connect(_on_jackpot_found)
 
 
 func set_state(next: State) -> void:
@@ -66,10 +86,19 @@ func _process(delta: float) -> void:
 
 
 ## Starts a fresh run (called when the world is built). `shop` = what's for
-## sale (null = an empty shop, for tests).
-func reset_progress(balance: BalanceDef, shop: ShopDef = null) -> void:
+## sale, `tree` = the skill tree, `milestone_def` = the % milestones (null =
+## empty ones, for tests).
+func reset_progress(balance: BalanceDef, shop: ShopDef = null, tree: SkillTreeDef = null,
+		milestone_def: MilestonesDef = null) -> void:
 	progress = Progress.new(shop if shop != null else ShopDef.new())
 	combo = Combo.new(balance)
+	_combo_window = balance.combo_window
+	_combo_max = balance.combo_max
+	skills = SkillTree.new(tree)
+	milestones = Milestones.new(milestone_def)
+	eco_points = 0
+	lifetime_eco_points = 0
+	_apply_skills()
 	pace = balance.global_pace
 	percent_cleaned = 0.0
 	_base_hold = maxi(balance.starting_hold_capacity, 1)
@@ -82,6 +111,7 @@ func reset_progress(balance: BalanceDef, shop: ShopDef = null) -> void:
 	milestone_times.clear()
 	hold_capacity = _hold_from_upgrades()
 	EventBus.coins_changed.emit(coins, 0.0)
+	EventBus.eco_points_changed.emit(eco_points, 0)
 	EventBus.hold_changed.emit(hold.size(), hold_capacity)
 
 
@@ -201,6 +231,89 @@ func equip_tool(tool: ToolDef, slot: int) -> void:
 	progress.equip(tool, slot)
 	EventBus.hotbar_changed.emit()
 	EventBus.tool_changed.emit(progress.active_tool(), progress.active_slot)
+
+
+# --- Eco Points, the skill tree, milestones (Phase 4) -----------------------------
+
+func add_eco_points(amount: int) -> void:
+	if amount == 0:
+		return
+	eco_points = maxi(eco_points + amount, 0)
+	if amount > 0:
+		lifetime_eco_points += amount
+	EventBus.eco_points_changed.emit(eco_points, amount)
+
+
+## Does the game have this part yet? Skill stops that need it stay closed.
+func has_feature(feature: StringName) -> bool:
+	if progress == null:
+		return false
+	match feature:
+		&"net", &"crane", &"drones":
+			return progress.owns_tool_kind(feature)
+		&"conveyor":
+			return progress.stat(Progress.CONVEYOR, 0.0) >= 1.0
+	return features.get(feature, false)
+
+
+## Buys a sea-chart stop with Eco Points. False if you can't (yet).
+func buy_skill(n: SkillNodeDef) -> bool:
+	if skills == null or not skills.can_buy(n, eco_points, has_feature):
+		return false
+	add_eco_points(-n.cost)
+	skills.buy(n)
+	EventBus.skill_purchased.emit(n)
+	_apply_skills()
+	return true
+
+
+## Gives a stop for free (the F3 cheat panel, tests). Skips the checks.
+func grant_skill(n: SkillNodeDef) -> void:
+	if skills == null or skills.is_owned(n.id):
+		return
+	skills.buy(n)
+	EventBus.skill_purchased.emit(n)
+	_apply_skills()
+
+
+## How many stops you could buy right now (the HUD's "press K" nudge).
+func affordable_skills() -> int:
+	return skills.affordable(eco_points, has_feature) if skills != null else 0
+
+
+## The ocean is now `percent` clean (0..100). Hands out every milestone you
+## just passed: Eco Points now, the show via EventBus.milestone_reached.
+func set_percent(percent: float) -> void:
+	percent_cleaned = percent
+	if milestones == null or milestones.advance(percent, _new_milestones) == 0:
+		return
+	for i: int in _new_milestones:
+		var m: MilestoneDef = milestones.get_milestone(i)
+		mark_milestone(StringName("clean_%s" % m.percent))
+		add_eco_points(m.eco_points)
+		EventBus.milestone_reached.emit(i, m.percent)
+
+
+## Every skill effect goes into the stats; the combo picks up its new limits.
+func _apply_skills() -> void:
+	if skills == null or progress == null:
+		return
+	skills.collect_mods(_skill_add, _skill_mul)
+	progress.set_skill_mods(_skill_add, _skill_mul)
+	if combo != null:
+		combo.window = progress.stat(Progress.COMBO_WINDOW, _combo_window)
+		combo.max_multiplier = progress.stat(Progress.COMBO_MAX, _combo_max)
+	var cap: int = _hold_from_upgrades()
+	if cap != hold_capacity:
+		hold_capacity = cap
+		EventBus.hold_changed.emit(hold.size(), hold_capacity)
+	EventBus.skills_changed.emit()
+
+
+## Golden ducks are worth Eco Points too.
+func _on_jackpot_found(_type_index: int, _where: Vector3) -> void:
+	if milestones != null:
+		add_eco_points(milestones.def.duck_eco_points)
 
 
 func _hold_from_upgrades() -> int:

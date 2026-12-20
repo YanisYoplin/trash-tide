@@ -28,6 +28,13 @@ const CLOUD_PATTERN_PERIOD: float = 256.0
 ## Phase 3: everything for sale (tools, boats, upgrades) and the pacing targets.
 @export var shop: ShopDef
 @export var pace_def: PaceDef
+## Phase 4: the sea-chart skill tree and its tricks, the % milestones, the
+## animals that come back, and the Deckhand you play.
+@export var skill_tree: SkillTreeDef
+@export var milestones_def: MilestonesDef
+@export var perks_def: PerksDef
+@export var wildlife_def: WildlifeDef
+@export var deckhand_def: DeckhandDef
 
 @onready var _world_env: WorldEnvironment = $WorldEnvironment
 @onready var _sun: DirectionalLight3D = $Sun
@@ -58,6 +65,15 @@ var shop_screen: ShopScreen
 var showcase: BoatShowcase
 var conveyor: Conveyor
 var crane: DeckCrane
+## Phase 4: the sea chart (K), its tricks, the milestone banner, the animals
+## and the Deckhand (seen from the camera behind the boat).
+var skill_screen: SkillTreeScreen
+var perks: Perks
+var milestone_show: MilestoneShow
+var wildlife: Wildlife
+var deckhand: Deckhand
+var _wildlife_amount: float = -1.0
+var _counted_removed: int = -1
 ## Where the boat started (the "first sail" milestone counts from here).
 var _start_xz := Vector2.ZERO
 var _crane_boat: BoatDef
@@ -106,6 +122,10 @@ func _physics_process(delta: float) -> void:
 	_last_tick_dt = delta
 	if field != null:
 		_physics_process_milestones()
+		# Passing 0.1%, 1%, 5%... hands out Eco Points and starts the show.
+		if field.removed != _counted_removed:
+			_counted_removed = field.removed
+			GameState.set_percent(field.percent_cleaned())
 
 
 func _process(delta: float) -> void:
@@ -218,10 +238,12 @@ func _setup_cleanup() -> void:
 		first_person_def = FirstPersonDef.new()
 	if hands_def == null:
 		hands_def = HandsDef.new()
+	if perks_def == null:
+		perks_def = PerksDef.new()
 	var t0: int = Time.get_ticks_msec()
 	field = TrashField.new()
 	field.generate(balance)
-	GameState.reset_progress(balance, shop)
+	GameState.reset_progress(balance, shop, skill_tree, milestones_def)
 	if GameState.progress.boat != _boat.boat_def:
 		_boat.change_def(GameState.progress.boat)
 	_camera_rig.set_zoom_scale(_boat.boat_def.camera_zoom)
@@ -241,7 +263,7 @@ func _setup_cleanup() -> void:
 	recycler.process_mode = Node.PROCESS_MODE_PAUSABLE
 	_boat.add_child(recycler)
 	recycler.position = _boat.boat_def.recycler_mount
-	recycler.setup(starting_recycler, feel, field.types)
+	recycler.setup(starting_recycler, feel, field.types, perks_def)
 	hold_pile = HoldPile.new()
 	hold_pile.name = "HoldPile"
 	_boat.add_child(hold_pile)
@@ -272,7 +294,7 @@ func _setup_cleanup() -> void:
 	player_control.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(player_control)
 	player_control.setup(field, trash_renderer, _boat, recycler, hold_pile, juice, _ocean,
-			_camera_rig, view, hands, tool_hands, feel)
+			_camera_rig, view, hands, tool_hands, feel, perks_def)
 	# Sailing looks and feels: wake, spray, bumps, clean-water stars.
 	sailing_fx = SailingFx.new()
 	sailing_fx.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -290,6 +312,7 @@ func _setup_cleanup() -> void:
 	showcase.setup(feel, _boat)
 	EventBus.upgrade_purchased.connect(_on_upgrade_purchased)
 	EventBus.new_boat_show.connect(_on_new_boat_show)
+	_setup_phase_4()
 	_refresh_deck_gear()
 	# F3 cheats, for testing (debug builds only).
 	if CheatPanel.allowed():
@@ -299,6 +322,76 @@ func _setup_cleanup() -> void:
 	set_first_person(true)
 	print("Trash Tide: %s pieces of trash ready in %d ms." % [
 			Economy.group_digits(field.total_trash), Time.get_ticks_msec() - t0])
+
+
+## The sea chart, its tricks, milestones, wildlife and the Deckhand (Phase 4).
+func _setup_phase_4() -> void:
+	perks = Perks.new()
+	perks.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(perks)
+	perks.setup(perks_def, field, _boat, juice, player_control, trash_renderer, _ocean, view, _camera_rig)
+	hud.track_perks(perks)
+	skill_screen = SkillTreeScreen.new()
+	add_child(skill_screen)
+	skill_screen.setup(skill_tree, perks_def)
+	milestone_show = MilestoneShow.new()
+	add_child(milestone_show)
+	milestone_show.setup(milestones_def, _boat, view, _camera_rig)
+	# The Deckhand rides on the boat. In first person you ARE them.
+	deckhand = Deckhand.new()
+	deckhand.name = "Deckhand"
+	deckhand.process_mode = Node.PROCESS_MODE_PAUSABLE
+	_boat.add_child(deckhand)
+	deckhand.setup(deckhand_def, _boat, field)
+	_add_wildlife()
+	EventBus.skills_changed.connect(_apply_boat_skills)
+	EventBus.milestone_show.connect(_on_milestone_show)
+	_apply_boat_skills()
+
+
+## (Re)builds the animals for the quality preset (Potato shows fewer).
+func _add_wildlife() -> void:
+	var amount: float = Settings.get_active_preset().wildlife_multiplier
+	if is_equal_approx(amount, _wildlife_amount):
+		return
+	_wildlife_amount = amount
+	if wildlife != null:
+		remove_child(wildlife)
+		wildlife.queue_free()
+	wildlife = Wildlife.new()
+	wildlife.name = "Wildlife"
+	wildlife.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(wildlife)
+	wildlife.setup(wildlife_def, field, _boat, juice, _camera_rig, view, amount)
+
+
+## Sails, rudder, keel and wind tricks from the shop and the sea chart.
+func _apply_boat_skills() -> void:
+	var p: Progress = GameState.progress
+	_boat.set_speed_multiplier(p.stat(Progress.SAIL_SPEED, 1.0))
+	_boat.set_turn_multiplier(p.stat(Progress.TURN_MULT, 1.0))
+	_boat.set_hull_scale(p.stat(Progress.HULL_SCALE, 1.0))
+	_boat.set_wind_assist(perks_def.trade_winds if p.perk(Progress.PERK_TRADE_WINDS) else 0.0)
+
+
+## Plays a milestone's banner and brings its animals without earning it
+## (the cheat panel, screenshots).
+func preview_milestone(i: int) -> void:
+	var m: MilestoneDef = GameState.milestones.get_milestone(i)
+	if m == null:
+		return
+	wildlife.preview(m.reward)
+	milestone_show.play(i)
+
+
+## A milestone! Your fists pump (first person) and the new animals show up.
+func _on_milestone_show(index: int, started: bool) -> void:
+	var m: MilestoneDef = GameState.milestones.get_milestone(index)
+	if not started or m == null:
+		return
+	if view.is_active():
+		hands.cheer(milestones_def.banner_seconds * 0.6 if milestones_def != null else 2.0)
+	wildlife.welcome(m.reward)
 
 
 ## Switches between first person (standing at the tiller, hands out) and the
@@ -312,6 +405,7 @@ func set_first_person(on: bool, glide: bool = false) -> void:
 	hands.visible = on
 	tool_hands.visible = on
 	player_control.first_person = on
+	deckhand.visible = not on
 	hud.set_first_person(on)
 
 
@@ -329,7 +423,7 @@ func _physics_process_milestones() -> void:
 
 func _on_upgrade_purchased(u: UpgradeDef, _levels: int, _cost: float) -> void:
 	var p: Progress = GameState.progress
-	_boat.set_speed_multiplier(p.stat(Progress.SAIL_SPEED, 1.0))
+	_apply_boat_skills()
 	if u.grants_boat != null and p.boat == u.grants_boat and _boat.boat_def != u.grants_boat:
 		# Smoke, confetti, a camera orbit... and the boat swaps in under the smoke.
 		showcase.play(u.grants_boat, swap_boat.bind(u.grants_boat))
@@ -337,11 +431,13 @@ func _on_upgrade_purchased(u: UpgradeDef, _levels: int, _cost: float) -> void:
 	_refresh_deck_gear()
 
 
-## During the NEW BOAT! show the screen is all boat: no HUD, and your hands
-## (which hang in front of your eyes) are tucked away.
+## During the NEW BOAT! show the screen is all boat: no HUD, your hands
+## (which hang in front of your eyes) are tucked away, and you see your own
+## Deckhand cheering on deck.
 func _on_new_boat_show(_boat_def: BoatDef, started: bool) -> void:
 	var first: bool = view.is_active()
 	hud.visible = not started
+	deckhand.visible = started or not first
 	hands.visible = first and not started
 	tool_hands.visible = first and not started
 
@@ -451,6 +547,8 @@ func _on_settings_changed(section: StringName, _key: StringName) -> void:
 
 func _on_quality_preset_changed(_preset: QualityPreset) -> void:
 	_apply_graphics()
+	if wildlife != null:
+		_add_wildlife()
 
 
 static func _linear3(c: Color) -> Vector3:

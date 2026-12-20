@@ -5,8 +5,10 @@ extends CanvasLayer
 ##
 ## Phase 2 buttons: coins, clean water around the boat, "+1% cleaned",
 ## time speed x1 / x5 / x20 and "boat back to start". Phase 3 adds a million
-## coins, "next boat" (plays the NEW BOAT! show) and "all tools". Later phases
-## add eco points, milestones and a new ocean.
+## coins, "next boat" (plays the NEW BOAT! show) and "all tools". Phase 4 adds
+## Eco Points, every skill, "clean to the next milestone", a replay of any
+## milestone (with its animals), a whirlpool and the Deckhand's big moves.
+## Later phases add a new ocean.
 
 ## How much "+1%" and "clean around me" clear at most per press.
 const ONE_PERCENT: float = 0.01
@@ -26,6 +28,7 @@ var world: World
 
 var _panel: PanelContainer
 var _speed_label: Label
+var _milestone_pick: OptionButton
 
 
 ## True if cheats are allowed in this run.
@@ -72,6 +75,11 @@ func _build() -> void:
 	_row(box, [["Clean around boat", _clean_around.bind(SMALL_CLEAN_RADIUS)],
 			["Clean a big area", _clean_around.bind(BIG_CLEAN_RADIUS)]])
 	_row(box, [["+1% cleaned", _clean_percent.bind(ONE_PERCENT)], ["Boat back to start", _back_to_start]])
+	_row(box, [["+10 Eco Points", _add_eco.bind(10)], ["All skills", _all_skills], ["Whirlpool", _whirlpool]])
+	_row(box, [["Clean to next milestone", _clean_to_milestone]])
+	_milestone_row(box)
+	_row(box, [["Deckhand: panic", _deckhand.bind(Deckhand.Move.PANIC)],
+			["Victory dance", _deckhand.bind(Deckhand.Move.DANCE)]])
 	var speed_row: Array = []
 	for s: float in TIME_SCALES:
 		speed_row.append(["x%d" % int(s), _set_speed.bind(s)])
@@ -125,13 +133,66 @@ func _clean_around(radius: float) -> void:
 
 
 func _clean_percent(share: float) -> void:
+	_clean_pieces(int(ceil(float(field.total_trash) * share)))
+
+
+## Removes the `want` pieces nearest to the boat.
+func _clean_pieces(want: int) -> void:
 	var p: Vector3 = boat.global_position
-	var want: int = int(ceil(float(field.total_trash) * share))
 	var radius: float = SEARCH_START_RADIUS
 	while want > 0 and radius <= SEARCH_MAX_RADIUS:
 		want -= field.clear_nearest(Vector2(p.x, p.z), want, radius)
 		radius *= 2.0
 	hud.refresh_progress()
+
+
+# --- Phase 4 ------------------------------------------------------------------
+
+func _add_eco(amount: int) -> void:
+	GameState.add_eco_points(amount)
+
+
+## Gives you every stop on the sea chart (even the ones that wait for a later phase).
+func _all_skills() -> void:
+	for n: SkillNodeDef in GameState.skills.def.nodes:
+		GameState.grant_skill(n)
+
+
+func _whirlpool() -> void:
+	world.perks.open_whirlpool()
+
+
+## Cleans just enough to pass the next % milestone.
+func _clean_to_milestone() -> void:
+	var m: MilestoneDef = GameState.milestones.next_milestone()
+	if m == null:
+		return
+	var goal: int = int(ceil(float(field.total_trash) * m.percent / 100.0))
+	_clean_pieces(goal - field.removed)
+
+
+## Pick any milestone and replay its banner (and bring its animals).
+func _milestone_row(parent: Container) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 6)
+	parent.add_child(row)
+	_milestone_pick = OptionButton.new()
+	_milestone_pick.focus_mode = Control.FOCUS_NONE
+	for i: int in GameState.milestones.count():
+		_milestone_pick.add_item("%s%%" % SkillNodeDef.number_text(GameState.milestones.get_milestone(i).percent))
+	row.add_child(_milestone_pick)
+	var button := Button.new()
+	button.text = "Play this milestone"
+	button.focus_mode = Control.FOCUS_NONE
+	button.pressed.connect(func() -> void: world.preview_milestone(_milestone_pick.selected))
+	row.add_child(button)
+
+
+## Shows one of the Deckhand's moves from the camera behind the boat.
+func _deckhand(move: Deckhand.Move) -> void:
+	if world.is_first_person():
+		world.set_first_person(false)
+	world.deckhand.play(move)
 
 
 func _back_to_start() -> void:
@@ -140,7 +201,7 @@ func _back_to_start() -> void:
 
 
 func _set_speed(speed: float) -> void:
-	Engine.time_scale = speed
+	TimeScale.set_base(speed)
 	_show_speed()
 
 

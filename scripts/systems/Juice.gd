@@ -122,9 +122,9 @@ var _canvas: CanvasLayer
 var _rng := RandomNumberGenerator.new()
 var _hitstop_left: float = 0.0
 var _hitstop_start_usec: int = 0
-## The game speed before a hit-stop (the cheat panel's x5 / x20 survive it).
-var _scale_before_hitstop: float = 1.0
 var _pulses: Array[MeshInstance3D] = []
+var _magnet_ring: ArrayMesh
+var _foam_ring: ArrayMesh
 var _pulse_age := PackedFloat32Array()
 var _pulse_radius := PackedFloat32Array()
 
@@ -227,9 +227,11 @@ func launch_drop(type_index: int, paint: float, seed_value: float, piece_scale: 
 
 
 ## A piece flies straight from `from` (world) into the Recycler's hopper
-## (the crane's claw, the conveyor belt). `arc` = how high it hops (m).
+## (the crane's claw, the conveyor belt, a whirlpool). `arc` = how high it
+## hops (m); `swirl_turns` = how many times it spirals on the way.
 func launch_to_hopper(type_index: int, paint: float, seed_value: float, piece_scale: float,
-		from: Vector3, delay: float, duration: float, arc: float, combo: float = 1.0) -> void:
+		from: Vector3, delay: float, duration: float, arc: float, combo: float = 1.0,
+		swirl_turns: float = 0.0) -> void:
 	var f: Flight = _free_flight()
 	if f == null:
 		recycler.accept(type_index, combo)
@@ -242,6 +244,9 @@ func launch_to_hopper(type_index: int, paint: float, seed_value: float, piece_sc
 	f.delay = delay
 	f.duration = duration
 	f.arc = arc
+	if swirl_turns != 0.0:
+		f.swirl_turns = swirl_turns
+		f.swirl_radius = feel.magnet_swirl_radius
 	f.end_scale = piece_scale * SWALLOW_SCALE
 	f.spin_turns *= 0.4
 	_place_flight(f, 0.0)
@@ -271,12 +276,14 @@ func launch_into(type_index: int, paint: float, seed_value: float, piece_scale: 
 
 
 ## The magnet's pulse: a ring that races out over the water to `radius` (m).
-func pulse_ring(center: Vector3, radius: float) -> void:
+## `foam` = a white foam ring instead of the magnet's red stripes (a whale).
+func pulse_ring(center: Vector3, radius: float, foam: bool = false) -> void:
 	for i: int in PULSE_POOL:
 		if _pulse_age[i] < 0.0:
 			_pulse_age[i] = 0.0
 			_pulse_radius[i] = radius
 			_pulses[i].global_position = center + Vector3.UP * 0.06
+			_pulses[i].mesh = _foam_ring if foam else _magnet_ring
 			_pulses[i].scale = Vector3.ONE * 0.01
 			_pulses[i].visible = true
 			return
@@ -512,9 +519,7 @@ func _on_jackpot(_type_index: int, where: Vector3) -> void:
 	splash(where, 2.0)
 	# Hit-stop: a split second of slow motion so the moment lands.
 	if feel.jackpot_hitstop > 0.0:
-		if _hitstop_left <= 0.0:
-			_scale_before_hitstop = Engine.time_scale
-		Engine.time_scale = feel.jackpot_time_scale * _scale_before_hitstop
+		TimeScale.slow(&"jackpot", feel.jackpot_time_scale)
 		_hitstop_left = feel.jackpot_hitstop
 		_hitstop_start_usec = Time.get_ticks_usec()
 
@@ -528,7 +533,7 @@ func _process(delta: float) -> void:
 		var real: float = float(Time.get_ticks_usec() - _hitstop_start_usec) * 0.000001
 		if real >= _hitstop_left:
 			_hitstop_left = 0.0
-			Engine.time_scale = _scale_before_hitstop
+			TimeScale.release(&"jackpot")
 	for f: Flight in _flights:
 		if not f.active:
 			continue
@@ -690,19 +695,12 @@ func _build_splashes() -> void:
 	_drop_age.resize(DROPLET_POOL)
 	_drop_age.fill(DROPLET_LIFE)
 	# Magnet pulse rings: a flat red-and-white striped hoop (unit radius).
-	var ring := MeshKit.new()
-	for k: int in 16:
-		var a0: float = TAU * float(k) / 16.0
-		var a1: float = TAU * float(k + 1) / 16.0
-		var col: Color = Color("ea4430") if k % 2 == 0 else Color("ffffff")
-		var o0 := Vector3(cos(a0), 0.0, sin(a0))
-		var o1 := Vector3(cos(a1), 0.0, sin(a1))
-		ring.quad(o0 * 0.9, o1 * 0.9, o1, o0, col, Vector3.UP)
-	var ring_mesh: ArrayMesh = ring.commit()
+	_magnet_ring = _ring_mesh(16, Color("ea4430"), Color("ffffff"))
+	_foam_ring = _ring_mesh(32, Color("ffffff"), Color("e4f3ff"))
 	for i: int in PULSE_POOL:
 		var mi := MeshInstance3D.new()
 		mi.name = "Pulse%d" % i
-		mi.mesh = ring_mesh
+		mi.mesh = _magnet_ring
 		mi.material_override = ToonMaterials.toon_plain()
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visible = false
@@ -711,6 +709,18 @@ func _build_splashes() -> void:
 	_pulse_age.resize(PULSE_POOL)
 	_pulse_age.fill(-1.0)
 	_pulse_radius.resize(PULSE_POOL)
+
+
+## A flat hoop (unit radius) with stripes in two colors.
+func _ring_mesh(stripes: int, a: Color, b: Color) -> ArrayMesh:
+	var kit := MeshKit.new()
+	for k: int in stripes:
+		var a0: float = TAU * float(k) / float(stripes)
+		var a1: float = TAU * float(k + 1) / float(stripes)
+		var o0 := Vector3(cos(a0), 0.0, sin(a0))
+		var o1 := Vector3(cos(a1), 0.0, sin(a1))
+		kit.quad(o0 * 0.9, o1 * 0.9, o1, o0, a if k % 2 == 0 else b, Vector3.UP)
+	return kit.commit()
 
 
 ## A cartoon splash crown: a ring of white spikes leaning outward (unit size).
@@ -754,4 +764,4 @@ func _build_canvas() -> void:
 func _exit_tree() -> void:
 	# Never leave the game stuck in slow motion.
 	if _hitstop_left > 0.0:
-		Engine.time_scale = _scale_before_hitstop
+		TimeScale.release(&"jackpot")

@@ -1,0 +1,37 @@
+// =============================================================================
+// creature_outline.gdshader: ink outlines for the wildlife. The same inverted
+// hull trick as outline.gdshader, moved by the same creature motion so the
+// line hugs a swaying tail or a flapping wing.
+// =============================================================================
+shader_type spatial;
+render_mode unshaded, cull_front, depth_draw_opaque, shadows_disabled;
+
+#include "res://shaders/include/creature_motion.gdshaderinc"
+
+global uniform vec3 outline_color;
+// x = thickness in pixels, y = distance (m) with full thickness, z = min scale far away.
+global uniform vec4 outline_params;
+uniform float thickness_scale = 1.0;
+
+void vertex() {
+	vec3 v = creature_motion(VERTEX, INSTANCE_CUSTOM);
+	vec3 n = CUSTOM0.xyz;
+	if (dot(n, n) < 1e-6) {
+		n = NORMAL;
+	}
+	vec4 view_pos = MODELVIEW_MATRIX * vec4(v, 1.0);
+	vec4 clip = PROJECTION_MATRIX * view_pos;
+	vec3 view_n = normalize(mat3(MODELVIEW_MATRIX) * n);
+	vec2 screen_n = (PROJECTION_MATRIX * vec4(view_n, 0.0)).xy * VIEWPORT_SIZE * 0.5;
+	float len = length(screen_n);
+	screen_n = len > 1e-5 ? screen_n / len : vec2(0.0);
+	float dist = max(-view_pos.z, 0.001);
+	float scale = clamp(outline_params.y / dist, outline_params.z, 1.0);
+	float px = outline_params.x * thickness_scale * scale;
+	clip.xy += screen_n * px * 2.0 / VIEWPORT_SIZE * clip.w;
+	POSITION = clip;
+}
+
+void fragment() {
+	ALBEDO = outline_color;
+}

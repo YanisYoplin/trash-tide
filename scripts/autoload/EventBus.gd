@@ -78,6 +78,24 @@ signal combo_ended(best: float)
 ## The shop opened (true) or closed (false).
 @warning_ignore("unused_signal")
 signal shop_toggled(open: bool)
+
+# --- Skill tree, milestones, perks (Phase 4) ------------------------------------
+## A sea-chart stop was bought.
+@warning_ignore("unused_signal")
+signal skill_purchased(node: SkillNodeDef)
+## Skill effects changed (bought, granted, reset): re-read your stats.
+@warning_ignore("unused_signal")
+signal skills_changed()
+@warning_ignore("unused_signal")
+signal skill_tree_toggled(open: bool)
+## A skill trick fired (&"crit", &"whirlpool", &"grinder", &"bonus_coins",
+## &"nitro", &"ram", &"lucky_duck"...) at this spot. Popups and the
+## deckhand react to it.
+@warning_ignore("unused_signal")
+signal perk_triggered(perk: StringName, world_position: Vector3)
+## The milestone banner is up (true) or gone (false).
+@warning_ignore("unused_signal")
+signal milestone_show(index: int, started: bool)
 ## A new boat is on its way: the "NEW BOAT!" show starts (and ends).
 @warning_ignore("unused_signal")
 signal new_boat_show(boat: BoatDef, started: bool)

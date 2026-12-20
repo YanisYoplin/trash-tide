@@ -60,16 +60,17 @@ func size_multiplier() -> float:
 
 ## Radius of the area (m), or the cone's length.
 func area_radius() -> float:
+	var skill: float = _stat(Progress.AREA_MULT, 1.0)
 	if def.area == ToolDef.Area.CONE:
-		return def.area_radius * size_multiplier() + _stat(Progress.REACH_BONUS, 0.0)
-	return def.area_radius * size_multiplier()
+		return def.area_radius * size_multiplier() * skill + _stat(Progress.REACH_BONUS, 0.0)
+	return def.area_radius * size_multiplier() * skill
 
 
 ## Most pieces one use can take. A bigger area holds more: it grows with the
 ## area (radius squared).
 func max_pieces() -> int:
 	var m: float = size_multiplier()
-	return maxi(roundi(float(def.pieces_per_action) * m * m), 1)
+	return maxi(roundi(float(def.pieces_per_action) * m * m * _stat(Progress.PIECES_MULT, 1.0)), 1)
 
 
 func is_area() -> bool:

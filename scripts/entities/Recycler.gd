@@ -8,8 +8,10 @@ extends Node3D
 ## where combo is the multiplier the piece was grabbed at. Shop upgrades
 ## (Recycler Overclock, Premium Sorting, Bigger Hopper) make it faster,
 ## pay more, and hold more for the conveyor.
-## and coins pop out of the chute (EventBus.piece_recycled). It squashes,
-## pulses and hums while it works. Squash/hum run on the 60 Hz physics tick,
+## and coins pop out of the chute (EventBus.piece_recycled). Two sea-chart
+## tricks live here: Coin Fountain (a lucky crunch pays extra) and Golden
+## Grinder (every 50th crunch pays a jackpot). It squashes, pulses and hums
+## while it works. Squash/hum run on the 60 Hz physics tick,
 ## so physics interpolation keeps the machine glued to the bobbing boat.
 
 const CORE_SHADER: Shader = preload("res://shaders/recycler_core.gdshader")
@@ -23,6 +25,11 @@ const HUM_BUSY: float = 0.014
 var def: RecyclerDef
 var feel: FeelDef
 var types: Array[TrashType] = []
+## The numbers behind Coin Fountain and Golden Grinder.
+var perks: PerksDef
+## Crunches since the last Golden Grinder payout.
+var grinder_count: int = 0
+var _rng := RandomNumberGenerator.new()
 ## Pieces waiting to be crunched (trash type indices).
 var queue := PackedInt32Array()
 ## The combo multiplier each waiting piece was grabbed at.
@@ -41,8 +48,11 @@ var _highlight_goal: float = 0.0
 var _highlight_color := Vector3.ONE
 
 
-func setup(recycler_def: RecyclerDef, game_feel: FeelDef, trash_types: Array[TrashType]) -> void:
+func setup(recycler_def: RecyclerDef, game_feel: FeelDef, trash_types: Array[TrashType],
+		perks_def: PerksDef = null) -> void:
 	def = recycler_def
+	perks = perks_def if perks_def != null else PerksDef.new()
+	_rng.randomize()
 	feel = game_feel
 	types = trash_types
 	add_to_group(&"recycler")
@@ -175,12 +185,31 @@ func _crunch_one() -> void:
 	queue.remove_at(0)
 	if queue_combo.size() > 0:
 		queue_combo.remove_at(0)
-	var coins: float = Economy.coins_for_piece(types[ty], value_multiplier(), 1.0, combo)
+	var coins: float = Economy.coins_for_piece(types[ty], value_multiplier(), _lucky_bonus(), combo)
 	GameState.pieces_recycled += 1
 	GameState.add_coins(coins)
 	EventBus.piece_recycled.emit(ty, coins, chute_world_position(), combo)
 	_kick(feel.recycler_squash * 0.7)
 	_pulse = 1.0
+
+
+## Coin Fountain and Golden Grinder: what this crunch is multiplied by.
+func _lucky_bonus() -> float:
+	var p: Progress = GameState.progress
+	if p == null:
+		return 1.0
+	var bonus: float = 1.0
+	if p.perk(Progress.PERK_GRINDER):
+		grinder_count += 1
+		if grinder_count >= maxi(perks.grinder_every, 1):
+			grinder_count = 0
+			bonus *= perks.grinder_multiplier
+			EventBus.perk_triggered.emit(&"grinder", chute_world_position())
+	var luck: float = p.stat(Progress.BONUS_COIN_CHANCE, 0.0)
+	if luck > 0.0 and _rng.randf() < luck:
+		bonus *= perks.bonus_coin_multiplier
+		EventBus.perk_triggered.emit(&"bonus_coins", chute_world_position())
+	return bonus
 
 
 func _kick(amount: float) -> void:

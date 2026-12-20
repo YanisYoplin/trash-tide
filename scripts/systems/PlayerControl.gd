@@ -18,6 +18,9 @@ extends Node
 ##                               it straight into the Recycler
 ##   Vacuum Hose                 hold the button: sucks up a cone in front of you
 ## Every grab feeds the combo: grab again quickly and the coin multiplier climbs.
+## Sea-chart tricks (Phase 4): any grab can be a CRIT (Eagle Eye), net scoops
+## also pull in nearby metal (Magnetic Mesh), and the crane can work by itself
+## (Crane Autopilot asks for auto_crane). The other tricks live in Perks.
 ##
 ## The rules happen here (pieces leave the grid, your hold fills, coins are
 ## counted); the hands, props, crane and flying pieces are the show. Picking
@@ -47,6 +50,8 @@ var view: FirstPersonCamera
 var hands: DeckhandHands
 var tool_hands: ToolHands
 var feel: FeelDef
+## The numbers behind CRITs and Magnetic Mesh.
+var perks: PerksDef
 ## The deck crane (only once you own the Claw Crane and your boat has a mount).
 var crane: DeckCrane
 var tool: CleanupTool
@@ -77,12 +82,14 @@ var _crane_weight: float = 1.0
 var _pending_tool: ToolDef
 var _hand_combo: float = 1.0
 var _full_warned: bool = false
+var _mesh_targets: Array[Vector2i] = []
+var _rng := RandomNumberGenerator.new()
 
 
 func setup(trash_field: TrashField, trash_renderer: TrashRenderer, the_boat: Boat,
 		the_recycler: Recycler, hold_pile: HoldPile, the_juice: Juice, the_ocean: Ocean,
 		rig: CameraRig, first_person_view: FirstPersonCamera, deckhand_hands: DeckhandHands,
-		hands_with_tools: ToolHands, game_feel: FeelDef) -> void:
+		hands_with_tools: ToolHands, game_feel: FeelDef, perks_def: PerksDef = null) -> void:
 	field = trash_field
 	renderer = trash_renderer
 	boat = the_boat
@@ -95,6 +102,8 @@ func setup(trash_field: TrashField, trash_renderer: TrashRenderer, the_boat: Boa
 	hands = deckhand_hands
 	tool_hands = hands_with_tools
 	feel = game_feel
+	perks = perks_def if perks_def != null else PerksDef.new()
+	_rng.randomize()
 	name = "PlayerControl"
 	# Aim after the camera has moved this frame, so the ray matches the picture.
 	process_priority = 10
@@ -241,7 +250,7 @@ func grab(target: Vector2i) -> bool:
 	if field.remove_piece(target.x, target.y) < 0:
 		return false
 	GameState.hold_push(ty)
-	var combo: float = _add_combo(tool.def.combo_weight)
+	var combo: float = _add_combo(tool.def.combo_weight, from)
 	if first_person and hands.can_take():
 		# Your hand goes and gets it (the splash happens when it arrives).
 		_hand_combo = combo
@@ -375,7 +384,7 @@ func _suck() -> void:
 	if field.remove_piece(t.x, t.y) < 0:
 		return
 	GameState.hold_push(ty)
-	var combo: float = _add_combo(tool.def.combo_weight)
+	var combo: float = _add_combo(tool.def.combo_weight, from)
 	if first_person:
 		juice.launch_into(ty, paint.x, paint.y, piece_scale, from, tool_hands.nozzle_tip(), Vector3.ZERO,
 				feel.vacuum_flight_time, combo)
@@ -400,8 +409,10 @@ func _take_pending(where: Vector3) -> void:
 			juice.splash(where, 0.6)
 			ocean.add_ripple(where)
 		_pending.clear()
+		if kind == &"net":
+			_magnetic_mesh(where, 1.0, 0)
 		return
-	var combo: float = _add_combo(tool.def.combo_weight * float(taking))
+	var combo: float = _add_combo(tool.def.combo_weight * float(taking), where)
 	var n: int = 0
 	for t: Vector2i in _pending:
 		if GameState.is_hold_full():
@@ -431,6 +442,34 @@ func _take_pending(where: Vector3) -> void:
 		EventBus.trash_collected.emit(field.cell_of_index(t.x), ty, 1)
 		n += 1
 	_pending.clear()
+	if kind == &"net":
+		_magnetic_mesh(where, combo, n)
+
+
+## Magnetic Mesh (sea chart): a net scoop also yanks in metal from a wider
+## ring. `combo` = what the scoop pays, `n` = pieces already on their way.
+func _magnetic_mesh(where: Vector3, combo: float, n: int) -> void:
+	if not GameState.progress.perk(Progress.PERK_NET_MAGNET):
+		return
+	var room: int = mini(GameState.hold_space(), perks.net_magnet_pieces)
+	var r: float = tool.area_radius() * perks.net_magnet_radius
+	if room <= 0 or field.gather_capsule(Vector4(where.x, where.z, where.x, where.z), r, room,
+			field.metal_mask(), _mesh_targets) == 0:
+		return
+	juice.pulse_ring(where, r)
+	for t: Vector2i in _mesh_targets:
+		var ty: int = field.slot_type(t.x, t.y)
+		var paint: Vector2 = renderer.slot_paint(t.x, t.y, ty)
+		var piece_scale: float = renderer.slot_scale(t.x, t.y, ty)
+		var from: Vector3 = _piece_world(t)
+		if field.remove_piece(t.x, t.y) < 0:
+			continue
+		GameState.hold_push(ty)
+		juice.launch_grab(ty, paint.x, paint.y, piece_scale, from, pile.count() + juice.deck_flights(),
+				combo, feel.net_stagger * 0.5 * float(n), feel.magnet_swirl_turns)
+		ocean.add_ripple(from)
+		EventBus.trash_collected.emit(field.cell_of_index(t.x), ty, 1)
+		n += 1
 
 
 ## E: in first person it drops your trash in, if you're looking at the Recycler.
@@ -461,10 +500,16 @@ func _check_jackpot(type_index: int, where: Vector3) -> void:
 		EventBus.jackpot_found.emit(type_index, where)
 
 
-## A grab happened: the combo grows. Returns the multiplier the trash keeps.
-func _add_combo(weight: float) -> float:
+## A grab happened: the combo grows. Returns the multiplier the trash keeps
+## (the combo, times the CRIT bonus if this grab was a lucky one).
+func _add_combo(weight: float, where: Vector3) -> float:
 	var m: float = GameState.combo.add(weight)
 	EventBus.combo_changed.emit(m)
+	var p: Progress = GameState.progress
+	var chance: float = p.stat(Progress.CRIT_CHANCE, 0.0)
+	if chance > 0.0 and _rng.randf() < chance:
+		m *= perks.crit_multiplier + p.stat(Progress.CRIT_BONUS, 0.0)
+		EventBus.perk_triggered.emit(&"crit", where)
 	return m
 
 
@@ -509,12 +554,25 @@ func _on_tool_struck(where: Vector3) -> void:
 	_take_pending(where)
 
 
+## Crane Autopilot (sea chart): sends the deck crane to a spot on its own.
+## `claw` = the crane tool with your upgrades. False if it's busy or the spot
+## is empty.
+func auto_crane(claw: CleanupTool, center: Vector2) -> bool:
+	if crane == null or crane.is_busy():
+		return false
+	if claw.targets(field, Vector2i(-1, -1), center, center, _facing, claw.max_pieces(), _crane_targets) == 0:
+		return false
+	_crane_weight = claw.def.combo_weight
+	crane.grab_at(Vector3(center.x, WaveMath.height_at(center.x, center.y, WaveMath.shader_time), center.y))
+	return true
+
+
 ## The crane's claw closed: the clump it was sent for leaves the water.
 func _on_crane_clamped(where: Vector3) -> void:
 	var caught: Array[Vector4] = []
 	var combo: float = 1.0
 	if not _crane_targets.is_empty():
-		combo = _add_combo(_crane_weight * float(_crane_targets.size()))
+		combo = _add_combo(_crane_weight * float(_crane_targets.size()), where)
 	for t: Vector2i in _crane_targets:
 		var ty: int = field.slot_type(t.x, t.y)
 		var paint: Vector2 = renderer.slot_paint(t.x, t.y, ty)

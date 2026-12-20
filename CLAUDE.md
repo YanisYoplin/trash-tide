@@ -47,6 +47,7 @@ Godot: `C:\Users\Wmcag\Godot\Godot_v4.8-stable_win64_console.exe` (call it `godo
 | Screenshots | `godot --path . -- --capture=<dir> --shots=20:-17,0:50:12` (`Y:P` = first person yaw:pitch, `Y:P:D` = camera behind the boat: degrees around it (0 = behind) : pitch : distance; `--overlay`, `--menu`, `--menu-tab=N`, `--look-prompt`, `--cheats`, `--preset=id`; Phase 3: `--coins=N`, `--buy=ID[:LV],...` (free, e.g. `--buy=fishing_skiff,claw_crane`), `--shop`, `--shop-tab=N`, `--showcase` (NEW BOAT! show, saves `show_NN.png`)) |
 | Benchmark | `godot --path . -- --shots=20:-17 --bench=10` (benches the first view; prints avg FPS, 1% low, GPU ms) |
 | Benchmark while sailing | add `--bench-sailing` (clears an 18 m bay, sails in circles: wake, spray, trash rocking all on) |
+| Phase 4 captures | `--eco=N` (Eco Points), `--skills=all\|ID,...` (free stops), `--clean=PCT` (cleans closest-first, hands out milestones), `--skill-tree` (opens the Sea Chart), `--milestone=N` (plays show N, 0-based), `--wildlife` (every animal, `life_*.png`), `--deckhand` (every move, `hand_*.png`), `--perks` (whirlpool, nitro, ram, crane autopilot, `perk_*.png`; needs `--skills=all --buy=fishing_skiff,claw_crane,scoop_net`) |
 | Scripted play-through | `godot --path . -- --capture=<dir> --autoplay` (first person, real button presses: hover, reach, carry, hands full, arrow, drop, coins, big-item hug, too far, 14 cycles; saves `auto_NN_*.png`). `--third-person` runs it with the camera behind the boat |
 | Scripted sailing | `godot --path . -- --capture=<dir> --sail` (clears a lane, sails it in first person, V-glide to the camera behind, turn, bump the lane end, flapping sail into the wind; saves `sail_NN_*.png`, prints speed and bump) |
 | Scripted tool use | `godot --path . -- --capture=<dir> --buy=... --tools` (uses every owned tool for real in first person, then lets the conveyor work; saves `tool_NN_*.png`, prints what each tool took) |
@@ -154,6 +155,30 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
   pays for the trash under the bigger hull, `Boat.change_def`, recycler, pile, zoom, deck
   gear). The ocean's `hull_dent` sinks the water under the hull so foam never shows through
   a low deck.
+- **Eco Points & Sea Chart** (Phase 4, key K): `data/skill_tree.tres` (`SkillTreeDef`, 35 stops
+  in five branches) -> `SkillTree` (pure; states OWNED / AVAILABLE / LOCKED / BLOCKED, BLOCKED =
+  needs a game part that isn't there yet, `GameState.has_feature`). `collect_mods` feeds
+  `Progress.set_skill_mods`, so every stat is (shop + adds) x multipliers; tricks are
+  `perk_...` stats (`Progress.perk`). Streamer, drone and offline stops stay BLOCKED until
+  their phases set `GameState.features`. UI: `SkillTreeScreen` + `widgets/SeaChart`
+  (custom-drawn parchment, pan/zoom, ink splash).
+- **Perks** (`scripts/systems/Perks.gd`, numbers in `data/perks.tres`): whirlpool, Nitro Gust
+  (Shift, `GustBadge`), Ram Scoop, Sticky Hull, Crane Autopilot, Lucky Duck. CRIT and Magnetic
+  Mesh live in `PlayerControl`; Golden Grinder and Coin Fountain in `Recycler`. All announce
+  with `EventBus.perk_triggered`. Pieces they take go straight to the Recycler
+  (`Juice.launch_to_hopper`), never through the hold.
+- **Milestones**: `World` calls `GameState.set_percent` whenever `field.removed` changes ->
+  `Milestones.advance` (pure) -> Eco Points + `EventBus.milestone_reached` -> `MilestoneShow`
+  (queue; slow-mo, banner, rays, `ConfettiBurst`, cheering hands/deckhand). Slow motion always
+  goes through `TimeScale` (named requests, the slowest wins), never `Engine.time_scale`.
+- **Wildlife** (`data/wildlife.tres`): each animal kind is one MultiMesh (`CreatureModels`,
+  `creature.gdshader` bends tails and wings by vertex position). Swimmers stay in clean water
+  (`_clean_area`). The water is opaque, so animals must ride high to be seen. 90% glow and 99%
+  rainbow are the shader globals `biolum` and `rainbow` (fade in over 6 s).
+- **Deckhand** (`Deckhand` + `DeckhandModels`, `data/deckhand.tres`): posed in code, rubber-hose
+  limbs, swapped face meshes. Visible from the camera behind the boat and in the NEW BOAT!
+  show, hidden in first person (there `DeckhandHands.cheer` plays). It faces -Z, so a positive
+  X rotation leans back / looks up.
 - **Pacing**: `data/pace.tres` (`PaceDef`) holds the section 12 targets;
   `GameState.mark_milestone` records buy times (and `first_sail` from `World`); F1 shows
   target/actual; `tools/pace_sim.gd` checks it headless.
@@ -180,7 +205,10 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
   lines); in a `.tres` a property written before `script = ExtResource(...)` is silently
   dropped on load; GLSL functions must be defined before use; a node with process mode
   INHERIT under World (ALWAYS) keeps running while paused (set PAUSABLE); `_input` runs
-  before the GUI, so gate mouse capture on `GameState.is_playing()`.
+  before the GUI, so gate mouse capture on `GameState.is_playing()`; setting `position` on a
+  Control inside a container before layout bakes in wrong anchors (use `offset_top` /
+  `offset_bottom`); colors written as plain `vec3` in a shader are linear (not `source_color`),
+  so they look washed out unless you write darker, linear values.
 
 ## Phase status
 - [x] Phase 0: Project & Toon Foundation
@@ -188,7 +216,7 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
 - [x] Phase 1.5: First-Person (user-approved addition)
 - [x] Phase 2: Sailing
 - [x] Phase 3: Economy, Shop & Tools
-- [ ] Phase 4: Skill Tree & Milestones
+- [x] Phase 4: Skill Tree & Milestones
 - [ ] Phase 5: Late-Game Power Fantasy
 - [ ] Phase 6: Full Art & Juice Pass
 - [ ] Phase 7: Audio

@@ -1,0 +1,6 @@
+[gd_resource type="Resource" script_class="PerksDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/PerksDef.gd" id="1_dek1q"]
+
+[resource]
+script = ExtResource("1_dek1q")

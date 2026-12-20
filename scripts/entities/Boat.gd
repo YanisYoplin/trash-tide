@@ -76,6 +76,13 @@ var _boom_side: float = 1.0
 var _pennant_angle: float = 0.0
 var _rudder_angle: float = 0.0
 var _speed_multiplier: float = 1.0
+# Skill tree effects (Phase 4).
+var _turn_multiplier: float = 1.0
+var _hull_scale: float = 1.0
+var _wind_assist: float = 0.0
+var _boost: float = 1.0
+var _boost_left: float = 0.0
+var _boost_punch: float = 1.0
 
 
 func _ready() -> void:
@@ -117,6 +124,38 @@ func set_speed_multiplier(m: float) -> void:
 	_speed_multiplier = maxf(m, 0.01)
 
 
+## How much quicker the boat turns (Quick Rudder on the sea chart).
+func set_turn_multiplier(m: float) -> void:
+	_turn_multiplier = maxf(m, 0.01)
+
+
+## How big the hull counts as when it squeezes between trash (Narrow Keel:
+## 0.92 = 8% slimmer). The boat you see stays the same size.
+func set_hull_scale(m: float) -> void:
+	if is_equal_approx(m, _hull_scale):
+		return
+	_hull_scale = clampf(m, 0.2, 1.0)
+	_footprint = HullShape.footprint(boat_def, _hull_scale)
+
+
+## Trade Winds: 1 = the wind never slows you down, whichever way you point.
+func set_wind_assist(share: float) -> void:
+	_wind_assist = clampf(share, 0.0, 1.0)
+
+
+## Nitro Gust: shoves the boat ahead at `multiplier` x top speed for `seconds`,
+## picking up speed `punch` times quicker than normal.
+func boost(multiplier: float, seconds: float, punch: float) -> void:
+	_boost = maxf(multiplier, 1.0)
+	_boost_punch = maxf(punch, 1.0)
+	_boost_left = seconds
+
+
+## True while a Nitro Gust is pushing.
+func is_boosting() -> bool:
+	return _boost_left > 0.0
+
+
 func _build_model() -> void:
 	_parts = BoatModels.build(boat_def.model_builder)
 	var mat: ShaderMaterial = ToonMaterials.toon_outlined()
@@ -124,10 +163,15 @@ func _build_model() -> void:
 	_boom = _part("Boom", _parts.boom, _parts.boom_pivot, mat)
 	_pennant = _part("Pennant", _parts.pennant, _parts.pennant_pivot, mat)
 	_rudder = _part("Rudder", _parts.rudder, _parts.rudder_pivot, mat)
-	_footprint = HullShape.footprint(boat_def)
+	_footprint = HullShape.footprint(boat_def, _hull_scale)
 	RenderingServer.global_shader_parameter_set(&"boat_hull",
 			Vector4(boat_def.waterline_half_width, boat_def.waterline_half_length,
 				boat_def.waterline_bow_pinch, boat_def.waterline_center_offset))
+
+
+## Where the tiller's knob is right now (boat space): the Deckhand holds it.
+func tiller_handle() -> Vector3:
+	return _model_root.transform * (_rudder.transform * _parts.tiller_handle)
 
 
 ## The hull outline used for trash checks (boat space X/Z).
@@ -152,6 +196,7 @@ func place(x: float, z: float, new_heading: float) -> void:
 	turn_rate = 0.0
 	_forward_speed = 0.0
 	_accel = 0.0
+	_boost_left = 0.0
 	global_position = Vector3(x, global_position.y, z)
 	_heave = WaveMath.height_at(x, z, WaveMath.sim_time) + boat_def.waterline_offset
 	_apply_transform()
@@ -232,10 +277,17 @@ func _sail(delta: float) -> void:
 	var vr: float = velocity.dot(right)
 
 	# 1. The sail sets the speed along the hull.
-	var top: float = d.max_speed * _speed_multiplier * (wind.speed_factor(heading, WaveMath.sim_time) if wind != null else 1.0)
+	var push: float = wind.speed_factor(heading, WaveMath.sim_time) if wind != null else 1.0
+	push = lerpf(push, maxf(push, 1.0), _wind_assist) # Trade Winds: no slow directions
+	var top: float = d.max_speed * _speed_multiplier * push
 	var goal: float = 0.0
 	var rate: float = d.coast_drag
-	if throttle > 0.01:
+	if _boost_left > 0.0:
+		# Nitro Gust: the wind shoves you ahead, whatever the tiller says.
+		_boost_left -= delta
+		goal = d.max_speed * _speed_multiplier * maxf(push, 1.0) * _boost
+		rate = d.acceleration * _boost_punch if vf < goal else d.coast_drag
+	elif throttle > 0.01:
 		goal = throttle * top
 		rate = d.acceleration if vf < goal else d.coast_drag
 	elif throttle < -0.01:
@@ -251,7 +303,7 @@ func _sail(delta: float) -> void:
 
 	# 3. The tiller turns the boat: slowly on the spot, fully once moving.
 	var moving: float = clampf(absf(vf) / d.turn_full_speed, 0.0, 1.0)
-	var max_turn: float = deg_to_rad(lerpf(d.turn_rate_still_deg, d.turn_rate_deg, moving))
+	var max_turn: float = deg_to_rad(lerpf(d.turn_rate_still_deg, d.turn_rate_deg, moving)) * _turn_multiplier
 	turn_rate = lerpf(turn_rate, -steer * max_turn, 1.0 - exp(-d.turn_response * delta))
 	var x: float = global_position.x
 	var z: float = global_position.z

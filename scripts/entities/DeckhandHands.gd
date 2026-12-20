@@ -28,7 +28,7 @@ signal reach_started(where: Vector3)
 ## The arm is coming back (your body straightens up).
 signal reach_ended()
 
-enum Mode { IDLE, REACH, CLOSE, PULL, CARRY, DROP, RELEASE, RETURN, FALL_OUT, FALL_BACK }
+enum Mode { IDLE, REACH, CLOSE, PULL, CARRY, DROP, RELEASE, RETURN, FALL_OUT, FALL_BACK, CHEER }
 
 ## Mirrors camera space left <-> right.
 const MIRROR := Basis(Vector3(-1.0, 0.0, 0.0), Vector3(0.0, 1.0, 0.0), Vector3(0.0, 0.0, 1.0))
@@ -154,7 +154,7 @@ func setup(hands_def: HandsDef, trash_renderer: TrashRenderer) -> void:
 ## True when a hand is free to grab something new.
 func can_take() -> bool:
 	return (_mode == Mode.IDLE or _mode == Mode.RETURN or _mode == Mode.RELEASE
-			or _mode == Mode.FALL_OUT or _mode == Mode.FALL_BACK)
+			or _mode == Mode.FALL_OUT or _mode == Mode.FALL_BACK or _mode == Mode.CHEER)
 
 
 ## True while a piece is on its way into your hands or in them.
@@ -227,6 +227,19 @@ func fall_short(world: Vector3, max_length: float) -> void:
 ## "Hands full!": give whatever you're holding a wiggle.
 func shake() -> void:
 	_shake = 1.0
+
+
+## Milestone! Both fists go up and pump for `seconds` (Phase 4). Only when
+## your hands are free; returns false if they're busy.
+func cheer(seconds: float) -> bool:
+	if driven or not (_mode == Mode.IDLE or _mode == Mode.RETURN):
+		return false
+	_begin(Mode.CHEER, maxf(seconds, def.cheer_raise_time * 2.0))
+	return true
+
+
+func is_cheering() -> bool:
+	return _mode == Mode.CHEER
 
 
 ## Phase 3 tools: pose both arms directly (camera space, right-hand numbers
@@ -324,7 +337,30 @@ func advance(delta: float) -> void:
 			_update_fall_out(u)
 		Mode.FALL_BACK:
 			_update_fall_back(u)
+		Mode.CHEER:
+			_update_cheer()
 	_apply()
+
+
+func _update_cheer() -> void:
+	var up: float = clampf(_t / def.cheer_raise_time, 0.0, 1.0)
+	var down: float = clampf((_dur - _t) / def.cheer_raise_time, 0.0, 1.0)
+	var e: float = _smooth(minf(up, down))
+	# Left and right pump in turn.
+	var phase: float = _clock * TAU * def.cheer_rate
+	for arm: Arm in [_right, _left]:
+		var pump: float = absf(sin(phase + (0.0 if arm.side > 0.0 else PI * 0.5))) * def.cheer_pump
+		var wrist: Vector3 = def.cheer_wrist + Vector3(0.0, pump, 0.0)
+		arm.up_world = 0.0
+		if _t >= _dur - def.cheer_raise_time:
+			# Coming down: blend from the cheer back to resting.
+			arm.wrist = def.idle_wrist.lerp(wrist, e)
+			arm.roll = lerp_angle(deg_to_rad(def.idle_roll), deg_to_rad(def.cheer_roll), e)
+			arm.curl = lerpf(def.idle_curl, 1.0, e)
+		else:
+			arm.blend(wrist, deg_to_rad(def.cheer_roll), 1.0, e)
+	if _t >= _dur:
+		_begin(Mode.IDLE, 0.0)
 
 
 func _update_reach(u: float) -> void:

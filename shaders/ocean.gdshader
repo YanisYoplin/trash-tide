@@ -68,6 +68,10 @@ group_uniforms foam;
 uniform vec3 foam_color : source_color = vec3(1.0);
 // Extra cool light on foam (linear), so it reads pure white under a warm sun.
 uniform vec3 foam_lift = vec3(0.0, 0.05, 0.17);
+// Phase 4 (90% clean): glowing sea sparkles in clean water. 0 = off, 1 = full.
+global uniform float biolum;
+uniform vec3 biolum_color : source_color = vec3(0.35, 0.95, 1.0);
+uniform float biolum_sparkle_scale = 0.45;
 uniform sampler2D foam_noise : filter_linear_mipmap, repeat_enable;
 uniform sampler2D warp_noise : filter_linear_mipmap, repeat_enable;
 uniform float foam_tile_meters = 30.0;
@@ -581,8 +585,21 @@ void fragment() {
 	v_cloud = cloud_shadow_at(wp.xz);
 	float glint = sun_glints(wp, view_w, dist) * (1.0 - clamp(v_cloud * 2.5, 0.0, 1.0)) * (1.0 - murk);
 
+	// 7. Glowing sea sparkles in clean water (the 90% reward): the foam lines
+	//    and crests glow cyan, and tiny specks twinkle on the swell.
+	vec3 glow = vec3(0.0);
+	if (biolum > 0.001) {
+		float speck_n = texture(warp_noise, wp.xz * biolum_sparkle_scale + vec2(world_time * 0.013, 0.0)).r;
+		float twinkle = 0.5 + 0.5 * sin(world_time * 3.1 + speck_n * 40.0);
+		float speck = smoothstep(0.74, 0.8, speck_n) * twinkle * (1.0 - smoothstep(25.0, 90.0, dist));
+		float clean_w = 1.0 - murk_mask;
+		glow = biolum_color * biolum * clean_w * (foam * 0.55 + crest * bands * 0.18 + speck * 0.9);
+		col = mix(col, biolum_color, biolum * clean_w * speck * 0.35);
+	}
+
 	ALBEDO = col;
-	EMISSION = glint_color * glint * 1.35 + foam_lift * foam + reach_col * reach * 0.35 + tool_color * tool_line * 0.4;
+	EMISSION = glint_color * glint * 1.35 + foam_lift * foam + reach_col * reach * 0.35 + tool_color * tool_line * 0.4
+			+ glow;
 }
 
 void light() {

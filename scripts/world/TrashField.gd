@@ -599,6 +599,21 @@ func has_any_cone(apex: Vector2, dir: Vector2, length: float, half_angle: float,
 			Vector4(dir.x, dir.y, cos(half_angle), 1.0), 1, type_mask, _probe, true) > 0
 
 
+## Roughly how many pieces float within `radius` meters of a spot (it counts
+## whole cells, so it's cheap). Used to find the thickest clump nearby.
+func count_near(x: float, z: float, radius: float) -> int:
+	var lo: Vector2i = world_to_cell(x - radius, z - radius).clamp(Vector2i.ZERO, Vector2i(size - 1, size - 1))
+	var hi: Vector2i = world_to_cell(x + radius, z + radius).clamp(Vector2i.ZERO, Vector2i(size - 1, size - 1))
+	var n: int = 0
+	var r2: float = radius * radius
+	for cz: int in range(lo.y, hi.y + 1):
+		for cx: int in range(lo.x, hi.x + 1):
+			var c: Vector2 = cell_center(Vector2i(cx, cz))
+			if (c.x - x) * (c.x - x) + (c.y - z) * (c.y - z) <= r2:
+				n += count[cz * size + cx]
+	return n
+
+
 var _probe: Array[Vector2i] = []
 
 

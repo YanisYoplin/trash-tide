@@ -59,6 +59,10 @@ var _combo: ComboMeter
 var _recycler: Recycler
 var _captured: bool = false
 
+var _eco_box: PanelContainer
+var _eco_label: Label
+var _eco_nudge: Label
+var _gust: GustBadge
 var _in_flight: float = 0.0
 var _shown_coins: int = -1
 var _shown_removed: int = -1
@@ -92,6 +96,10 @@ func setup(trash_field: TrashField, game_feel: FeelDef) -> void:
 	EventBus.look_captured.connect(_on_look_captured)
 	EventBus.boat_bumped.connect(_on_boat_bumped)
 	EventBus.view_toggled.connect(_on_view_toggled)
+	EventBus.eco_points_changed.connect(_on_eco_points_changed)
+	EventBus.skills_changed.connect(_refresh_eco)
+	EventBus.hotbar_changed.connect(_refresh_eco)
+	_refresh_eco()
 	_refresh_percent(false)
 	_refresh_coins(false)
 	_on_hold_changed(GameState.hold.size(), GameState.hold_capacity)
@@ -114,6 +122,11 @@ func refresh_progress() -> void:
 ## The hotbar shows how recharged the tool in your hands is (Phase 3).
 func track_player(player: PlayerControl) -> void:
 	_hotbar.charge_source = player.tool_charge
+
+
+## The Nitro Gust button shows how recharged it is (Phase 4).
+func track_perks(perks: Perks) -> void:
+	_gust.charge_source = perks.nitro_charge
 
 
 ## The Recycler the green arrow points toward while you carry trash.
@@ -172,6 +185,8 @@ func _process(delta: float) -> void:
 		_hint_alpha = move_toward(_hint_alpha, want, delta * 3.0)
 		_hint_box.modulate.a = _hint_alpha
 	_update_arrow()
+	if _eco_nudge.visible:
+		_eco_nudge.position.x = _eco_box.size.x + 12.0 + absf(sin(Time.get_ticks_msec() * 0.005)) * 8.0
 
 
 # =============================================================================
@@ -198,6 +213,20 @@ func _refresh_coins(bump: bool) -> void:
 	_coins_label.text = Economy.format_big(float(shown))
 	if bump or grew:
 		_bump(_coins_box, feel.counter_bump_scale)
+
+
+## Eco Points show up under the coins once you've earned your first one. When
+## you can afford a stop on the sea chart, a "press K" tag bobs next to them.
+func _on_eco_points_changed(_total: int, delta_points: int) -> void:
+	_refresh_eco()
+	if delta_points > 0:
+		_bump(_eco_box, 1.25)
+
+
+func _refresh_eco() -> void:
+	_eco_box.visible = GameState.lifetime_eco_points > 0
+	_eco_label.text = str(GameState.eco_points)
+	_eco_nudge.visible = GameState.affordable_skills() > 0
 
 
 func _on_trash_collected(_cell: Vector2i, _type_index: int, _count: int) -> void:
@@ -435,6 +464,33 @@ func _build() -> void:
 	_coins_label.text = "0"
 	coins_row.add_child(_coins_label)
 
+	# Eco Points (a leaf), under the coins.
+	_eco_box = _pill()
+	_eco_box.position = Vector2(24.0, 98.0)
+	_eco_box.visible = false
+	root.add_child(_eco_box)
+	var eco_row := HBoxContainer.new()
+	eco_row.add_theme_constant_override(&"separation", 8)
+	eco_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_eco_box.add_child(eco_row)
+	var leaf := IconView.new()
+	leaf.icon = &"eco"
+	leaf.custom_minimum_size = Vector2(32, 32)
+	eco_row.add_child(leaf)
+	_eco_label = _label(UiTheme.display_font(), 28, Color("8fe06a"), 9)
+	_eco_label.text = "0"
+	_eco_label.custom_minimum_size = Vector2(34, 0)
+	eco_row.add_child(_eco_label)
+	var nudge_holder := Control.new() # a plain Control, so the tag can slide freely
+	nudge_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	nudge_holder.position = Vector2(24.0, 98.0)
+	root.add_child(nudge_holder)
+	_eco_nudge = _label(UiTheme.display_font(), 22, Color("c8f5ff"), 8)
+	_eco_nudge.text = "Press K for the Sea Chart!"
+	_eco_nudge.position = Vector2(90.0, 13.0)
+	_eco_nudge.visible = false
+	nudge_holder.add_child(_eco_nudge)
+
 	# --- Bottom left: the hold -------------------------------------------------
 	var bottom_left := Control.new()
 	bottom_left.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
@@ -511,8 +567,16 @@ func _build() -> void:
 	hotbar_area.add_child(_hotbar)
 	_combo = ComboMeter.new()
 	_combo.setup(feel)
-	_combo.position = Vector2(30.0, 100.0)
+	_combo.position = Vector2(30.0, 168.0)
 	root.add_child(_combo)
+	# Bottom right: the Nitro Gust button (once you own it).
+	var gust_area := Control.new()
+	gust_area.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	gust_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(gust_area)
+	_gust = GustBadge.new()
+	_gust.position = Vector2(-GustBadge.SIZE - 30.0, -GustBadge.SIZE - 46.0)
+	gust_area.add_child(_gust)
 
 
 func _place_hold_box() -> void:

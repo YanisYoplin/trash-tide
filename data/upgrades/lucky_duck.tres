@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_abjl2"]
+
+[resource]
+script = ExtResource("1_abjl2")
+id = &"lucky_duck"
+display_name = "Lucky Duck"
+description = "Every grab has a tiny chance to turn up a golden rubber duck (an Eco Point and a fortune in coins)."
+icon = &"duck"
+category = 0
+base_cost = 2500.0
+growth = 1.8
+max_level = 5
+stat = &"duck_chance"
+values = PackedFloat32Array()
+value_step = 0.0005
+stat_label = "Duck chance"
+value_decimals = 2
+as_percent = true
+requires_percent = 0.1

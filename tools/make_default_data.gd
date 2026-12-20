@@ -111,6 +111,7 @@ func _initialize() -> void:
 	_save(WindDef.new(), "res://data/wind.tres")
 	_save(SailingDef.new(), "res://data/sailing.tres")
 	_phase_3()
+	_phase_4()
 	quit()
 
 
@@ -149,6 +150,240 @@ func _phase_3() -> void:
 	shop.upgrades = upgrades
 	_save(shop, "res://data/shop.tres")
 	_save(PaceDef.new(), "res://data/pace.tres")
+
+
+## Phase 4: the sea-chart skill tree, milestones, perks, wildlife, the deckhand.
+func _phase_4() -> void:
+	var tree := SkillTreeDef.new()
+	var nodes: Array[SkillNodeDef] = []
+	var captain := SkillNodeDef.new()
+	captain.description = "You, at the wheel of the cleanup. Every route on the chart starts here."
+	captain.cost = 0
+	captain.kind = SkillNodeDef.Kind.ROOT
+	nodes.append(captain)
+	for b: int in branch_specs.size():
+		var branch: Dictionary = branch_specs[b]
+		var angle: float = branch["angle"]
+		var stops: Array = branch["stops"]
+		for i: int in stops.size():
+			var spec: Dictionary = stops[i]
+			var slot: Array = BRANCH_SLOTS[i]
+			var n := SkillNodeDef.new()
+			n.branch = (b + 1) as SkillNodeDef.Branch
+			var a: float = deg_to_rad(angle + float(slot[1]))
+			n.chart_position = (Vector2(cos(a), sin(a)) * float(slot[0])).round()
+			n.kind = slot[2]
+			var req: Array[StringName] = []
+			for r: int in slot[3]:
+				req.append(&"captain" if r < 0 else (stops[r] as Dictionary)["id"])
+			n.requires = req
+			for key: String in spec:
+				n.set(key, spec[key])
+			nodes.append(n)
+	tree.nodes = nodes
+	_save(tree, "res://data/skill_tree.tres")
+	var ms := MilestonesDef.new()
+	var list: Array[MilestoneDef] = []
+	for spec: Dictionary in milestone_specs:
+		list.append(_make(MilestoneDef.new(), spec) as MilestoneDef)
+	ms.milestones = list
+	_save(ms, "res://data/milestones.tres")
+	_save(PerksDef.new(), "res://data/perks.tres")
+	_save(WildlifeDef.new(), "res://data/wildlife.tres")
+	_save(DeckhandDef.new(), "res://data/deckhand.tres")
+
+
+## Every branch has the same shape (radius on the chart, degrees off the
+## branch line, kind, which earlier stops lead to it; -1 = the Captain):
+##        s1
+##      /    \
+##    s2      s3
+##    | \    / |
+##   n1   s4   n2
+##     \  |  /
+##        k
+var BRANCH_SLOTS: Array = [
+	[150.0, 0.0, SkillNodeDef.Kind.SMALL, [-1]],
+	[265.0, -14.0, SkillNodeDef.Kind.SMALL, [0]],
+	[265.0, 14.0, SkillNodeDef.Kind.SMALL, [0]],
+	[385.0, -21.0, SkillNodeDef.Kind.NOTABLE, [1]],
+	[385.0, 21.0, SkillNodeDef.Kind.NOTABLE, [2]],
+	[350.0, 0.0, SkillNodeDef.Kind.SMALL, [1, 2]],
+	[480.0, 0.0, SkillNodeDef.Kind.KEYSTONE, [5, 3, 4]],
+]
+
+## The five branches (spec section 11). In each, the stops are in
+## BRANCH_SLOTS order: s1, s2, s3, n1, n2, s4, keystone.
+## In effect_text, %s = the stop's number and {name} = a number from perks.tres.
+var branch_specs: Array = [
+	{"angle": -90.0, "stops": [
+		{"id": &"long_arms", "display_name": "Long Arms", "icon": &"reach", "cost": 1,
+			"stat": &"reach_bonus", "value": 0.15, "effect_text": "Every tool reaches %s m further",
+			"description": "Stretch, stretch... grab!"},
+		{"id": &"wide_sweep", "display_name": "Wide Sweep", "icon": &"net", "cost": 1,
+			"stat": &"area_mult", "op": SkillNodeDef.Op.MULTIPLY, "value": 1.08, "as_percent": true,
+			"effect_text": "Net, claw, magnet and hose circles are %s bigger",
+			"description": "Wider swings, fuller nets."},
+		{"id": &"eagle_eye", "display_name": "Eagle Eye", "icon": &"crit", "cost": 2,
+			"stat": &"crit_chance", "value": 0.04, "as_percent": true,
+			"effect_text": "%s chance that a grab is a CRIT, worth x{crit_multiplier} coins",
+			"description": "Spot the shiny ones."},
+		{"id": &"magnetic_mesh", "display_name": "Magnetic Mesh", "icon": &"magnet", "cost": 4,
+			"stat": &"perk_net_magnet", "value": 1.0, "needs_feature": &"net", "needs_text": "Needs the Scoop Net",
+			"effect_text": "Every net scoop also fires a magnet pulse: up to {net_magnet_pieces} metal pieces from a ring x{net_magnet_radius} as wide as the net",
+			"description": "Wire woven into the mesh. Cans don't stand a chance."},
+		{"id": &"critical_haul", "display_name": "Critical Haul", "icon": &"crit", "cost": 5,
+			"stat": &"crit_bonus", "value": 2.0, "effect_text": "CRIT grabs pay +x%s more on top of x{crit_multiplier}",
+			"description": "Make every lucky grab count."},
+		{"id": &"packed_nets", "display_name": "Packed Nets", "icon": &"net", "cost": 2,
+			"stat": &"pieces_mult", "op": SkillNodeDef.Op.MULTIPLY, "value": 1.1, "as_percent": true,
+			"effect_text": "Area tools take %s more pieces per swing",
+			"description": "Squeeze it all in."},
+		{"id": &"maelstrom_hands", "display_name": "Maelstrom Hands", "icon": &"whirlpool", "cost": 10,
+			"stat": &"perk_whirlpool", "value": 1.0,
+			"effect_text": "Every {whirlpool_every}th piece you grab spins up a whirlpool that sends up to {whirlpool_pieces} pieces into the Recycler",
+			"description": "The sea itself helps you clean."},
+	]},
+	{"angle": -18.0, "stops": [
+		{"id": &"polished_gears", "display_name": "Polished Gears", "icon": &"gears", "cost": 1,
+			"stat": &"recycler_value", "op": SkillNodeDef.Op.MULTIPLY, "value": 1.05, "as_percent": true,
+			"effect_text": "Every piece is worth %s more", "description": "A little oil goes a long way."},
+		{"id": &"greased_rollers", "display_name": "Greased Rollers", "icon": &"gears", "cost": 1,
+			"stat": &"recycler_speed", "op": SkillNodeDef.Op.MULTIPLY, "value": 1.1, "as_percent": true,
+			"effect_text": "The Recycler crunches %s faster", "description": "Crunch, crunch, CRUNCH."},
+		{"id": &"combo_spring", "display_name": "Combo Spring", "icon": &"combo", "cost": 2,
+			"stat": &"combo_window", "value": 0.5, "effect_text": "Your combo lasts %s s longer between grabs",
+			"description": "Keep the streak alive."},
+		{"id": &"coin_fountain", "display_name": "Coin Fountain", "icon": &"coins", "cost": 4,
+			"stat": &"bonus_coin_chance", "value": 0.1, "as_percent": true,
+			"effect_text": "%s chance a crunched piece pays x{bonus_coin_multiplier} coins",
+			"description": "Sometimes the Recycler just... spits out treasure."},
+		{"id": &"hot_streak", "display_name": "Hot Streak", "icon": &"combo", "cost": 5,
+			"stat": &"combo_max", "value": 1.0, "effect_text": "Your combo can climb x%s higher",
+			"description": "On fire!"},
+		{"id": &"fine_sorting", "display_name": "Fine Sorting", "icon": &"coins", "cost": 2,
+			"stat": &"recycler_value", "op": SkillNodeDef.Op.MULTIPLY, "value": 1.05, "as_percent": true,
+			"effect_text": "Every piece is worth %s more", "description": "Glass here, metal there."},
+		{"id": &"golden_grinder", "display_name": "Golden Grinder", "icon": &"grinder", "cost": 10,
+			"stat": &"perk_grinder", "value": 1.0,
+			"effect_text": "Every {grinder_every}th piece the Recycler crunches pays x{grinder_multiplier} coins",
+			"description": "Ding ding ding!"},
+	]},
+	{"angle": 54.0, "stops": [
+		{"id": &"trimmed_sails", "display_name": "Trimmed Sails", "icon": &"sail", "cost": 1,
+			"stat": &"sail_speed", "op": SkillNodeDef.Op.MULTIPLY, "value": 1.06, "as_percent": true,
+			"effect_text": "Sail %s faster", "description": "Every rope pulled just right."},
+		{"id": &"quick_rudder", "display_name": "Quick Rudder", "icon": &"helm", "cost": 1,
+			"stat": &"turn_mult", "op": SkillNodeDef.Op.MULTIPLY, "value": 1.15, "as_percent": true,
+			"effect_text": "Turn %s faster", "description": "Hard to port!"},
+		{"id": &"narrow_keel", "display_name": "Narrow Keel", "icon": &"boat", "cost": 2,
+			"stat": &"hull_scale", "op": SkillNodeDef.Op.MULTIPLY, "value": 0.92, "as_percent": true,
+			"effect_text": "Your hull squeezes through gaps %s narrower",
+			"description": "Slip between the trash walls."},
+		{"id": &"ram_scoop", "display_name": "Ram Scoop", "icon": &"ram", "cost": 4,
+			"stat": &"perk_ram", "value": 1.0,
+			"effect_text": "Bumping into trash scoops up to {ram_pieces} pieces near the bow straight into the Recycler",
+			"description": "Who needs brakes?"},
+		{"id": &"nitro_gust", "display_name": "Nitro Gust", "icon": &"wind", "cost": 5,
+			"stat": &"perk_nitro", "value": 1.0,
+			"effect_text": "Press Shift for a gust: x{nitro_speed} speed for {nitro_seconds} s (ready again after {nitro_recharge} s)",
+			"description": "WHOOSH."},
+		{"id": &"trimmed_sails_2", "display_name": "Trimmed Sails II", "icon": &"sail", "cost": 2,
+			"stat": &"sail_speed", "op": SkillNodeDef.Op.MULTIPLY, "value": 1.06, "as_percent": true,
+			"effect_text": "Sail %s faster", "description": "Even tighter."},
+		{"id": &"trade_winds", "display_name": "Trade Winds", "icon": &"wind", "cost": 10,
+			"stat": &"perk_trade_winds", "value": 1.0,
+			"effect_text": "The wind always blows your way: full speed in every direction",
+			"description": "The sea is on your side now."},
+	]},
+	{"angle": 126.0, "stops": [
+		{"id": &"roomy_hopper", "display_name": "Roomy Hopper", "icon": &"hopper", "cost": 1,
+			"stat": &"hopper_bonus", "value": 2.0, "effect_text": "The Recycler's hopper holds %s more pieces",
+			"description": "More room to wait."},
+		{"id": &"belt_grease", "display_name": "Belt Grease", "icon": &"belt", "cost": 1,
+			"stat": &"belt_speed", "op": SkillNodeDef.Op.MULTIPLY, "value": 1.15, "as_percent": true,
+			"needs_feature": &"conveyor", "needs_text": "Needs the Conveyor Belt",
+			"effect_text": "The conveyor belt runs %s faster", "description": "Squeak-free."},
+		{"id": &"drone_tuning", "display_name": "Drone Tuning", "icon": &"drone", "cost": 2,
+			"stat": &"drone_speed", "op": SkillNodeDef.Op.MULTIPLY, "value": 1.1, "as_percent": true,
+			"needs_feature": &"drones", "needs_text": "Needs Cleaner Drones",
+			"effect_text": "Cleaner drones fly %s faster", "description": "Bzzzzt."},
+		{"id": &"crane_autopilot", "display_name": "Crane Autopilot", "icon": &"crane", "cost": 4,
+			"stat": &"perk_autocrane", "value": 1.0, "needs_feature": &"crane", "needs_text": "Needs the Claw Crane",
+			"effect_text": "The deck crane grabs on its own every {autocrane_seconds} s",
+			"description": "It's learned a few tricks."},
+		{"id": &"drone_swarm", "display_name": "Drone Swarm", "icon": &"drone", "cost": 5,
+			"stat": &"drone_count", "value": 2.0, "needs_feature": &"drones", "needs_text": "Needs Cleaner Drones",
+			"effect_text": "%s extra cleaner drones", "description": "The more the merrier."},
+		{"id": &"sticky_hull", "display_name": "Sticky Hull", "icon": &"sticky", "cost": 4,
+			"kind": SkillNodeDef.Kind.NOTABLE, "stat": &"perk_sticky", "value": 1.0,
+			"effect_text": "Trash you brush past while sailing sticks to the hull and goes into the Recycler",
+			"description": "A coat of very sticky paint."},
+		{"id": &"night_shift", "display_name": "Night Shift", "icon": &"moon", "cost": 10,
+			"stat": &"offline_rate", "value": 0.5, "as_percent": true,
+			"needs_feature": &"saves", "needs_text": "Opens with offline earnings",
+			"effect_text": "Earn %s of your coins while the game is closed",
+			"description": "The crew keeps working while you sleep."},
+	]},
+	{"angle": 198.0, "stops": [
+		{"id": &"hype_boost", "display_name": "Hype Boost", "icon": &"chat", "cost": 1,
+			"stat": &"chat_help_mult", "op": SkillNodeDef.Op.MULTIPLY, "value": 1.1, "as_percent": true,
+			"needs_feature": &"streamer", "needs_text": "Opens with Streamer Mode",
+			"effect_text": "Chat's cleanups are %s stronger", "description": "Your chat believes in you."},
+		{"id": &"thick_skin", "display_name": "Thick Skin", "icon": &"shield", "cost": 1,
+			"stat": &"sabotage_mult", "op": SkillNodeDef.Op.MULTIPLY, "value": 0.9, "as_percent": true,
+			"needs_feature": &"streamer", "needs_text": "Opens with Streamer Mode",
+			"effect_text": "Chat's sabotage is %s weaker", "description": "Nice try, chat."},
+		{"id": &"hype_boost_2", "display_name": "Hype Boost II", "icon": &"chat", "cost": 2,
+			"stat": &"chat_help_mult", "op": SkillNodeDef.Op.MULTIPLY, "value": 1.1, "as_percent": true,
+			"needs_feature": &"streamer", "needs_text": "Opens with Streamer Mode",
+			"effect_text": "Chat's cleanups are %s stronger", "description": "LET'S GOOO!"},
+		{"id": &"chat_shield", "display_name": "Chat Shield", "icon": &"shield", "cost": 4,
+			"stat": &"perk_chat_shield", "value": 1.0,
+			"needs_feature": &"streamer", "needs_text": "Opens with Streamer Mode",
+			"effect_text": "Blocks one sabotage, then recharges",
+			"description": "Not today."},
+		{"id": &"fan_club", "display_name": "Fan Club", "icon": &"heart", "cost": 5,
+			"stat": &"chat_coin_mult", "op": SkillNodeDef.Op.MULTIPLY, "value": 1.25, "as_percent": true,
+			"needs_feature": &"streamer", "needs_text": "Opens with Streamer Mode",
+			"effect_text": "Chat events pay %s more coins", "description": "They brought snacks."},
+		{"id": &"thick_skin_2", "display_name": "Thick Skin II", "icon": &"shield", "cost": 2,
+			"stat": &"sabotage_mult", "op": SkillNodeDef.Op.MULTIPLY, "value": 0.9, "as_percent": true,
+			"needs_feature": &"streamer", "needs_text": "Opens with Streamer Mode",
+			"effect_text": "Chat's sabotage is %s weaker", "description": "Unbothered."},
+		{"id": &"main_character", "display_name": "Main Character", "icon": &"star", "cost": 10,
+			"stat": &"perk_main_character", "value": 1.0,
+			"needs_feature": &"streamer", "needs_text": "Opens with Streamer Mode",
+			"effect_text": "Every chat cleanup also spins up a whirlpool around your boat",
+			"description": "The whole sea is watching."},
+	]},
+]
+
+## The % milestones (spec section 12) and their rewards.
+var milestone_specs: Array[Dictionary] = [
+	{"percent": 0.1, "eco_points": 3, "title": "A PATCH OF BLUE!",
+		"reward_text": "The first patch of open sea!"},
+	{"percent": 1.0, "eco_points": 5, "title": "1% CLEAN!", "reward": &"fish",
+		"reward_text": "Fish are back! Schools swim in your clean water."},
+	{"percent": 5.0, "eco_points": 8, "title": "5% CLEAN!", "reward": &"gulls",
+		"reward_text": "Seagulls! They might land on your boat."},
+	{"percent": 10.0, "eco_points": 10, "title": "10% CLEAN!", "reward": &"turtles",
+		"reward_text": "Sea turtles paddle through the clean water."},
+	{"percent": 25.0, "eco_points": 12, "title": "25% CLEAN!", "reward": &"dolphins",
+		"reward_text": "Dolphins! Watch them leap."},
+	{"percent": 50.0, "eco_points": 15, "title": "HALFWAY THERE!", "reward": &"orcas",
+		"reward_text": "A pod of orcas has come to see."},
+	{"percent": 75.0, "eco_points": 15, "title": "75% CLEAN!", "reward": &"whale",
+		"reward_text": "Something BIG is out there... a humpback whale!"},
+	{"percent": 90.0, "eco_points": 18, "title": "90% CLEAN!", "reward": &"glow",
+		"reward_text": "The clean sea glows with tiny sea sparkles."},
+	{"percent": 99.0, "eco_points": 20, "title": "99% CLEAN!", "reward": &"rainbow",
+		"reward_text": "A rainbow over the sea."},
+	{"percent": 99.9, "eco_points": 25, "title": "ALMOST PERFECT!",
+		"reward_text": "Just a few pieces left. Find them!"},
+	{"percent": 100.0, "eco_points": 30, "title": "THE OCEAN IS CLEAN!",
+		"reward_text": "You did it. Every last piece."},
+]
 
 
 func _make(res: Resource, spec: Dictionary) -> Resource:
@@ -370,6 +605,14 @@ var upgrade_specs: Array[Dictionary] = [
 		"value_suffix": "/s", "value_decimals": 1, "requires": &"conveyor_belt",
 		"description": "The belt carries more pieces per second.",
 	},
+	# --- Phase 4 ---
+	{
+		"id": &"lucky_duck", "display_name": "Lucky Duck", "icon": &"duck",
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 2500.0, "growth": 1.8, "max_level": 5,
+		"stat": &"duck_chance", "value_start": 0.0, "value_step": 0.0005, "stat_label": "Duck chance",
+		"as_percent": true, "value_decimals": 2, "requires_percent": 0.1,
+		"description": "Every grab has a tiny chance to turn up a golden rubber duck (an Eco Point and a fortune in coins).",
+	},
 ]
 
 
@@ -452,7 +695,7 @@ var trash_type_specs: Array[Dictionary] = [
 		"paint_secondary": PackedColorArray([Color("c9d3dc"), Color("e9b44c"), Color("c9d3dc"), Color("c9d3dc")]),
 	},
 	{
-		"id": &"golden_duck", "display_name": "Golden Rubber Duck", "value": 500.0, "rarity_weight": 0.004,
+		"id": &"golden_duck", "display_name": "Golden Rubber Duck", "value": 500.0, "rarity_weight": 0.03,
 		"mesh_builder": &"golden_duck", "scale_range": Vector2(1.0, 1.0), "bob_amplitude": 0.045,
 		"bob_speed": 2.0, "tilt_follow": 0.7, "pick_radius": 0.26, "pick_height": 0.1,
 		"crust_color": Color("ffc93c"), "is_small": false, "casts_shadow": true,

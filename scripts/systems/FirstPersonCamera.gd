@@ -164,7 +164,8 @@ func _release() -> void:
 ## The pause menu needs a mouse pointer; give it back, and take it again after.
 func _follow_pause() -> void:
 	# The shop wants a mouse pointer too (to click its buttons).
-	var paused: bool = get_tree().paused or GameState.state == GameState.State.SHOP
+	var paused: bool = get_tree().paused or GameState.state == GameState.State.SHOP \
+			or GameState.state == GameState.State.SKILL_TREE
 	if paused == _was_paused:
 		return
 	_was_paused = paused

@@ -105,3 +105,14 @@ extends Resource
 ## Pincer jaw angles (degrees): open and closed.
 @export_range(0.0, 60.0, 0.5) var jaw_open: float = 24.0
 @export_range(0.0, 30.0, 0.5) var jaw_closed: float = 3.0
+
+@export_group("Cheer (Phase 4 milestones)")
+## Fists up in front of you (camera space, right hand), pumping up and down.
+@export var cheer_wrist: Vector3 = Vector3(0.2, -0.02, -0.4)
+## How far each pump goes (m) and how many pumps per second.
+@export_range(0.0, 0.2, 0.005) var cheer_pump: float = 0.07
+@export_range(0.5, 8.0, 0.1) var cheer_rate: float = 3.2
+## Fist roll while cheering (degrees, see idle_roll).
+@export_range(-180.0, 180.0, 1.0) var cheer_roll: float = 70.0
+## How long it takes to throw the fists up / drop them again (s).
+@export_range(0.05, 1.0, 0.01) var cheer_raise_time: float = 0.18

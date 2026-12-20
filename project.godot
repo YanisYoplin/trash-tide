@@ -53,6 +53,15 @@ environment/defaults/default_clear_color=Color(0.74, 0.88, 0.98, 1)
 
 [shader_globals]
 
+biolum={
+"type": "float",
+"value": 0.0
+}
+rainbow={
+"type": "float",
+"value": 0.0
+}
+
 ocean_wave_0={
 "type": "vec4",
 "value": Vector4(1, 0, 0, 0.2)

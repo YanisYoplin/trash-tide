@@ -21,6 +21,8 @@ class Parts:
 	var pennant_pivot := Vector3.ZERO
 	var rudder: ArrayMesh
 	var rudder_pivot := Vector3.ZERO
+	## The tiller's knob, seen from the rudder pivot (the Deckhand holds it).
+	var tiller_handle := Vector3.ZERO
 
 
 # Paint palette (sRGB). Art constants, not gameplay tuning.
@@ -100,6 +102,7 @@ static func _leaky_dinghy() -> Parts:
 	parts.pennant_pivot = Vector3(0.0, PENNANT_HEIGHT, MAST_Z)
 	parts.pennant = _dinghy_pennant()
 	parts.rudder_pivot = Vector3(0.0, 0.0, RUDDER_Z)
+	parts.tiller_handle = Vector3(0.0, 0.5, -0.45)
 	parts.rudder = _dinghy_rudder()
 	return parts
 
@@ -336,6 +339,30 @@ static func _half_width_at(stations: Array[Vector4], z: float) -> float:
 
 
 ## Gunwale height at any z, interpolated between stations.
+## Spots where seagulls like to sit (boat space): the bow tip, both rails,
+## the stern, and the cabin roof on the Trawler (Phase 4 wildlife).
+static func perches(model_id: StringName) -> PackedVector3Array:
+	var stations: Array[Vector4] = DINGHY_STATIONS
+	var rail_extra: float = 0.0
+	match model_id:
+		&"fishing_skiff":
+			stations = SKIFF_STATIONS
+		&"trawler":
+			stations = TRAWLER_STATIONS
+			rail_extra = 0.38 # they sit on the yellow railing
+	var out := PackedVector3Array()
+	var bow: Vector4 = stations[0]
+	out.append(Vector3(0.0, bow.z + RIM_H, bow.x + 0.1))
+	var side: Vector4 = stations[2]
+	for s: float in [-1.0, 1.0]:
+		out.append(Vector3(s * (side.y - WALL * 0.5), side.z + RIM_H + rail_extra, side.x))
+	var aft: Vector4 = stations[stations.size() - 2]
+	out.append(Vector3(aft.y - WALL * 0.5, aft.z + RIM_H + rail_extra, aft.x))
+	if model_id == &"trawler":
+		out.append(Vector3(0.0, HOUSE_ROOF, (HOUSE_FRONT + HOUSE_BACK) * 0.5))
+	return out
+
+
 static func _gunwale_at(stations: Array[Vector4], z: float) -> float:
 	for i: int in stations.size() - 1:
 		var a: Vector4 = stations[i]
@@ -506,6 +533,7 @@ static func _fishing_skiff() -> Parts:
 	parts.pennant_pivot = Vector3(0.0, SKIFF_PENNANT_HEIGHT, SKIFF_MAST_Z)
 	parts.pennant = _pennant(0.72, 0.1, SKIFF_BLUE, RING_WHITE)
 	parts.rudder_pivot = Vector3(0.0, 0.0, SKIFF_RUDDER_Z)
+	parts.tiller_handle = Vector3(0.0, 0.7, -0.68)
 	parts.rudder = _rudder(Vector3(0.05, 0.66, 0.28), 0.04, 0.7, 0.72)
 	return parts
 
@@ -625,6 +653,7 @@ static func _trawler() -> Parts:
 	parts.pennant_pivot = Vector3(0.0, TRAWLER_PENNANT_HEIGHT, TRAWLER_MAST_Z)
 	parts.pennant = _pennant(0.9, 0.12, TRAWLER_GREEN, TRAWLER_YELLOW)
 	parts.rudder_pivot = Vector3(0.0, 0.0, TRAWLER_RUDDER_Z)
+	parts.tiller_handle = Vector3(0.0, HELM_TOP + 0.6, -0.86)
 	parts.rudder = _rudder(Vector3(0.07, 0.9, 0.42), -0.05, HELM_TOP + 0.6, 0.9)
 	return parts
 

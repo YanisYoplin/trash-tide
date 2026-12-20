@@ -38,6 +38,12 @@ func _run() -> void:
 	_test_tools()
 	_test_buy_flow()
 	_test_boat_models()
+	_test_skill_data()
+	_test_skill_tree()
+	_test_milestones()
+	_test_time_scale()
+	_test_perk_effects()
+	_test_wildlife_and_deckhand()
 	print("\n%d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -208,7 +214,7 @@ func _test_input_actions() -> void:
 	_check(missing.is_empty(), "every control is bound (%d actions)%s" % [
 			InputDefaults.all_actions().size(), "" if missing.is_empty() else " missing: " + str(missing)])
 	for needed: StringName in [&"sail_forward", &"grab", &"deposit", &"camera_orbit", &"pause",
-			&"toggle_debug", &"toggle_fullscreen"]:
+			&"toggle_debug", &"toggle_fullscreen", &"open_skills", &"dash"]:
 		_check(InputMap.has_action(needed), "action %s exists" % needed)
 
 
@@ -846,7 +852,9 @@ func _sail(boat: Node3D, seconds: float, dt: float) -> void:
 # -----------------------------------------------------------------------------
 
 const KNOWN_ICONS: Array[StringName] = [&"hands", &"stick", &"net", &"crane", &"magnet", &"vacuum",
-	&"pockets", &"arms", &"quick", &"gears", &"coins", &"hopper", &"sail", &"boat", &"belt", &"lock"]
+	&"pockets", &"arms", &"quick", &"gears", &"coins", &"hopper", &"sail", &"boat", &"belt", &"lock",
+	&"eco", &"captain", &"reach", &"crit", &"whirlpool", &"combo", &"grinder", &"helm", &"ram", &"wind",
+	&"drone", &"sticky", &"moon", &"chat", &"shield", &"heart", &"star", &"duck"]
 const KNOWN_KINDS: Array[StringName] = [&"hands", &"stick", &"net", &"crane", &"magnet", &"vacuum"]
 
 
@@ -1088,3 +1096,310 @@ func _test_boat_models() -> void:
 		for v: Vector3 in [d.recycler_mount, d.hold_pile_center, d.stand_position, d.conveyor_start, d.conveyor_end]:
 			inside = inside and absf(v.x) < d.waterline_half_width + 0.2 and absf(v.z - d.waterline_center_offset) < d.waterline_half_length + 0.2
 		_check(foot.size() > 8 and inside, "%s: recycler, pile, helm and belt are all on deck" % d.display_name)
+
+
+# -----------------------------------------------------------------------------
+# Phase 4: skill tree, milestones, wildlife, deckhand
+# -----------------------------------------------------------------------------
+
+const REWARDS: Array[StringName] = [&"", &"fish", &"gulls", &"turtles", &"dolphins", &"orcas",
+	&"whale", &"glow", &"rainbow"]
+const SKILL_FEATURES: Array[StringName] = [&"", &"net", &"crane", &"conveyor", &"drones", &"saves", &"streamer"]
+
+
+func _test_skill_data() -> void:
+	print("\n[skill tree data]")
+	var tree := load("res://data/skill_tree.tres") as SkillTreeDef
+	_check(tree != null and tree.nodes.size() >= 30, "skill_tree.tres loads with %d stops" % (tree.nodes.size() if tree else 0))
+	if tree == null:
+		return
+	var ids: Dictionary[StringName, bool] = {}
+	var keystones: Dictionary[int, int] = {}
+	var notables: Dictionary[int, int] = {}
+	var roots: int = 0
+	var bad: int = 0
+	var cost: int = 0
+	for n: SkillNodeDef in tree.nodes:
+		var ok: bool = not ids.has(n.id) and n.display_name != "" and KNOWN_ICONS.has(n.icon) \
+				and SKILL_FEATURES.has(n.needs_feature) and n.chart_position.length() <= tree.chart_radius
+		ids[n.id] = true
+		if n.kind == SkillNodeDef.Kind.ROOT:
+			roots += 1
+		else:
+			cost += n.cost
+			ok = ok and n.cost > 0 and n.stat != &"" and n.effect_line() != "" and not n.requires.is_empty()
+			ok = ok and (n.needs_feature == &"" or n.needs_text != "")
+			# The tooltip must never show a leftover "%s".
+			ok = ok and not n.effect_line().contains("%s")
+		for r: StringName in n.requires:
+			ok = ok and tree.find(r) != null
+		if n.kind == SkillNodeDef.Kind.KEYSTONE:
+			keystones[int(n.branch)] = keystones.get(int(n.branch), 0) + 1
+		elif n.kind == SkillNodeDef.Kind.NOTABLE:
+			notables[int(n.branch)] = notables.get(int(n.branch), 0) + 1
+		if not ok:
+			bad += 1
+			printerr("    bad stop: %s" % n.id)
+	_check(bad == 0, "every stop has a name, picture, price, exact effect and a way in")
+	_check(roots == 1, "one Captain in the middle")
+	var branches_ok: bool = keystones.size() == 5 and notables.size() == 5
+	for k: int in keystones:
+		branches_ok = branches_ok and keystones[k] == 1 and notables.get(k, 0) >= 1
+	_check(branches_ok, "all five branches have notables and exactly one keystone")
+	# No two medallions sit on top of each other.
+	var closest: float = INF
+	for i: int in tree.nodes.size():
+		for j: int in range(i + 1, tree.nodes.size()):
+			closest = minf(closest, tree.nodes[i].chart_position.distance_to(tree.nodes[j].chart_position))
+	_check(closest > 70.0, "medallions don't overlap (closest pair: %.0f)" % closest)
+	# Every stop can be reached from the Captain.
+	var st := SkillTree.new(tree)
+	var everything := func(_f: StringName) -> bool: return true
+	var moved: bool = true
+	while moved:
+		moved = false
+		for n: SkillNodeDef in tree.nodes:
+			if st.can_buy(n, 1000, everything):
+				st.buy(n)
+				moved = true
+	_check(st.owned_count() == tree.nodes.size() - 1, "every stop can be reached (%d stops, %d Eco Points)" % [st.owned_count(), cost])
+	_check(st.spent() == cost, "spent points add up")
+
+
+func _test_skill_tree() -> void:
+	print("\n[skill tree rules]")
+	var tree := load("res://data/skill_tree.tres") as SkillTreeDef
+	var st := SkillTree.new(tree)
+	var nothing := func(_f: StringName) -> bool: return false
+	var everything := func(_f: StringName) -> bool: return true
+	var arms: SkillNodeDef = tree.find(&"long_arms")
+	var sweep: SkillNodeDef = tree.find(&"wide_sweep")
+	var mesh: SkillNodeDef = tree.find(&"magnetic_mesh")
+	_check(st.is_owned(&"captain") and st.owned_count() == 0, "a fresh chart: only the Captain")
+	_check(st.state(arms, nothing) == SkillTree.State.AVAILABLE and st.state(sweep, nothing) == SkillTree.State.LOCKED,
+			"stops next to the Captain are open, the rest are locked")
+	_check(not st.can_buy(arms, 0, nothing) and st.can_buy(arms, arms.cost, nothing), "you need enough Eco Points")
+	_check(st.lock_reason(arms, 0, nothing).contains("Eco Point") and st.lock_reason(sweep, 99, nothing) != "",
+			"the tooltip says why a stop is closed")
+	st.buy(arms)
+	_check(st.state(sweep, nothing) == SkillTree.State.AVAILABLE, "buying a stop opens its neighbors")
+	st.buy(sweep)
+	_check(st.state(mesh, nothing) == SkillTree.State.BLOCKED and st.state(mesh, everything) == SkillTree.State.AVAILABLE,
+			"Magnetic Mesh waits until you own a net")
+	var add: Dictionary[StringName, float] = {}
+	var mul: Dictionary[StringName, float] = {}
+	st.collect_mods(add, mul)
+	_check(is_equal_approx(add.get(&"reach_bonus", 0.0), arms.value) and is_equal_approx(mul.get(&"area_mult", 1.0), sweep.value),
+			"owned stops add up into stats")
+	st.buy(tree.find(&"polished_gears"))
+	st.buy(tree.find(&"fine_sorting"))
+	st.collect_mods(add, mul)
+	_check(is_equal_approx(mul.get(&"recycler_value", 1.0), 1.05 * 1.05), "two +5% stops multiply")
+	var p := Progress.new(ShopDef.new())
+	p.set_skill_mods(add, mul)
+	_check(is_equal_approx(p.stat(&"recycler_value", 2.0), 2.0 * 1.05 * 1.05)
+			and is_equal_approx(p.stat(&"reach_bonus", 1.0), 1.0 + arms.value) and not p.perk(Progress.PERK_NITRO),
+			"stats = (shop + adds) x multipliers")
+	st.reset()
+	_check(st.owned_count() == 0 and st.is_owned(&"captain"), "reset folds the chart back up")
+
+
+func _test_milestones() -> void:
+	print("\n[milestones]")
+	var md := load("res://data/milestones.tres") as MilestonesDef
+	_check(md != null, "milestones.tres loads")
+	if md == null:
+		return
+	var want: Array[float] = [0.1, 1.0, 5.0, 10.0, 25.0, 50.0, 75.0, 90.0, 99.0, 99.9, 100.0]
+	var ok: bool = md.milestones.size() == want.size()
+	var points: int = 0
+	for i: int in mini(want.size(), md.milestones.size()):
+		var m: MilestoneDef = md.milestones[i]
+		points += m.eco_points
+		ok = ok and is_equal_approx(m.percent, want[i]) and m.eco_points > 0 and m.title != "" \
+				and m.reward_text != "" and REWARDS.has(m.reward)
+	_check(ok, "the eleven milestones from the spec, each with points and a reward (%d points in all)" % points)
+	var ms := Milestones.new(md)
+	var out := PackedInt32Array()
+	_check(ms.advance(0.05, out) == 0 and out.is_empty(), "0.05% is too early")
+	_check(ms.advance(0.1, out) == 1 and out[0] == 0, "0.1% passes the first one")
+	_check(ms.advance(0.1, out) == 0, "...and only once")
+	_check(ms.advance(12.0, out) == 3 and out == PackedInt32Array([1, 2, 3]), "a big jump hands out every one it passed")
+	_check(ms.has_reward(&"fish") and ms.has_reward(&"turtles") and not ms.has_reward(&"whale"), "rewards unlock with their milestone")
+	_check(ms.next_milestone().percent == 25.0, "the next goal is 25%")
+	ms.advance(100.0, out)
+	_check(ms.reached == ms.count() and ms.next_milestone() == null, "100% finishes the list")
+
+	# The same through GameState: points in the purse and one announcement each.
+	var bus: Node = get_root().get_node(^"EventBus")
+	var gs: Node = get_root().get_node(^"GameState")
+	var b := load("res://data/balance.tres") as BalanceDef
+	var shop := load("res://data/shop.tres") as ShopDef
+	var tree := load("res://data/skill_tree.tres") as SkillTreeDef
+	gs.call(&"reset_progress", b, shop, tree, md)
+	var shown: Array[int] = []
+	var on_show := func(i: int, _p: float) -> void: shown.append(i)
+	bus.connect(&"milestone_reached", on_show)
+	gs.call(&"set_percent", 1.0)
+	gs.call(&"set_percent", 1.0)
+	bus.disconnect(&"milestone_reached", on_show)
+	var expected: int = md.milestones[0].eco_points + md.milestones[1].eco_points
+	_check(shown == [0, 1] and gs.get(&"eco_points") == expected, "1%% cleaned: two banners, %d Eco Points" % expected)
+	_check(gs.get(&"percent_cleaned") == 1.0, "the game remembers how clean the sea is")
+	bus.emit_signal(&"jackpot_found", 0, Vector3.ZERO)
+	_check(gs.get(&"eco_points") == expected + md.duck_eco_points, "a golden duck is worth an Eco Point")
+
+	# Spending them.
+	var sold: Array[StringName] = []
+	var on_sold := func(n: SkillNodeDef) -> void: sold.append(n.id)
+	bus.connect(&"skill_purchased", on_sold)
+	var arms: SkillNodeDef = tree.find(&"long_arms")
+	var before: int = gs.get(&"eco_points")
+	_check(not gs.call(&"buy_skill", tree.find(&"maelstrom_hands")), "a far-away keystone can't be bought")
+	_check(gs.call(&"buy_skill", arms) and gs.get(&"eco_points") == before - arms.cost and sold == [&"long_arms"], "buying a stop takes its price")
+	_check(not gs.call(&"buy_skill", arms), "you can't buy the same stop twice")
+	_check(is_equal_approx((gs.get(&"progress") as Progress).stat(&"reach_bonus", 0.0), arms.value), "longer arms at once")
+	var combo: Combo = gs.get(&"combo")
+	var window: float = combo.window
+	gs.call(&"grant_skill", tree.find(&"combo_spring"))
+	_check(combo.window > window, "Combo Spring stretches the combo timer")
+	_check(gs.get(&"lifetime_eco_points") == expected + md.duck_eco_points, "spending doesn't shrink the lifetime total")
+	bus.disconnect(&"skill_purchased", on_sold)
+	gs.call(&"reset_progress", b, shop, tree, md)
+	_check(gs.get(&"eco_points") == 0 and (gs.get(&"skills") as SkillTree).owned_count() == 0
+			and is_equal_approx((gs.get(&"combo") as Combo).window, window), "a new game starts with a fresh chart")
+	gs.call(&"reset_progress", b)
+
+
+func _test_time_scale() -> void:
+	print("\n[slow motion]")
+	TimeScale.reset()
+	TimeScale.slow(&"duck", 0.1)
+	TimeScale.slow(&"show", 0.3)
+	_check(is_equal_approx(Engine.time_scale, 0.1), "two slow-mos: the slower one wins")
+	TimeScale.release(&"duck")
+	_check(is_equal_approx(Engine.time_scale, 0.3), "one ending doesn't cancel the other")
+	TimeScale.set_base(2.0)
+	_check(is_equal_approx(Engine.time_scale, 0.6), "the cheat speed still counts")
+	TimeScale.reset()
+	_check(Engine.time_scale == 1.0, "back to normal")
+
+
+func _test_perk_effects() -> void:
+	print("\n[skill effects]")
+	var gs: Node = get_root().get_node(^"GameState")
+	var bus: Node = get_root().get_node(^"EventBus")
+	var b := load("res://data/balance.tres") as BalanceDef
+	var shop := load("res://data/shop.tres") as ShopDef
+	var tree := load("res://data/skill_tree.tres") as SkillTreeDef
+	var perks := load("res://data/perks.tres") as PerksDef
+	_check(perks != null and perks.crit_multiplier > 1.0 and perks.grinder_every > 1 and perks.nitro_speed > 1.0, "perks.tres loads")
+
+	# Golden Grinder: exactly every Nth crunch pays the big multiplier.
+	gs.call(&"reset_progress", b, shop, tree)
+	gs.call(&"grant_skill", tree.find(&"golden_grinder"))
+	var recycler_script: GDScript = load("res://scripts/entities/Recycler.gd")
+	var r: Node3D = recycler_script.new()
+	get_root().add_child(r)
+	var rdef := RecyclerDef.new()
+	rdef.process_speed = 60.0
+	rdef.queue_capacity = 1000
+	var pd: PerksDef = perks.duplicate()
+	pd.grinder_every = 5
+	r.call(&"setup", rdef, FeelDef.new(), b.trash_types, pd)
+	var pays: Array[float] = []
+	var on_recycled := func(_t: int, coins: float, _w: Vector3, _c: float) -> void: pays.append(coins)
+	bus.connect(&"piece_recycled", on_recycled)
+	for _i: int in 10:
+		r.call(&"accept", 0)
+	for _i: int in 60:
+		r.call(&"_physics_process", 1.0 / 60.0)
+	bus.disconnect(&"piece_recycled", on_recycled)
+	r.free()
+	var one: float = b.trash_types[0].value
+	var right: bool = pays.size() == 10
+	for i: int in pays.size():
+		right = right and is_equal_approx(pays[i], one * (pd.grinder_multiplier if (i + 1) % 5 == 0 else 1.0))
+	_check(right, "Golden Grinder: every 5th of 10 crunches pays x%.0f" % pd.grinder_multiplier)
+	gs.call(&"reset_progress", b)
+
+	# The boat: Nitro Gust, Quick Rudder, Narrow Keel.
+	var d := load("res://data/boats/leaky_dinghy.tres") as BoatDef
+	var boat := (load("res://scripts/entities/Boat.gd") as GDScript).new() as Node3D
+	boat.set(&"boat_def", d)
+	get_root().add_child(boat)
+	boat.set(&"read_input", false)
+	var dt: float = 1.0 / 60.0
+	boat.call(&"place", 0.0, 0.0, 0.0)
+	boat.set(&"throttle", 1.0)
+	_sail(boat, 6.0, dt)
+	var cruise: float = boat.call(&"forward_speed")
+	boat.call(&"boost", perks.nitro_speed, perks.nitro_seconds, perks.nitro_punch)
+	_sail(boat, perks.nitro_seconds * 0.9, dt)
+	var fast: float = boat.call(&"forward_speed")
+	_check(boat.call(&"is_boosting") and fast > cruise * 1.8, "Nitro Gust: %.2f -> %.2f m/s" % [cruise, fast])
+	_sail(boat, 6.0, dt)
+	_check(not boat.call(&"is_boosting") and absf(float(boat.call(&"forward_speed")) - cruise) < cruise * 0.1, "...and it wears off")
+	var turned: Array[float] = []
+	for m: float in [1.0, 1.15]:
+		boat.call(&"place", 0.0, 0.0, 0.0)
+		boat.call(&"set_turn_multiplier", m)
+		boat.set(&"steer", 0.0)
+		boat.set(&"throttle", 1.0)
+		_sail(boat, 4.0, dt)
+		boat.set(&"steer", 1.0)
+		_sail(boat, 1.0, dt)
+		turned.append(absf(float(boat.get(&"heading"))))
+	_check(turned[1] > turned[0] * 1.08, "Quick Rudder turns faster (%.2f vs %.2f rad)" % [turned[1], turned[0]])
+	boat.free()
+	var big: PackedVector2Array = HullShape.footprint(d)
+	var slim: PackedVector2Array = HullShape.footprint(d, 0.92)
+	# (The first points are the outline; the rest run down the middle.)
+	var smaller: bool = true
+	for i: int in HullShape.OUTLINE_POINTS:
+		smaller = smaller and absf(slim[i].x) <= absf(big[i].x) + 1e-5
+	_check(smaller and slim[0].x < big[0].x * 0.95, "Narrow Keel squeezes through slimmer gaps")
+
+	# Finding the thickest clump (Crane Autopilot).
+	var f := TrashField.new()
+	f.generate(b)
+	_check(f.count_near(0.0, 0.0, b.start_pocket_radius) == 0 and f.count_near(0.0, 60.0, 4.0) > 0, "count_near: nothing in the pocket, plenty outside")
+	var ducks: int = 0
+	for ci: int in f.size * f.size:
+		for s: int in f.count[ci]:
+			if f.types[f.slot_type(ci, s)].is_jackpot:
+				ducks += 1
+	_check(ducks >= 100 and ducks <= 800, "golden ducks in the whole ocean: %d" % ducks)
+
+
+func _test_wildlife_and_deckhand() -> void:
+	print("\n[wildlife + deckhand]")
+	var wd := load("res://data/wildlife.tres") as WildlifeDef
+	var dd := load("res://data/deckhand.tres") as DeckhandDef
+	_check(wd != null and wd.fish_schools > 0 and wd.gulls > 0 and wd.turtles > 0 and wd.dolphins > 0, "wildlife.tres loads")
+	_check(dd != null and dd.body_scale > 0.0 and dd.cheer_time > 0.0, "deckhand.tres loads")
+	var animals: Dictionary[String, ArrayMesh] = {
+		"fish": CreatureModels.fish(), "flying gull": CreatureModels.gull_flying(),
+		"sitting gull": CreatureModels.gull_perched(), "turtle": CreatureModels.turtle(),
+		"dolphin": CreatureModels.dolphin(), "orca": CreatureModels.orca(), "whale": CreatureModels.whale(),
+	}
+	var ok: bool = true
+	for animal: String in animals:
+		var m: ArrayMesh = animals[animal]
+		var box: AABB = m.get_aabb()
+		# Every animal is longer than it is tall and centered sideways.
+		var fine: bool = m.get_surface_count() > 0 and box.size.z > box.size.y and absf(box.get_center().x) < 0.02
+		if not fine:
+			printerr("    bad animal: %s %s" % [animal, box])
+		ok = ok and fine
+	_check(ok, "all %d animals build, facing forward" % animals.size())
+	var faces: bool = true
+	for part: StringName in [&"eyes_open", &"eyes_closed", &"eyes_happy", &"eyes_wide", &"brows_worried",
+			&"mouth_smile", &"mouth_grin", &"mouth_worry", &"mouth_o", &"cheeks", &"sweat"]:
+		var face: ArrayMesh = DeckhandModels.face_part(part)
+		# On the front of the head: -Z is where the Deckhand looks.
+		faces = faces and face.get_surface_count() > 0 and face.get_aabb().get_center().z < 0.0
+	_check(faces, "every expression piece sits on the front of the face")
+	for path: String in ["res://data/boats/leaky_dinghy.tres", "res://data/boats/fishing_skiff.tres", "res://data/boats/trawler.tres"]:
+		var d := load(path) as BoatDef
+		_check(BoatModels.perches(d.model_builder).size() >= 3, "%s has spots for gulls to land" % d.display_name)

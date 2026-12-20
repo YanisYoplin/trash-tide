@@ -1,0 +1,90 @@
+[gd_resource type="Resource" script_class="MilestonesDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/MilestoneDef.gd" id="1_wtkki"]
+[ext_resource type="Script" path="res://scripts/resources/MilestonesDef.gd" id="2_uk18y"]
+
+[sub_resource type="Resource" id="Resource_mapch"]
+script = ExtResource("1_wtkki")
+percent = 0.1
+eco_points = 3
+title = "A PATCH OF BLUE!"
+reward_text = "The first patch of open sea!"
+
+[sub_resource type="Resource" id="Resource_sov7k"]
+script = ExtResource("1_wtkki")
+reward_text = "Fish are back! Schools swim in your clean water."
+reward = &"fish"
+
+[sub_resource type="Resource" id="Resource_jhbde"]
+script = ExtResource("1_wtkki")
+percent = 5.0
+eco_points = 8
+title = "5% CLEAN!"
+reward_text = "Seagulls! They might land on your boat."
+reward = &"gulls"
+
+[sub_resource type="Resource" id="Resource_geohv"]
+script = ExtResource("1_wtkki")
+percent = 10.0
+eco_points = 10
+title = "10% CLEAN!"
+reward_text = "Sea turtles paddle through the clean water."
+reward = &"turtles"
+
+[sub_resource type="Resource" id="Resource_f0ivv"]
+script = ExtResource("1_wtkki")
+percent = 25.0
+eco_points = 12
+title = "25% CLEAN!"
+reward_text = "Dolphins! Watch them leap."
+reward = &"dolphins"
+
+[sub_resource type="Resource" id="Resource_5unns"]
+script = ExtResource("1_wtkki")
+percent = 50.0
+eco_points = 15
+title = "HALFWAY THERE!"
+reward_text = "A pod of orcas has come to see."
+reward = &"orcas"
+
+[sub_resource type="Resource" id="Resource_frumq"]
+script = ExtResource("1_wtkki")
+percent = 75.0
+eco_points = 15
+title = "75% CLEAN!"
+reward_text = "Something BIG is out there... a humpback whale!"
+reward = &"whale"
+
+[sub_resource type="Resource" id="Resource_wm00y"]
+script = ExtResource("1_wtkki")
+percent = 90.0
+eco_points = 18
+title = "90% CLEAN!"
+reward_text = "The clean sea glows with tiny sea sparkles."
+reward = &"glow"
+
+[sub_resource type="Resource" id="Resource_7cvag"]
+script = ExtResource("1_wtkki")
+percent = 99.0
+eco_points = 20
+title = "99% CLEAN!"
+reward_text = "A rainbow over the sea."
+reward = &"rainbow"
+
+[sub_resource type="Resource" id="Resource_stsd5"]
+script = ExtResource("1_wtkki")
+percent = 99.9
+eco_points = 25
+title = "ALMOST PERFECT!"
+reward_text = "Just a few pieces left. Find them!"
+
+[sub_resource type="Resource" id="Resource_xws66"]
+script = ExtResource("1_wtkki")
+percent = 100.0
+eco_points = 30
+title = "THE OCEAN IS CLEAN!"
+reward_text = "You did it. Every last piece."
+
+[resource]
+script = ExtResource("2_uk18y")
+milestones = Array[ExtResource("1_wtkki")]([SubResource("Resource_mapch"), SubResource("Resource_sov7k"), SubResource("Resource_jhbde"), SubResource("Resource_geohv"), SubResource("Resource_f0ivv"), SubResource("Resource_5unns"), SubResource("Resource_frumq"), SubResource("Resource_wm00y"), SubResource("Resource_7cvag"), SubResource("Resource_stsd5"), SubResource("Resource_xws66")])

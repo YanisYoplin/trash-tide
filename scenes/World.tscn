@@ -18,6 +18,11 @@
 [ext_resource type="Resource" path="res://data/hands.tres" id="15_handsdef"]
 [ext_resource type="Resource" path="res://data/wind.tres" id="16_wind"]
 [ext_resource type="Resource" path="res://data/sailing.tres" id="17_sailing"]
+[ext_resource type="Resource" path="res://data/skill_tree.tres" id="19_skills"]
+[ext_resource type="Resource" path="res://data/milestones.tres" id="20_milestones"]
+[ext_resource type="Resource" path="res://data/perks.tres" id="21_perks"]
+[ext_resource type="Resource" path="res://data/wildlife.tres" id="22_wildlife"]
+[ext_resource type="Resource" path="res://data/deckhand.tres" id="23_deckhand"]
 
 [node name="World" type="Node3D"]
 script = ExtResource("1_world")
@@ -33,6 +38,11 @@ wind_def = ExtResource("16_wind")
 sailing_def = ExtResource("17_sailing")
 shop = ExtResource("12_shop")
 pace_def = ExtResource("18_pace")
+skill_tree = ExtResource("19_skills")
+milestones_def = ExtResource("20_milestones")
+perks_def = ExtResource("21_perks")
+wildlife_def = ExtResource("22_wildlife")
+deckhand_def = ExtResource("23_deckhand")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 

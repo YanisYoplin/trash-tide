@@ -24,9 +24,10 @@
 [ext_resource type="Resource" path="res://data/upgrades/trawler.tres" id="22_iwpou"]
 [ext_resource type="Resource" path="res://data/upgrades/conveyor_belt.tres" id="23_enina"]
 [ext_resource type="Resource" path="res://data/upgrades/belt_speed.tres" id="24_hauif"]
+[ext_resource type="Resource" path="res://data/upgrades/lucky_duck.tres" id="25_lckdk"]
 
 [resource]
 script = ExtResource("1_kstvt")
-upgrades = Array[ExtResource("4_by3hp")]([ExtResource("5_fwcum"), ExtResource("6_cmhhk"), ExtResource("7_1ds5d"), ExtResource("8_pns58"), ExtResource("9_cx40l"), ExtResource("10_uvnl0"), ExtResource("11_6orxg"), ExtResource("12_x6c8b"), ExtResource("13_oomsm"), ExtResource("14_qjm2i"), ExtResource("15_wm11m"), ExtResource("16_v3lpx"), ExtResource("17_lhl48"), ExtResource("18_h6uji"), ExtResource("19_w2uck"), ExtResource("20_4y54f"), ExtResource("21_bcgtq"), ExtResource("22_iwpou"), ExtResource("23_enina"), ExtResource("24_hauif")])
+upgrades = Array[ExtResource("4_by3hp")]([ExtResource("5_fwcum"), ExtResource("6_cmhhk"), ExtResource("7_1ds5d"), ExtResource("8_pns58"), ExtResource("9_cx40l"), ExtResource("10_uvnl0"), ExtResource("11_6orxg"), ExtResource("12_x6c8b"), ExtResource("13_oomsm"), ExtResource("14_qjm2i"), ExtResource("15_wm11m"), ExtResource("16_v3lpx"), ExtResource("17_lhl48"), ExtResource("18_h6uji"), ExtResource("19_w2uck"), ExtResource("20_4y54f"), ExtResource("21_bcgtq"), ExtResource("22_iwpou"), ExtResource("23_enina"), ExtResource("24_hauif"), ExtResource("25_lckdk")])
 starting_tool = ExtResource("3_j8f2f")
 starting_boat = ExtResource("2_258o1")

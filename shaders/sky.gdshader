@@ -12,6 +12,8 @@ shader_type sky;
 
 // x = back layer drift, y = front layer drift (radians, wrapped by the CPU).
 global uniform vec2 sky_drift;
+// Phase 4 (99% clean): the rainbow. 0 = none, 1 = full.
+global uniform float rainbow;
 
 uniform vec3 zenith_color : source_color = vec3(0.17, 0.41, 0.86);
 uniform vec3 mid_color : source_color = vec3(0.37, 0.64, 0.95);
@@ -34,6 +36,23 @@ uniform float bank_height = 0.096;
 uniform float back_layer_tint = 0.45;
 // A solid flat base under the puffs, as a fraction of the bank height (no gaps down to the sea).
 uniform float bank_base_fraction = 0.32;
+
+// The rainbow sits opposite the sun, its center a little below the horizon so
+// it makes a tall arch whatever the sun's height (radii in radians).
+uniform float rainbow_radius = 0.73;
+uniform float rainbow_width = 0.1;
+uniform float rainbow_center_drop = 0.3;
+
+vec3 rainbow_band(float t) {
+	// t: 0 = inner edge (violet) .. 1 = outer edge (red), six flat toon bands.
+	// (Light values, not screen values: that is why they look dark here.)
+	if (t < 1.0 / 6.0) return vec3(0.30, 0.10, 0.72);
+	if (t < 2.0 / 6.0) return vec3(0.03, 0.24, 0.95);
+	if (t < 3.0 / 6.0) return vec3(0.07, 0.62, 0.13);
+	if (t < 4.0 / 6.0) return vec3(1.0, 0.78, 0.06);
+	if (t < 5.0 / 6.0) return vec3(1.0, 0.33, 0.03);
+	return vec3(0.90, 0.06, 0.05);
+}
 
 // Signed distance (in "cell" units) to a ring of puffy circles around the horizon.
 float bank_sd(float az, float elev, float cells, float seed, float drift, float height_cells) {
@@ -99,6 +118,18 @@ void sky() {
 			col = mix(col, halo_outer_color, (1.0 - smoothstep(halo_outer_size - aa, halo_outer_size + aa, ang)) * 0.42);
 			col = mix(col, halo_inner_color, (1.0 - smoothstep(halo_inner_size - aa, halo_inner_size + aa, ang)) * 0.62);
 			col = mix(col, sun_disc_color, 1.0 - smoothstep(sun_disc_size - aa, sun_disc_size + aa, ang));
+		}
+
+		if (rainbow > 0.001 && LIGHT0_ENABLED && y > 0.0) {
+			vec3 anti = vec3(-LIGHT0_DIRECTION.x, 0.0, -LIGHT0_DIRECTION.z);
+			anti = normalize(anti + vec3(0.0, 0.0, 1e-4));
+			vec3 center = normalize(anti + vec3(0.0, -rainbow_center_drop, 0.0));
+			float ra = acos(clamp(dot(d, center), -1.0, 1.0));
+			float t = (ra - (rainbow_radius - rainbow_width * 0.5)) / rainbow_width;
+			float ta = max(fwidth(t), 1e-4);
+			float inside = smoothstep(-ta, ta, t) * (1.0 - smoothstep(1.0 - ta, 1.0 + ta, t));
+			float feet = smoothstep(0.0, 0.06, y);
+			col = mix(col, rainbow_band(clamp(t, 0.0, 1.0)), inside * feet * rainbow * 0.8);
 		}
 
 		if (y > -0.05 && y < 0.35) {

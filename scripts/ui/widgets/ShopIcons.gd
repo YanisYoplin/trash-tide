@@ -65,6 +65,43 @@ static func paint(ci: CanvasItem, id: StringName, rect: Rect2, fade: float = 0.0
 			_belt(p)
 		&"lock":
 			_lock(p)
+		# Phase 4: Eco Points, the skill chart and the Lucky Duck.
+		&"eco":
+			_eco(p)
+		&"captain":
+			_captain(p)
+		&"reach":
+			_arms(p)
+		&"crit":
+			_crit(p)
+		&"whirlpool":
+			_whirlpool(p)
+		&"combo":
+			_combo(p)
+		&"grinder":
+			_grinder(p)
+		&"helm":
+			_helm(p)
+		&"ram":
+			_ram(p)
+		&"wind":
+			_wind(p)
+		&"drone":
+			_drone(p)
+		&"sticky":
+			_sticky(p)
+		&"moon":
+			_moon(p)
+		&"chat":
+			_chat(p)
+		&"shield":
+			_shield(p)
+		&"heart":
+			_heart(p)
+		&"star":
+			_star_icon(p)
+		&"duck":
+			_duck(p)
 		_:
 			p.circle(Vector2(0.5, 0.5), 0.3, CREAM)
 
@@ -302,3 +339,219 @@ static func _lock(p: Pen) -> void:
 	p.box(Vector2(0.5, 0.64), Vector2(0.52, 0.4), GOLD)
 	p.circle(Vector2(0.5, 0.6), 0.06, INK)
 	p.thin(Vector2(0.5, 0.64), Vector2(0.5, 0.74))
+
+
+# --- Phase 4 ----------------------------------------------------------------
+
+const LEAF := Color("5cbf4a")
+const LEAF_DARK := Color("2f8a3a")
+const NAVY := Color("23365e")
+const PINK := Color("f06a8a")
+const PURPLE := Color("8a5fc4")
+const GOO := Color("7ad65a")
+
+
+## A point on a star: `points` tips, radius r (tips) and inner (valleys).
+static func _star_points(c: Vector2, points: int, r: float, inner: float, turn: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i: int in points * 2:
+		var a: float = turn + PI * float(i) / float(points)
+		var rr: float = r if i % 2 == 0 else inner
+		pts.append(c + Vector2(cos(a), sin(a)) * rr)
+	return pts
+
+
+## The Eco Point: a fresh green leaf.
+static func _eco(p: Pen) -> void:
+	var pts := PackedVector2Array()
+	for i: int in 13:
+		var t: float = float(i) / 12.0
+		var along: Vector2 = Vector2(0.2, 0.82).lerp(Vector2(0.86, 0.14), t)
+		var bulge: float = sin(t * PI) * 0.22
+		pts.append(along + Vector2(0.7, 0.7) * bulge)
+	for i: int in range(11, 0, -1):
+		var t: float = float(i) / 12.0
+		var along: Vector2 = Vector2(0.2, 0.82).lerp(Vector2(0.86, 0.14), t)
+		var bulge: float = sin(t * PI) * 0.22
+		pts.append(along - Vector2(0.7, 0.7) * bulge)
+	p.poly(pts, LEAF)
+	p.thin(Vector2(0.22, 0.8), Vector2(0.8, 0.2), LEAF_DARK)
+	for i: int in 3:
+		var a: Vector2 = Vector2(0.22, 0.8).lerp(Vector2(0.8, 0.2), 0.3 + float(i) * 0.18)
+		p.thin(a, a + Vector2(0.12, 0.04), LEAF_DARK)
+		p.thin(a, a + Vector2(-0.04, -0.12), LEAF_DARK)
+	p.line(Vector2(0.1, 0.92), Vector2(0.22, 0.8), 0.035, WOOD_DARK)
+
+
+## The Captain: a sea captain's cap with a gold badge.
+static func _captain(p: Pen) -> void:
+	p.poly(PackedVector2Array([Vector2(0.12, 0.5), Vector2(0.2, 0.26), Vector2(0.5, 0.18),
+			Vector2(0.8, 0.26), Vector2(0.88, 0.5)]), CREAM)
+	p.box(Vector2(0.5, 0.56), Vector2(0.76, 0.14), NAVY)
+	p.poly(PackedVector2Array([Vector2(0.16, 0.62), Vector2(0.84, 0.62), Vector2(0.74, 0.8),
+			Vector2(0.26, 0.8)]), Color("1a1f2e"))
+	p.circle(Vector2(0.5, 0.42), 0.1, GOLD)
+	p.thin(Vector2(0.5, 0.36), Vector2(0.5, 0.48), GOLD_DARK)
+	p.thin(Vector2(0.44, 0.45), Vector2(0.56, 0.45), GOLD_DARK)
+	p.line(Vector2(0.2, 0.56), Vector2(0.8, 0.56), 0.02, GOLD)
+
+
+## A CRIT: a gold starburst with a red heart in it.
+static func _crit(p: Pen) -> void:
+	p.poly(_star_points(Vector2(0.5, 0.5), 8, 0.44, 0.24, -PI * 0.5), GOLD)
+	p.poly(_star_points(Vector2(0.5, 0.5), 8, 0.26, 0.15, -PI * 0.5 + PI / 8.0), ORANGE)
+	p.box(Vector2(0.5, 0.44), Vector2(0.07, 0.18), CREAM)
+	p.circle(Vector2(0.5, 0.62), 0.04, CREAM)
+
+
+## A whirlpool: a blue spiral.
+static func _whirlpool(p: Pen) -> void:
+	p.circle(Vector2(0.5, 0.5), 0.42, WATER)
+	var prev := Vector2(0.5, 0.5)
+	for i: int in 40:
+		var t: float = float(i) / 39.0
+		var a: float = t * TAU * 2.4
+		var q: Vector2 = Vector2(0.5, 0.5) + Vector2(cos(a), sin(a)) * (0.03 + t * 0.34)
+		if i > 0:
+			p.ci.draw_line(p.at(prev), p.at(q), p.col(BLUE), p.line_w * 1.6, true)
+		prev = q
+	p.circle(Vector2(0.5, 0.5), 0.06, Color("1f4f8a"))
+
+
+## The combo: a flame.
+static func _combo(p: Pen) -> void:
+	p.poly(PackedVector2Array([Vector2(0.5, 0.06), Vector2(0.66, 0.3), Vector2(0.76, 0.24),
+			Vector2(0.84, 0.56), Vector2(0.74, 0.82), Vector2(0.5, 0.94), Vector2(0.26, 0.82),
+			Vector2(0.16, 0.56), Vector2(0.28, 0.34), Vector2(0.36, 0.42)]), ORANGE)
+	p.poly(PackedVector2Array([Vector2(0.5, 0.4), Vector2(0.64, 0.6), Vector2(0.62, 0.8),
+			Vector2(0.5, 0.88), Vector2(0.38, 0.8), Vector2(0.36, 0.62)]), YELLOW)
+
+
+## The Golden Grinder: a gold gear with a coin.
+static func _grinder(p: Pen) -> void:
+	var c := Vector2(0.46, 0.54)
+	for i: int in 10:
+		var a: float = TAU * float(i) / 10.0
+		p.box(c + Vector2(cos(a), sin(a)) * 0.33, Vector2(0.1, 0.1), GOLD)
+	p.circle(c, 0.33, GOLD)
+	p.circle(c, 0.13, GOLD_DARK)
+	p.circle(Vector2(0.78, 0.22), 0.14, YELLOW)
+	p.thin(Vector2(0.78, 0.15), Vector2(0.78, 0.29), GOLD_DARK)
+
+
+## Quick Rudder: a ship's wheel.
+static func _helm(p: Pen) -> void:
+	var c := Vector2(0.5, 0.5)
+	for i: int in 8:
+		var a: float = TAU * float(i) / 8.0
+		var d := Vector2(cos(a), sin(a))
+		p.line(c, c + d * 0.42, 0.045, WOOD)
+		p.circle(c + d * 0.44, 0.045, WOOD_DARK)
+	p.arc(c, 0.3, 0.0, 360.0, 0.07, WOOD)
+	p.circle(c, 0.1, GOLD)
+
+
+## Ram Scoop: a bow bashing through trash.
+static func _ram(p: Pen) -> void:
+	p.poly(PackedVector2Array([Vector2(0.06, 0.42), Vector2(0.62, 0.42), Vector2(0.82, 0.6),
+			Vector2(0.62, 0.78), Vector2(0.06, 0.78)]), Color("2f74b5"))
+	p.line(Vector2(0.06, 0.48), Vector2(0.64, 0.48), 0.03, CREAM)
+	for i: int in 3:
+		var a: float = deg_to_rad(-50.0 + float(i) * 50.0)
+		var d := Vector2(cos(a), sin(a))
+		p.line(Vector2(0.86, 0.6) + d * 0.06, Vector2(0.86, 0.6) + d * 0.14, 0.03, GOLD)
+	p.box(Vector2(0.86, 0.26), Vector2(0.1, 0.14), Color("9fdcff"))
+	p.box(Vector2(0.72, 0.16), Vector2(0.1, 0.1), RED)
+
+
+## Wind: three curly gusts.
+static func _wind(p: Pen) -> void:
+	for i: int in 3:
+		var y: float = 0.28 + float(i) * 0.22
+		var x0: float = 0.08 + float(i % 2) * 0.1
+		var x1: float = 0.66 - float(i) * 0.06
+		p.line(Vector2(x0, y), Vector2(x1, y), 0.045, CREAM)
+		p.arc(Vector2(x1, y - 0.08), 0.08, 90.0, 360.0, 0.045, CREAM)
+
+
+## A cleaner drone: four rotors and a little claw.
+static func _drone(p: Pen) -> void:
+	p.line(Vector2(0.18, 0.3), Vector2(0.82, 0.3), 0.05, STEEL_DARK)
+	for x: float in [0.18, 0.82]:
+		p.line(Vector2(x - 0.14, 0.22), Vector2(x + 0.14, 0.22), 0.035, STEEL)
+		p.line(Vector2(x, 0.3), Vector2(x, 0.22), 0.03, STEEL_DARK)
+	p.box(Vector2(0.5, 0.42), Vector2(0.34, 0.2), YELLOW)
+	p.circle(Vector2(0.5, 0.42), 0.06, Color("6be0c8"))
+	p.line(Vector2(0.5, 0.52), Vector2(0.4, 0.74), 0.03, STEEL_DARK)
+	p.line(Vector2(0.5, 0.52), Vector2(0.6, 0.74), 0.03, STEEL_DARK)
+	p.box(Vector2(0.5, 0.86), Vector2(0.16, 0.12), RED)
+
+
+## Sticky Hull: a hull dripping green goo.
+static func _sticky(p: Pen) -> void:
+	p.poly(PackedVector2Array([Vector2(0.06, 0.3), Vector2(0.94, 0.3), Vector2(0.78, 0.62),
+			Vector2(0.22, 0.62)]), Color("2f74b5"))
+	p.poly(PackedVector2Array([Vector2(0.18, 0.5), Vector2(0.82, 0.5), Vector2(0.78, 0.62),
+			Vector2(0.22, 0.62)]), GOO)
+	for x: float in [0.3, 0.52, 0.7]:
+		p.line(Vector2(x, 0.6), Vector2(x, 0.74 + x * 0.1), 0.05, GOO)
+		p.circle(Vector2(x, 0.78 + x * 0.1), 0.045, GOO)
+	p.box(Vector2(0.4, 0.2), Vector2(0.12, 0.16), Color("9fdcff"))
+
+
+## Night Shift: a crescent moon and stars.
+static func _moon(p: Pen) -> void:
+	var pts := PackedVector2Array()
+	for i: int in 17:
+		var a: float = deg_to_rad(lerpf(60.0, 300.0, float(i) / 16.0))
+		pts.append(Vector2(0.5, 0.5) + Vector2(cos(a), sin(a)) * 0.38)
+	for i: int in 17:
+		var a: float = deg_to_rad(lerpf(290.0, 70.0, float(i) / 16.0))
+		pts.append(Vector2(0.66, 0.5) + Vector2(cos(a), sin(a)) * 0.3)
+	p.poly(pts, YELLOW)
+	p.poly(_star_points(Vector2(0.8, 0.22), 4, 0.09, 0.03, 0.0), CREAM)
+	p.poly(_star_points(Vector2(0.86, 0.66), 4, 0.06, 0.02, 0.0), CREAM)
+
+
+## Streamer: a speech bubble.
+static func _chat(p: Pen) -> void:
+	p.poly(PackedVector2Array([Vector2(0.1, 0.18), Vector2(0.9, 0.18), Vector2(0.9, 0.66),
+			Vector2(0.46, 0.66), Vector2(0.24, 0.86), Vector2(0.28, 0.66), Vector2(0.1, 0.66)]), PURPLE)
+	for i: int in 3:
+		p.circle(Vector2(0.3 + float(i) * 0.2, 0.42), 0.055, CREAM)
+
+
+static func _shield(p: Pen) -> void:
+	p.poly(PackedVector2Array([Vector2(0.5, 0.06), Vector2(0.86, 0.18), Vector2(0.82, 0.56),
+			Vector2(0.5, 0.94), Vector2(0.18, 0.56), Vector2(0.14, 0.18)]), BLUE)
+	p.poly(PackedVector2Array([Vector2(0.5, 0.16), Vector2(0.76, 0.25), Vector2(0.73, 0.54),
+			Vector2(0.5, 0.82)]), Color("4f8fd6"))
+	p.poly(_star_points(Vector2(0.5, 0.46), 5, 0.17, 0.07, -PI * 0.5), GOLD)
+
+
+static func _heart(p: Pen) -> void:
+	var pts := PackedVector2Array()
+	for i: int in 32:
+		var t: float = TAU * float(i) / 32.0
+		var x: float = 16.0 * pow(sin(t), 3.0)
+		var y: float = 13.0 * cos(t) - 5.0 * cos(2.0 * t) - 2.0 * cos(3.0 * t) - cos(4.0 * t)
+		pts.append(Vector2(0.5 + x * 0.025, 0.47 - y * 0.025))
+	p.poly(pts, PINK)
+	p.circle(Vector2(0.35, 0.33), 0.05, CREAM)
+
+
+static func _star_icon(p: Pen) -> void:
+	p.poly(_star_points(Vector2(0.5, 0.54), 5, 0.44, 0.19, -PI * 0.5), GOLD)
+	p.poly(_star_points(Vector2(0.5, 0.54), 5, 0.22, 0.1, -PI * 0.5), YELLOW)
+
+
+## The Lucky Duck: a golden rubber duck.
+static func _duck(p: Pen) -> void:
+	p.poly(PackedVector2Array([Vector2(0.08, 0.6), Vector2(0.2, 0.52), Vector2(0.5, 0.56),
+			Vector2(0.82, 0.5), Vector2(0.9, 0.62), Vector2(0.8, 0.84), Vector2(0.24, 0.86),
+			Vector2(0.12, 0.76)]), GOLD)
+	p.circle(Vector2(0.62, 0.34), 0.2, GOLD)
+	p.poly(PackedVector2Array([Vector2(0.78, 0.36), Vector2(0.96, 0.4), Vector2(0.8, 0.48)]), ORANGE)
+	p.circle(Vector2(0.66, 0.29), 0.04, INK)
+	p.arc(Vector2(0.46, 0.68), 0.14, 200.0, 340.0, 0.03, GOLD_DARK)
+	p.poly(_star_points(Vector2(0.24, 0.24), 4, 0.1, 0.03, 0.0), CREAM)
