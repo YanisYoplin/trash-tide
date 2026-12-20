@@ -670,6 +670,129 @@ func _gather(seg: Vector4, radius: float, cone: Vector4, max_pieces: int, type_m
 	return n
 
 
+# =============================================================================
+# Big clears (Phase 5: the Whirlpool Generator, the laser, the booms, sonar)
+# =============================================================================
+# Big tools work a whole cell (1 m square) at a time instead of testing every
+# piece: much cheaper, and at their size nobody can tell the difference.
+
+## Cells that still hold trash and whose middle is within `radius` of `center`
+## (plus half a cell, so the edge isn't ragged), nearest first. Fills `out`
+## with cell indices and returns how many.
+func cells_in_circle(center: Vector2, radius: float, out: PackedInt32Array) -> int:
+	return _cells_in(center, Vector2.ZERO, radius, -2.0, out)
+
+
+## Same for a cone: from `apex` (world X/Z) toward `dir` (normalized), up to
+## `length` m and `half_angle` radians to either side. Nearest the apex first.
+func cells_in_cone(apex: Vector2, dir: Vector2, length: float, half_angle: float,
+		out: PackedInt32Array) -> int:
+	return _cells_in(apex, dir, length, cos(half_angle), out)
+
+
+func _cells_in(center: Vector2, dir: Vector2, radius: float, cone_cos: float, out: PackedInt32Array) -> int:
+	out.clear()
+	if radius <= 0.0:
+		return 0
+	var lo: Vector2i = world_to_cell(center.x - radius, center.y - radius).clamp(Vector2i.ZERO, Vector2i(size - 1, size - 1))
+	var hi: Vector2i = world_to_cell(center.x + radius, center.y + radius).clamp(Vector2i.ZERO, Vector2i(size - 1, size - 1))
+	var reach: float = radius + cell_size * 0.71
+	var keys := PackedInt64Array()
+	for z: int in range(lo.y, hi.y + 1):
+		for x: int in range(lo.x, hi.x + 1):
+			var i: int = z * size + x
+			if count[i] == 0:
+				continue
+			var off: Vector2 = cell_center(Vector2i(x, z)) - center
+			var d: float = off.length()
+			if d > reach:
+				continue
+			if cone_cos > -1.5 and d > cell_size * 0.71 and (off / d).dot(dir) < cone_cos:
+				continue
+			keys.append((int(d * 1024.0) << 32) | i)
+	keys.sort()
+	for key: int in keys:
+		out.append(key & MASK32)
+	return out.size()
+
+
+## Takes the pieces of cell `i` that float within `radius` of `center` (every
+## piece when the whole cell is inside: pass INF to empty the cell), at most
+## `limit`. Each one's type is appended to `out_types` (and its slot key,
+## cell x 32 + slot, to `out_keys`, for effects). Returns how many.
+func take_from_cell(i: int, center: Vector2, radius: float, limit: int, out_types: PackedInt32Array,
+		out_keys: PackedInt32Array = PackedInt32Array()) -> int:
+	if i < 0 or i >= count.size() or limit <= 0:
+		return 0
+	var bits: int = alive[i]
+	if bits == 0:
+		return 0
+	var whole: bool = radius == INF or cell_center(cell_of_index(i)).distance_to(center) + cell_size * 0.71 <= radius
+	var r2: float = radius * radius
+	var taken: int = 0
+	for slot: int in SLOTS:
+		if (bits >> slot) & 1 == 0:
+			continue
+		if not whole and slot_position(i, slot).distance_squared_to(center) > r2:
+			continue
+		var ty: int = remove_piece(i, slot)
+		if ty < 0:
+			continue
+		out_types.append(ty)
+		out_keys.append(i * SLOTS + slot)
+		taken += 1
+		if taken >= limit:
+			break
+	return taken
+
+
+## The biggest clumps of trash left (the Sonar Ping): for each 16 x 16 m
+## chunk that still holds at least `min_pieces`, the middle of its trash
+## (x, z) and its piece count (y). Biggest first, at most `max_count`.
+func clumps(max_count: int, min_pieces: int) -> PackedVector3Array:
+	var keys := PackedInt64Array()
+	for c: int in chunk_counts.size():
+		var n: int = chunk_counts[c]
+		if n > 0 and n >= min_pieces:
+			keys.append((n << 24) | c)
+	keys.sort()
+	keys.reverse()
+	var out := PackedVector3Array()
+	for k: int in mini(keys.size(), max_count):
+		var rect: Rect2i = chunk_rect(keys[k] & 0xFFFFFF)
+		var sum := Vector2.ZERO
+		var total: int = 0
+		for z: int in range(rect.position.y, rect.end.y):
+			for x: int in range(rect.position.x, rect.end.x):
+				var n2: int = count[z * size + x]
+				if n2 > 0:
+					sum += cell_center(Vector2i(x, z)) * float(n2)
+					total += n2
+		if total > 0:
+			out.append(Vector3(sum.x / float(total), float(total), sum.y / float(total)))
+	return out
+
+
+## Lists the pieces still floating in chunk `chunk` (slot keys: cell index x
+## 32 + slot), appending to `out`, at most until `out` holds `limit`.
+## Light pillars walk the chunks a few at a time with this.
+func list_chunk_pieces(chunk: int, out: PackedInt32Array, limit: int) -> void:
+	if chunk < 0 or chunk >= chunk_counts.size() or chunk_counts[chunk] == 0:
+		return
+	var rect: Rect2i = chunk_rect(chunk)
+	for z: int in range(rect.position.y, rect.end.y):
+		for x: int in range(rect.position.x, rect.end.x):
+			var i: int = z * size + x
+			var bits: int = alive[i]
+			if bits == 0:
+				continue
+			for slot: int in SLOTS:
+				if (bits >> slot) & 1 == 1:
+					if out.size() >= limit:
+						return
+					out.append(i * SLOTS + slot)
+
+
 ## World position (rest X/Z, water line Y = 0) of a slot's piece, for effects.
 func slot_world_position(cell_index: int, slot: int) -> Vector3:
 	var p: Vector2 = slot_position(cell_index, slot)

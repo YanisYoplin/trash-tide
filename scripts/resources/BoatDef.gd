@@ -56,6 +56,14 @@ extends Resource
 ## The Auto-Deposit Conveyor runs from the deck pile to the Recycler.
 @export var conveyor_start: Vector3 = Vector3(-0.1, 0.09, 0.42)
 @export var conveyor_end: Vector3 = Vector3(0.0, 0.09, 0.72)
+## Cleaner Drones park on these pads (tier 4+ boats with a drone bay).
+@export var drone_pads: PackedVector3Array = PackedVector3Array()
+## Where the Sweeper Booms are hinged (the starboard one; port is mirrored).
+@export var boom_mount: Vector3 = Vector3.ZERO
+@export var has_boom_mounts: bool = false
+## The Mothership's satellite dish (the Orbital Laser's uplink).
+@export var uplink_mount: Vector3 = Vector3.ZERO
+@export var has_uplink: bool = false
 ## Bigger boats push the camera behind them further back (x distance).
 @export_range(0.5, 4.0, 0.05) var camera_zoom: float = 1.0
 

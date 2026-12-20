@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="RecyclerDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/RecyclerDef.gd" id="1_7y2hy"]
+
+[resource]
+script = ExtResource("1_7y2hy")
+id = &"black_hole_recycler"
+display_name = "Black Hole Recycler"
+tier = 5
+model_builder = &"black_hole_recycler"
+process_speed = 2000.0
+value_multiplier = 3.5
+queue_capacity = 100000

@@ -9,6 +9,8 @@ extends Resource
 @export var starting_tool: ToolDef
 ## The boat you start with.
 @export var starting_boat: BoatDef
+## The Recycler you start with.
+@export var starting_recycler: RecyclerDef
 
 
 ## The upgrade with this id, or null.

@@ -100,6 +100,25 @@ signal milestone_show(index: int, started: bool)
 @warning_ignore("unused_signal")
 signal new_boat_show(boat: BoatDef, started: bool)
 
+# --- Late game (Phase 5) --------------------------------------------------------
+## A new Recycler model was bought (it swaps in on deck).
+@warning_ignore("unused_signal")
+signal recycler_changed(recycler: RecyclerDef)
+## A big tool (drones, booms, whirlpool, laser) took `pieces` pieces near
+## this spot. (Single grabs use trash_collected instead.)
+@warning_ignore("unused_signal")
+signal bulk_collected(world_position: Vector3, pieces: int, source: StringName)
+## The Recycler paid for a lot of pieces at once (one popup, one coin shower).
+@warning_ignore("unused_signal")
+signal bulk_recycled(pieces: int, coins: float, world_position: Vector3)
+## A big tool went off: &"whirlpool" or &"laser" (the HUD, deckhand and
+## camera react).
+@warning_ignore("unused_signal")
+signal big_tool_fired(kind: StringName, world_position: Vector3, radius: float)
+## A Sonar Ping went out and marked this many clumps.
+@warning_ignore("unused_signal")
+signal sonar_pinged(clumps: int)
+
 # --- Stream (Phase 8) -----------------------------------------------------------
 @warning_ignore("unused_signal")
 signal stream_event(event: Dictionary)

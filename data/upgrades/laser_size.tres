@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_0roo3"]
+
+[resource]
+script = ExtResource("1_0roo3")
+id = &"laser_size"
+display_name = "Laser Radius"
+description = "A fatter beam clears a bigger circle."
+icon = &"laser"
+category = 0
+base_cost = 8000000.0
+growth = 1.35
+stat = &"laser_size"
+values = PackedFloat32Array()
+value_start = 1.0
+value_step = 0.1
+stat_label = "Beam"
+value_decimals = 1
+as_multiplier = true
+requires = &"orbital_laser"

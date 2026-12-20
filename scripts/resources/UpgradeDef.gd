@@ -49,6 +49,8 @@ enum Category { TOOLS, HOLD, RECYCLER, BOAT, AUTOMATION }
 @export var grants_tool: ToolDef
 ## A new boat, bought once (plays the "NEW BOAT!" show).
 @export var grants_boat: BoatDef
+## A new Recycler model, bought once (it swaps in on deck).
+@export var grants_recycler: RecyclerDef
 
 @export_group("Unlocks when")
 ## Needs another upgrade first (its id), at least at requires_level.

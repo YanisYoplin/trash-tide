@@ -58,6 +58,8 @@ var _hull: MeshInstance3D
 var _boom: MeshInstance3D
 var _pennant: MeshInstance3D
 var _rudder: MeshInstance3D
+var _spinners: Array[MeshInstance3D] = []
+var _spin_angle: float = 0.0
 var _footprint := PackedVector2Array()
 
 var _heave: float = 0.0
@@ -107,6 +109,10 @@ func change_def(next: BoatDef) -> void:
 	for mi: MeshInstance3D in [_hull, _boom, _pennant, _rudder]:
 		_model_root.remove_child(mi)
 		mi.queue_free()
+	for mi: MeshInstance3D in _spinners:
+		_model_root.remove_child(mi)
+		mi.queue_free()
+	_spinners.clear()
 	_build_model()
 	_heave = WaveMath.height_at(global_position.x, global_position.z, WaveMath.sim_time) + boat_def.waterline_offset
 	_apply_transform()
@@ -163,6 +169,8 @@ func _build_model() -> void:
 	_boom = _part("Boom", _parts.boom, _parts.boom_pivot, mat)
 	_pennant = _part("Pennant", _parts.pennant, _parts.pennant_pivot, mat)
 	_rudder = _part("Rudder", _parts.rudder, _parts.rudder_pivot, mat)
+	for k: int in _parts.spinners.size():
+		_spinners.append(_part("Spinner%d" % k, _parts.spinners[k], _parts.spinner_pivots[k], mat))
 	_footprint = HullShape.footprint(boat_def, _hull_scale)
 	RenderingServer.global_shader_parameter_set(&"boat_hull",
 			Vector4(boat_def.waterline_half_width, boat_def.waterline_half_length,
@@ -246,7 +254,12 @@ func _physics_process(delta: float) -> void:
 	_update_rig(delta)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	# Radar, wind turbines, the uplink dish: they just keep turning.
+	if not _spinners.is_empty():
+		_spin_angle = fposmod(_spin_angle + delta, 1000.0)
+		for k: int in _spinners.size():
+			_spinners[k].basis = Basis(_parts.spinner_axes[k], TAU * _parts.spinner_speeds[k] * _spin_angle)
 	# Tell the shaders where the hull is (foam ring, reach line, wake, trash
 	# rocking by), using the same smoothed transform that is drawn this frame.
 	var gt: Transform3D = get_global_transform_interpolated()

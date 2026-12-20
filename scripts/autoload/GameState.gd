@@ -206,6 +206,8 @@ func _apply_purchase(u: UpgradeDef, n: int, cost: float) -> void:
 		EventBus.hold_changed.emit(hold.size(), hold_capacity)
 	if u.grants_tool != null or u.grants_boat != null or progress.slots.size() != slots_before:
 		EventBus.hotbar_changed.emit()
+	if u.grants_recycler != null and progress.recycler == u.grants_recycler:
+		EventBus.recycler_changed.emit(u.grants_recycler)
 	if progress.active_tool() != tool_before:
 		EventBus.tool_changed.emit(progress.active_tool(), progress.active_slot)
 

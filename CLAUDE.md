@@ -50,8 +50,10 @@ Godot: `C:\Users\Wmcag\Godot\Godot_v4.8-stable_win64_console.exe` (call it `godo
 | Phase 4 captures | `--eco=N` (Eco Points), `--skills=all\|ID,...` (free stops), `--clean=PCT` (cleans closest-first, hands out milestones), `--skill-tree` (opens the Sea Chart), `--milestone=N` (plays show N, 0-based), `--wildlife` (every animal, `life_*.png`), `--deckhand` (every move, `hand_*.png`), `--perks` (whirlpool, nitro, ram, crane autopilot, `perk_*.png`; needs `--skills=all --buy=fishing_skiff,claw_crane,scoop_net`) |
 | Scripted play-through | `godot --path . -- --capture=<dir> --autoplay` (first person, real button presses: hover, reach, carry, hands full, arrow, drop, coins, big-item hug, too far, 14 cycles; saves `auto_NN_*.png`). `--third-person` runs it with the camera behind the boat |
 | Scripted sailing | `godot --path . -- --capture=<dir> --sail` (clears a lane, sails it in first person, V-glide to the camera behind, turn, bump the lane end, flapping sail into the wind; saves `sail_NN_*.png`, prints speed and bump) |
+| Phase 5 captures | `godot --path . -- --capture=<dir> --late` (boats 4-6, every Recycler close up, Black Hole spaghetti, drones, whirlpool + laser fired through the hotbar, booms while sailing, Sonar Ping at 98.5%, big map, light pillars; saves `late_*.png`, prints what each took) |
+| Late-game benchmark | `godot --path . -- --shots=20:-17 --bench=10 --bench-sailing --buy=cleaner_drones,drone_count:7,sweeper_booms,mothership,black_hole_recycler` |
 | Scripted tool use | `godot --path . -- --capture=<dir> --buy=... --tools` (uses every owned tool for real in first person, then lets the conveyor work; saves `tool_NN_*.png`, prints what each tool took) |
-| Pace simulation | `godot --headless --path . --script res://tools/pace_sim.gd` (a bot plays the start of the game and prints when it reached each spec section 12 target; `-- --verbose --minutes=N`) |
+| Pace simulation | `godot --headless --path . --script res://tools/pace_sim.gd` (a bot plays the whole game to 100% and prints when it reached each spec section 12 target, plus how the late-game tools did; `-- --verbose --minutes=N`) |
 | Change a price | edit `base_cost` in `data/upgrades/<id>.tres` AND the matching line in `tools/make_default_data.gd`, then rerun the pace simulation |
 | Try a preset tweak | add `--tweak=FIELD:VALUE` (e.g. `msaa:0`, `trash_instance_budget:30000`) to a capture/bench run |
 
@@ -182,6 +184,41 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
 - **Pacing**: `data/pace.tres` (`PaceDef`) holds the section 12 targets;
   `GameState.mark_milestone` records buy times (and `first_sail` from `World`); F1 shows
   target/actual; `tools/pace_sim.gd` checks it headless.
+- **Late game** (Phase 5, numbers in `data/late_game.tres` = `LateGameDef`):
+  - **Recyclers are upgrades** (`UpgradeDef.grants_recycler`, `RecyclerDef.tier`,
+    `Progress.recycler`, `ShopDef.starting_recycler`): rusty compactor -> Shredder -> Steam
+    -> Plasma -> Black Hole. `EventBus.recycler_changed` -> `Recycler.set_model`
+    (`RecyclerModels`, `black_hole.gdshader`, spaghetti flights in `Juice`).
+  - **Bulk hauls**: big tools never use the hold. `BigTools.haul()` pays (combo, jackpots) ->
+    `Recycler.accept_bulk` (bulk_pieces / bulk_value) -> crunched at its speed and paid in
+    lumps (`EventBus.bulk_recycled`). Recyclers faster than `lump_above_per_second` lump
+    ordinary pieces too.
+  - **Big clears**: `TrashField.cells_in_circle / cells_in_cone` (nearest first),
+    `take_from_cell`, `clumps`, `list_chunk_pieces`. `ClearJob` time-slices a clear at
+    `pieces_per_frame` (under `TrashLookDef.mass_removal_threshold`, so the renderer never
+    rebuilds).
+  - **Tools 6-9**: `ToolDef.passive` tools (drones, booms) never take a hotbar slot.
+    `CleanerDrones` (one MultiMesh; pads from `BoatDef.drone_pads`; they need a Trawler and
+    perch on the Recycler until a Barge brings the drone bay: our way to match the spec's
+    pace table (drones at ~60 min) with its boat table (Barge = drone bay)).
+    `SweeperBooms` (Galleon and up, `BoatDef.boom_mount`): `boom_rate` pieces/s from the V
+    ahead, nearest first; the boat only advances as fast as they clear (any trash in a cell
+    blocks it). Whirlpool and laser are hotbar tools: `PlayerControl` -> `BigTools.fire`
+    (`vortex` / `laser_burn` globals in `trash_motion`, `laser_beam.gdshader`), Mothership only
+    (`min_boat_tier` 6; the laser comes from `BoatDef.uplink_mount`).
+  - **Boats 4-6**: `BoatModels._cleanup_barge / _eco_galleon / _mothership` (radar, turbines
+    and the uplink dish are `Parts` spinners turned by `Boat`).
+  - **Last 1%**: `Sonar` (R) unlocks under `sonar_unlock_share` of the trash left: an
+    expanding ring, then beacons on the biggest clumps. Under `pillar_threshold` pieces
+    every piece gets a light pillar. `MiniMap` (M, top-right, `minimap.gdshader` reads the
+    density texture) shows the boat, beacons and pillars.
+  - F3 adds Late-game kit, Next Recycler, Leave 2% (Sonar), Leave 1,000 pieces.
+  - Pacing: the sim has the bot use every tool (big-shot spot search, ploughing, drone trips);
+    booms take ~half the ocean. Change late prices -> rerun it.
+- **Trash MultiMesh edits** (`TrashRenderer`): hiding a piece or lighting its outline edits
+  our CPU copy (`_mm_bufs`) and `_flush_instances` re-uploads each changed MultiMesh once a
+  frame. Never call `MultiMesh.set_instance_*` on a MultiMesh filled with `.buffer`: after
+  every rebuild Godot reads the whole buffer back from the GPU first (a ~10 ms stall).
 - Rendering is vertex-bound (millions of trash triangles), so the **depth prepass is
   off** (`project.godot`): it doubled the vertex work for no visible gain.
 - Toon look: environment ambient is zeroed; every material's custom `light()`
@@ -208,7 +245,10 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
   before the GUI, so gate mouse capture on `GameState.is_playing()`; setting `position` on a
   Control inside a container before layout bakes in wrong anchors (use `offset_top` /
   `offset_bottom`); colors written as plain `vec3` in a shader are linear (not `source_color`),
-  so they look washed out unless you write darker, linear values.
+  so they look washed out unless you write darker, linear values; a typed `Array[float]`
+  can't take a ternary of array literals (untyped `Array` at runtime: use `.assign()`); in
+  perl double-quoted replacement strings write `@` as `\@` and `"` as `\"`, and a failed edit exits
+  non-zero, so anything chained after it with `&&` is silently skipped.
 
 ## Phase status
 - [x] Phase 0: Project & Toon Foundation
@@ -217,7 +257,7 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
 - [x] Phase 2: Sailing
 - [x] Phase 3: Economy, Shop & Tools
 - [x] Phase 4: Skill Tree & Milestones
-- [ ] Phase 5: Late-Game Power Fantasy
+- [x] Phase 5: Late-Game Power Fantasy
 - [ ] Phase 6: Full Art & Juice Pass
 - [ ] Phase 7: Audio
 - [ ] Phase 8: Streamer Integration

@@ -4,6 +4,9 @@ extends Resource
 
 @export var id: StringName = &"rusty_compactor"
 @export var display_name: String = "Rusty Compactor"
+## 1 = the one you start with. A higher tier replaces a lower one (Phase 5:
+## Rusty Compactor -> Shredder -> Steam -> Plasma -> Black Hole).
+@export_range(1, 5) var tier: int = 1
 ## Which procedural model to build (see scripts/entities/RecyclerModels.gd).
 @export var model_builder: StringName = &"rusty_compactor"
 ## Pieces processed per second.

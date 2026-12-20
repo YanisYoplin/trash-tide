@@ -34,7 +34,6 @@ const DENSITY_SCALE: int = 8 ## Density texture red = pieces x 8 (32 pieces = fu
 const INSTANCE_SHADER: Shader = preload("res://shaders/trash_instance.gdshader")
 const OUTLINE_SHADER: Shader = preload("res://shaders/trash_outline.gdshader")
 const SPARKLE_SHADER: Shader = preload("res://shaders/sparkle.gdshader")
-const ZERO_XFORM := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3.ZERO)
 ## Vertical room (m) around the sea for the MultiMesh bounds (waves, lift, tall pieces).
 const BOUNDS_BELOW: float = 1.5
 const BOUNDS_HEIGHT: float = 4.0
@@ -80,6 +79,14 @@ var stat_dirty_peak: int = 0
 
 var _mm: Array[MultiMesh] = []
 var _mmi: Array[MultiMeshInstance3D] = []
+## Our own copy of each MultiMesh's numbers (what we last sent to the GPU).
+## Hiding a piece or lighting up its outline edits this copy, and the changed
+## MultiMeshes are sent again once at the end of the frame. (Editing one piece
+## with MultiMesh.set_instance_* instead makes Godot read the whole list back
+## from the graphics card first, after every rebuild: a ~10 ms stall.)
+var _mm_bufs: Array[PackedFloat32Array] = []
+var _mm_dirty := PackedInt32Array()
+var _mm_is_dirty := PackedByteArray()
 var _outline_materials: Array[ShaderMaterial] = []
 ## Outer-band copies of float_materials (outline only on big pieces).
 var _far_materials: Array[ShaderMaterial] = []
@@ -164,6 +171,9 @@ func setup(trash_field: TrashField, trash_look: TrashLookDef, game_feel: FeelDef
 			add_child(mmi)
 			_mm.append(mm)
 			_mmi.append(mmi)
+			_mm_bufs.append(PackedFloat32Array())
+	_mm_is_dirty.resize(_mm.size())
+	_mm_is_dirty.fill(0)
 	_setup_sparkles()
 	_dirty_flags.resize(field.chunks_per_side * field.chunks_per_side)
 	_init_density()
@@ -274,6 +284,7 @@ func _process(delta: float) -> void:
 	if _has_pending:
 		_continue_pending()
 	_animate_hover(delta)
+	_flush_instances()
 	var pollution: float = float(field.remaining) / float(maxi(field.total_trash, 1))
 	if not is_equal_approx(pollution, _last_pollution):
 		_last_pollution = pollution
@@ -326,7 +337,7 @@ func _apply_field_changes() -> void:
 			buf[local * STRIDE + j] = 0.0
 		data.buffers[ty] = buf
 		if _included.has(chunk):
-			_mm[data.band * types.size() + ty].set_instance_transform(data.offsets[ty] + local, ZERO_XFORM)
+			_zero_instance(data.band * types.size() + ty, data.offsets[ty] + local)
 	stat_dirty_chunks = _touched.size()
 	stat_dirty_peak = maxi(stat_dirty_peak, stat_dirty_chunks)
 	for chunk: int in _touched:
@@ -344,9 +355,18 @@ func _apply_field_changes() -> void:
 func _update_density_texture() -> void:
 	var r: Rect2i = field.dirty_rect
 	if r.size != Vector2i.ZERO:
-		for z: int in range(r.position.y, r.end.y):
-			for x: int in range(r.position.x, r.end.x):
-				density_image.set_pixel(x, z, _density_color(z * field.size + x))
+		var changed: int = field.pending_removed.size()
+		if r.get_area() > changed * 2 + 256:
+			# Changes far apart (a laser blast out there while the booms work
+			# here): only redraw the cells that changed, not the whole box
+			# between them.
+			for k: int in changed:
+				var i: int = field.pending_removed[k] / TrashField.SLOTS
+				density_image.set_pixel(i % field.size, i / field.size, _density_color(i))
+		else:
+			for z: int in range(r.position.y, r.end.y):
+				for x: int in range(r.position.x, r.end.x):
+					density_image.set_pixel(x, z, _density_color(z * field.size + x))
 		_upload = true
 	if _upload:
 		_upload = false
@@ -555,6 +575,7 @@ func _upload_one(band: int, ty: int, bounds: AABB) -> void:
 	mm.instance_count = n
 	if n > 0:
 		mm.buffer = buf
+	_mm_bufs[band * types.size() + ty] = buf
 	stat_instances += n
 
 
@@ -721,10 +742,48 @@ func _write_hover(key: int, ty: int, amount: float) -> void:
 	var local: int = data.keys[ty].find(key)
 	if local < 0:
 		return
-	var src: PackedFloat32Array = data.buffers[ty]
-	var o: int = local * STRIDE
-	_mm[data.band * types.size() + ty].set_instance_custom_data(data.offsets[ty] + local,
-			Color(src[o + 12], amount, src[o + 14], src[o + 15]))
+	# Custom number 2 (float 13 of the piece) = how lit its outline is.
+	_set_instance_float(data.band * types.size() + ty, data.offsets[ty] + local, 13, amount)
+
+
+## Hides one piece in our copy of MultiMesh `mi` (a zero transform draws nothing).
+func _zero_instance(mi: int, instance: int) -> void:
+	var buf: PackedFloat32Array = _mm_bufs[mi]
+	var o: int = instance * STRIDE
+	if o + STRIDE > buf.size():
+		return
+	_mm_bufs[mi] = PackedFloat32Array() # (so `buf` is the only owner: no copy)
+	for j: int in 12:
+		buf[o + j] = 0.0
+	_mm_bufs[mi] = buf
+	_mark_dirty(mi)
+
+
+## Sets one number of one piece (0-11 transform, 12-15 custom) in our copy.
+func _set_instance_float(mi: int, instance: int, index: int, value: float) -> void:
+	var buf: PackedFloat32Array = _mm_bufs[mi]
+	var o: int = instance * STRIDE + index
+	if o >= buf.size():
+		return
+	_mm_bufs[mi] = PackedFloat32Array()
+	buf[o] = value
+	_mm_bufs[mi] = buf
+	_mark_dirty(mi)
+
+
+func _mark_dirty(mi: int) -> void:
+	if _mm_is_dirty[mi] == 0:
+		_mm_is_dirty[mi] = 1
+		_mm_dirty.append(mi)
+
+
+## Sends every MultiMesh we edited this frame to the GPU (one upload each).
+func _flush_instances() -> void:
+	for mi: int in _mm_dirty:
+		_mm_is_dirty[mi] = 0
+		if _mm[mi].instance_count * STRIDE == _mm_bufs[mi].size() and _mm_bufs[mi].size() > 0:
+			_mm[mi].buffer = _mm_bufs[mi]
+	_mm_dirty.clear()
 
 
 static func _ease_out_back(t: float) -> float:

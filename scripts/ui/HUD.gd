@@ -89,6 +89,7 @@ func setup(trash_field: TrashField, game_feel: FeelDef) -> void:
 	layer = 10
 	_build()
 	EventBus.trash_collected.connect(_on_trash_collected)
+	EventBus.bulk_collected.connect(_on_bulk_collected)
 	EventBus.hold_changed.connect(_on_hold_changed)
 	EventBus.action_refused.connect(_on_action_refused)
 	EventBus.trash_deposited.connect(_on_deposited)
@@ -135,6 +136,17 @@ func track_recycler(recycler: Recycler) -> void:
 
 
 ## Where flying coins should go (screen position of the coin icon).
+## Puts a widget in the top-right corner (the mini-map, Phase 5). Its
+## position is relative to the screen's right edge (use negative x).
+func add_top_right(c: Control) -> void:
+	var corner := Control.new()
+	corner.name = "TopRight"
+	corner.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	get_node(^"HUDRoot").add_child(corner)
+	corner.add_child(c)
+
+
 func coin_target() -> Vector2:
 	return _coin_icon.get_global_rect().get_center()
 
@@ -234,6 +246,10 @@ func _on_trash_collected(_cell: Vector2i, _type_index: int, _count: int) -> void
 	if not _taught_grab:
 		_taught_grab = true
 		_show_hint(_persistent_hint(), 0.0)
+
+
+func _on_bulk_collected(_where: Vector3, _pieces: int, _source: StringName) -> void:
+	_refresh_percent(true)
 
 
 func _on_hold_changed(held: int, capacity: int) -> void:

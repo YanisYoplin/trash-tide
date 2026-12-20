@@ -26,6 +26,8 @@ const KEY_BINDINGS: Dictionary = {
 	&"tool_9": [KEY_9],
 	&"open_shop": [KEY_TAB],
 	&"open_skills": [KEY_K],
+	&"sonar_ping": [KEY_R],
+	&"toggle_map": [KEY_M],
 	&"pause": [KEY_ESCAPE],
 	&"toggle_debug": [KEY_F1],
 	&"toggle_stream_sim": [KEY_F2],

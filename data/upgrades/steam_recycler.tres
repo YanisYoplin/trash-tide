@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Resource" path="res://data/recyclers/steam_recycler.tres" id="1_n6g31"]
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="2_uyt5o"]
+
+[resource]
+script = ExtResource("2_uyt5o")
+id = &"steam_recycler"
+display_name = "Steam Recycler"
+description = "A puffing boiler with a spinning flywheel: much faster, much richer."
+icon = &"steam"
+category = 2
+base_cost = 40000.0
+max_level = 1
+values = PackedFloat32Array()
+grants_recycler = ExtResource("1_n6g31")
+requires = &"shredder"

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Resource" path="res://data/tools/orbital_laser.tres" id="1_utbk5"]
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="2_1xkj6"]
+
+[resource]
+script = ExtResource("2_1xkj6")
+id = &"orbital_laser"
+display_name = "Orbital Cleanup Laser"
+description = "Click anywhere: a beam from the clouds vaporizes a big circle. Uses The Mothership's uplink dish."
+icon = &"laser"
+category = 0
+base_cost = 7500000.0
+max_level = 1
+values = PackedFloat32Array()
+grants_tool = ExtResource("1_utbk5")
+requires = &"whirlpool_generator"
+requires_boat_tier = 6

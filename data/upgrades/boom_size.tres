@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_eufow"]
+
+[resource]
+script = ExtResource("1_eufow")
+id = &"boom_size"
+display_name = "Longer Booms"
+description = "Longer booms sweep a wider path and take more per second."
+icon = &"booms"
+category = 0
+base_cost = 50000.0
+growth = 1.35
+stat = &"boom_size"
+values = PackedFloat32Array()
+value_start = 1.0
+value_step = 0.1
+stat_label = "Booms"
+value_decimals = 1
+as_multiplier = true
+requires = &"sweeper_booms"

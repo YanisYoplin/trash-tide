@@ -18,6 +18,11 @@ extends RefCounted
 ##   sail_speed      Boat: x top speed
 ##   (tool sizes)    named by each tool's ToolDef.size_stat, e.g. net_size
 ##   duck_chance     Lucky Duck: chance a grabbed piece hides a golden duck
+##   drone_count     Cleaner Drones: how many fly (Phase 5)
+##   drone_speed     Cleaner Drones: x flying speed
+##
+## Big one-time buys: tools (grants_tool), boats (grants_boat) and, from
+## Phase 5, Recycler models (grants_recycler: Shredder ... Black Hole).
 ##
 ## The skill tree (Phase 4) changes stats too, on top of the shop: see
 ## set_skill_mods(). Its own stats are listed with the constants below.
@@ -32,6 +37,8 @@ const CONVEYOR := &"conveyor"
 const BELT_SPEED := &"belt_speed"
 const SAIL_SPEED := &"sail_speed"
 const DUCK_CHANCE := &"duck_chance"
+const DRONE_COUNT := &"drone_count"
+const DRONE_SPEED := &"drone_speed"
 # Skill tree stats (Phase 4).
 const AREA_MULT := &"area_mult" ## x radius of nets, claws, magnets, hoses
 const PIECES_MULT := &"pieces_mult" ## x pieces one area swing can take
@@ -65,6 +72,8 @@ var slots: Array[ToolDef] = []
 var active_slot: int = 0
 ## The boat you sail.
 var boat: BoatDef
+## The Recycler model on your deck (Phase 5: you can buy bigger ones).
+var recycler: RecyclerDef
 
 var _stats: Dictionary[StringName, float] = {}
 ## Skill tree effects: stat -> amount added / factor multiplied (Phase 4).
@@ -82,6 +91,7 @@ func reset() -> void:
 	levels.clear()
 	owned_tools.clear()
 	boat = shop.starting_boat if shop.starting_boat != null else BoatDef.new()
+	recycler = shop.starting_recycler if shop.starting_recycler != null else RecyclerDef.new()
 	var first: ToolDef = shop.starting_tool if shop.starting_tool != null else ToolDef.new()
 	owned_tools.append(first)
 	slots.clear()
@@ -225,6 +235,8 @@ func lock_reason(u: UpgradeDef, percent: float) -> String:
 		return "Clean %s%% of the ocean first" % _short_number(u.requires_percent)
 	if u.grants_boat != null and u.grants_boat.tier <= boat.tier:
 		return "You already have a better boat"
+	if u.grants_recycler != null and u.grants_recycler.tier <= recycler.tier:
+		return "You already have a better Recycler"
 	return ""
 
 
@@ -232,8 +244,9 @@ func lock_reason(u: UpgradeDef, percent: float) -> String:
 # Buying (the caller has already taken the coins)
 # =============================================================================
 
-## Adds `count` levels of `u`. Tools go onto the hotbar; boats replace your
-## boat (and may bring more hotbar slots).
+## Adds `count` levels of `u`. Tools go onto the hotbar (passive deck gear
+## doesn't need a slot); boats replace your boat (and may bring more hotbar
+## slots); Recycler models replace your Recycler.
 func apply(u: UpgradeDef, count: int) -> void:
 	if count <= 0:
 		return
@@ -243,6 +256,8 @@ func apply(u: UpgradeDef, count: int) -> void:
 		_put_on_hotbar(u.grants_tool)
 	if u.grants_boat != null and u.grants_boat.tier > boat.tier:
 		set_boat(u.grants_boat)
+	if u.grants_recycler != null and u.grants_recycler.tier > recycler.tier:
+		recycler = u.grants_recycler
 	_recompute()
 
 
@@ -260,7 +275,7 @@ func set_boat(b: BoatDef) -> void:
 
 ## Puts an owned tool into a hotbar slot (swapping if it was in another one).
 func equip(tool: ToolDef, slot: int) -> void:
-	if slot < 0 or slot >= slots.size() or not owns_tool(tool.id):
+	if slot < 0 or slot >= slots.size() or not owns_tool(tool.id) or tool.passive:
 		return
 	var was: int = slot_of(tool.id)
 	if was >= 0:
@@ -278,6 +293,8 @@ func select_slot(i: int) -> bool:
 
 
 func _put_on_hotbar(tool: ToolDef) -> void:
+	if tool.passive:
+		return
 	for i: int in slots.size():
 		if slots[i] == null:
 			slots[i] = tool
@@ -299,7 +316,7 @@ func _fill_empty_slots() -> void:
 			continue
 		var best: ToolDef = null
 		for t: ToolDef in owned_tools:
-			if slot_of(t.id) < 0 and (best == null or t.tier > best.tier):
+			if not t.passive and slot_of(t.id) < 0 and (best == null or t.tier > best.tier):
 				best = t
 		if best == null:
 			return

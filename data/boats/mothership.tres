@@ -1,0 +1,48 @@
+[gd_resource type="Resource" script_class="BoatDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/BoatDef.gd" id="1_mjm4j"]
+
+[resource]
+script = ExtResource("1_mjm4j")
+boat_id = &"mothership"
+display_name = "The Mothership"
+tier = 6
+model_builder = &"mothership"
+hull_half_length = 8.25
+hull_half_width = 3.2
+waterline_half_width = 2.9
+waterline_half_length = 8.0
+waterline_bow_pinch = 0.5
+waterline_center_offset = -0.15
+heave_frequency = 1.2
+tilt_frequency = 1.0
+pitch_scale = 0.55
+roll_scale = 0.6
+max_tilt_deg = 5.0
+idle_rock_deg = 0.4
+recycler_mount = Vector3(0.45, 1.61, 5.4)
+hold_pile_center = Vector3(0.95, 1.64, 6.75)
+hold_pile_radius = 0.42
+stand_position = Vector3(-0.6, 1.6, 6)
+crane_mount = Vector3(2, 1.6, 5.5)
+has_crane_mount = true
+conveyor_start = Vector3(0.86, 1.65, 6.52)
+conveyor_end = Vector3(0.59, 1.65, 5.78)
+drone_pads = PackedVector3Array(-1.2, 0.3, -4.6, 1.2, 0.3, -4.6, -0.9, 0.3, -6.1, 0.9, 0.3, -6.1)
+boom_mount = Vector3(2.68, 0, -6)
+has_boom_mounts = true
+uplink_mount = Vector3(0, 4.4, 7.4)
+has_uplink = true
+camera_zoom = 3.4
+tool_slots = 6
+max_speed = 8.5
+reverse_speed = 1.8
+acceleration = 2.2
+coast_drag = 0.8
+brake = 3.5
+turn_rate_deg = 26.0
+turn_rate_still_deg = 11.0
+turn_full_speed = 2.2
+turn_response = 2.6
+keel_grip = 7.0
+footprint_inset = 0.18

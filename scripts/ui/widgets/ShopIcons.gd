@@ -102,6 +102,26 @@ static func paint(ci: CanvasItem, id: StringName, rect: Rect2, fade: float = 0.0
 			_star_icon(p)
 		&"duck":
 			_duck(p)
+		&"booms":
+			_booms(p)
+		&"laser":
+			_laser(p)
+		&"shredder":
+			_recycler_icon(p, Color("3f9e5a"), Color("ffd23f"))
+		&"steam":
+			_recycler_icon(p, Color("c8432f"), Color("ff8a2b"))
+		&"plasma":
+			_recycler_icon(p, Color("f2f6f8"), Color("c45cff"))
+		&"black_hole":
+			_black_hole(p)
+		&"barge":
+			_big_boat(p, Color("2a7d8c"), Color("ffcf3f"), 1)
+		&"galleon":
+			_big_boat(p, Color("2e6b4f"), Color("f1c84c"), 3)
+		&"mothership":
+			_big_boat(p, Color("f6f7f2"), Color("2fb5a8"), 2)
+		&"sonar":
+			_sonar(p)
 		_:
 			p.circle(Vector2(0.5, 0.5), 0.3, CREAM)
 
@@ -555,3 +575,79 @@ static func _duck(p: Pen) -> void:
 	p.circle(Vector2(0.66, 0.29), 0.04, INK)
 	p.arc(Vector2(0.46, 0.68), 0.14, 200.0, 340.0, 0.03, GOLD_DARK)
 	p.poly(_star_points(Vector2(0.24, 0.24), 4, 0.1, 0.03, 0.0), CREAM)
+
+
+# =============================================================================
+# Phase 5 icons
+# =============================================================================
+
+## Sweeper Booms: a boat nose with two orange float chains in a V.
+static func _booms(p: Pen) -> void:
+	p.circle(Vector2(0.5, 0.55), 0.44, WATER)
+	for s: float in [-1.0, 1.0]:
+		for i: int in 5:
+			var t: float = float(i) / 4.0
+			var c := Vector2(0.5 + s * (0.1 + t * 0.34), 0.62 - t * 0.44)
+			p.circle(c, 0.055, ORANGE)
+	p.poly(PackedVector2Array([Vector2(0.5, 0.56), Vector2(0.62, 0.72), Vector2(0.62, 0.98),
+			Vector2(0.38, 0.98), Vector2(0.38, 0.72)]), Color("2e6b4f"))
+	p.box(Vector2(0.4, 0.28), Vector2(0.08, 0.1), RED)
+	p.box(Vector2(0.58, 0.2), Vector2(0.1, 0.08), Color("9fdcff"))
+
+
+## Orbital Laser: a beam from a little satellite down to a target ring.
+static func _laser(p: Pen) -> void:
+	p.line(Vector2(0.5, 0.2), Vector2(0.5, 0.82), 0.16, Color("7df9ff"))
+	p.line(Vector2(0.5, 0.2), Vector2(0.5, 0.82), 0.07, Color("ffffff"))
+	p.circle(Vector2(0.5, 0.86), 0.16, RED)
+	p.circle(Vector2(0.5, 0.86), 0.1, CREAM)
+	p.box(Vector2(0.5, 0.14), Vector2(0.2, 0.14), STEEL)
+	p.box(Vector2(0.22, 0.14), Vector2(0.26, 0.08), BLUE)
+	p.box(Vector2(0.78, 0.14), Vector2(0.26, 0.08), BLUE)
+
+
+## A recycler machine in its colors, with a glowing window.
+static func _recycler_icon(p: Pen, body: Color, glow: Color) -> void:
+	p.poly(PackedVector2Array([Vector2(0.18, 0.16), Vector2(0.82, 0.16), Vector2(0.66, 0.42),
+			Vector2(0.34, 0.42)]), STEEL_DARK)
+	p.box(Vector2(0.5, 0.66), Vector2(0.6, 0.48), body)
+	p.circle(Vector2(0.42, 0.66), 0.12, glow)
+	p.circle(Vector2(0.42, 0.66), 0.05, CREAM)
+	p.box(Vector2(0.7, 0.58), Vector2(0.08, 0.08), RED)
+	p.line(Vector2(0.8, 0.84), Vector2(0.96, 0.92), 0.05, GOLD)
+
+
+## The Black Hole Recycler: a dark ball in a glowing disc and brass rings.
+static func _black_hole(p: Pen) -> void:
+	p.poly(PackedVector2Array([Vector2(0.06, 0.56), Vector2(0.5, 0.38), Vector2(0.94, 0.5),
+			Vector2(0.5, 0.7)]), Color("ffb35c"))
+	p.poly(PackedVector2Array([Vector2(0.2, 0.55), Vector2(0.5, 0.45), Vector2(0.8, 0.52),
+			Vector2(0.5, 0.63)]), Color("8a4dff"))
+	p.circle(Vector2(0.5, 0.52), 0.17, Color("1a0f2e"))
+	p.arc(Vector2(0.5, 0.52), 0.34, 0.0, 360.0, 0.03, GOLD)
+	p.box(Vector2(0.5, 0.92), Vector2(0.34, 0.1), Color("3a2d4f"))
+
+
+## A big boat: hull color, trim color, and `masts` masts with sails.
+static func _big_boat(p: Pen, hull: Color, trim: Color, masts: int) -> void:
+	p.poly(PackedVector2Array([Vector2(0.02, 0.58), Vector2(0.98, 0.52), Vector2(0.84, 0.86),
+			Vector2(0.14, 0.86)]), hull)
+	p.poly(PackedVector2Array([Vector2(0.02, 0.58), Vector2(0.98, 0.52), Vector2(0.96, 0.6),
+			Vector2(0.04, 0.66)]), trim)
+	for i: int in masts:
+		var x: float = 0.3 + float(i) * (0.4 / maxf(float(masts - 1), 1.0)) if masts > 1 else 0.5
+		p.line(Vector2(x, 0.56), Vector2(x, 0.1), 0.035, WOOD_DARK)
+		p.poly(PackedVector2Array([Vector2(x - 0.11, 0.16), Vector2(x + 0.11, 0.16), Vector2(x + 0.13, 0.46),
+				Vector2(x - 0.13, 0.46)]), SAIL)
+	p.box(Vector2(0.78, 0.46), Vector2(0.14, 0.12), CREAM)
+	p.line(Vector2(0.0, 0.94), Vector2(1.0, 0.94), 0.04, WATER)
+
+
+## Sonar Ping: rings spreading from a buoy.
+static func _sonar(p: Pen) -> void:
+	for i: int in 3:
+		p.arc(Vector2(0.5, 0.62), 0.14 + float(i) * 0.13, 200.0, 340.0, 0.03, Color("7df9ff"))
+	p.poly(PackedVector2Array([Vector2(0.4, 0.9), Vector2(0.6, 0.9), Vector2(0.56, 0.62),
+			Vector2(0.44, 0.62)]), RED)
+	p.box(Vector2(0.5, 0.76), Vector2(0.16, 0.06), CREAM)
+	p.circle(Vector2(0.5, 0.58), 0.06, GOLD)

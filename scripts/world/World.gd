@@ -35,6 +35,8 @@ const CLOUD_PATTERN_PERIOD: float = 256.0
 @export var perks_def: PerksDef
 @export var wildlife_def: WildlifeDef
 @export var deckhand_def: DeckhandDef
+@export_group("Phase 5")
+@export var late_game: LateGameDef
 
 @onready var _world_env: WorldEnvironment = $WorldEnvironment
 @onready var _sun: DirectionalLight3D = $Sun
@@ -72,6 +74,14 @@ var perks: Perks
 var milestone_show: MilestoneShow
 var wildlife: Wildlife
 var deckhand: Deckhand
+## Phase 5: the whirlpool and laser (plus every big haul), the drones, the
+## booms, the Sonar (with its buoys and light pillars) and the mini-map.
+var big_tools: BigTools
+var drones: CleanerDrones
+var booms: SweeperBooms
+var sonar: Sonar
+var minimap: MiniMap
+var _recycler_confetti: ConfettiBurst
 var _wildlife_amount: float = -1.0
 var _counted_removed: int = -1
 ## Where the boat started (the "first sail" milestone counts from here).
@@ -240,6 +250,8 @@ func _setup_cleanup() -> void:
 		hands_def = HandsDef.new()
 	if perks_def == null:
 		perks_def = PerksDef.new()
+	if late_game == null:
+		late_game = LateGameDef.new()
 	var t0: int = Time.get_ticks_msec()
 	field = TrashField.new()
 	field.generate(balance)
@@ -263,7 +275,8 @@ func _setup_cleanup() -> void:
 	recycler.process_mode = Node.PROCESS_MODE_PAUSABLE
 	_boat.add_child(recycler)
 	recycler.position = _boat.boat_def.recycler_mount
-	recycler.setup(starting_recycler, feel, field.types, perks_def)
+	var machine: RecyclerDef = GameState.progress.recycler if GameState.progress.recycler != null else starting_recycler
+	recycler.setup(machine, feel, field.types, perks_def, late_game)
 	hold_pile = HoldPile.new()
 	hold_pile.name = "HoldPile"
 	_boat.add_child(hold_pile)
@@ -313,6 +326,7 @@ func _setup_cleanup() -> void:
 	EventBus.upgrade_purchased.connect(_on_upgrade_purchased)
 	EventBus.new_boat_show.connect(_on_new_boat_show)
 	_setup_phase_4()
+	_setup_phase_5()
 	_refresh_deck_gear()
 	# F3 cheats, for testing (debug builds only).
 	if CheatPanel.allowed():
@@ -347,6 +361,58 @@ func _setup_phase_4() -> void:
 	EventBus.skills_changed.connect(_apply_boat_skills)
 	EventBus.milestone_show.connect(_on_milestone_show)
 	_apply_boat_skills()
+
+
+## The late-game power fantasy (Phase 5).
+func _setup_phase_5() -> void:
+	big_tools = BigTools.new()
+	big_tools.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(big_tools)
+	big_tools.setup(late_game, field, trash_renderer, recycler, juice, _ocean, view, _camera_rig)
+	player_control.big_tools = big_tools
+	drones = CleanerDrones.new()
+	drones.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(drones)
+	drones.setup(late_game, field, _boat, recycler, big_tools, juice, _ocean, trash_renderer)
+	booms = SweeperBooms.new()
+	booms.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(booms)
+	booms.setup(late_game, field, _boat, big_tools, juice, _ocean)
+	sonar = Sonar.new()
+	sonar.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(sonar)
+	sonar.setup(late_game, field, _boat, juice)
+	minimap = MiniMap.new()
+	minimap.name = "MiniMap"
+	hud.add_top_right(minimap)
+	minimap.setup(field, _boat, sonar, late_game, trash_renderer.density_texture)
+	_recycler_confetti = ConfettiBurst.new()
+	_recycler_confetti.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(_recycler_confetti)
+	_recycler_confetti.setup(120)
+	EventBus.recycler_changed.connect(_on_recycler_changed)
+	EventBus.skills_changed.connect(_refresh_late_gear)
+
+
+## Drones and booms match what you own (and what your boat can carry).
+func _refresh_late_gear() -> void:
+	if drones != null:
+		drones.refresh()
+	if booms != null:
+		booms.refresh()
+
+
+## A new Recycler model! It pops in with smoke, confetti and a big popup.
+func _on_recycler_changed(next: RecyclerDef) -> void:
+	recycler.set_model(next)
+	if crane != null:
+		crane.hopper_local = recycler.hopper_local()
+	var top: Vector3 = recycler.hopper_world_position()
+	juice.splash(top + Vector3.DOWN * 0.4, 1.5)
+	juice.popup("NEW RECYCLER!", top + Vector3.UP * 0.8, Juice.POPUP_JACKPOT_COLOR, true)
+	_recycler_confetti.throw(top + Vector3.UP * 1.5, 2.0, top.y - 0.5)
+	if view.is_active():
+		hands.cheer(1.2)
 
 
 ## (Re)builds the animals for the quality preset (Potato shows fewer).
@@ -424,6 +490,7 @@ func _physics_process_milestones() -> void:
 func _on_upgrade_purchased(u: UpgradeDef, _levels: int, _cost: float) -> void:
 	var p: Progress = GameState.progress
 	_apply_boat_skills()
+	_refresh_late_gear()
 	if u.grants_boat != null and p.boat == u.grants_boat and _boat.boat_def != u.grants_boat:
 		# Smoke, confetti, a camera orbit... and the boat swaps in under the smoke.
 		showcase.play(u.grants_boat, swap_boat.bind(u.grants_boat))
@@ -452,6 +519,7 @@ func swap_boat(next: BoatDef) -> void:
 	_camera_rig.set_zoom_scale(next.camera_zoom)
 	sailing_fx.reset_wake()
 	_refresh_deck_gear()
+	_refresh_late_gear()
 
 
 func _scoop_hull_area(next: BoatDef) -> void:
@@ -499,7 +567,7 @@ func _refresh_deck_gear() -> void:
 		crane.process_mode = Node.PROCESS_MODE_PAUSABLE
 		_boat.add_child(crane)
 		crane.position = d.crane_mount
-		crane.setup(claw, juice, trash_renderer, feel, d.recycler_mount + RecyclerModels.RUSTY_HOPPER_TOP)
+		crane.setup(claw, juice, trash_renderer, feel, recycler.hopper_local())
 		_crane_boat = d
 	player_control.set_crane(crane)
 

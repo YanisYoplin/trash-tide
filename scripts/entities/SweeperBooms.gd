@@ -1,0 +1,177 @@
+class_name SweeperBooms
+extends Node3D
+## The Sweeper Booms (Phase 5, spec section 7, tool 7): two long chains of
+## orange floats spread in a V ahead of the bow (an Eco Galleon or bigger has
+## the mounts). Sail through the trash and they funnel everything in front of
+## you up into the Recycler: mowing the lawn, but the lawn is the sea.
+##
+## While the boat moves (or you hold the throttle against a trash wall), the
+## booms take up to LateGameDef.boom_rate pieces a second from the V in front
+## of the bow, nearest the bow first. They check about 10 times a second (not
+## every frame) to keep it cheap. The floats ride every wave: one MultiMesh,
+## its transforms set each frame from the shared wave math.
+
+## How often the booms take pieces (per second).
+const SWEEPS_PER_SECOND: float = 10.0
+
+var late: LateGameDef
+var field: TrashField
+var boat: Boat
+var big_tools: BigTools
+var juice: Juice
+var ocean: Ocean
+
+var _tool: CleanupTool
+var _floats: MultiMeshInstance3D
+var _tips: Array[MeshInstance3D] = []
+var _timer: float = 0.0
+var _allowance: float = 0.0
+var _flight_allowance: float = 0.0
+var _types := PackedInt32Array()
+var _keys := PackedInt32Array()
+var _cells := PackedInt32Array()
+## Where each float of one arm sits this frame (reused, no allocations).
+var _float_pos := PackedVector3Array()
+var _rng := RandomNumberGenerator.new()
+
+
+func setup(late_def: LateGameDef, trash_field: TrashField, the_boat: Boat, tools: BigTools,
+		the_juice: Juice, the_ocean: Ocean) -> void:
+	late = late_def
+	field = trash_field
+	boat = the_boat
+	big_tools = tools
+	juice = the_juice
+	ocean = the_ocean
+	name = "SweeperBooms"
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_rng.randomize()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = LateGameModels.boom_float()
+	mm.instance_count = late.boom_floats * 2
+	mm.custom_aabb = AABB(Vector3(-1e5, -10.0, -1e5), Vector3(2e5, 20.0, 2e5))
+	_floats = MultiMeshInstance3D.new()
+	_floats.name = "Floats"
+	_floats.multimesh = mm
+	_floats.material_override = ToonMaterials.toon_outlined()
+	_floats.top_level = true
+	add_child(_floats)
+	var tip_mesh: ArrayMesh = LateGameModels.boom_tip()
+	for i: int in 2:
+		var tip := MeshInstance3D.new()
+		tip.name = "Tip%d" % i
+		tip.mesh = tip_mesh
+		tip.material_override = ToonMaterials.toon_outlined()
+		tip.top_level = true
+		add_child(tip)
+		_tips.append(tip)
+	refresh()
+
+
+## Shows the booms if you own them and your boat has the mounts.
+func refresh() -> void:
+	var p: Progress = GameState.progress
+	var def: ToolDef = p.tool_of_kind(&"booms") if p != null else null
+	_tool = CleanupTool.create(def, p) if def != null else null
+	visible = _tool != null and boat.boat_def.has_boom_mounts
+
+
+## How long each arm is (m): the tool's reach, made longer by Boom Length.
+func arm_length() -> float:
+	return _tool.reach() * _tool.size_multiplier() if _tool != null else 0.0
+
+
+## True while the booms are out.
+func is_working() -> bool:
+	return visible and _tool != null
+
+
+func _process(delta: float) -> void:
+	if not is_working():
+		return
+	var xf: Transform3D = boat.get_global_transform_interpolated()
+	_place_floats(xf)
+	_sweep(delta, xf)
+
+
+## Each float sits on the line from the mount, angled out ahead of the bow,
+## lifted by the wave under it and tipped along the arm to match its
+## neighbours (one wave sample per float keeps this cheap).
+func _place_floats(xf: Transform3D) -> void:
+	var d: BoatDef = boat.boat_def
+	var n: int = late.boom_floats
+	var length: float = arm_length()
+	var ang: float = deg_to_rad(late.boom_angle_deg)
+	var mm: MultiMesh = _floats.multimesh
+	var t: float = WaveMath.shader_time
+	for side: int in 2:
+		var s: float = -1.0 if side == 0 else 1.0
+		var mount: Vector3 = xf * Vector3(d.boom_mount.x * s, 0.0, d.boom_mount.z)
+		var dir_local := Vector3(sin(ang) * s, 0.0, -cos(ang))
+		var dir: Vector3 = (xf.basis * dir_local)
+		dir.y = 0.0
+		dir = dir.normalized()
+		var spacing: float = length / float(n)
+		if _float_pos.size() != n:
+			_float_pos.resize(n)
+		for k: int in n:
+			var p: Vector3 = mount + dir * (spacing * (float(k) + 0.5))
+			var wd: Vector3 = WaveMath.displacement(p.x, p.z, t) * late.boom_wave_follow
+			_float_pos[k] = Vector3(p.x + wd.x, wd.y, p.z + wd.z)
+		var stretch: float = spacing / LateGameModels.FLOAT_LENGTH
+		for k: int in n:
+			# Lie along the line from the float before to the float after: the
+			# chain bends over each wave.
+			var ahead: Vector3 = _float_pos[mini(k + 1, n - 1)] - _float_pos[maxi(k - 1, 0)]
+			var x_axis: Vector3 = ahead.normalized() if ahead.length_squared() > 1e-6 else dir
+			var z_axis: Vector3 = x_axis.cross(Vector3.UP).normalized()
+			var up: Vector3 = z_axis.cross(x_axis)
+			mm.set_instance_transform(side * n + k, Transform3D(Basis(x_axis * stretch, up, z_axis), _float_pos[k]))
+		var tip: Vector3 = mount + dir * length
+		var td: Vector3 = WaveMath.displacement(tip.x, tip.z, t)
+		_tips[side].global_transform = Transform3D(Basis(Vector3.UP, boat.heading),
+				Vector3(tip.x + td.x, td.y, tip.z + td.z))
+
+
+## Takes the trash in the V in front of the bow, a few times a second.
+func _sweep(delta: float, xf: Transform3D) -> void:
+	var speed: float = boat.velocity.length()
+	var moving: float = clampf(speed / maxf(boat.boat_def.max_speed * 0.5, 0.1), 0.0, 1.0)
+	var pushing: float = absf(boat.throttle)
+	var work: float = maxf(moving, pushing * 0.8) if speed >= late.boom_min_speed or pushing > 0.1 else 0.0
+	_allowance = minf(_allowance + late.boom_rate * _tool.size_multiplier() * work * delta, late.boom_rate)
+	_flight_allowance = minf(_flight_allowance + late.boom_flights_per_second * work * delta, 4.0)
+	_timer -= delta
+	if _timer > 0.0 or _allowance < 1.0:
+		return
+	_timer = 1.0 / SWEEPS_PER_SECOND
+	var d: BoatDef = boat.boat_def
+	var length: float = arm_length()
+	var ang: float = deg_to_rad(late.boom_angle_deg)
+	var apex3: Vector3 = xf * Vector3(0.0, 0.0, d.boom_mount.z + d.boom_mount.x / maxf(tan(ang), 0.05))
+	var fwd3: Vector3 = -xf.basis.z
+	var fwd := Vector2(fwd3.x, fwd3.z).normalized()
+	var apex := Vector2(apex3.x, apex3.z)
+	var reach: float = length * cos(ang) + d.boom_mount.x / maxf(tan(ang), 0.05)
+	field.cells_in_cone(apex, fwd, reach, ang, _cells)
+	_types.clear()
+	_keys.clear()
+	var want: int = int(_allowance)
+	for i: int in _cells:
+		if _types.size() >= want:
+			break
+		field.take_from_cell(i, apex, INF, want - _types.size(), _types, _keys)
+	if _types.is_empty():
+		return
+	_allowance -= float(_types.size())
+	var bow: Vector3 = xf * Vector3(0.0, 0.0, -d.hull_half_length)
+	big_tools.haul(_types, bow, &"booms", late.boom_combo_weight)
+	# A few of them hop up out of the bow wave into the hopper, for the show.
+	var shows: int = mini(int(_flight_allowance), _types.size())
+	for k: int in shows:
+		var pick: int = _rng.randi_range(0, _types.size() - 1)
+		big_tools.show_flight(_keys[pick], _types[pick], 0.04 * float(k), 0.55, 1.4)
+	_flight_allowance -= float(shows)
+	if _rng.randf() < 0.5:
+		ocean.add_ripple(bow, 0.7)

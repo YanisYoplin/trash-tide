@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ToolDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ToolDef.gd" id="1_6krws"]
+
+[resource]
+script = ExtResource("1_6krws")
+id = &"orbital_laser"
+display_name = "Orbital Cleanup Laser"
+description = "Click anywhere you can see: a beam from the clouds vaporizes a big circle of trash. God mode."
+tier = 9
+kind = &"laser"
+icon = &"laser"
+min_boat_tier = 6
+reach = 200.0
+pieces_per_action = 2500
+cooldown = 1.8
+auto_deposit = true
+area = 1
+area_radius = 5.0
+size_stat = &"laser_size"
+combo_weight = 0.003
+strike_time = 0.1

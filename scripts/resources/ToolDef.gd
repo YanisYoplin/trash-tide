@@ -17,7 +17,8 @@ enum Area { SINGLE, CIRCLE, CONE }
 @export_multiline var description: String = "Grab one piece at a time. Slow and tedious, on purpose."
 @export var tier: int = 0
 ## Which tool script runs it AND which prop your hands hold in first person:
-## hands, stick, net, crane, magnet or vacuum.
+## hands, stick, net, crane, magnet, vacuum, whirlpool or laser. (drones and
+## booms are passive deck gear: see LateGameDef.)
 @export var kind: StringName = &"hands"
 ## Which little picture the shop and hotbar draw (see scripts/ui/ShopIcons.gd).
 @export var icon: StringName = &"hands"
@@ -36,6 +37,9 @@ enum Area { SINGLE, CIRCLE, CONE }
 @export var hold_to_use: bool = false
 ## Grabbed trash goes straight into the Recycler (no trip to the hold).
 @export var auto_deposit: bool = false
+## Deck gear that works all by itself once you own it (the Cleaner Drones, the
+## Sweeper Booms): it never takes a hotbar slot.
+@export var passive: bool = false
 
 @export_group("Area")
 @export var area: Area = Area.SINGLE

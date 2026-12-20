@@ -17,6 +17,8 @@ extends Node
 ##   Claw Crane                  the deck crane fetches a big clump and drops
 ##                               it straight into the Recycler
 ##   Vacuum Hose                 hold the button: sucks up a cone in front of you
+##   Whirlpool Generator,        (Phase 5) one press opens a giant whirlpool /
+##   Orbital Laser               calls down a laser where you aim (BigTools)
 ## Every grab feeds the combo: grab again quickly and the coin multiplier climbs.
 ## Sea-chart tricks (Phase 4): any grab can be a CRIT (Eagle Eye), net scoops
 ## also pull in nearby metal (Magnetic Mesh), and the crane can work by itself
@@ -54,6 +56,8 @@ var feel: FeelDef
 var perks: PerksDef
 ## The deck crane (only once you own the Claw Crane and your boat has a mount).
 var crane: DeckCrane
+## The whirlpool and the laser (Phase 5).
+var big_tools: BigTools
 var tool: CleanupTool
 ## True = first-person play (view + hands); false = third-person overview.
 var first_person: bool = true
@@ -131,6 +135,8 @@ func tool_charge() -> float:
 	if tool == null:
 		return 1.0
 	if tool.def.kind == &"crane" and crane != null and crane.is_busy():
+		return 0.0
+	if is_big_tool(tool.def.kind) and big_tools != null and big_tools.is_busy(tool.def.kind):
 		return 0.0
 	if tool.is_area() and first_person and not tool_hands.can_strike():
 		return 0.0
@@ -343,6 +349,14 @@ func _use_area() -> bool:
 		_refuse(&"hold_full", where)
 		recycler.nudge()
 		return false
+	if is_big_tool(tool.def.kind):
+		if big_tools == null or big_tools.is_busy(tool.def.kind):
+			return false
+		if first_person:
+			tool_hands.strike(where)
+		big_tools.fire(tool.def.kind, where, tool.area_radius(), tool.max_pieces())
+		tool.start_cooldown()
+		return true
 	if tool.def.kind == &"crane":
 		if crane == null or crane.is_busy():
 			return false
@@ -548,9 +562,14 @@ func _apply_tool(next: ToolDef) -> void:
 	_clear_hover()
 
 
+## The whirlpool and the laser: one press, and BigTools does the rest.
+static func is_big_tool(kind: StringName) -> bool:
+	return kind == &"whirlpool" or kind == &"laser"
+
+
 func _on_tool_struck(where: Vector3) -> void:
-	if tool.def.kind == &"crane":
-		return # the crane does its own thing
+	if tool.def.kind == &"crane" or is_big_tool(tool.def.kind):
+		return # the crane / BigTools do their own thing
 	_take_pending(where)
 
 

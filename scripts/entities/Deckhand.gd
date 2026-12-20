@@ -72,6 +72,8 @@ func setup(deckhand_def: DeckhandDef, the_boat: Boat, trash_field: TrashField) -
 	_build()
 	place_on_deck()
 	EventBus.trash_collected.connect(_on_trash_collected)
+	EventBus.bulk_collected.connect(_on_bulk_collected)
+	EventBus.big_tool_fired.connect(_on_big_tool_fired)
 	EventBus.boat_bumped.connect(_on_boat_bumped)
 	EventBus.milestone_show.connect(_on_milestone_show)
 	EventBus.new_boat_show.connect(_on_new_boat_show)
@@ -144,6 +146,19 @@ func _on_trash_collected(cell: Vector2i, _type_index: int, _count: int) -> void:
 	if _grabs_since_rest >= def.tired_after_grabs:
 		_grabs_since_rest = 0
 		_wants_wipe = true
+
+
+## Big tools: points at the haul (the booms and drones work all the time,
+## so only now and then).
+func _on_bulk_collected(where: Vector3, _pieces: int, _source: StringName) -> void:
+	if is_visible_in_tree() and move == Move.IDLE:
+		reach_for(where)
+
+
+## The whirlpool or the laser went off: woo-hoo!
+func _on_big_tool_fired(_kind: StringName, _where: Vector3, _radius: float) -> void:
+	if move != Move.DANCE:
+		play(Move.CHEER)
 
 
 func _on_boat_bumped(_where: Vector3, strength: float) -> void:

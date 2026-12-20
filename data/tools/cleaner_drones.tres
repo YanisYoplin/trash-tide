@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="ToolDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ToolDef.gd" id="1_817td"]
+
+[resource]
+script = ExtResource("1_817td")
+id = &"cleaner_drones"
+display_name = "Cleaner Drones"
+description = "Little helper drones lift off the deck on their own, scoop up clumps nearby and drop them in the Recycler. Your first idle income."
+tier = 6
+kind = &"drones"
+icon = &"drone"
+min_boat_tier = 3
+reach = 26.0
+pieces_per_action = 14
+cooldown = 0.0
+auto_deposit = true
+passive = true
+area = 1
+area_radius = 1.4
+combo_weight = 0.05
+strike_time = 0.0
+recover_time = 0.0

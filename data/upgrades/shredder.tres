@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Resource" path="res://data/recyclers/shredder.tres" id="1_bgdjp"]
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="2_k84wr"]
+
+[resource]
+script = ExtResource("2_k84wr")
+id = &"shredder"
+display_name = "Shredder"
+description = "A new Recycler: big toothed rollers chew trash faster and pay a bit more."
+icon = &"shredder"
+category = 2
+base_cost = 7500.0
+max_level = 1
+values = PackedFloat32Array()
+grants_recycler = ExtResource("1_bgdjp")

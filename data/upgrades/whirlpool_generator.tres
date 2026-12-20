@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Resource" path="res://data/tools/whirlpool_generator.tres" id="1_tru5h"]
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="2_ogji1"]
+
+[resource]
+script = ExtResource("2_ogji1")
+id = &"whirlpool_generator"
+display_name = "Whirlpool Generator"
+description = "Summon a giant whirlpool that spirals a huge circle of trash into the Recycler. Needs The Mothership."
+icon = &"whirlpool"
+category = 0
+base_cost = 5000000.0
+max_level = 1
+values = PackedFloat32Array()
+grants_tool = ExtResource("1_tru5h")
+requires_boat_tier = 6

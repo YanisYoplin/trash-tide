@@ -36,6 +36,10 @@ static func create(tool_def: ToolDef, bought: Progress) -> CleanupTool:
 			return MagnetPulse.new(tool_def, bought)
 		&"vacuum":
 			return VacuumHose.new(tool_def, bought)
+		&"whirlpool", &"laser", &"drones", &"booms":
+			# Phase 5: the base rules are all they need (BigTools, the drones
+			# and the booms do the work).
+			return CleanupTool.new(tool_def, bought)
 	return Hands.new(tool_def, bought)
 
 

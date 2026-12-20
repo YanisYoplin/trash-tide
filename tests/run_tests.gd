@@ -44,6 +44,10 @@ func _run() -> void:
 	_test_time_scale()
 	_test_perk_effects()
 	_test_wildlife_and_deckhand()
+	_test_big_clears()
+	_test_late_game_data()
+	_test_late_game_progress()
+	_test_recycler_bulk()
 	print("\n%d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -854,8 +858,11 @@ func _sail(boat: Node3D, seconds: float, dt: float) -> void:
 const KNOWN_ICONS: Array[StringName] = [&"hands", &"stick", &"net", &"crane", &"magnet", &"vacuum",
 	&"pockets", &"arms", &"quick", &"gears", &"coins", &"hopper", &"sail", &"boat", &"belt", &"lock",
 	&"eco", &"captain", &"reach", &"crit", &"whirlpool", &"combo", &"grinder", &"helm", &"ram", &"wind",
-	&"drone", &"sticky", &"moon", &"chat", &"shield", &"heart", &"star", &"duck"]
-const KNOWN_KINDS: Array[StringName] = [&"hands", &"stick", &"net", &"crane", &"magnet", &"vacuum"]
+	&"drone", &"sticky", &"moon", &"chat", &"shield", &"heart", &"star", &"duck",
+	&"booms", &"laser", &"shredder", &"steam", &"plasma", &"black_hole", &"barge", &"galleon",
+	&"mothership", &"sonar"]
+const KNOWN_KINDS: Array[StringName] = [&"hands", &"stick", &"net", &"crane", &"magnet", &"vacuum",
+	&"drones", &"booms", &"whirlpool", &"laser"]
 
 
 func _test_shop_data() -> void:
@@ -908,10 +915,11 @@ func _test_shop_data() -> void:
 			and pace.target_ids.size() == pace.target_labels.size()
 	if pace_ok:
 		for i: int in pace.target_ids.size():
-			pace_ok = pace_ok and (pace.target_ids[i] == &"first_sail" or shop.find(pace.target_ids[i]) != null)
+			pace_ok = pace_ok and (pace.target_ids[i] == &"first_sail" or String(pace.target_ids[i]).begins_with("clean_")
+					or shop.find(pace.target_ids[i]) != null)
 			if i > 0:
 				pace_ok = pace_ok and pace.target_minutes[i] >= pace.target_minutes[i - 1]
-	_check(pace_ok, "pace.tres: every target is a real upgrade (or first_sail), in time order")
+	_check(pace_ok, "pace.tres: every target is a real upgrade (or first_sail / clean_N), in time order")
 
 
 func _test_progress() -> void:
@@ -984,6 +992,9 @@ func _test_tools() -> void:
 	var kinds: Dictionary[StringName, String] = {
 		&"hands": "Hands", &"stick": "GrabberStick", &"net": "ScoopNet", &"crane": "ClawCrane",
 		&"magnet": "MagnetPulse", &"vacuum": "VacuumHose",
+		# Phase 5: the base rules are enough (the drones, booms and BigTools do the work).
+		&"drones": "CleanupTool", &"booms": "CleanupTool", &"whirlpool": "CleanupTool",
+		&"laser": "CleanupTool",
 	}
 	var made_ok: bool = true
 	var defs: Dictionary[StringName, ToolDef] = {&"hands": shop.starting_tool}
@@ -1084,7 +1095,8 @@ func _test_buy_flow() -> void:
 
 func _test_boat_models() -> void:
 	print("\n[boat models]")
-	for path: String in ["res://data/boats/leaky_dinghy.tres", "res://data/boats/fishing_skiff.tres", "res://data/boats/trawler.tres"]:
+	for path: String in ["res://data/boats/leaky_dinghy.tres", "res://data/boats/fishing_skiff.tres", "res://data/boats/trawler.tres",
+			"res://data/boats/cleanup_barge.tres", "res://data/boats/eco_galleon.tres", "res://data/boats/mothership.tres"]:
 		var d := load(path) as BoatDef
 		var parts: BoatModels.Parts = BoatModels.build(d.model_builder)
 		var ok: bool = parts.hull != null and parts.hull.get_surface_count() > 0 and parts.boom != null \
@@ -1306,7 +1318,10 @@ func _test_perk_effects() -> void:
 	rdef.queue_capacity = 1000
 	var pd: PerksDef = perks.duplicate()
 	pd.grinder_every = 5
-	r.call(&"setup", rdef, FeelDef.new(), b.trash_types, pd)
+	# (60 pieces a second would normally be paid in lumps: switch that off here.)
+	var no_lumps := LateGameDef.new()
+	no_lumps.lump_above_per_second = 1000.0
+	r.call(&"setup", rdef, FeelDef.new(), b.trash_types, pd, no_lumps)
 	var pays: Array[float] = []
 	var on_recycled := func(_t: int, coins: float, _w: Vector3, _c: float) -> void: pays.append(coins)
 	bus.connect(&"piece_recycled", on_recycled)
@@ -1403,3 +1418,212 @@ func _test_wildlife_and_deckhand() -> void:
 	for path: String in ["res://data/boats/leaky_dinghy.tres", "res://data/boats/fishing_skiff.tres", "res://data/boats/trawler.tres"]:
 		var d := load(path) as BoatDef
 		_check(BoatModels.perches(d.model_builder).size() >= 3, "%s has spots for gulls to land" % d.display_name)
+
+
+# -----------------------------------------------------------------------------
+# Phase 5: big clears, late-game boats/tools/recyclers, bulk payouts
+# -----------------------------------------------------------------------------
+
+func _test_big_clears() -> void:
+	print("\n[big clears]")
+	var late := load("res://data/late_game.tres") as LateGameDef
+	var look := load("res://data/trash_look.tres") as TrashLookDef
+	_check(late != null and late.pieces_per_frame > 0 and late.pieces_per_frame < look.mass_removal_threshold,
+			"late_game.tres loads; a big clear takes %d a frame (under the renderer's %d rebuild line)" % [
+			late.pieces_per_frame if late else 0, look.mass_removal_threshold])
+	var b := load("res://data/balance.tres") as BalanceDef
+	var field := TrashField.new()
+	field.generate(b)
+	# The biggest clump: a dense spot to work on.
+	var top: PackedVector3Array = field.clumps(6, 1)
+	var desc: bool = top.size() == 6
+	for i: int in range(1, top.size()):
+		desc = desc and top[i].y <= top[i - 1].y
+	_check(desc, "clumps: the 6 biggest, biggest first (%d pieces in the top one)" % (int(top[0].y) if top.size() > 0 else 0))
+	var spot := Vector2(top[0].x, top[0].z)
+	var slack: float = field.cell_size * 0.71 + 1e-3
+	# Circle: every cell holds trash, sits inside, nearest first.
+	var cells := PackedInt32Array()
+	var n: int = field.cells_in_circle(spot, 4.0, cells)
+	var ok: bool = n > 10
+	var last: float = -1.0
+	for i: int in cells:
+		var d: float = field.cell_center(field.cell_of_index(i)).distance_to(spot)
+		ok = ok and field.count[i] > 0 and d <= 4.0 + slack and d >= last - 0.002
+		last = d
+	_check(ok, "cells_in_circle: %d cells, all inside, all holding trash, nearest first" % n)
+	# Cone: every cell is ahead.
+	var cone := PackedInt32Array()
+	var half: float = deg_to_rad(30.0)
+	field.cells_in_cone(spot, Vector2.RIGHT, 6.0, half, cone)
+	var ahead: bool = cone.size() > 0
+	for i: int in cone:
+		var off: Vector2 = field.cell_center(field.cell_of_index(i)) - spot
+		ahead = ahead and (off.length() <= slack or off.normalized().dot(Vector2.RIGHT) >= cos(half) - 1e-4)
+	_check(ahead, "cells_in_cone: %d cells, all in front of the apex" % cone.size())
+	# take_from_cell: INF empties a whole cell; the limit is respected.
+	var c0: int = cells[0]
+	var had: int = field.count[c0]
+	var before: int = field.remaining
+	var types := PackedInt32Array()
+	var keys := PackedInt32Array()
+	var got: int = field.take_from_cell(c0, spot, INF, 1000, types, keys)
+	var keys_ok: bool = keys.size() == got
+	for k: int in keys:
+		keys_ok = keys_ok and k >= c0 * TrashField.SLOTS and k < (c0 + 1) * TrashField.SLOTS
+	_check(got == had and field.count[c0] == 0 and field.remaining == before - had and types.size() == had and keys_ok,
+			"take_from_cell empties a cell (%d pieces, types and slot keys listed)" % had)
+	var c1: int = cells[1]
+	var had1: int = field.count[c1]
+	var got1: int = field.take_from_cell(c1, spot, INF, 2, types)
+	_check(got1 == mini(2, had1) and field.count[c1] == had1 - got1, "take_from_cell stops at its limit")
+	# A ClearJob eats a circle a frame's budget at a time, and leaves nothing inside.
+	var job := ClearJob.new(field, spot, 5.0, 1 << 30, &"test")
+	var start: int = field.remaining
+	var steps: int = 0
+	var within: bool = true
+	while not job.is_done() and steps < 2000:
+		types.clear()
+		within = within and job.step(field, late.pieces_per_frame, types) <= late.pieces_per_frame
+		steps += 1
+	var probe: Array[Vector2i] = []
+	var leftover: int = field.gather_capsule(Vector4(spot.x, spot.y, spot.x, spot.y), 4.95, 50, -1, probe)
+	_check(job.is_done() and within and steps > 1 and job.taken == start - field.remaining and leftover == 0,
+			"ClearJob: %d pieces in %d frames of at most %d, nothing left inside" % [job.taken, steps, late.pieces_per_frame])
+	# Its limit, and its growing edge (reach_share).
+	var spot2 := Vector2(top[1].x, top[1].z)
+	var capped := ClearJob.new(field, spot2, 6.0, 50, &"test")
+	while not capped.is_done():
+		capped.step(field, late.pieces_per_frame, types)
+	_check(capped.taken == 50, "a ClearJob stops at its piece limit")
+	var spot3 := Vector2(top[2].x, top[2].z)
+	var growing := ClearJob.new(field, spot3, 6.0, 1 << 30, &"test")
+	growing.reach_share = 0.0
+	growing.step(field, 100000, types)
+	var far_left: int = field.gather_capsule(Vector4(spot3.x, spot3.y, spot3.x, spot3.y), 6.0, 5000, -1, probe)
+	_check(not growing.is_done() and far_left > 0 and growing.pieces_left(field) > 0,
+			"a growing clear only takes what its edge has reached (%d still waiting)" % far_left)
+
+
+func _test_late_game_data() -> void:
+	print("\n[late game data]")
+	var boats: Array[BoatDef] = []
+	for id: String in ["trawler", "cleanup_barge", "eco_galleon", "mothership"]:
+		boats.append(load("res://data/boats/%s.tres" % id) as BoatDef)
+	var ladder: bool = true
+	for i: int in range(1, boats.size()):
+		var a: BoatDef = boats[i - 1]
+		var c: BoatDef = boats[i]
+		ladder = ladder and c.tier == a.tier + 1 and c.tool_slots == a.tool_slots + 1 and c.max_speed > a.max_speed \
+				and c.camera_zoom > a.camera_zoom and c.waterline_half_width >= a.waterline_half_width
+	_check(ladder, "boats 4-6: tiers 4/5/6, slots 4/5/6, each faster and bigger, the camera pulls back")
+	_check(boats[1].drone_pads.size() >= 3 and boats[2].drone_pads.size() >= 3 and boats[3].drone_pads.size() >= 4,
+			"the late boats have drone pads")
+	_check(not boats[1].has_boom_mounts and boats[2].has_boom_mounts and boats[3].has_boom_mounts and boats[3].has_uplink,
+			"the galleon and the Mothership have boom mounts; the Mothership has the laser uplink")
+	var recyclers: Array[RecyclerDef] = []
+	for id: String in ["rusty_compactor", "shredder", "steam_recycler", "plasma_recycler", "black_hole_recycler"]:
+		recyclers.append(load("res://data/recyclers/%s.tres" % id) as RecyclerDef)
+	var better: bool = true
+	for i: int in range(1, recyclers.size()):
+		var a: RecyclerDef = recyclers[i - 1]
+		var c: RecyclerDef = recyclers[i]
+		better = better and c.tier == a.tier + 1 and c.process_speed > a.process_speed \
+				and c.value_multiplier > a.value_multiplier and c.queue_capacity > a.queue_capacity
+	_check(better, "Recyclers 1-5: each faster, richer and roomier")
+	var spaghetti: Array[bool] = []
+	for r: RecyclerDef in recyclers:
+		var l: RecyclerModels.Layout = RecyclerModels.layout(r.model_builder)
+		spaghetti.append(l.spaghetti)
+	_check(spaghetti == [false, false, false, false, true], "only the Black Hole spaghettifies")
+	var shop := load("res://data/shop.tres") as ShopDef
+	_check(shop.starting_recycler != null and shop.starting_recycler.tier == 1, "you start with the Rusty Compactor")
+	var kinds: Array[StringName] = []
+	var passive: Array[StringName] = []
+	for u: UpgradeDef in shop.upgrades:
+		if u.grants_tool != null:
+			kinds.append(u.grants_tool.kind)
+			if u.grants_tool.passive:
+				passive.append(u.grants_tool.kind)
+	_check(kinds.has(&"drones") and kinds.has(&"booms") and kinds.has(&"whirlpool") and kinds.has(&"laser"),
+			"tools 6-9 are for sale (drones, booms, whirlpool, laser)")
+	_check(passive == [&"drones", &"booms"], "drones and booms work on their own (passive)")
+
+
+func _test_late_game_progress() -> void:
+	print("\n[late game progress]")
+	var shop := load("res://data/shop.tres") as ShopDef
+	var p := Progress.new(shop)
+	var drones: UpgradeDef = shop.find(&"cleaner_drones")
+	_check(not p.is_unlocked(drones, 0.0) and p.lock_reason(drones, 0.0) != "",
+			"drones are locked on a small boat: \"%s\"" % p.lock_reason(drones, 0.0))
+	p.apply(shop.find(&"mothership"), 1)
+	_check(p.boat_tier() == 6 and p.slots.size() == 6, "the Mothership gives six tool slots")
+	var before: Array[ToolDef] = p.slots.duplicate()
+	p.apply(drones, 1)
+	p.apply(shop.find(&"sweeper_booms"), 1)
+	_check(p.owns_tool_kind(&"drones") and p.owns_tool_kind(&"booms") and p.slots == before
+			and p.slot_of(&"cleaner_drones") == -1 and p.slot_of(&"sweeper_booms") == -1,
+			"passive tools never take a hotbar slot")
+	p.equip(p.tool_of_kind(&"drones"), 1)
+	_check(p.slot_of(&"cleaner_drones") == -1, "...and can't be equipped")
+	p.apply(shop.find(&"whirlpool_generator"), 1)
+	_check(p.slot_of(&"whirlpool_generator") >= 0, "the Whirlpool Generator goes on the hotbar")
+	_check(p.stat(Progress.DRONE_COUNT, 0.0) == 3.0, "three drones to start with")
+	p.apply(shop.find(&"drone_count"), 2)
+	_check(p.stat(Progress.DRONE_COUNT, 0.0) == 5.0, "More Drones x2 = five drones")
+	# Recyclers: each one replaces a worse one; never a downgrade.
+	_check(p.recycler.tier == 1, "a new game has the Rusty Compactor")
+	var steam: UpgradeDef = shop.find(&"steam_recycler")
+	_check(not p.is_unlocked(steam, 0.0), "the Steam Recycler needs the Shredder first")
+	p.apply(shop.find(&"shredder"), 1)
+	p.apply(steam, 1)
+	_check(p.recycler.id == &"steam_recycler", "buying the Steam Recycler swaps it in")
+	var q := Progress.new(shop)
+	q.apply(shop.find(&"black_hole_recycler"), 1)
+	q.apply(shop.find(&"shredder"), 1)
+	_check(q.recycler.id == &"black_hole_recycler" and q.lock_reason(steam, 0.0) != "",
+			"a worse Recycler never replaces a better one")
+
+
+func _test_recycler_bulk() -> void:
+	print("\n[recycler bulk]")
+	var gs: Node = get_root().get_node(^"GameState")
+	var bus: Node = get_root().get_node(^"EventBus")
+	var b := load("res://data/balance.tres") as BalanceDef
+	var shop := load("res://data/shop.tres") as ShopDef
+	var tree := load("res://data/skill_tree.tres") as SkillTreeDef
+	var late := load("res://data/late_game.tres") as LateGameDef
+	gs.call(&"reset_progress", b, shop, tree)
+	var r: Node3D = (load("res://scripts/entities/Recycler.gd") as GDScript).new()
+	get_root().add_child(r)
+	var hole := load("res://data/recyclers/black_hole_recycler.tres") as RecyclerDef
+	r.call(&"setup", hole, FeelDef.new(), b.trash_types, null, late)
+	var paid: Array[float] = [0.0, 0.0, 0.0]
+	var on_bulk := func(pieces: int, coins: float, _w: Vector3) -> void:
+		paid[0] += float(pieces)
+		paid[1] += coins
+		paid[2] += 1.0
+	bus.connect(&"bulk_recycled", on_bulk)
+	var coins_before: float = gs.get(&"coins")
+	r.call(&"accept_bulk", 3000, 3000.0)
+	_check(r.call(&"waiting") == 3000 and r.call(&"is_busy"), "a 3,000-piece haul waits in the backlog")
+	for _i: int in 120:
+		r.call(&"_physics_process", 1.0 / 60.0)
+	var want: float = 3000.0 * hole.value_multiplier
+	_check(int(paid[0]) == 3000 and absf(paid[1] - want) < 0.5 and not r.call(&"is_busy"),
+			"the Black Hole crunches it all in 2 s and pays %s coins" % Economy.format_big(paid[1]))
+	_check(paid[2] >= 3.0 and paid[2] <= 10.0, "...in a few lumps (%d payouts), not 3,000 tiny ones" % int(paid[2]))
+	_check(absf(float(gs.get(&"coins")) - coins_before - want) < 0.5, "...and the coins land in your wallet")
+	# A fast machine pays ordinary pieces in lumps too.
+	paid[0] = 0.0
+	paid[1] = 0.0
+	paid[2] = 0.0
+	for _i: int in 40:
+		r.call(&"accept", 0)
+	for _i: int in 60:
+		r.call(&"_physics_process", 1.0 / 60.0)
+	_check(int(paid[0]) == 40 and paid[2] <= 4.0, "40 pieces through the Black Hole: %d lump(s)" % int(paid[2]))
+	bus.disconnect(&"bulk_recycled", on_bulk)
+	r.free()
+	gs.call(&"reset_progress", b)

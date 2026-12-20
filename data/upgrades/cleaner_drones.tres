@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Resource" path="res://data/tools/cleaner_drones.tres" id="1_4wbjm"]
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="2_8mxpe"]
+
+[resource]
+script = ExtResource("2_8mxpe")
+id = &"cleaner_drones"
+display_name = "Cleaner Drones"
+description = "Three helper drones that clean on their own. Needs a Trawler; they perch on your Recycler until a Cleanup Barge gives them a drone bay."
+icon = &"drone"
+category = 4
+base_cost = 12000.0
+max_level = 1
+values = PackedFloat32Array()
+grants_tool = ExtResource("1_4wbjm")
+requires_boat_tier = 3

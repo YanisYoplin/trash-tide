@@ -36,6 +36,13 @@ global uniform vec4 boat_motion;
 // z = cos(half angle), w = flags (1 circle, 2 cone, +4 metal only).
 global uniform vec4 tool_area;
 global uniform vec4 tool_area_shape;
+// Phase 5. The Whirlpool Generator: pieces near it get dragged round and
+// round, inward and down. xy = center (world XZ), z = radius (m), w = how far
+// along it is (0 = off, 0..1 over its life).
+global uniform vec4 vortex;
+// The Orbital Laser: pieces under the beam float up, jiggle and glow before
+// they vanish. xy = center (world XZ), z = radius (m), w = heat 0..1.
+global uniform vec4 laser_burn;
 
 // true = a piece in the sea (MultiMesh); false = a loose piece (flying, on deck).
 uniform bool floating = true;
@@ -137,7 +144,35 @@ vec4 trash_custom(vec4 instance_custom, vec3 origin) {
 	}
 	vec4 c = instance_custom;
 	c.y = max(c.y, tool_glow(origin.xz));
+	if (laser_burn.w > 0.001) {
+		// Under the laser: they glow and jiggle like hovered pieces.
+		float under = 1.0 - smoothstep(laser_burn.z * 0.9, laser_burn.z * 1.1, length(origin.xz - laser_burn.xy));
+		c.y = max(c.y, under * laser_burn.w);
+	}
 	return c;
+}
+
+// The Whirlpool Generator drags pieces near it round, inward and down.
+void vortex_pull(vec2 p, float seed, inout vec3 move, inout mat3 rot) {
+	if (vortex.w <= 0.0 || vortex.w >= 1.0) {
+		return;
+	}
+	vec2 rel = p - vortex.xy;
+	float dist = length(rel);
+	float reach = vortex.z * 1.35;
+	if (dist >= reach) {
+		return;
+	}
+	// Spins up fast, then keeps turning; stronger toward the middle.
+	float on = smoothstep(0.0, 0.12, vortex.w);
+	float near = 1.0 - dist / reach;
+	float turn = on * near * (1.2 + near * 2.5) * vortex.w * 3.5;
+	float c = cos(turn);
+	float s = sin(turn);
+	vec2 swirled = vec2(c * rel.x - s * rel.y, s * rel.x + c * rel.y) * (1.0 - on * near * 0.45);
+	move.xz += swirled - rel;
+	move.y -= on * near * near * 0.6;
+	rot = rot * rot_y(turn * (1.0 + seed));
 }
 
 // Where this piece is this frame:
@@ -163,6 +198,12 @@ void trash_motion(vec3 origin, vec4 custom, out vec3 move, out mat3 rot, out flo
 		float spin = sin(world_time * 0.23 + phase * 3.1) * 0.4 * (seed - 0.5);
 		rot = tip_to(up) * rot_y(spin);
 		move = d + nudge + vec3(0.0, sin(world_time * bob_speed + phase) * bob_amplitude, 0.0);
+		vortex_pull(origin.xz, seed, move, rot);
+		if (laser_burn.w > 0.001) {
+			// Lifted up into the beam, a little higher every moment.
+			float under = 1.0 - smoothstep(laser_burn.z * 0.9, laser_burn.z * 1.1, length(origin.xz - laser_burn.xy));
+			move.y += under * laser_burn.w * (0.25 + seed * 0.5);
+		}
 	} else {
 		scale = 1.0;
 		rot = mat3(1.0);

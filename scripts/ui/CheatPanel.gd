@@ -19,6 +19,9 @@ const BIG_CLEAN_RADIUS: float = 20.0
 const SEARCH_START_RADIUS: float = 8.0
 const SEARCH_MAX_RADIUS: float = 400.0
 const TIME_SCALES: Array[float] = [1.0, 5.0, 20.0]
+## Phase 5 cheats: what "Leave 2%" and "Leave 1,000 pieces" leave behind.
+const SONAR_SHARE: float = 0.019
+const LEAVE_PIECES: int = 1000
 
 var field: TrashField
 var boat: Boat
@@ -77,6 +80,8 @@ func _build() -> void:
 	_row(box, [["+1% cleaned", _clean_percent.bind(ONE_PERCENT)], ["Boat back to start", _back_to_start]])
 	_row(box, [["+10 Eco Points", _add_eco.bind(10)], ["All skills", _all_skills], ["Whirlpool", _whirlpool]])
 	_row(box, [["Clean to next milestone", _clean_to_milestone]])
+	_row(box, [["Late-game kit", _late_kit], ["Next Recycler", _next_recycler]])
+	_row(box, [["Leave 2% (Sonar)", _leave_share.bind(SONAR_SHARE)], ["Leave 1,000 pieces", _leave.bind(LEAVE_PIECES)]])
 	_milestone_row(box)
 	_row(box, [["Deckhand: panic", _deckhand.bind(Deckhand.Move.PANIC)],
 			["Victory dance", _deckhand.bind(Deckhand.Move.DANCE)]])
@@ -160,6 +165,42 @@ func _all_skills() -> void:
 
 func _whirlpool() -> void:
 	world.perks.open_whirlpool()
+
+
+# --- Phase 5 ------------------------------------------------------------------
+
+## The Mothership (with its show), every tool, and the Black Hole Recycler.
+func _late_kit() -> void:
+	var shop: ShopDef = GameState.progress.shop
+	for id: StringName in [&"mothership", &"black_hole_recycler", &"drone_count"]:
+		var u: UpgradeDef = shop.find(id)
+		if u != null and not GameState.progress.is_maxed(u):
+			GameState.grant(u, u.max_level if u.stat != &"" else 1)
+	_all_tools()
+
+
+## The next better Recycler, free.
+func _next_recycler() -> void:
+	var p: Progress = GameState.progress
+	var best: UpgradeDef = null
+	for u: UpgradeDef in p.shop.upgrades:
+		if u.grants_recycler == null or u.grants_recycler.tier <= p.recycler.tier:
+			continue
+		if best == null or u.grants_recycler.tier < best.grants_recycler.tier:
+			best = u
+	if best != null:
+		GameState.grant(best, 1)
+
+
+## Cleans (nearest first) until only this share of the trash is left.
+func _leave_share(share: float) -> void:
+	_leave(int(float(field.total_trash) * share))
+
+
+## Cleans (nearest first) until only `left` pieces are left.
+func _leave(left: int) -> void:
+	_clean_pieces(field.remaining - left)
+	world.milestone_show.skip_all()
 
 
 ## Cleans just enough to pass the next % milestone.

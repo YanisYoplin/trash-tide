@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_mdbvg"]
+
+[resource]
+script = ExtResource("1_mdbvg")
+id = &"drone_speed"
+display_name = "Drone Speed"
+description = "Zippier rotors: drones fly faster."
+icon = &"quick"
+category = 4
+base_cost = 8000.0
+growth = 1.4
+stat = &"drone_speed"
+values = PackedFloat32Array()
+value_start = 1.0
+value_step = 0.12
+stat_label = "Drone speed"
+value_decimals = 2
+as_multiplier = true
+requires = &"cleaner_drones"

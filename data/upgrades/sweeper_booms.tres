@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Resource" path="res://data/tools/sweeper_booms.tres" id="1_2vm54"]
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="2_f1apv"]
+
+[resource]
+script = ExtResource("2_f1apv")
+id = &"sweeper_booms"
+display_name = "Sweeper Booms"
+description = "Floating booms that sweep up everything you sail through. Needs an Eco Galleon."
+icon = &"booms"
+category = 0
+base_cost = 35000.0
+max_level = 1
+values = PackedFloat32Array()
+grants_tool = ExtResource("1_2vm54")
+requires_boat_tier = 5

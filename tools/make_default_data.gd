@@ -112,6 +112,7 @@ func _initialize() -> void:
 	_save(SailingDef.new(), "res://data/sailing.tres")
 	_phase_3()
 	_phase_4()
+	_phase_5()
 	quit()
 
 
@@ -131,9 +132,17 @@ func _phase_3() -> void:
 		var path: String = "res://data/boats/%s.tres" % spec["boat_id"]
 		_save(_make(BoatDef.new(), spec), path)
 		boats[spec["boat_id"]] = load(path) as BoatDef
+	# Phase 5: the bigger Recyclers.
+	var recyclers: Dictionary[StringName, RecyclerDef] = {}
+	recyclers[&"rusty_compactor"] = load("res://data/recyclers/rusty_compactor.tres") as RecyclerDef
+	for spec: Dictionary in recycler_specs:
+		var path: String = "res://data/recyclers/%s.tres" % spec["id"]
+		_save(_make(RecyclerDef.new(), spec), path)
+		recyclers[spec["id"]] = load(path) as RecyclerDef
 	var shop := ShopDef.new()
 	shop.starting_tool = tools[&"bare_hands"]
 	shop.starting_boat = boats[&"leaky_dinghy"]
+	shop.starting_recycler = recyclers[&"rusty_compactor"]
 	var upgrades: Array[UpgradeDef] = []
 	for spec: Dictionary in upgrade_specs:
 		var u := UpgradeDef.new()
@@ -142,6 +151,8 @@ func _phase_3() -> void:
 				u.grants_tool = tools[spec[key]]
 			elif key == "boat":
 				u.grants_boat = boats[spec[key]]
+			elif key == "recycler":
+				u.grants_recycler = recyclers[spec[key]]
 			else:
 				u.set(key, spec[key])
 		var path: String = "res://data/upgrades/%s.tres" % spec["id"]
@@ -191,6 +202,11 @@ func _phase_4() -> void:
 	_save(PerksDef.new(), "res://data/perks.tres")
 	_save(WildlifeDef.new(), "res://data/wildlife.tres")
 	_save(DeckhandDef.new(), "res://data/deckhand.tres")
+
+
+## Phase 5: the late game's shared numbers (drones, booms, big clears, Sonar).
+func _phase_5() -> void:
+	_save(LateGameDef.new(), "res://data/late_game.tres")
 
 
 ## Every branch has the same shape (radius on the chart, degrees off the
@@ -427,6 +443,35 @@ var tool_specs: Array[Dictionary] = [
 		"size_stat": &"vacuum_size", "combo_weight": 0.12, "strike_time": 0.0, "recover_time": 0.0,
 		"description": "Hold the button: it sucks up everything in a cone in front of you, one piece after another.",
 	},
+	# --- Phase 5: tools 6-9 ---
+	{
+		"id": &"cleaner_drones", "display_name": "Cleaner Drones", "tier": 6, "kind": &"drones",
+		"icon": &"drone", "min_boat_tier": 3, "passive": true, "reach": 26.0, "area": ToolDef.Area.CIRCLE,
+		"area_radius": 1.4, "pieces_per_action": 14, "cooldown": 0.0, "auto_deposit": true,
+		"combo_weight": 0.05, "strike_time": 0.0, "recover_time": 0.0,
+		"description": "Little helper drones lift off the deck on their own, scoop up clumps nearby and drop them in the Recycler. Your first idle income.",
+	},
+	{
+		"id": &"sweeper_booms", "display_name": "Sweeper Booms", "tier": 7, "kind": &"booms",
+		"icon": &"booms", "min_boat_tier": 5, "passive": true, "reach": 6.0, "area": ToolDef.Area.CONE,
+		"area_radius": 6.0, "cone_half_angle_deg": 34.0, "cooldown": 0.0, "auto_deposit": true,
+		"size_stat": &"boom_size", "combo_weight": 0.01, "strike_time": 0.0, "recover_time": 0.0,
+		"description": "Two long chains of floats spread out in a V from the bow. Just sail: everything they sweep goes straight to the Recycler.",
+	},
+	{
+		"id": &"whirlpool_generator", "display_name": "Whirlpool Generator", "tier": 8, "kind": &"whirlpool",
+		"icon": &"whirlpool", "min_boat_tier": 6, "reach": 24.0, "area": ToolDef.Area.CIRCLE,
+		"area_radius": 6.0, "pieces_per_action": 3000, "cooldown": 8.0, "auto_deposit": true,
+		"size_stat": &"whirlpool_size", "combo_weight": 0.004, "strike_time": 0.2, "recover_time": 0.4,
+		"description": "Blow the giant seashell horn: a toon whirlpool spins up and spirals a HUGE circle of trash into the Recycler.",
+	},
+	{
+		"id": &"orbital_laser", "display_name": "Orbital Cleanup Laser", "tier": 9, "kind": &"laser",
+		"icon": &"laser", "min_boat_tier": 6, "reach": 200.0, "area": ToolDef.Area.CIRCLE,
+		"area_radius": 5.0, "pieces_per_action": 2500, "cooldown": 1.8, "auto_deposit": true,
+		"size_stat": &"laser_size", "combo_weight": 0.003, "strike_time": 0.1, "recover_time": 0.3,
+		"description": "Click anywhere you can see: a beam from the clouds vaporizes a big circle of trash. God mode.",
+	},
 ]
 
 
@@ -462,6 +507,85 @@ var boat_specs: Array[Dictionary] = [
 		"acceleration": 2.0, "coast_drag": 0.75, "brake": 3.4, "turn_rate_deg": 44.0,
 		"turn_rate_still_deg": 18.0, "turn_full_speed": 1.6, "turn_response": 3.4,
 		"keel_grip": 5.5, "footprint_inset": 0.12,
+	},
+	# --- Phase 5: boats 4-6 ---
+	{
+		"boat_id": &"cleanup_barge", "display_name": "Cleanup Barge", "tier": 4,
+		"model_builder": &"cleanup_barge", "hull_half_length": 4.55, "hull_half_width": 2.05,
+		"waterline_half_width": 1.86, "waterline_half_length": 4.4, "waterline_bow_pinch": 0.3,
+		"waterline_center_offset": -0.05, "heave_frequency": 1.8, "tilt_frequency": 1.6,
+		"pitch_scale": 0.8, "roll_scale": 0.8, "max_tilt_deg": 8.0, "idle_rock_deg": 0.6,
+		"recycler_mount": Vector3(0.55, 0.375, 2.85), "hold_pile_center": Vector3(-0.6, 0.235, 1.4),
+		"hold_pile_radius": 0.55, "stand_position": Vector3(-0.35, 0.62, 3.65),
+		"crane_mount": Vector3(1.3, 0.16, 1.0), "has_crane_mount": true,
+		"conveyor_start": Vector3(-0.41, 0.25, 1.64), "conveyor_end": Vector3(0.29, 0.25, 2.52),
+		"drone_pads": PackedVector3Array([Vector3(0.0, 1.985, -2.47), Vector3(-1.3, 0.16, -0.7),
+				Vector3(1.3, 0.16, -0.7)]),
+		"camera_zoom": 2.1, "tool_slots": 4, "max_speed": 6.0, "reverse_speed": 1.5,
+		"acceleration": 2.0, "coast_drag": 0.8, "brake": 3.4, "turn_rate_deg": 36.0,
+		"turn_rate_still_deg": 15.0, "turn_full_speed": 1.8, "turn_response": 3.0,
+		"keel_grip": 6.0, "footprint_inset": 0.14,
+	},
+	{
+		"boat_id": &"eco_galleon", "display_name": "Eco Galleon", "tier": 5,
+		"model_builder": &"eco_galleon", "hull_half_length": 6.05, "hull_half_width": 2.1,
+		"waterline_half_width": 1.86, "waterline_half_length": 5.85, "waterline_bow_pinch": 0.5,
+		"waterline_center_offset": -0.15, "heave_frequency": 1.5, "tilt_frequency": 1.3,
+		"pitch_scale": 0.7, "roll_scale": 0.75, "max_tilt_deg": 7.0, "idle_rock_deg": 0.5,
+		"recycler_mount": Vector3(0.55, 1.26, 4.0), "hold_pile_center": Vector3(0.75, 1.29, 5.15),
+		"hold_pile_radius": 0.38, "stand_position": Vector3(-0.45, 1.25, 4.75),
+		"crane_mount": Vector3(1.25, 1.25, 5.25), "has_crane_mount": true,
+		"conveyor_start": Vector3(0.71, 1.3, 4.9), "conveyor_end": Vector3(0.62, 1.3, 4.39),
+		"drone_pads": PackedVector3Array([Vector3(0.0, 0.95, -4.85), Vector3(-1.2, 0.3, -1.9),
+				Vector3(1.2, 0.3, -1.9)]),
+		"boom_mount": Vector3(1.7, 0.0, -4.4), "has_boom_mounts": true,
+		"camera_zoom": 2.7, "tool_slots": 5, "max_speed": 7.2, "reverse_speed": 1.6,
+		"acceleration": 2.1, "coast_drag": 0.8, "brake": 3.4, "turn_rate_deg": 30.0,
+		"turn_rate_still_deg": 13.0, "turn_full_speed": 2.0, "turn_response": 2.8,
+		"keel_grip": 6.5, "footprint_inset": 0.16,
+	},
+	{
+		"boat_id": &"mothership", "display_name": "The Mothership", "tier": 6,
+		"model_builder": &"mothership", "hull_half_length": 8.25, "hull_half_width": 3.2,
+		"waterline_half_width": 2.9, "waterline_half_length": 8.0, "waterline_bow_pinch": 0.5,
+		"waterline_center_offset": -0.15, "heave_frequency": 1.2, "tilt_frequency": 1.0,
+		"pitch_scale": 0.55, "roll_scale": 0.6, "max_tilt_deg": 5.0, "idle_rock_deg": 0.4,
+		"recycler_mount": Vector3(0.45, 1.61, 5.4), "hold_pile_center": Vector3(0.95, 1.64, 6.75),
+		"hold_pile_radius": 0.42, "stand_position": Vector3(-0.6, 1.6, 6.0),
+		"crane_mount": Vector3(2.0, 1.6, 5.5), "has_crane_mount": true,
+		"conveyor_start": Vector3(0.86, 1.65, 6.52), "conveyor_end": Vector3(0.59, 1.65, 5.78),
+		"drone_pads": PackedVector3Array([Vector3(-1.2, 0.3, -4.6), Vector3(1.2, 0.3, -4.6),
+				Vector3(-0.9, 0.3, -6.1), Vector3(0.9, 0.3, -6.1)]),
+		"boom_mount": Vector3(2.68, 0.0, -6.0), "has_boom_mounts": true,
+		"uplink_mount": Vector3(0.0, 4.4, 7.4), "has_uplink": true,
+		"camera_zoom": 3.4, "tool_slots": 6, "max_speed": 8.5, "reverse_speed": 1.8,
+		"acceleration": 2.2, "coast_drag": 0.8, "brake": 3.5, "turn_rate_deg": 26.0,
+		"turn_rate_still_deg": 11.0, "turn_full_speed": 2.2, "turn_response": 2.6,
+		"keel_grip": 7.0, "footprint_inset": 0.18,
+	},
+]
+
+
+## The Recyclers after the Rusty Compactor (spec section 8). The Rusty
+## Compactor uses the RecyclerDef defaults. queue_capacity = how many pieces
+## the conveyor/crane can stack inside (big hauls wait in a separate backlog).
+var recycler_specs: Array[Dictionary] = [
+	{
+		"id": &"shredder", "display_name": "Shredder", "tier": 2, "model_builder": &"shredder",
+		"process_speed": 6.0, "value_multiplier": 1.25, "queue_capacity": 20,
+	},
+	{
+		"id": &"steam_recycler", "display_name": "Steam Recycler", "tier": 3, "model_builder": &"steam_recycler",
+		"process_speed": 18.0, "value_multiplier": 1.6, "queue_capacity": 40,
+	},
+	{
+		"id": &"plasma_recycler", "display_name": "Plasma Recycler", "tier": 4, "model_builder": &"plasma_recycler",
+		"process_speed": 80.0, "value_multiplier": 2.2, "queue_capacity": 120,
+	},
+	{
+		"id": &"black_hole_recycler", "display_name": "Black Hole Recycler", "tier": 5,
+		"model_builder": &"black_hole_recycler", "process_speed": 2000.0, "value_multiplier": 3.5,
+		"queue_capacity": 100000,
 	},
 ]
 
@@ -587,7 +711,7 @@ var upgrade_specs: Array[Dictionary] = [
 	},
 	{
 		"id": &"trawler", "display_name": "Trawler", "icon": &"boat",
-		"category": UpgradeDef.Category.BOAT, "base_cost": 40000.0, "max_level": 1, "boat": &"trawler",
+		"category": UpgradeDef.Category.BOAT, "base_cost": 18000.0, "max_level": 1, "boat": &"trawler",
 		"requires_boat_tier": 2,
 		"description": "A chunky workhorse: faster still, three tool slots. Needs wider lanes!",
 	},
@@ -612,6 +736,107 @@ var upgrade_specs: Array[Dictionary] = [
 		"stat": &"duck_chance", "value_start": 0.0, "value_step": 0.0005, "stat_label": "Duck chance",
 		"as_percent": true, "value_decimals": 2, "requires_percent": 0.1,
 		"description": "Every grab has a tiny chance to turn up a golden rubber duck (an Eco Point and a fortune in coins).",
+	},
+	# --- Phase 5: the late game ---
+	{
+		"id": &"cleaner_drones", "display_name": "Cleaner Drones", "icon": &"drone",
+		"category": UpgradeDef.Category.AUTOMATION, "base_cost": 12000.0, "max_level": 1,
+		"tool": &"cleaner_drones", "requires_boat_tier": 3,
+		"description": "Three helper drones that clean on their own. Needs a Trawler; they perch on your Recycler until a Cleanup Barge gives them a drone bay.",
+	},
+	{
+		"id": &"drone_count", "display_name": "More Drones", "icon": &"drone",
+		"category": UpgradeDef.Category.AUTOMATION, "base_cost": 12000.0, "growth": 1.55, "max_level": 8,
+		"stat": &"drone_count", "value_start": 3.0, "value_step": 1.0, "stat_label": "Drones",
+		"requires": &"cleaner_drones",
+		"description": "Another drone joins the swarm.",
+	},
+	{
+		"id": &"drone_speed", "display_name": "Drone Speed", "icon": &"quick",
+		"category": UpgradeDef.Category.AUTOMATION, "base_cost": 8000.0, "growth": 1.4, "max_level": 10,
+		"stat": &"drone_speed", "value_start": 1.0, "value_step": 0.12, "stat_label": "Drone speed",
+		"as_multiplier": true, "value_decimals": 2, "requires": &"cleaner_drones",
+		"description": "Zippier rotors: drones fly faster.",
+	},
+	{
+		"id": &"sweeper_booms", "display_name": "Sweeper Booms", "icon": &"booms",
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 35000.0, "max_level": 1,
+		"tool": &"sweeper_booms", "requires_boat_tier": 5,
+		"description": "Floating booms that sweep up everything you sail through. Needs an Eco Galleon.",
+	},
+	{
+		"id": &"boom_size", "display_name": "Longer Booms", "icon": &"booms",
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 50000.0, "growth": 1.35, "max_level": 10,
+		"stat": &"boom_size", "value_start": 1.0, "value_step": 0.1, "stat_label": "Booms",
+		"as_multiplier": true, "value_decimals": 1, "requires": &"sweeper_booms",
+		"description": "Longer booms sweep a wider path and take more per second.",
+	},
+	{
+		"id": &"whirlpool_generator", "display_name": "Whirlpool Generator", "icon": &"whirlpool",
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 5000000.0, "max_level": 1,
+		"tool": &"whirlpool_generator", "requires_boat_tier": 6,
+		"description": "Summon a giant whirlpool that spirals a huge circle of trash into the Recycler. Needs The Mothership.",
+	},
+	{
+		"id": &"whirlpool_size", "display_name": "Bigger Whirlpool", "icon": &"whirlpool",
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 1500000.0, "growth": 1.35, "max_level": 10,
+		"stat": &"whirlpool_size", "value_start": 1.0, "value_step": 0.1, "stat_label": "Whirlpool",
+		"as_multiplier": true, "value_decimals": 1, "requires": &"whirlpool_generator",
+		"description": "A wider whirlpool swallows more trash.",
+	},
+	{
+		"id": &"orbital_laser", "display_name": "Orbital Cleanup Laser", "icon": &"laser",
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 7500000.0, "max_level": 1,
+		"tool": &"orbital_laser", "requires_boat_tier": 6, "requires": &"whirlpool_generator",
+		"description": "Click anywhere: a beam from the clouds vaporizes a big circle. Uses The Mothership's uplink dish.",
+	},
+	{
+		"id": &"laser_size", "display_name": "Laser Radius", "icon": &"laser",
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 8000000.0, "growth": 1.35, "max_level": 10,
+		"stat": &"laser_size", "value_start": 1.0, "value_step": 0.1, "stat_label": "Beam",
+		"as_multiplier": true, "value_decimals": 1, "requires": &"orbital_laser",
+		"description": "A fatter beam clears a bigger circle.",
+	},
+	{
+		"id": &"shredder", "display_name": "Shredder", "icon": &"shredder",
+		"category": UpgradeDef.Category.RECYCLER, "base_cost": 7500.0, "max_level": 1, "recycler": &"shredder",
+		"description": "A new Recycler: big toothed rollers chew trash faster and pay a bit more.",
+	},
+	{
+		"id": &"steam_recycler", "display_name": "Steam Recycler", "icon": &"steam",
+		"category": UpgradeDef.Category.RECYCLER, "base_cost": 40000.0, "max_level": 1,
+		"recycler": &"steam_recycler", "requires": &"shredder",
+		"description": "A puffing boiler with a spinning flywheel: much faster, much richer.",
+	},
+	{
+		"id": &"plasma_recycler", "display_name": "Plasma Recycler", "icon": &"plasma",
+		"category": UpgradeDef.Category.RECYCLER, "base_cost": 1200000.0, "max_level": 1,
+		"recycler": &"plasma_recycler", "requires": &"steam_recycler",
+		"description": "Tesla rings zap trash into glowing plasma. Fast enough for drones and booms.",
+	},
+	{
+		"id": &"black_hole_recycler", "display_name": "Black Hole Recycler", "icon": &"black_hole",
+		"category": UpgradeDef.Category.RECYCLER, "base_cost": 4000000.0, "max_level": 1,
+		"recycler": &"black_hole_recycler", "requires": &"plasma_recycler",
+		"description": "A tiny swirling black hole. It spaghettifies everything, instantly, and never fills up.",
+	},
+	{
+		"id": &"cleanup_barge", "display_name": "Cleanup Barge", "icon": &"barge",
+		"category": UpgradeDef.Category.BOAT, "base_cost": 30000.0, "max_level": 1, "boat": &"cleanup_barge",
+		"requires_boat_tier": 3,
+		"description": "A wide, flat work barge: four tool slots and a drone bay with landing pads.",
+	},
+	{
+		"id": &"eco_galleon", "display_name": "Eco Galleon", "icon": &"galleon",
+		"category": UpgradeDef.Category.BOAT, "base_cost": 60000.0, "max_level": 1, "boat": &"eco_galleon",
+		"requires_boat_tier": 4,
+		"description": "A grand green sailing ship with boom mounts and five tool slots.",
+	},
+	{
+		"id": &"mothership", "display_name": "The Mothership", "icon": &"mothership",
+		"category": UpgradeDef.Category.BOAT, "base_cost": 6000000.0, "max_level": 1, "boat": &"mothership",
+		"requires_boat_tier": 5,
+		"description": "A greenhouse ship with wind turbines and a laser uplink: six tool slots, whirlpool ready.",
 	},
 ]
 

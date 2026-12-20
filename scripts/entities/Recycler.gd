@@ -7,26 +7,42 @@ extends Node3D
 ##   Economy.coins_for_piece(type, value_multiplier(), skills, combo)
 ## where combo is the multiplier the piece was grabbed at. Shop upgrades
 ## (Recycler Overclock, Premium Sorting, Bigger Hopper) make it faster,
-## pay more, and hold more for the conveyor.
-## and coins pop out of the chute (EventBus.piece_recycled). Two sea-chart
-## tricks live here: Coin Fountain (a lucky crunch pays extra) and Golden
-## Grinder (every 50th crunch pays a jackpot). It squashes, pulses and hums
-## while it works. Squash/hum run on the 60 Hz physics tick,
-## so physics interpolation keeps the machine glued to the bobbing boat.
+## pay more, and hold more for the conveyor, and coins pop out of the chute
+## (EventBus.piece_recycled). Two sea-chart tricks live here: Coin Fountain
+## (a lucky crunch pays extra) and Golden Grinder (every 50th crunch pays a
+## jackpot). It squashes, pulses and hums while it works. Squash/hum run on
+## the 60 Hz physics tick, so physics interpolation keeps the machine glued
+## to the bobbing boat.
+##
+## Phase 5: you can buy bigger models (set_model): Shredder, Steam Recycler,
+## Plasma Recycler and the Black Hole Recycler. Each has its own look, a part
+## that spins while it works and its own speed and value. Big tools (drones,
+## booms, the whirlpool, the laser) hand over whole hauls at once
+## (accept_bulk); when the machine runs that fast it pays in lumps a few
+## times a second (EventBus.bulk_recycled) instead of one popup per piece.
 
 const CORE_SHADER: Shader = preload("res://shaders/recycler_core.gdshader")
+const BLACK_HOLE_SHADER: Shader = preload("res://shaders/black_hole.gdshader")
 ## How springy the squash is (wobbles per second) and how fast it settles.
 const SQUASH_FREQUENCY: float = 3.2
 const SQUASH_DAMPING: float = 0.32
 ## Gentle idle "breathing" and the faster working rumble (fraction of size).
 const HUM_IDLE: float = 0.006
 const HUM_BUSY: float = 0.014
+## Steam puffs (Steam Recycler): how many at once, how long each lives, how often.
+const PUFFS: int = 6
+const PUFF_LIFE: float = 1.1
+const PUFF_GAP: float = 0.32
+## A new model pops in: it grows from this size with a springy overshoot.
+const POP_START: float = 0.2
 
 var def: RecyclerDef
 var feel: FeelDef
 var types: Array[TrashType] = []
 ## The numbers behind Coin Fountain and Golden Grinder.
 var perks: PerksDef
+## Lump payouts and the bulk intake (Phase 5).
+var late: LateGameDef
 ## Crunches since the last Golden Grinder payout.
 var grinder_count: int = 0
 var _rng := RandomNumberGenerator.new()
@@ -34,10 +50,17 @@ var _rng := RandomNumberGenerator.new()
 var queue := PackedInt32Array()
 ## The combo multiplier each waiting piece was grabbed at.
 var queue_combo := PackedFloat32Array()
+## Big hauls waiting (counted, not listed): pieces and what they're worth
+## before the machine's own multiplier.
+var bulk_pieces: int = 0
+var bulk_value: float = 0.0
 
+var _layout: RecyclerModels.Layout
 var _body: MeshInstance3D
 var _core: MeshInstance3D
 var _core_mat: ShaderMaterial
+var _spinner: MeshInstance3D
+var _spin_angle: float = 0.0
 var _timer: float = 0.0
 var _squash: float = 0.0
 var _squash_vel: float = 0.0
@@ -46,33 +69,78 @@ var _hum_phase: float = 0.0
 var _highlight: float = 0.0
 var _highlight_goal: float = 0.0
 var _highlight_color := Vector3.ONE
+var _pop: float = 1.0
+var _pop_vel: float = 0.0
+# Lumps: pieces and coins crunched since the last payout.
+var _lump_pieces: int = 0
+var _lump_coins: float = 0.0
+var _lump_timer: float = 0.0
+var _lump_grinder: bool = false
+# Steam puffs.
+var _puffs: Array[MeshInstance3D] = []
+var _puff_age := PackedFloat32Array()
+var _puff_timer: float = 0.0
+var _next_puff: int = 0
 
 
 func setup(recycler_def: RecyclerDef, game_feel: FeelDef, trash_types: Array[TrashType],
-		perks_def: PerksDef = null) -> void:
-	def = recycler_def
+		perks_def: PerksDef = null, late_def: LateGameDef = null) -> void:
 	perks = perks_def if perks_def != null else PerksDef.new()
+	late = late_def if late_def != null else LateGameDef.new()
 	_rng.randomize()
 	feel = game_feel
 	types = trash_types
 	add_to_group(&"recycler")
 	_body = MeshInstance3D.new()
 	_body.name = "Body"
-	_body.mesh = RecyclerModels.build_body(def.model_builder)
 	_body.material_override = ToonMaterials.toon_outlined()
 	add_child(_body)
 	_core_mat = ShaderMaterial.new()
-	_core_mat.shader = CORE_SHADER
-	_core_mat.set_shader_parameter(&"pulse_boost", feel.recycler_glow_boost)
 	_core = MeshInstance3D.new()
 	_core.name = "Core"
-	_core.mesh = RecyclerModels.build_core(def.model_builder)
 	_core.material_override = _core_mat
-	_core.position = RecyclerModels.RUSTY_CORE_CENTER
 	_core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_core)
+	_spinner = MeshInstance3D.new()
+	_spinner.name = "Spinner"
+	_spinner.material_override = ToonMaterials.toon_outlined()
+	add_child(_spinner)
+	_build_puffs()
 	var hc: Color = feel.hover_outline_color.srgb_to_linear()
 	_highlight_color = Vector3(hc.r, hc.g, hc.b)
+	_apply_model(recycler_def)
+
+
+## Swaps in a different machine (a bigger model you bought). It pops into
+## place with a springy bounce; anything waiting inside stays inside.
+func set_model(next: RecyclerDef) -> void:
+	if next == null or next == def:
+		return
+	_apply_model(next)
+	_pop = POP_START
+	_pop_vel = 0.0
+	_pulse = 1.0
+
+
+func _apply_model(next: RecyclerDef) -> void:
+	def = next
+	_layout = RecyclerModels.layout(def.model_builder)
+	_body.mesh = RecyclerModels.build_body(def.model_builder)
+	_core.mesh = RecyclerModels.build_core(def.model_builder)
+	_core.position = _layout.core_center
+	_core_mat.shader = BLACK_HOLE_SHADER if _layout.spaghetti else CORE_SHADER
+	_core_mat.set_shader_parameter(&"pulse_boost", feel.recycler_glow_boost)
+	_core_mat.set_shader_parameter(&"core_color", _layout.core_color)
+	_core_mat.set_shader_parameter(&"core_hot", _layout.core_hot)
+	_spinner.mesh = RecyclerModels.build_spinner(def.model_builder)
+	_spinner.visible = _spinner.mesh != null
+	_spinner.position = _layout.spinner_center
+	_spin_angle = 0.0
+
+
+## True for the Black Hole: pieces stretch like spaghetti on the way in.
+func is_black_hole() -> bool:
+	return _layout != null and _layout.spaghetti
 
 
 ## A piece dropped into the hopper (`combo` = its grab-time multiplier).
@@ -83,8 +151,25 @@ func accept(type_index: int, combo: float = 1.0) -> void:
 	_pulse = 1.0
 
 
+## A whole haul at once (big tools): `pieces` worth `value` coins before the
+## machine's multiplier (type values x their combo). Crunched at the normal
+## speed, paid in lumps.
+func accept_bulk(pieces: int, value: float) -> void:
+	if pieces <= 0:
+		return
+	bulk_pieces += pieces
+	bulk_value += value
+	_kick(feel.recycler_squash * 0.6)
+	_pulse = 1.0
+
+
 func is_busy() -> bool:
-	return not queue.is_empty()
+	return not queue.is_empty() or bulk_pieces > 0
+
+
+## Pieces waiting inside (the queue plus big hauls).
+func waiting() -> int:
+	return queue.size() + bulk_pieces
 
 
 ## Pieces crunched per second (with Recycler Overclock).
@@ -113,22 +198,27 @@ func _stat(stat_name: StringName, fallback: float) -> float:
 
 ## Where pieces should fly to (top of the funnel), right now.
 func hopper_world_position() -> Vector3:
-	return get_global_transform_interpolated() * RecyclerModels.RUSTY_HOPPER_TOP
+	return get_global_transform_interpolated() * _layout.hopper_top
+
+
+## The top of the funnel in the boat's own space (the crane aims here).
+func hopper_local() -> Vector3:
+	return position + _layout.hopper_top
 
 
 ## Where coins pop out, right now.
 func chute_world_position() -> Vector3:
-	return get_global_transform_interpolated() * RecyclerModels.RUSTY_CHUTE_MOUTH
+	return get_global_transform_interpolated() * _layout.chute_mouth
 
 
 ## Is the mouse ray pointing at the machine?
 func hit_test(ray_from: Vector3, ray_dir: Vector3) -> bool:
-	var c: Vector3 = get_global_transform_interpolated() * RecyclerModels.RUSTY_PICK_CENTER
+	var c: Vector3 = get_global_transform_interpolated() * _layout.pick_center
 	var v: Vector3 = c - ray_from
 	var along: float = v.dot(ray_dir)
 	if along <= 0.0:
 		return false
-	return (v - ray_dir * along).length() < RecyclerModels.RUSTY_PICK_RADIUS
+	return (v - ray_dir * along).length() < _layout.pick_radius
 
 
 ## Yellow outline while the mouse is over it (or to hint "deposit here!").
@@ -145,50 +235,92 @@ func nudge() -> void:
 func _physics_process(delta: float) -> void:
 	if def == null:
 		return
-	# Crunch queued pieces at process_speed per second.
-	if queue.is_empty():
-		_timer = 0.0
-	else:
-		_timer += delta
-		var step: float = 1.0 / maxf(process_speed(), 0.01)
-		# (The tiny tolerance stops float rounding from delaying a piece by a tick.)
-		while _timer >= step - 1e-5 and not queue.is_empty():
-			_timer -= step
-			_crunch_one()
+	_crunch(delta)
+	_pay_lumps(delta)
 	# Squash spring (it overshoots a little: that's the cartoon bounce).
 	var omega: float = TAU * SQUASH_FREQUENCY
 	var accel: float = -omega * omega * _squash - 2.0 * SQUASH_DAMPING * omega * _squash_vel
 	_squash_vel += accel * delta
 	_squash += _squash_vel * delta
+	# A new model pops in (springy grow).
+	if _pop < 1.0 or absf(_pop_vel) > 0.001:
+		var pop_omega: float = TAU * 2.2
+		_pop_vel += (-pop_omega * pop_omega * (_pop - 1.0) - 2.0 * 0.35 * pop_omega * _pop_vel) * delta
+		_pop += _pop_vel * delta
+		if absf(_pop - 1.0) < 0.002 and absf(_pop_vel) < 0.01:
+			_pop = 1.0
+			_pop_vel = 0.0
 	var busy: bool = is_busy()
 	_hum_phase = fposmod(_hum_phase + delta * (18.0 if busy else 2.4), TAU)
 	var sq: float = _squash + sin(_hum_phase) * (HUM_BUSY if busy else HUM_IDLE)
-	scale = Vector3(1.0 + sq * 0.6, 1.0 - sq, 1.0 + sq * 0.6)
+	scale = Vector3(1.0 + sq * 0.6, 1.0 - sq, 1.0 + sq * 0.6) * _pop
 
 
-func _process(delta: float) -> void:
-	if def == null:
+## Crunches what's waiting at process_speed() pieces per second.
+func _crunch(delta: float) -> void:
+	if not is_busy():
+		_timer = 0.0
 		return
-	_pulse = move_toward(_pulse, 0.0, delta / maxf(feel.recycler_squash_time, 0.05))
-	_core_mat.set_shader_parameter(&"pulse", _pulse)
-	_core_mat.set_shader_parameter(&"swirl_speed", 7.0 if is_busy() else 2.0)
-	if not is_equal_approx(_highlight, _highlight_goal):
-		_highlight = move_toward(_highlight, _highlight_goal, delta * 6.0)
-		var h: float = _highlight * (0.8 + 0.2 * sin(Time.get_ticks_msec() * 0.012))
-		_body.set_instance_shader_parameter(&"outline_override",
-				Vector4(_highlight_color.x, _highlight_color.y, _highlight_color.z, h))
+	_timer += delta
+	var speed: float = process_speed()
+	var step: float = 1.0 / maxf(speed, 0.01)
+	var lumping: bool = speed > late.lump_above_per_second
+	# (The tiny tolerance stops float rounding from delaying a piece by a tick.)
+	while _timer >= step - 1e-5 and not queue.is_empty():
+		_timer -= step
+		_crunch_one(lumping)
+	if bulk_pieces > 0 and _timer >= step - 1e-5:
+		var k: int = mini(int((_timer + 1e-5) / step), bulk_pieces)
+		_timer -= step * float(k)
+		var share: float = bulk_value * float(k) / float(bulk_pieces)
+		bulk_value = maxf(bulk_value - share, 0.0)
+		bulk_pieces -= k
+		_add_lump(k, share * value_multiplier() * _bulk_luck(k))
+		_kick(feel.recycler_squash * 0.25)
+		_pulse = maxf(_pulse, 0.7)
 
 
-func _crunch_one() -> void:
+func _crunch_one(lumping: bool) -> void:
 	var ty: int = queue[0]
 	var combo: float = queue_combo[0] if queue_combo.size() > 0 else 1.0
 	queue.remove_at(0)
 	if queue_combo.size() > 0:
 		queue_combo.remove_at(0)
+	# Fast machines pay ordinary pieces in lumps (golden ducks still get their show).
+	if lumping and not types[ty].is_jackpot:
+		_add_lump(1, Economy.coins_for_piece(types[ty], value_multiplier(), _bulk_luck(1), combo))
+		return
 	var coins: float = Economy.coins_for_piece(types[ty], value_multiplier(), _lucky_bonus(), combo)
 	GameState.pieces_recycled += 1
 	GameState.add_coins(coins)
 	EventBus.piece_recycled.emit(ty, coins, chute_world_position(), combo)
+	_kick(feel.recycler_squash * 0.7)
+	_pulse = 1.0
+
+
+func _add_lump(pieces: int, coins: float) -> void:
+	_lump_pieces += pieces
+	_lump_coins += coins
+
+
+## Pays what was crunched in lumps, a few times a second.
+func _pay_lumps(delta: float) -> void:
+	if _lump_pieces <= 0:
+		_lump_timer = 0.0
+		return
+	_lump_timer += delta
+	if _lump_timer < late.payout_seconds:
+		return
+	_lump_timer = 0.0
+	var where: Vector3 = chute_world_position()
+	GameState.pieces_recycled += _lump_pieces
+	GameState.add_coins(_lump_coins)
+	EventBus.bulk_recycled.emit(_lump_pieces, _lump_coins, where)
+	if _lump_grinder:
+		_lump_grinder = false
+		EventBus.perk_triggered.emit(&"grinder", where)
+	_lump_pieces = 0
+	_lump_coins = 0.0
 	_kick(feel.recycler_squash * 0.7)
 	_pulse = 1.0
 
@@ -212,5 +344,95 @@ func _lucky_bonus() -> float:
 	return bonus
 
 
+## The same tricks for `pieces` crunched in a lump: what they pay on average
+## (rolling dice for thousands of pieces would only add noise). The Golden
+## Grinder still counts every piece and shouts when it comes round.
+func _bulk_luck(pieces: int) -> float:
+	var p: Progress = GameState.progress
+	if p == null:
+		return 1.0
+	var bonus: float = 1.0
+	if p.perk(Progress.PERK_GRINDER):
+		var every: int = maxi(perks.grinder_every, 1)
+		bonus *= 1.0 + (perks.grinder_multiplier - 1.0) / float(every)
+		grinder_count += pieces
+		if grinder_count >= every:
+			grinder_count %= every
+			_lump_grinder = true
+	bonus *= 1.0 + p.stat(Progress.BONUS_COIN_CHANCE, 0.0) * (perks.bonus_coin_multiplier - 1.0)
+	return bonus
+
+
+func _process(delta: float) -> void:
+	if def == null:
+		return
+	var busy: bool = is_busy()
+	_pulse = move_toward(_pulse, 0.0, delta / maxf(feel.recycler_squash_time, 0.05))
+	_core_mat.set_shader_parameter(&"pulse", _pulse)
+	_core_mat.set_shader_parameter(&"swirl_speed", 7.0 if busy else 2.0)
+	if _spinner.visible:
+		var turns: float = _layout.spin_busy if busy else _layout.spin_idle
+		_spin_angle = fposmod(_spin_angle + TAU * turns * delta, TAU)
+		_spinner.basis = Basis(_layout.spinner_axis, _spin_angle)
+	if _layout.puffs:
+		_update_puffs(delta, busy)
+	if not is_equal_approx(_highlight, _highlight_goal):
+		_highlight = move_toward(_highlight, _highlight_goal, delta * 6.0)
+		var h: float = _highlight * (0.8 + 0.2 * sin(Time.get_ticks_msec() * 0.012))
+		var o := Vector4(_highlight_color.x, _highlight_color.y, _highlight_color.z, h)
+		_body.set_instance_shader_parameter(&"outline_override", o)
+		_spinner.set_instance_shader_parameter(&"outline_override", o)
+
+
 func _kick(amount: float) -> void:
 	_squash_vel += amount * TAU * SQUASH_FREQUENCY
+
+
+# =============================================================================
+# Steam puffs (Steam Recycler): round toon clouds that swell, drift and shrink
+# =============================================================================
+
+func _build_puffs() -> void:
+	var kit := MeshKit.new()
+	kit.ellipsoid(Vector3.ZERO, Vector3(0.09, 0.08, 0.09), 4, 8, Color("f4f1ea"))
+	kit.ellipsoid(Vector3(0.06, 0.03, 0.02), Vector3(0.06, 0.055, 0.06), 3, 7, Color("f4f1ea"))
+	var mesh: ArrayMesh = kit.commit()
+	var mat: ShaderMaterial = ToonMaterials.toon_outlined()
+	for i: int in PUFFS:
+		var mi := MeshInstance3D.new()
+		mi.name = "Puff%d" % i
+		mi.mesh = mesh
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visible = false
+		mi.top_level = true
+		mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		add_child(mi)
+		_puffs.append(mi)
+		_puff_age.append(-1.0)
+
+
+func _update_puffs(delta: float, busy: bool) -> void:
+	_puff_timer -= delta
+	if busy and _puff_timer <= 0.0:
+		_puff_timer = PUFF_GAP * (0.8 + 0.4 * _rng.randf())
+		_puff_age[_next_puff] = 0.0
+		_puffs[_next_puff].global_position = get_global_transform_interpolated() * _layout.puff_from
+		_puffs[_next_puff].visible = true
+		_next_puff = (_next_puff + 1) % PUFFS
+	for i: int in PUFFS:
+		var age: float = _puff_age[i]
+		if age < 0.0:
+			continue
+		age += delta
+		var mi: MeshInstance3D = _puffs[i]
+		if age >= PUFF_LIFE:
+			_puff_age[i] = -1.0
+			mi.visible = false
+			continue
+		_puff_age[i] = age
+		var u: float = age / PUFF_LIFE
+		# Swell fast, drift up and downwind, then shrink away (toon smoke never fades).
+		var s: float = sin(PI * minf(u * 1.25, 1.0)) * (0.8 + u * 0.9)
+		mi.global_position += Vector3(0.12, 0.55, 0.05) * delta
+		mi.scale = Vector3.ONE * maxf(s, 0.01)

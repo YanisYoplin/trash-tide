@@ -75,6 +75,7 @@ var _milestone: int = -1
 var _wildlife: bool = false
 var _deckhand: bool = false
 var _perks: bool = false
+var _late: bool = false
 var _auto_index: int = 0
 var _world: World
 
@@ -151,6 +152,8 @@ func _parse_args() -> void:
 			_deckhand = true
 		elif arg == "--perks":
 			_perks = true
+		elif arg == "--late":
+			_late = true
 		elif arg.begins_with("--tweak="):
 			tweaks.append(arg.trim_prefix("--tweak="))
 	_apply_tweaks(tweaks)
@@ -246,6 +249,8 @@ func _run() -> void:
 		await _run_deckhand()
 	if _perks and _out_dir != "":
 		await _run_perks()
+	if _late and _out_dir != "":
+		await _run_late()
 	if _sail and _out_dir != "":
 		await _run_sail()
 	if _bench_seconds > 0.0:
@@ -278,8 +283,8 @@ func _run_tools() -> void:
 	var shown: int = 0
 	_view(Vector3(w.first_person_def.yaw_default, w.first_person_def.pitch_default, -1.0))
 	for t: ToolDef in GameState.progress.owned_tools.duplicate():
-		if t.kind == &"hands":
-			continue
+		if t.kind == &"hands" or t.passive:
+			continue # (drones and booms work on their own: see --late)
 		GameState.equip_tool(t, 0)
 		await _seconds(0.9)
 		var used := CleanupTool.create(t, GameState.progress)
@@ -878,3 +883,175 @@ func _start_circling() -> void:
 	boat.read_input = false
 	boat.throttle = 1.0
 	boat.steer = BENCH_STEER
+
+
+# =============================================================================
+# Phase 5: --late (the late game, photographed: boats 4-6, every Recycler,
+# drones, booms, whirlpool, laser, Sonar Ping, light pillars, the big map)
+# =============================================================================
+
+func _run_late() -> void:
+	var w: World = _world
+	var boat := w.get_node(^"Boat") as Boat
+	w.set_first_person(false)
+	# Boats 4-6, from behind and from the side.
+	var dist: Dictionary[StringName, float] = {&"cleanup_barge": 20.0, &"eco_galleon": 26.0, &"mothership": 34.0}
+	for id: StringName in dist:
+		await _grant_quietly(id)
+		w.milestone_show.skip_all()
+		_view(Vector3(35.0, 22.0, dist[id]))
+		await _seconds(1.2)
+		_save("late_boat_%s_0.png" % id)
+		_view(Vector3(115.0, 14.0, dist[id] * 0.8))
+		await _seconds(1.0)
+		_save("late_boat_%s_1.png" % id)
+		print("[DevCapture] late: %s, %d tool slots, %d drone pads" % [boat.boat_def.display_name,
+				GameState.progress.slots.size(), boat.boat_def.drone_pads.size()])
+	# Every Recycler, close up on the Mothership's bridge.
+	w.hud.visible = false
+	var cam: Camera3D = _closeup_camera()
+	for id: StringName in [&"shredder", &"steam_recycler", &"plasma_recycler", &"black_hole_recycler"]:
+		await _grant_quietly(id)
+		var end: int = Time.get_ticks_msec() + 1500
+		while Time.get_ticks_msec() < end:
+			var bt: Transform3D = boat.get_global_transform_interpolated()
+			var at: Vector3 = w.recycler.global_position + Vector3.UP * 0.55
+			cam.global_position = at + bt.basis * Vector3(1.7, 0.75, -1.9)
+			cam.look_at(at)
+			await get_tree().process_frame
+		_save("late_recycler_%s.png" % id)
+	cam.queue_free()
+	w.hud.visible = true
+	# The Black Hole gets a haul to swallow (spaghetti!).
+	var hole_before: int = GameState.pieces_recycled
+	var bp: Vector3 = boat.global_position
+	var near := PackedInt32Array()
+	var types := PackedInt32Array()
+	var keys := PackedInt32Array()
+	w.field.cells_in_circle(Vector2(bp.x, bp.z), 30.0, near)
+	for i: int in near:
+		if types.size() >= 40:
+			break
+		w.field.take_from_cell(i, Vector2(bp.x, bp.z), INF, 40 - types.size(), types, keys)
+	w.big_tools.haul(types, bp, &"drones", 0.0)
+	for k: int in mini(types.size(), 16):
+		w.big_tools.show_flight(keys[k], types[k], 0.05 * float(k), 0.9, 2.0, 0.0)
+	_view(Vector3(160.0, 26.0, 9.0))
+	await _seconds(0.55)
+	_save("late_spaghetti.png")
+	await _seconds(1.5)
+	print("[DevCapture] late: the Black Hole recycled %d pieces" % (GameState.pieces_recycled - hole_before))
+	# Drones.
+	await _grant_quietly(&"cleaner_drones")
+	await _grant_quietly(&"drone_count", 3)
+	var removed: int = w.field.removed
+	_view(Vector3(30.0, 32.0, 40.0))
+	await _seconds(2.5)
+	_save("late_drones_0.png")
+	await _seconds(2.5)
+	_save("late_drones_1.png")
+	print("[DevCapture] late: %d drones (%d busy) took %d pieces in 5 s" % [w.drones.count(), w.drones.busy_count(),
+			w.field.removed - removed])
+	# The whirlpool and the laser, through the hotbar (the player's buttons).
+	await _grant_quietly(&"whirlpool_generator")
+	await _grant_quietly(&"orbital_laser")
+	for kind: StringName in [&"whirlpool", &"laser"]:
+		var t: ToolDef = GameState.progress.tool_of_kind(kind)
+		GameState.equip_tool(t, 0)
+		var used := CleanupTool.create(t, GameState.progress)
+		var target: Vector2i = _nearest_piece(minf(used.reach() * 0.7, 45.0), 12.0)
+		if target.x < 0:
+			print("[DevCapture] late: %s: nothing in reach" % kind)
+			continue
+		var spot: Vector2 = w.field.slot_position(target.x, target.y)
+		removed = w.field.removed
+		w.set_first_person(true)
+		await _seconds(0.6)
+		await _look_at_piece(target)
+		await _tap(&"grab")
+		w.hud.visible = false
+		cam = _closeup_camera()
+		var hit := Vector3(spot.x, 0.0, spot.y)
+		var from: Vector3 = boat.global_position
+		cam.global_position = hit + (from - hit).normalized() * 22.0 + Vector3.UP * (16.0 if kind == &"whirlpool" else 24.0)
+		cam.look_at(hit + Vector3.UP * (0.0 if kind == &"whirlpool" else 6.0))
+		var marks: Array[float] = []
+		marks.assign([0.25, 0.6, 1.0, 1.6, 2.4, 3.4] if kind == &"whirlpool" else [0.2, 0.45, 0.7, 1.0, 1.4])
+		var started: int = Time.get_ticks_msec()
+		for i: int in marks.size():
+			while float(Time.get_ticks_msec() - started) / 1000.0 < marks[i]:
+				await get_tree().process_frame
+			_save("late_%s_%d.png" % [kind, i])
+		await _seconds(1.0)
+		cam.queue_free()
+		w.hud.visible = true
+		print("[DevCapture] late: %s took %d pieces" % [kind, w.field.removed - removed])
+	# Sweeper Booms, sailing into the trash.
+	await _grant_quietly(&"sweeper_booms")
+	w.set_first_person(false)
+	boat.read_input = false
+	boat.throttle = 1.0
+	removed = w.field.removed
+	_view(Vector3(25.0, 28.0, 30.0))
+	await _seconds(3.0)
+	_save("late_booms_0.png")
+	_view(Vector3(-150.0, 30.0, 26.0))
+	await _seconds(2.5)
+	_save("late_booms_1.png")
+	boat.throttle = 0.0
+	boat.read_input = true
+	print("[DevCapture] late: booms took %d pieces in 5.5 s at %.1f m/s" % [w.field.removed - removed, boat.forward_speed()])
+	# The end game: Sonar Ping at 98.5%, then the light pillars.
+	await _clean_to(98.5)
+	_view(Vector3(0.0, 55.0, 90.0))
+	await _seconds(0.5)
+	var pinged: bool = w.sonar.ping()
+	await _seconds(0.5)
+	_save("late_sonar_0.png")
+	await _seconds(1.5)
+	_save("late_sonar_1.png")
+	var marks2 := PackedVector3Array()
+	w.sonar.beacons(marks2)
+	print("[DevCapture] late: Sonar ping %s, %d beacons" % ["sent" if pinged else "REFUSED", marks2.size()])
+	w.minimap.toggle()
+	await _seconds(0.6)
+	_save("late_map_big.png")
+	w.minimap.toggle()
+	var f: TrashField = w.field
+	var here: Vector3 = boat.global_position
+	f.clear_nearest(Vector2(here.x, here.z), f.remaining - 900, 1000.0)
+	w.hud.refresh_progress()
+	await _frames(3)
+	w.milestone_show.skip_all()
+	_view(Vector3(0.0, 40.0, 120.0))
+	await _seconds(2.0)
+	_save("late_pillars.png")
+	print("[DevCapture] late: %d pieces left, %d light pillars (one per spot)" % [f.remaining, w.sonar.pillar_count()])
+	# A real pillar, seen from far away and from close by (they never shrink to a hairline).
+	var last: Vector2i = _nearest_piece(1000.0, 0.0)
+	if last.x >= 0:
+		var spot2: Vector2 = f.slot_position(last.x, last.y)
+		var at := Vector3(spot2.x, 12.0, spot2.y)
+		var away: Vector3 = (Vector3(here.x, 0.0, here.z) - Vector3(spot2.x, 0.0, spot2.y)).normalized()
+		w.hud.visible = false
+		cam = _closeup_camera()
+		for d: float in [180.0, 60.0]:
+			cam.global_position = at + away * d + Vector3.UP * d * 0.35
+			cam.look_at(at)
+			await _seconds(0.4)
+			_save("late_pillars_%dm.png" % int(d))
+		cam.queue_free()
+		w.hud.visible = true
+
+
+## Grants an upgrade for free; a new boat swaps straight in (no show).
+func _grant_quietly(id: StringName, levels: int = 1) -> void:
+	var u: UpgradeDef = _world.shop.find(id)
+	if u == null:
+		push_warning("[DevCapture] no upgrade '%s'" % id)
+		return
+	GameState.grant(u, levels)
+	if u.grants_boat != null:
+		await _frames(2)
+		_world.showcase.skip()
+	await _frames(SETTLE_FRAMES)

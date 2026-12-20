@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Resource" path="res://data/recyclers/black_hole_recycler.tres" id="1_1ap14"]
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="2_vr4df"]
+
+[resource]
+script = ExtResource("2_vr4df")
+id = &"black_hole_recycler"
+display_name = "Black Hole Recycler"
+description = "A tiny swirling black hole. It spaghettifies everything, instantly, and never fills up."
+icon = &"black_hole"
+category = 2
+base_cost = 4000000.0
+max_level = 1
+values = PackedFloat32Array()
+grants_recycler = ExtResource("1_1ap14")
+requires = &"plasma_recycler"

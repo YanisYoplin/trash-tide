@@ -31,6 +31,9 @@ const BELT := Color("3d4650")
 const BELT_SLAT := Color("6b7a87")
 const FRAME_TEAL := Color("2fa79a")
 const ROLLER := Color("c9d3da")
+const SHELL_CREAM := Color("f7e7cf")
+const SHELL_PINK := Color("f2a3a8")
+const SCREEN_GREEN := Color("6dff8a")
 
 ## Grabber Stick: pole length (grip to pincer tip).
 const STICK_LENGTH: float = 1.15
@@ -162,6 +165,65 @@ static func remote() -> ArrayMesh:
 	kit.shininess = 0.0
 	kit.frustum(Vector3(-0.03, 0.02, -0.12), Vector3(0.0, 1.0, -0.4), 0.12, 0.005, 0.003, 5, NOZZLE_DARK)
 	kit.ellipsoid(Vector3(-0.03, 0.13, -0.164), Vector3(0.012, 0.012, 0.012), 3, 6, BUTTON_RED)
+	return kit.commit()
+
+
+## The Whirlpool Generator's horn: a big spiral seashell with a brass
+## mouthpiece and a teal swirl painted round it. Blow it and the sea spins.
+## Held like the remote (origin = in your palm, the bell points ahead/up).
+static func horn() -> ArrayMesh:
+	var kit := MeshKit.new()
+	# The shell: rings that grow along a gentle spiral, cream with pink bands.
+	var steps: int = 9
+	var prev := Vector3(0.0, 0.0, 0.03)
+	for i: int in steps:
+		var u: float = float(i + 1) / float(steps)
+		var ang: float = u * 2.4
+		var here := Vector3(sin(ang) * 0.03 * u, 0.02 + u * 0.06, 0.03 - u * 0.2)
+		var r0: float = 0.012 + 0.05 * pow(float(i) / float(steps), 1.4)
+		var r1: float = 0.012 + 0.05 * pow(u, 1.4)
+		var col: Color = SHELL_PINK if i % 3 == 1 else SHELL_CREAM
+		kit.frustum(prev, here - prev, (here - prev).length(), r0, r1, 10, col, i == 0, false)
+		prev = here
+	# The bell: a wide flared mouth with a dark inside.
+	kit.frustum(prev, Vector3(0.0, 0.35, -1.0), 0.04, 0.062, 0.095, 12, SHELL_PINK, false, false)
+	var mouth: Vector3 = prev + Vector3(0.0, 0.35, -1.0).normalized() * 0.04
+	kit.disc(mouth, Vector3(0.0, 0.35, -1.0), 0.09, 12, Color("5a2b3a"))
+	kit.torus(mouth, Vector3(0.0, 0.35, -1.0), 0.095, 0.01, 12, 3, SHELL_CREAM)
+	# Little spikes along the spiral, and a teal swirl ribbon.
+	for k: int in 4:
+		var t: float = 0.3 + float(k) * 0.17
+		var p := Vector3(sin(t * 2.4) * 0.03 * t, 0.02 + t * 0.06 + 0.03, 0.03 - t * 0.2)
+		kit.frustum(p, Vector3(0.2, 1.0, 0.1), 0.03, 0.012, 0.0, 5, SHELL_CREAM, false, false)
+	kit.torus(Vector3(0.0, 0.05, -0.06), Vector3(0.0, 0.3, -1.0), 0.045, 0.008, 12, 3, HOOP_BLUE)
+	# The brass mouthpiece at the narrow end (toward you).
+	kit.shininess = 0.8
+	kit.frustum(Vector3(0.0, 0.0, 0.03), Vector3.BACK, 0.05, 0.012, 0.02, 8, BRASS)
+	kit.shininess = 0.0
+	return kit.commit()
+
+
+## The Orbital Laser's remote: a chunky silver handset with a little satellite
+## dish on top, a glowing green screen and one big "FIRE" button.
+static func laser_remote() -> ArrayMesh:
+	var kit := MeshKit.new()
+	kit.shininess = 0.5
+	kit.box(Vector3(0.0, 0.0, -0.05), Vector3(0.1, 0.05, 0.18), STEEL)
+	kit.box(Vector3(0.0, -0.005, 0.03), Vector3(0.105, 0.055, 0.03), STEEL_DARK)
+	kit.shininess = 0.0
+	# The screen: a crosshair on green.
+	kit.box(Vector3(0.0, 0.026, -0.1), Vector3(0.07, 0.004, 0.05), SCREEN_GREEN)
+	kit.box(Vector3(0.0, 0.029, -0.1), Vector3(0.05, 0.002, 0.004), NOZZLE_DARK)
+	kit.box(Vector3(0.0, 0.029, -0.1), Vector3(0.004, 0.002, 0.036), NOZZLE_DARK)
+	# The big button (pressed by your thumb, like the crane's).
+	kit.shininess = 0.6
+	kit.frustum(REMOTE_BUTTON + Vector3(0.0, -0.01, 0.0), Vector3.UP, 0.016, 0.026, 0.024, 10, BUTTON_RED)
+	kit.box(REMOTE_BUTTON + Vector3(0.0, -0.012, 0.0), Vector3(0.07, 0.008, 0.07), REMOTE_YELLOW)
+	kit.shininess = 0.0
+	# A little dish on a stalk, pointing at the sky.
+	kit.frustum(Vector3(0.0, 0.025, -0.13), Vector3.UP, 0.05, 0.006, 0.006, 6, NOZZLE_DARK)
+	kit.frustum(Vector3(0.0, 0.075, -0.13), Vector3(0.0, 1.0, -0.3), 0.025, 0.006, 0.04, 10, STEEL, true, false)
+	kit.ellipsoid(Vector3(0.0, 0.11, -0.14), Vector3(0.008, 0.008, 0.008), 3, 6, BUTTON_RED)
 	return kit.commit()
 
 

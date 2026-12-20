@@ -6,16 +6,22 @@ extends Resource
 ## res://data/pace.tres
 
 @export_group("Targets")
-## What happens (an upgrade id from the shop, or "first_sail" = the first time
-## you sail into water you cleaned yourself).
+## What happens (an upgrade id from the shop, "first_sail" = the first time
+## you sail into water you cleaned yourself, or "clean_90.0" / "clean_100.0"
+## = that much of the ocean is clean).
 @export var target_ids: Array[StringName] = [
 	&"bigger_pockets", &"scoop_net", &"first_sail", &"conveyor_belt", &"fishing_skiff", &"claw_crane",
+	&"cleaner_drones", &"vacuum_hose", &"sweeper_booms", &"whirlpool_generator", &"mothership",
+	&"orbital_laser", &"clean_90.0", &"clean_100.0",
 ]
 ## Minutes into the game it should happen.
-@export var target_minutes: PackedFloat32Array = PackedFloat32Array([1.0, 5.0, 10.0, 20.0, 35.0, 35.0])
+@export var target_minutes: PackedFloat32Array = PackedFloat32Array([1.0, 5.0, 10.0, 20.0, 35.0, 35.0,
+	60.0, 90.0, 90.0, 150.0, 150.0, 180.0, 195.0, 240.0])
 ## Names the F1 overlay shows.
 @export var target_labels: PackedStringArray = PackedStringArray([
 	"Bigger Pockets", "Scoop Net", "First sail", "Conveyor Belt", "Fishing Skiff", "Claw Crane",
+	"Cleaner Drones", "Vacuum Hose", "Sweeper Booms", "Whirlpool", "Mothership",
+	"Orbital Laser", "90% clean", "100% clean",
 ])
 ## How far you must sail from the start for "first sail" to count (m).
 @export var first_sail_distance: float = 3.0
@@ -37,7 +43,9 @@ extends Resource
 ## Big goals, in the order the average player saves up for them.
 @export var goal_ids: Array[StringName] = [
 	&"bigger_pockets", &"grabber_stick", &"scoop_net", &"conveyor_belt", &"fishing_skiff",
-	&"claw_crane", &"magnet_pulse", &"trawler", &"vacuum_hose",
+	&"claw_crane", &"shredder", &"trawler", &"cleaner_drones", &"cleanup_barge", &"magnet_pulse",
+	&"steam_recycler", &"vacuum_hose", &"eco_galleon", &"sweeper_booms", &"plasma_recycler",
+	&"mothership", &"whirlpool_generator", &"orbital_laser", &"black_hole_recycler",
 ]
-## How long the simulator plays (minutes).
-@export var sim_minutes: float = 45.0
+## How long the simulator plays (minutes): long enough to clean everything.
+@export var sim_minutes: float = 300.0

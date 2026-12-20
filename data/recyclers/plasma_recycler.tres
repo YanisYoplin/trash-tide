@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="RecyclerDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/RecyclerDef.gd" id="1_lks8u"]
+
+[resource]
+script = ExtResource("1_lks8u")
+id = &"plasma_recycler"
+display_name = "Plasma Recycler"
+tier = 4
+model_builder = &"plasma_recycler"
+process_speed = 80.0
+value_multiplier = 2.2
+queue_capacity = 120

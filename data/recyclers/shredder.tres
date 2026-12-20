@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="RecyclerDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/RecyclerDef.gd" id="1_cwjfb"]
+
+[resource]
+script = ExtResource("1_cwjfb")
+id = &"shredder"
+display_name = "Shredder"
+tier = 2
+model_builder = &"shredder"
+process_speed = 6.0
+value_multiplier = 1.25
+queue_capacity = 20

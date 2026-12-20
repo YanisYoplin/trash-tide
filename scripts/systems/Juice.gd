@@ -10,6 +10,9 @@ extends Node3D
 ##   * JACKPOT: big popup, a fountain of coins and a split-second hit-stop
 ##   * Phase 3: pieces spiralling in to the magnet, getting sucked into the
 ##     vacuum nozzle, dumped from the crane's claw; the magnet's pulse ring
+##   * Phase 5: "show" flights for big hauls (a few pieces fly for the whole
+##     haul, which the Recycler already has), lump payouts (one big coin
+##     shower), and the Black Hole Recycler stretching pieces like spaghetti
 ##
 ## Every flying piece carries the combo multiplier it was grabbed at, and hands
 ## it to the Recycler when it lands in the hopper.
@@ -21,7 +24,9 @@ extends Node3D
 
 ## Where a flight ends: the deck pile, the Recycler's hopper, or into a node
 ## (the vacuum nozzle; the piece then shows up on deck, sent down the hose).
-enum Goal { DECK, HOPPER, INTO }
+## SHOW flies into the hopper too but hands nothing over (the piece stands
+## for a big haul the Recycler already took).
+enum Goal { DECK, HOPPER, INTO, SHOW }
 
 const CROWN_POOL: int = 8
 const DROPLET_POOL: int = 64
@@ -147,6 +152,7 @@ func setup(game_feel: FeelDef, trash_renderer: TrashRenderer, hold_pile: HoldPil
 	EventBus.piece_recycled.connect(_on_piece_recycled)
 	EventBus.action_refused.connect(_on_action_refused)
 	EventBus.jackpot_found.connect(_on_jackpot)
+	EventBus.bulk_recycled.connect(_on_bulk_recycled)
 
 
 # =============================================================================
@@ -250,6 +256,38 @@ func launch_to_hopper(type_index: int, paint: float, seed_value: float, piece_sc
 	f.end_scale = piece_scale * SWALLOW_SCALE
 	f.spin_turns *= 0.4
 	_place_flight(f, 0.0)
+
+
+## A piece of a big haul flies from `from` into the hopper, just for show
+## (the Recycler already has it). Nothing happens when the pool is busy.
+## `ballistic` = it's thrown from far away (a high arc, the laser's ash).
+func launch_show(type_index: int, paint: float, seed_value: float, piece_scale: float,
+		from: Vector3, delay: float, duration: float, arc: float, swirl_turns: float = 0.0) -> void:
+	var f: Flight = _free_flight()
+	if f == null:
+		return
+	_prepare(f, type_index, paint, seed_value, piece_scale)
+	f.goal = Goal.SHOW
+	f.start_world = from
+	f.start_node = null
+	f.delay = delay
+	f.duration = duration
+	f.arc = arc
+	if swirl_turns != 0.0:
+		f.swirl_turns = swirl_turns
+		f.swirl_radius = feel.magnet_swirl_radius
+	f.end_scale = piece_scale * SWALLOW_SCALE
+	f.spin_turns *= 0.5
+	_place_flight(f, 0.0)
+
+
+## How many flights are free right now (big tools send fewer when busy).
+func free_flights() -> int:
+	var n: int = 0
+	for f: Flight in _flights:
+		if not f.active:
+			n += 1
+	return n
 
 
 ## A piece gets sucked into `node` (the vacuum nozzle, at `local` on it),
@@ -378,6 +416,15 @@ func _place_flight(f: Flight, u: float) -> void:
 	var stretch: float = sin(u * PI) * 0.18
 	var s: float = lerpf(f.piece_scale, f.end_scale, u * u)
 	spin = spin.scaled(Vector3(s * (1.0 - stretch * 0.5), s * (1.0 + stretch), s * (1.0 - stretch * 0.5)))
+	if (f.goal == Goal.HOPPER or f.goal == Goal.SHOW) and u > 0.55 and recycler.is_black_hole():
+		# Spaghetti! Near the black hole a piece stretches thin toward it.
+		var k: float = (u - 0.55) / 0.45
+		var toward: Vector3 = (p1 - pos).normalized() if p1.distance_squared_to(pos) > 1e-6 else Vector3.DOWN
+		var side: Vector3 = toward.cross(Vector3.UP if absf(toward.y) < 0.95 else Vector3.RIGHT).normalized()
+		var up: Vector3 = side.cross(toward)
+		var long: float = s * (1.0 + k * k * 6.0)
+		var thin: float = s * (1.0 - k * 0.85)
+		spin = Basis(side * thin, toward * long, up * thin)
 	f.mi.global_transform = Transform3D(spin, pos)
 
 
@@ -386,7 +433,7 @@ func _arrive(f: Flight) -> void:
 	f.mi.visible = false
 	if f.goal == Goal.DECK or f.goal == Goal.INTO:
 		pile.add_piece(f.type_index, f.paint, f.seed_value, f.piece_scale, f.combo)
-	else:
+	elif f.goal == Goal.HOPPER:
 		recycler.accept(f.type_index, f.combo)
 
 
@@ -503,6 +550,15 @@ func _on_piece_recycled(type_index: int, coins: float, where: Vector3, combo: fl
 		var big: bool = combo >= BIG_COMBO
 		popup("+%s" % Economy.format_big(coins), where + Vector3.UP * 0.25,
 				POPUP_JACKPOT_COLOR if big else POPUP_COIN_COLOR, big)
+
+
+## A lump payout from a fast Recycler: one coin shower and one popup.
+func _on_bulk_recycled(pieces: int, coins: float, where: Vector3) -> void:
+	hud.expect_coins(coins)
+	throw_coins(where, coins, clampi(pieces, 1, feel.max_coins_per_payout))
+	if Settings.number_popups:
+		popup("+%s" % Economy.format_big(coins), where + Vector3.UP * 0.3,
+				POPUP_COIN_COLOR, pieces >= feel.max_coins_per_payout * 4)
 
 
 func _on_action_refused(reason: StringName, where: Vector3) -> void:

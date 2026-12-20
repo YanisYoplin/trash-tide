@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="ToolDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ToolDef.gd" id="1_rgjo7"]
+
+[resource]
+script = ExtResource("1_rgjo7")
+id = &"sweeper_booms"
+display_name = "Sweeper Booms"
+description = "Two long chains of floats spread out in a V from the bow. Just sail: everything they sweep goes straight to the Recycler."
+tier = 7
+kind = &"booms"
+icon = &"booms"
+min_boat_tier = 5
+reach = 6.0
+cooldown = 0.0
+auto_deposit = true
+passive = true
+area = 2
+area_radius = 6.0
+cone_half_angle_deg = 34.0
+size_stat = &"boom_size"
+combo_weight = 0.01
+strike_time = 0.0
+recover_time = 0.0

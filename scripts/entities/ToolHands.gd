@@ -10,6 +10,8 @@ extends Node3D
 ##   Magnet Pulse   a forward thrust (the pulse ring comes from Juice)
 ##   Vacuum Hose    two hands on a wobbling nozzle, a whirl of suction lines
 ##   Claw Crane     a thumb mashes the big red button on the remote
+##   Whirlpool      a big seashell horn jumps up for a mighty toot (Phase 5)
+##   Orbital Laser  a thumb mashes FIRE on the satellite remote (Phase 5)
 ## Switching tools lowers one prop out of view and raises the next.
 ##
 ## Like DeckhandHands it lives in CAMERA space (+X right, +Y up, -Z ahead) and
@@ -95,7 +97,7 @@ func strike(where: Vector3) -> void:
 	if not can_strike():
 		return
 	_target_world = where
-	if kind == &"crane":
+	if _is_button(kind):
 		_press = 1.0
 		struck.emit(where)
 		return
@@ -203,7 +205,16 @@ func _rest_pose() -> Array[Vector3]:
 			return [def.magnet_grip, def.magnet_aim.normalized()]
 		&"vacuum":
 			return [def.vacuum_grip, (def.vacuum_focus - def.vacuum_grip).normalized()]
+	if kind == &"whirlpool":
+		# The horn: held up, and on a toot it jumps up toward your mouth.
+		var lift := Vector3(-0.05, 0.12, 0.08) * _press
+		return [def.remote_grip + Vector3(-0.02, 0.06, 0.0) + lift, Vector3(0.0, 0.45, -1.0).normalized()]
 	return [def.remote_grip + Vector3(0.0, 0.0, -0.05) * _press, def.remote_aim.normalized()]
+
+
+## Tools you use by pressing a button (or blowing a horn): no swing.
+static func _is_button(tool_kind: StringName) -> bool:
+	return tool_kind == &"crane" or tool_kind == &"whirlpool" or tool_kind == &"laser"
 
 
 ## Where the hand goes so the tool's business end lands on `target` (camera space).
@@ -264,7 +275,7 @@ func _apply(drop: Vector3) -> void:
 			left_curl = 1.0
 		_:
 			left = Vector3(-def.idle_wrist.x, def.idle_wrist.y, def.idle_wrist.z) + drop
-	var right_curl: float = 1.0 - _press * 0.35 if kind == &"crane" else 1.0
+	var right_curl: float = 1.0 - _press * 0.35 if _is_button(kind) else 1.0
 	hands.drive(right, roll, right_curl, 1.0, left, left_roll, left_curl, left_up)
 
 
@@ -370,6 +381,8 @@ func _build() -> void:
 	_suction.visible = false
 	vac.add_child(_suction)
 	_add_prop(&"crane", ToolModels.remote(), mat)
+	_add_prop(&"whirlpool", ToolModels.horn(), mat)
+	_add_prop(&"laser", ToolModels.laser_remote(), mat)
 	_show_prop(&"")
 
 

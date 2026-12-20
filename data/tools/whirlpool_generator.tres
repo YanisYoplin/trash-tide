@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ToolDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ToolDef.gd" id="1_ganok"]
+
+[resource]
+script = ExtResource("1_ganok")
+id = &"whirlpool_generator"
+display_name = "Whirlpool Generator"
+description = "Blow the giant seashell horn: a toon whirlpool spins up and spirals a HUGE circle of trash into the Recycler."
+tier = 8
+kind = &"whirlpool"
+icon = &"whirlpool"
+min_boat_tier = 6
+reach = 24.0
+pieces_per_action = 3000
+cooldown = 8.0
+auto_deposit = true
+area = 1
+area_radius = 6.0
+size_stat = &"whirlpool_size"
+combo_weight = 0.004
+recover_time = 0.4

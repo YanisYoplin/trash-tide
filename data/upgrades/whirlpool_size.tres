@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_5r1p0"]
+
+[resource]
+script = ExtResource("1_5r1p0")
+id = &"whirlpool_size"
+display_name = "Bigger Whirlpool"
+description = "A wider whirlpool swallows more trash."
+icon = &"whirlpool"
+category = 0
+base_cost = 1500000.0
+growth = 1.35
+stat = &"whirlpool_size"
+values = PackedFloat32Array()
+value_start = 1.0
+value_step = 0.1
+stat_label = "Whirlpool"
+value_decimals = 1
+as_multiplier = true
+requires = &"whirlpool_generator"
