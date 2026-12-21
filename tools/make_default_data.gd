@@ -15,21 +15,21 @@ const PRESETS: Dictionary = {
 	&"potato": {
 		"display_name": "Potato", "sort_order": 0, "msaa": 0, "screen_space_aa": 1,
 		"render_scale": 0.67, "upscaler": 1, "shadows_enabled": false, "shadow_atlas_size": 1024,
-		"shadow_max_distance": 30.0, "ocean_inner_spacing": 1.2, "foam_detail": 0, "cloud_count": 8,
+		"shadow_max_distance": 30.0, "shadow_filter": 0, "ocean_inner_spacing": 1.2, "foam_detail": 0, "cloud_count": 8,
 		"glow_enabled": false, "trash_instance_budget": 5000, "near_field_radius_chunks": 2,
 		"small_trash_outlines": false, "wildlife_multiplier": 0.25, "max_particles": 250,
 	},
 	&"low": {
 		"display_name": "Low", "sort_order": 1, "msaa": 0, "screen_space_aa": 1,
 		"render_scale": 0.85, "upscaler": 1, "shadows_enabled": true, "shadow_atlas_size": 2048,
-		"shadow_max_distance": 40.0, "ocean_inner_spacing": 0.85, "foam_detail": 1, "cloud_count": 14,
+		"shadow_max_distance": 40.0, "shadow_filter": 1, "ocean_inner_spacing": 0.85, "foam_detail": 1, "cloud_count": 14,
 		"glow_enabled": false, "trash_instance_budget": 10000, "near_field_radius_chunks": 3,
 		"small_trash_outlines": false, "wildlife_multiplier": 0.5, "max_particles": 500,
 	},
 	&"medium": {
 		"display_name": "Medium", "sort_order": 2, "msaa": 1, "screen_space_aa": 0,
 		"render_scale": 1.0, "upscaler": 0, "shadows_enabled": true, "shadow_atlas_size": 2048,
-		"shadow_max_distance": 60.0, "ocean_inner_spacing": 0.6, "foam_detail": 1, "cloud_count": 22,
+		"shadow_max_distance": 60.0, "shadow_filter": 1, "ocean_inner_spacing": 0.6, "foam_detail": 1, "cloud_count": 22,
 		"glow_enabled": true, "trash_instance_budget": 25000, "near_field_radius_chunks": 4,
 		"small_trash_outlines": false, "wildlife_multiplier": 0.75, "max_particles": 1000,
 	},
@@ -43,7 +43,7 @@ const PRESETS: Dictionary = {
 	&"ultra": {
 		"display_name": "Ultra", "sort_order": 4, "msaa": 2, "screen_space_aa": 0,
 		"render_scale": 1.0, "upscaler": 0, "shadows_enabled": true, "shadow_atlas_size": 4096,
-		"shadow_max_distance": 120.0, "ocean_inner_spacing": 0.35, "foam_detail": 2, "cloud_count": 44,
+		"shadow_max_distance": 120.0, "shadow_filter": 3, "ocean_inner_spacing": 0.35, "foam_detail": 2, "cloud_count": 44,
 		"glow_enabled": true, "trash_instance_budget": 100000, "near_field_radius_chunks": 7,
 		"small_trash_outlines": true, "wildlife_multiplier": 1.25, "max_particles": 4000,
 	},
@@ -114,6 +114,7 @@ func _initialize() -> void:
 	_phase_3()
 	_phase_4()
 	_phase_5()
+	_phase_6()
 	quit()
 
 
@@ -210,6 +211,15 @@ func _phase_4() -> void:
 
 
 ## Phase 5: the late game's shared numbers (drones, booms, big clears, Sonar).
+func _phase_6() -> void:
+	_save(FxDef.new(), "res://data/fx.tres")
+	var day := DayCycleDef.new()
+	day.dawn = DayCycleDef.default_dawn()
+	day.sunset = DayCycleDef.default_sunset()
+	day.night = DayCycleDef.default_night()
+	_save(day, "res://data/day_cycle.tres")
+
+
 func _phase_5() -> void:
 	_save(LateGameDef.new(), "res://data/late_game.tres")
 

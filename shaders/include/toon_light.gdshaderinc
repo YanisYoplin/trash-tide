@@ -22,7 +22,7 @@ void toon_light(vec3 normal, vec3 light_dir, vec3 view, float attenuation, vec3 
 	float lit;
 	if (directional) {
 		// Received shadows get the same hard edge as the shading band.
-		float shadow = smoothstep(0.38, 0.62, attenuation);
+		float shadow = smoothstep(0.44, 0.56, attenuation);
 		lit = band * shadow * (1.0 - occlusion);
 		diffuse_out += sun * mix(toon_shadow_tint, vec3(1.0), lit);
 	} else {

@@ -194,4 +194,25 @@ static func _build() -> Theme:
 	t.set_color(&"font_selected_color", &"TabContainer", WOOD_DARK)
 	t.set_color(&"font_unselected_color", &"TabContainer", WOOD)
 	t.set_color(&"font_hovered_color", &"TabContainer", WOOD_DARK)
+	# Phase 6: scroll bars as a wooden peg in a parchment groove.
+	var groove_v := StyleBoxFlat.new()
+	groove_v.bg_color = PARCHMENT_DARK
+	groove_v.set_corner_radius_all(6)
+	groove_v.content_margin_left = 5.0
+	groove_v.content_margin_right = 5.0
+	var peg := StyleBoxFlat.new()
+	peg.bg_color = WOOD
+	peg.border_color = INK
+	peg.set_border_width_all(2)
+	peg.set_corner_radius_all(6)
+	peg.content_margin_left = 5.0
+	peg.content_margin_right = 5.0
+	var peg_hot := peg.duplicate() as StyleBoxFlat
+	peg_hot.bg_color = WOOD_LIGHT
+	for bar: StringName in [&"VScrollBar", &"HScrollBar"]:
+		t.set_stylebox(&"scroll", bar, groove_v)
+		t.set_stylebox(&"scroll_focus", bar, groove_v)
+		t.set_stylebox(&"grabber", bar, peg)
+		t.set_stylebox(&"grabber_highlight", bar, peg_hot)
+		t.set_stylebox(&"grabber_pressed", bar, peg_hot)
 	return t

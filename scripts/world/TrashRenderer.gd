@@ -33,6 +33,8 @@ signal piece_shoved(from: Vector3, to: Vector3, type_index: int, paint: float, s
 const STRIDE: int = 16 ## Floats per piece: 12 for the transform + 4 custom numbers.
 const PAINT_JOBS: int = 4 ## Paint jobs per type (matches the shader's arrays).
 const DENSITY_SCALE: int = 8 ## Density texture red = pieces x 8 (32 pieces = full).
+## How fast the "lots of cells just emptied" count drains (per second; ~a quarter second).
+const BURST_DECAY: float = 4.0
 const INSTANCE_SHADER: Shader = preload("res://shaders/trash_instance.gdshader")
 const OUTLINE_SHADER: Shader = preload("res://shaders/trash_outline.gdshader")
 const SPARKLE_SHADER: Shader = preload("res://shaders/sparkle.gdshader")
@@ -131,6 +133,10 @@ var _last_pollution: float = -1.0
 ## Cells fading from murky to blue, and when they were last redrawn.
 var _fresh := PackedInt32Array()
 var _fresh_timer: float = 0.0
+## Big clears: when each fresh cell starts turning blue (share of the fade x 255,
+## 0 = right away, the normal fade) and how many cells emptied lately.
+var _roll_delay := PackedByteArray()
+var _burst: float = 0.0
 var _upload: bool = false
 ## Ploughing (Phase 5.5): MultiMeshes (band * types + type) that got shoved-in
 ## pieces and need re-uploading, a few times a second at most.
@@ -287,6 +293,7 @@ func _process(delta: float) -> void:
 	_apply_field_changes()
 	_apply_field_additions(delta)
 	_collect_cleaned()
+	_burst *= maxf(1.0 - delta * BURST_DECAY, 0.0)
 	_age_fresh(delta)
 	_update_density_texture()
 	field.clear_dirty()
@@ -450,15 +457,52 @@ func _update_density_texture() -> void:
 
 ## New clean water: start fading it to blue and send the sparkles.
 func _collect_cleaned() -> void:
-	# Ploughed lanes fade to blue too, but without the cleaning sparkles.
-	_fresh.append_array(field.quietly_emptied)
+	var quiet: PackedInt32Array = field.quietly_emptied
 	var cleaned: PackedInt32Array = field.newly_cleaned
+	var batch: int = quiet.size() + cleaned.size()
+	if batch == 0:
+		return
+	_burst += float(batch)
+	var rolling: bool = _burst >= float(look.clean_roll_batch)
+	# Ploughed lanes fade to blue too, but without the cleaning sparkles.
+	for k: int in quiet.size():
+		_start_fade(quiet[k], rolling)
 	for k: int in cleaned.size():
 		var i: int = cleaned[k]
-		_fresh.append(i)
+		_start_fade(i, rolling)
 		if k < look.cleaned_sparkles_per_frame:
 			var c: Vector2 = field.cell_center(field.cell_of_index(i))
 			water_cleaned.emit(Vector3(c.x, 0.0, c.y))
+
+
+## Starts a fresh cell fading. In a big clear its start is delayed by a smooth
+## noise pattern, so the blue rolls across in waves.
+func _start_fade(i: int, rolling: bool) -> void:
+	_fresh.append(i)
+	if not rolling:
+		_roll_delay[i] = 0
+		return
+	var n: float = clampf((_roll_noise(field.cell_of_index(i)) - 0.2) / 0.6, 0.0, 1.0)
+	_roll_delay[i] = clampi(int(n * (1.0 - look.clean_roll_window) * 255.0), 1, 255)
+
+
+## Smooth value noise (0..1) over the grid, blobs `clean_roll_scale` cells wide.
+func _roll_noise(cell: Vector2i) -> float:
+	var x: float = float(cell.x) / look.clean_roll_scale
+	var y: float = float(cell.y) / look.clean_roll_scale
+	var x0: int = floori(x)
+	var y0: int = floori(y)
+	var fx: float = smoothstep(0.0, 1.0, x - float(x0))
+	var fy: float = smoothstep(0.0, 1.0, y - float(y0))
+	var top: float = lerpf(_lattice(x0, y0), _lattice(x0 + 1, y0), fx)
+	var bottom: float = lerpf(_lattice(x0, y0 + 1), _lattice(x0 + 1, y0 + 1), fx)
+	return lerpf(top, bottom, fy)
+
+
+static func _lattice(x: int, y: int) -> float:
+	var h: int = (x * 73856093) ^ (y * 19349663) ^ 0x5bd1e995
+	h = ((h ^ (h >> 13)) * 1274126177) & 0x7fffffff
+	return float((h >> 7) & 0xFFFF) / 65535.0
 
 
 ## Fades fresh cells a step toward blue, a few dozen times a second.
@@ -491,7 +535,7 @@ func _age_fresh(delta: float) -> void:
 ## The ocean shader smooths A between cells for soft, round shorelines.
 func _density_color(i: int) -> Color:
 	var c: int = field.count[i]
-	var presence: int = 255 if c > 0 else TrashField.CLEAN_AGE_SETTLED - field.clean_age[i]
+	var presence: int = 255 if c > 0 else _clean_presence(i)
 	return Color(
 			float(mini(c * DENSITY_SCALE, 255)) / 255.0,
 			float(field.dominant_type(i)) / 255.0,
@@ -499,8 +543,22 @@ func _density_color(i: int) -> Color:
 			float(presence) / 255.0)
 
 
+## "Trash here" for an empty cell: 255 just cleaned, 0 settled blue water.
+## Normal cells fade evenly; rolling cells (big clears) wait their turn, then
+## turn blue quickly.
+func _clean_presence(i: int) -> int:
+	var age: int = field.clean_age[i]
+	var delay: int = _roll_delay[i]
+	if delay == 0:
+		return TrashField.CLEAN_AGE_SETTLED - age
+	var u: float = clampf(float(age - delay) / (look.clean_roll_window * 255.0), 0.0, 1.0)
+	return int(255.0 * (1.0 - u))
+
+
 func _init_density() -> void:
 	var n: int = field.size * field.size
+	_roll_delay.resize(n)
+	_roll_delay.fill(0)
 	var data := PackedByteArray()
 	data.resize(n * 4)
 	for i: int in n:

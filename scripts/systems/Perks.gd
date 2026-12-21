@@ -140,6 +140,10 @@ func nitro() -> bool:
 		view.kick(1.4)
 	else:
 		camera_rig.shake(0.12)
+	# Spec 14.3: white wind streaks whip past during a dash.
+	if ToonFx.current != null:
+		var ahead := Vector3(-sin(boat.heading), 0.0, -cos(boat.heading))
+		ToonFx.current.event_streaks(boat.global_position + ahead * 6.0 + Vector3.UP * 1.5)
 	EventBus.perk_triggered.emit(&"nitro", stern)
 	return true
 

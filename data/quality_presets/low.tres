@@ -13,6 +13,7 @@ render_scale = 0.85
 upscaler = 1
 shadow_atlas_size = 2048
 shadow_max_distance = 40.0
+shadow_filter = 1
 ocean_inner_spacing = 0.85
 foam_detail = 1
 cloud_count = 14

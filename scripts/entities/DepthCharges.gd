@@ -269,6 +269,9 @@ func _boom(at: Vector3) -> void:
 	_geyser(at, radius)
 	juice.splash(at, late.charge_splash)
 	juice.pulse_ring(at, radius * 1.6, true)
+	# Toon spray blast: a flash, puffs of white water, wind streaks (the camera shake is below).
+	if juice.fx != null:
+		juice.fx.boom(at + Vector3.UP * 0.3, radius * late.charge_fx_scale, ToonFx.Smoke.STEAM, false)
 	ocean.add_ripple(at, late.charge_ripple)
 	if fx != null:
 		fx.push_ring(at, 0.35)

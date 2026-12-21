@@ -18,6 +18,8 @@ enum VSyncMode { OFF, ON, ADAPTIVE, MAILBOX }
 enum Upscaler { BILINEAR, FSR1, FSR2 }
 enum ScreenAA { OFF, FXAA, SMAA }
 enum Popups { ALL, BIG_ONLY, OFF }
+## Phase 6: the day/night cycle, or one time of day held forever.
+enum TimeOfDay { CYCLE, DAY, SUNSET, NIGHT }
 
 const WINDOW_MODE_NAMES: PackedStringArray = ["Windowed", "Borderless Fullscreen", "Exclusive Fullscreen"]
 const VSYNC_NAMES: PackedStringArray = ["Off", "On", "Adaptive", "Mailbox"]
@@ -25,6 +27,20 @@ const UPSCALER_NAMES: PackedStringArray = ["Bilinear", "AMD FSR 1", "AMD FSR 2"]
 const MSAA_NAMES: PackedStringArray = ["Off", "2x", "4x", "8x"]
 const SCREEN_AA_NAMES: PackedStringArray = ["Off", "FXAA", "SMAA"]
 const POPUPS_NAMES: PackedStringArray = ["All", "Big moments only", "Off"]
+const TIME_OF_DAY_NAMES: PackedStringArray = ["Day and night", "Always day", "Always sunset", "Always night"]
+## Phase 6 graphics choices (spec 19): how many trash pieces are drawn up close,
+## how many animals swim around, how detailed the foam is.
+const TRASH_BUDGET_CHOICES: Array[int] = [5000, 10000, 25000, 50000, 100000]
+const WILDLIFE_CHOICES: Array[float] = [0.25, 0.5, 0.75, 1.0, 1.25]
+const WILDLIFE_NAMES: PackedStringArray = ["A few", "Some", "Lots", "All", "Extra"]
+const FOAM_DETAIL_NAMES: PackedStringArray = ["Simple", "Normal", "Full"]
+## Settings that start from the quality preset's value (setting -> preset field).
+const PRESET_FIELDS: Dictionary[StringName, StringName] = {
+	&"small_trash_outlines": &"small_trash_outlines",
+	&"trash_budget": &"trash_instance_budget",
+	&"wildlife_amount": &"wildlife_multiplier",
+	&"foam_detail": &"foam_detail",
+}
 ## 0 = unlimited.
 const FPS_CAP_CHOICES: Array[int] = [60, 120, 144, 165, 240, 0]
 const RESOLUTION_CHOICES: Array[Vector2i] = [
@@ -32,12 +48,17 @@ const RESOLUTION_CHOICES: Array[Vector2i] = [
 	Vector2i(2560, 1080), Vector2i(2560, 1440), Vector2i(3440, 1440), Vector2i(3840, 2160),
 ]
 
+## Graphics settings that are a matter of taste, not speed: changing them
+## doesn't turn the quality preset into "Custom".
+const PRESET_FREE_KEYS: Array[StringName] = [&"vignette", &"time_of_day", &"wind_streaks"]
+
 ## Which variables get saved, grouped by config-file section.
 const SAVED_KEYS: Dictionary = {
 	&"display": [&"window_mode", &"resolution", &"monitor", &"vsync", &"fps_cap",
 			&"render_scale", &"upscaler", &"ui_scale"],
 	&"graphics": [&"preset_id", &"preset_modified", &"msaa", &"screen_space_aa",
-			&"shadows", &"glow", &"vignette"],
+			&"shadows", &"glow", &"vignette", &"time_of_day", &"wind_streaks",
+			&"small_trash_outlines", &"trash_budget", &"wildlife_amount", &"foam_detail"],
 	&"audio": [&"volume_master", &"volume_music", &"volume_sfx", &"volume_ambient"],
 	&"gameplay": [&"screen_shake", &"popups", &"colorblind_palette", &"pause_on_focus_loss",
 			&"mouse_sensitivity", &"invert_mouse_y", &"field_of_view", &"camera_sway"],
@@ -63,6 +84,15 @@ var screen_space_aa: int = ScreenAA.OFF
 var shadows: bool = true
 var glow: bool = true
 var vignette: bool = true
+## Phase 6: day and night (TimeOfDay), and the white wind streaks.
+var time_of_day: int = TimeOfDay.CYCLE
+var wind_streaks: bool = true
+## Phase 6: outlines on small trash, trash pieces drawn up close, animals, foam.
+## They start from the quality preset; changing one makes it "Custom".
+var small_trash_outlines: bool = true
+var trash_budget: int = 50000
+var wildlife_amount: float = 1.0
+var foam_detail: int = 2
 
 # --- Audio (0..1) ---------------------------------------------------------------
 var volume_master: float = 0.8
@@ -86,6 +116,8 @@ var camera_sway: float = 1.0
 
 ## All quality presets loaded from res://data/quality_presets/.
 var presets: Dictionary[StringName, QualityPreset] = {}
+## The active preset with the player's own picks applied (rebuilt when needed).
+var _effective: QualityPreset
 
 
 func _ready() -> void:
@@ -125,6 +157,16 @@ func get_active_preset() -> QualityPreset:
 	return presets.values()[0]
 
 
+## The quality numbers actually in use: the active preset with the player's own
+## choices (trash outlines, trash pieces, wildlife, foam) applied on top.
+func effective_preset() -> QualityPreset:
+	if _effective == null:
+		_effective = get_active_preset().duplicate() as QualityPreset
+		for key: StringName in PRESET_FIELDS:
+			_effective.set(PRESET_FIELDS[key], get(key))
+	return _effective
+
+
 ## Presets sorted cheapest first (for menus).
 func get_sorted_presets() -> Array[QualityPreset]:
 	var list: Array[QualityPreset] = []
@@ -145,6 +187,9 @@ func apply_preset(id: StringName, apply_now: bool = true) -> void:
 	screen_space_aa = preset.screen_space_aa
 	shadows = preset.shadows_enabled
 	glow = preset.glow_enabled
+	for key: StringName in PRESET_FIELDS:
+		set(key, preset.get(PRESET_FIELDS[key]))
+	_effective = null
 	render_scale = preset.render_scale
 	upscaler = preset.upscaler
 	if apply_now:
@@ -164,7 +209,8 @@ func set_value(section: StringName, key: StringName, value: Variant) -> void:
 		push_warning("Settings: unknown key '%s'" % key)
 		return
 	set(key, value)
-	if section == &"graphics" and key != &"vignette":
+	_effective = null
+	if section == &"graphics" and not PRESET_FREE_KEYS.has(key):
 		preset_modified = true
 	_sanitize()
 	match section:
@@ -257,6 +303,10 @@ func _vsync_mode() -> DisplayServer.VSyncMode:
 func _sanitize() -> void:
 	window_mode = clampi(window_mode, 0, WindowMode.size() - 1)
 	popups = clampi(popups, 0, Popups.size() - 1)
+	time_of_day = clampi(time_of_day, 0, TimeOfDay.size() - 1)
+	foam_detail = clampi(foam_detail, 0, FOAM_DETAIL_NAMES.size() - 1)
+	trash_budget = clampi(trash_budget, 1000, 200000)
+	wildlife_amount = clampf(wildlife_amount, 0.0, 2.0)
 	vsync = clampi(vsync, 0, VSyncMode.size() - 1)
 	upscaler = clampi(upscaler, 0, Upscaler.size() - 1)
 	screen_space_aa = clampi(screen_space_aa, 0, ScreenAA.size() - 1)
@@ -308,10 +358,12 @@ func load_from(path: String) -> bool:
 	var cfg := ConfigFile.new()
 	if cfg.load(path) != OK:
 		return false
+	var missing: Array[StringName] = []
 	for section: StringName in SAVED_KEYS:
 		var keys: Array = SAVED_KEYS[section]
 		for key: StringName in keys:
 			if not cfg.has_section_key(section, key):
+				missing.append(key)
 				continue
 			var value: Variant = cfg.get_value(section, key)
 			var current: Variant = get(key)
@@ -320,5 +372,11 @@ func load_from(path: String) -> bool:
 				set(key, value)
 			elif typeof(current) == TYPE_FLOAT and typeof(value) == TYPE_INT:
 				set(key, float(value))
+	# Settings saved by an older version: new preset-based choices follow the preset.
+	if not presets.is_empty() and presets.has(preset_id):
+		for key: StringName in missing:
+			if PRESET_FIELDS.has(key):
+				set(key, presets[preset_id].get(PRESET_FIELDS[key]))
+	_effective = null
 	_sanitize()
 	return true

@@ -65,6 +65,10 @@ const TIN_DARK := Color("536779")
 const OAR := Color("c18d57")
 const TAPE := Color("ddd8cc")
 const KNOB := Color("f3c94b")
+## Phase 6 deck details: iron nail heads, rain/sea water sloshing in the bilge.
+const NAIL := Color("4a3a30")
+const PUDDLE := Color("8fd0ea")
+const PUDDLE_LIGHT := Color("d8f3fb")
 
 ## Leaky Dinghy hull stations, bow to stern: (z, half width, gunwale height, keel height).
 const DINGHY_STATIONS: Array[Vector4] = [
@@ -266,6 +270,12 @@ static func _hull(kit: MeshKit, stations: Array[Vector4], paint: Callable, rim: 
 
 static func _dinghy_interior(kit: MeshKit) -> void:
 	_interior(kit, DINGHY_STATIONS, DECK_Y, 6, INTERIOR, DECK_A, DECK_B)
+	_interior_trim(kit, DINGHY_STATIONS, DECK_Y, 6, WOOD_DARK, HULL_TEAL, 0.36)
+	# The "leaky" part: a shiny puddle sloshing up by the bow.
+	kit.shininess = 0.9
+	kit.ellipsoid(Vector3(0.12, DECK_Y + 0.002, -1.0), Vector3(0.2, 0.006, 0.13), 4, 14, PUDDLE)
+	kit.ellipsoid(Vector3(0.07, DECK_Y + 0.005, -1.03), Vector3(0.07, 0.005, 0.035), 3, 10, PUDDLE_LIGHT)
+	kit.shininess = 0.0
 	# Two thwarts (seats) on little legs.
 	for seat_z: float in [-0.3, 1.05]:
 		var hw: float = _half_width_at(DINGHY_STATIONS, seat_z) * 0.95 - WALL
@@ -375,6 +385,57 @@ static func _dinghy_rudder() -> ArrayMesh:
 	kit.box(Vector3(0.0, 0.5, -0.47), Vector3(0.05, 0.05, 0.09), KNOB)
 	kit.shininess = 0.0
 	return kit.commit()
+
+## Phase 6 deck painting: curved ribs up the inner walls every `rib_gap` m,
+## a painted stripe just under the rim, and iron nail heads where the deck
+## planks cross each frame. Makes the inside read as a real wooden boat.
+static func _interior_trim(kit: MeshKit, stations: Array[Vector4], deck_y: float, strips: int,
+		rib: Color, stripe: Color, rib_gap: float) -> void:
+	var n: int = stations.size()
+	var z_bow: float = stations[0].x
+	var z_stern: float = stations[n - 1].x
+	# Ribs (not in the narrow bow, where they'd crowd together).
+	var z: float = lerpf(z_bow, z_stern, 0.22)
+	while z < z_stern - 0.12:
+		var st: Vector4 = _station_at(stations, z)
+		for sgn: float in [-1.0, 1.0]:
+			var top := Vector3(sgn * (maxf(st.y - WALL, 0.0) - 0.022), st.z + RIM_H - 0.02, z)
+			var bottom := Vector3(sgn * (_deck_half_width(st) - 0.01), deck_y + 0.01, z)
+			kit.bar(bottom, top, 0.035, rib)
+		z += rib_gap
+	# Painted stripe: a band down the inside of the wall, just under the rim.
+	for i: int in n - 1:
+		var s0: Vector4 = stations[i]
+		var s1: Vector4 = stations[i + 1]
+		for sgn: float in [-1.0, 1.0]:
+			var lift := Vector3(-sgn * 0.004, 0.0, 0.0)
+			var t0 := Vector3(sgn * maxf(s0.y - WALL, 0.0), s0.z + RIM_H, s0.x)
+			var t1 := Vector3(sgn * maxf(s1.y - WALL, 0.0), s1.z + RIM_H, s1.x)
+			var b0 := Vector3(sgn * _deck_half_width(s0), deck_y, s0.x)
+			var b1 := Vector3(sgn * _deck_half_width(s1), deck_y, s1.x)
+			var m0: Vector3 = t0 + (b0 - t0).normalized() * 0.07
+			var m1: Vector3 = t1 + (b1 - t1).normalized() * 0.07
+			var u0: Vector3 = t0 + (b0 - t0).normalized() * 0.02
+			var u1: Vector3 = t1 + (b1 - t1).normalized() * 0.02
+			kit.quad(u0 + lift, u1 + lift, m1 + lift, m0 + lift, stripe, Vector3(-sgn, 0.3, 0.0))
+	# Nail heads where each plank crosses a frame (the inner stations).
+	for i: int in range(1, n - 1):
+		var st: Vector4 = stations[i]
+		var w: float = _deck_half_width(st)
+		for k: int in strips:
+			var x: float = lerpf(-w, w, (float(k) + 0.5) / float(strips))
+			kit.box(Vector3(x, deck_y + 0.003, st.x), Vector3(0.02, 0.006, 0.02), NAIL)
+
+
+## A hull cross-section at any z (all four station numbers interpolated).
+static func _station_at(stations: Array[Vector4], z: float) -> Vector4:
+	for i: int in stations.size() - 1:
+		var a: Vector4 = stations[i]
+		var b: Vector4 = stations[i + 1]
+		if z >= a.x and z <= b.x:
+			return a.lerp(b, (z - a.x) / (b.x - a.x))
+	return stations[0]
+
 
 static func _dinghy_props(kit: MeshKit) -> void:
 	# Coiled rope.
@@ -593,6 +654,7 @@ static func _fishing_skiff() -> Parts:
 	var kit := MeshKit.new()
 	_hull(kit, SKIFF_STATIONS, _skiff_paint, DECK_A)
 	_interior(kit, SKIFF_STATIONS, SKIFF_DECK_Y, 8, SKIFF_INNER, DECK_A, DECK_B)
+	_interior_trim(kit, SKIFF_STATIONS, SKIFF_DECK_Y, 8, SKIFF_NAVY, SKIFF_BLUE, 0.45)
 	kit.box(Vector3(0.0, 0.55, -2.5), Vector3(0.08, 0.66, 0.08), SKIFF_NAVY,
 			Basis(Vector3.RIGHT, deg_to_rad(-12.0)))
 	_mast(kit, SKIFF_MAST_Z, SKIFF_DECK_Y, SKIFF_MAST_HEIGHT, 0.058, SKIFF_BOOM_HEIGHT)
@@ -711,6 +773,7 @@ static func _trawler() -> Parts:
 	var kit := MeshKit.new()
 	_hull(kit, TRAWLER_STATIONS, _trawler_paint, TRAWLER_YELLOW)
 	_interior(kit, TRAWLER_STATIONS, TRAWLER_DECK_Y, 10, TRAWLER_INNER, DECK_A, DECK_B)
+	_interior_trim(kit, TRAWLER_STATIONS, TRAWLER_DECK_Y, 10, WOOD_DARK, TRAWLER_GREEN, 0.55)
 	kit.box(Vector3(0.0, 0.78, -3.6), Vector3(0.1, 0.9, 0.1), TRAWLER_YELLOW,
 			Basis(Vector3.RIGHT, deg_to_rad(-10.0)))
 	_trawler_railing(kit)

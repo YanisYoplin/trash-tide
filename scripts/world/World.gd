@@ -40,6 +40,11 @@ const CLOUD_PATTERN_PERIOD: float = 256.0
 @export_group("Phase 5.5")
 ## Walking the deck, the tiller, the Autopilot.
 @export var deck_def: DeckDef
+@export_group("Phase 6")
+## The toon effects kit: smoke, booms, flashes, wind streaks.
+@export var fx_def: FxDef
+## Day and night: sunsets, stars, the moon, deck lanterns.
+@export var day_def: DayCycleDef
 
 @onready var _world_env: WorldEnvironment = $WorldEnvironment
 @onready var _sun: DirectionalLight3D = $Sun
@@ -65,6 +70,10 @@ var hands: DeckhandHands
 var wind: Wind
 ## Wake, bow spray, bumps and clean-water stars.
 var sailing_fx: SailingFx
+## Puffy smoke, explosions, impact flashes and wind streaks (Phase 6).
+var fx: ToonFx
+## Sunrise, sunset, night and dawn (Phase 6).
+var day_cycle: DayCycle
 ## Phase 3: the tool in your hands, the shop, the NEW BOAT! show, and deck
 ## gear you buy (a conveyor belt into the Recycler, a claw crane).
 var tool_hands: ToolHands
@@ -124,7 +133,7 @@ func _ready() -> void:
 	# Advance the wave clock before anything that floats on it.
 	process_physics_priority = -100
 	process_priority = -100
-	var preset: QualityPreset = Settings.get_active_preset()
+	var preset: QualityPreset = Settings.effective_preset()
 	_sky.setup(world_look, preset.cloud_count)
 	_build_environment()
 	_setup_sun()
@@ -132,6 +141,16 @@ func _ready() -> void:
 	_ocean.setup(ocean_def, preset.ocean_inner_spacing, preset.foam_detail)
 	_setup_cleanup()
 	_apply_graphics()
+	# Phase 6: every button in the game squashes when pressed.
+	add_child(ButtonSquash.new())
+	# Day and night (Phase 6): moves the sun, recolors the sky, lights a lantern.
+	if day_def == null:
+		day_def = DayCycleDef.new()
+	day_cycle = DayCycle.new()
+	day_cycle.name = "DayCycle"
+	day_cycle.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(day_cycle)
+	day_cycle.setup(day_def, world_look, _sun, _environment, _sky, _boat)
 	EventBus.settings_changed.connect(_on_settings_changed)
 	EventBus.quality_preset_changed.connect(_on_quality_preset_changed)
 
@@ -276,7 +295,7 @@ func _setup_cleanup() -> void:
 	trash_renderer = TrashRenderer.new()
 	trash_renderer.name = "Trash"
 	add_child(trash_renderer)
-	trash_renderer.setup(field, trash_look, feel, Settings.get_active_preset(), _boat)
+	trash_renderer.setup(field, trash_look, feel, Settings.effective_preset(), _boat)
 	_ocean.set_trash(trash_renderer.density_texture, field.size, field.types, balance.dominant_share)
 	# The recycler and the deck pile ride on the boat.
 	recycler = Recycler.new()
@@ -307,6 +326,15 @@ func _setup_cleanup() -> void:
 	view.camera.add_child(hands)
 	hands.setup(hands_def, trash_renderer)
 	view.hands = hands
+	# The toon effects kit (Phase 6). Everything reaches it through juice.fx.
+	if fx_def == null:
+		fx_def = FxDef.new()
+	fx = ToonFx.new()
+	fx.name = "ToonFx"
+	fx.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(fx)
+	fx.setup(fx_def, wind, _boat, view, _camera_rig)
+	juice.fx = fx
 	# You on deck: walk around (W A S D), jump (Space), take the tiller (F).
 	if deck_def == null:
 		deck_def = DeckDef.new()
@@ -437,15 +465,19 @@ func _on_recycler_changed(next: RecyclerDef) -> void:
 	_refresh_walk_gear()
 	var top: Vector3 = recycler.hopper_world_position()
 	juice.splash(top + Vector3.DOWN * 0.4, 1.5)
+	# Poof! The old machine vanishes in a cloud of toon smoke.
+	fx.smoke(top, ToonFx.Smoke.SMOKE, 10, 0.7, 1.1, 2.2, 0.6, 0.6)
+	fx.flash(top + Vector3.UP * 0.4, 1.4)
 	juice.popup("NEW RECYCLER!", top + Vector3.UP * 0.8, Juice.POPUP_JACKPOT_COLOR, true)
 	_recycler_confetti.throw(top + Vector3.UP * 1.5, 2.0, top.y - 0.5)
 	if view.is_active():
 		hands.cheer(1.2)
 
 
-## (Re)builds the animals for the quality preset (Potato shows fewer).
+## (Re)builds the animals for the quality preset (Potato shows fewer) or the
+## Graphics menu's Wildlife choice.
 func _add_wildlife() -> void:
-	var amount: float = Settings.get_active_preset().wildlife_multiplier
+	var amount: float = Settings.effective_preset().wildlife_multiplier
 	if is_equal_approx(amount, _wildlife_amount):
 		return
 	_wildlife_amount = amount
@@ -686,11 +718,13 @@ func _push_static_globals() -> void:
 
 
 func _apply_graphics() -> void:
-	var preset: QualityPreset = Settings.get_active_preset()
+	var preset: QualityPreset = Settings.effective_preset()
 	_sun.shadow_enabled = Settings.shadows
 	_sun.directional_shadow_max_distance = preset.shadow_max_distance
 	_sun.directional_shadow_split_1 = clampf(world_look.shadow_near_split_meters / maxf(preset.shadow_max_distance, 1.0), 0.05, 0.9)
 	RenderingServer.directional_shadow_atlas_set_size(preset.shadow_atlas_size, true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(
+			preset.shadow_filter as RenderingServer.ShadowQuality)
 	_environment.glow_enabled = Settings.glow
 	_ocean.set_quality(preset.ocean_inner_spacing, preset.foam_detail)
 	_sky.set_cloud_count(preset.cloud_count)
@@ -698,9 +732,11 @@ func _apply_graphics() -> void:
 		trash_renderer.apply_preset(preset)
 
 
-func _on_settings_changed(section: StringName, _key: StringName) -> void:
+func _on_settings_changed(section: StringName, key: StringName) -> void:
 	if section == &"graphics":
 		_apply_graphics()
+		if key == &"wildlife_amount" and wildlife != null:
+			_add_wildlife()
 
 
 func _on_quality_preset_changed(_preset: QualityPreset) -> void:

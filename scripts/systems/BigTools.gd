@@ -25,8 +25,8 @@ const WHIRL_TURNS_PER_SECOND: float = 0.9
 ## The laser's target ring (m above the water) and how much bigger it starts.
 const RETICLE_LIFT: float = 0.12
 const RETICLE_START: float = 2.6
-## Smoke puffs after a laser hit.
-const PUFFS: int = 10
+## Smoke puffs after a laser hit (drawn by the toon effects kit, juice.fx).
+const PUFFS: int = 12
 const PUFF_LIFE: float = 1.6
 
 var late: LateGameDef
@@ -58,9 +58,6 @@ var _laser_hit: bool = false
 var _beam: MeshInstance3D
 var _beam_mat: ShaderMaterial
 var _reticle: MeshInstance3D
-var _puffs: Array[MeshInstance3D] = []
-var _puff_age := PackedFloat32Array()
-var _puff_vel := PackedVector3Array()
 
 
 func setup(late_def: LateGameDef, trash_field: TrashField, trash_renderer: TrashRenderer,
@@ -186,7 +183,6 @@ func _process(delta: float) -> void:
 		budget -= _update_laser(delta, budget)
 	if _whirl_t >= 0.0:
 		_update_whirlpool(delta, maxi(budget, 0))
-	_update_puffs(delta)
 
 
 func _update_whirlpool(delta: float, budget: int) -> void:
@@ -211,6 +207,9 @@ func _update_whirlpool(delta: float, budget: int) -> void:
 		var mid := Vector3(_whirl_job.center.x, 0.0, _whirl_job.center.y)
 		juice.splash(mid, 3.0)
 		juice.pulse_ring(mid, r * 0.6, true)
+		juice.hitstop(late.big_clear_hitstop, late.big_clear_hitstop_scale)
+		if juice.fx != null:
+			juice.fx.boom(mid + Vector3.UP * 0.3, r * 0.15, ToonFx.Smoke.STEAM, false)
 		_whirl_t = -1.0
 		_whirl_mesh.visible = false
 		RenderingServer.global_shader_parameter_set(&"vortex", Vector4.ZERO)
@@ -294,33 +293,20 @@ func _impact(where: Vector3, radius: float) -> void:
 	ocean.add_ripple(where, 3.0)
 	juice.flavor_popup("ZAP!", where + Vector3.UP * 2.0, Color("7df9ff"), true)
 	_shake(late.laser_shake)
+	juice.hitstop(late.big_clear_hitstop, late.big_clear_hitstop_scale)
+	if juice.fx == null:
+		return
+	juice.fx.flash(where + Vector3.UP * 0.6, radius * 0.6, Color("e8fdff"))
+	juice.fx.event_streaks(where)
+	# A ring of scorched smoke and steam rolls out from where the beam hit.
 	for i: int in PUFFS:
 		var ang: float = TAU * (float(i) + _rng.randf() * 0.5) / float(PUFFS)
 		var out := Vector3(cos(ang), 0.0, sin(ang))
-		_puffs[i].global_position = where + out * radius * 0.6 + Vector3.UP * 0.3
-		_puff_vel[i] = out * _rng.randf_range(1.5, 3.0) + Vector3.UP * _rng.randf_range(1.5, 3.0)
-		_puff_age[i] = 0.0
-		_puffs[i].visible = true
-		_puffs[i].scale = Vector3.ONE * radius * 0.25
-
-
-func _update_puffs(delta: float) -> void:
-	for i: int in PUFFS:
-		var age: float = _puff_age[i]
-		if age < 0.0:
-			continue
-		age += delta
-		if age >= PUFF_LIFE:
-			_puff_age[i] = -1.0
-			_puffs[i].visible = false
-			continue
-		_puff_age[i] = age
-		var u: float = age / PUFF_LIFE
-		_puff_vel[i] *= 1.0 - delta * 1.5
-		_puffs[i].global_position += _puff_vel[i] * delta
-		# Swell, then shrink away (toon smoke never fades).
-		var s: float = sin(PI * minf(u * 1.3, 1.0)) * (1.0 + u)
-		_puffs[i].scale = Vector3.ONE * maxf(s, 0.01) * 1.4
+		var vel: Vector3 = out * _rng.randf_range(2.0, 4.0) + Vector3.UP * _rng.randf_range(1.5, 3.0)
+		var kind: int = ToonFx.Smoke.SMOKE if i % 3 == 0 else ToonFx.Smoke.STEAM
+		juice.fx.puff(where + out * radius * 0.6 + Vector3.UP * 0.3, vel, kind,
+				radius * 0.3 * _rng.randf_range(0.8, 1.2), PUFF_LIFE * _rng.randf_range(0.8, 1.2), 0.6,
+				1.5, i % 4 == 0)
 
 
 ## Shakes whichever camera you're looking through (depth charges use it too).
@@ -377,17 +363,6 @@ func _build() -> void:
 		var side := Vector3(-out.z, 0.0, out.x)
 		kit.tri(out * 1.1 + side * 0.1, out * 0.8, out * 1.1 - side * 0.1, Color("ff3b30"), Vector3.UP)
 	_reticle = _add_mesh("LaserTarget", kit.commit(), ToonMaterials.toon_plain())
-	# Smoke puffs.
-	var pk := MeshKit.new()
-	pk.ellipsoid(Vector3.ZERO, Vector3(1.0, 0.85, 1.0), 4, 8, Color("eceaf0"))
-	pk.ellipsoid(Vector3(0.6, 0.3, 0.2), Vector3(0.65, 0.6, 0.65), 3, 7, Color("eceaf0"))
-	var puff_mesh: ArrayMesh = pk.commit()
-	var puff_mat: ShaderMaterial = ToonMaterials.toon_outlined()
-	for i: int in PUFFS:
-		_puffs.append(_add_mesh("Smoke%d" % i, puff_mesh, puff_mat))
-	_puff_age.resize(PUFFS)
-	_puff_age.fill(-1.0)
-	_puff_vel.resize(PUFFS)
 
 
 func _add_mesh(node_name: String, mesh: Mesh, mat: Material) -> MeshInstance3D:

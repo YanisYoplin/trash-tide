@@ -91,7 +91,7 @@ func one_percent_low_fps() -> float:
 func _refresh_text() -> void:
 	var vp := get_viewport()
 	var win_size: Vector2i = get_window().size
-	var preset: QualityPreset = Settings.get_active_preset()
+	var preset: QualityPreset = Settings.effective_preset()
 	var cap_text: String = "unlimited" if Settings.fps_cap == 0 else str(Settings.fps_cap)
 	var lines: PackedStringArray = [
 		"TRASH TIDE  v%s   [F1]" % ProjectSettings.get_setting("application/config/version", "?"),

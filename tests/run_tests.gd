@@ -54,6 +54,7 @@ func _run() -> void:
 	_test_level_caps()
 	_test_charges_and_cranes()
 	_test_win_dance()
+	_test_day_cycle()
 	print("\n%d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -208,10 +209,40 @@ func _test_settings_round_trip() -> void:
 	c.call(&"load_from", path)
 	_check(c.get(&"fps_cap") == 0 or c.get(&"fps_cap") is int, "wrong-type values are ignored")
 	_check(c.get(&"render_scale") <= 1.0 and c.get(&"field_of_view") <= 100.0, "out-of-range values are clamped")
+
+	# Phase 6 graphics choices: an old settings file (no such keys) follows its
+	# preset; a saved choice wins over the preset without changing the preset.
+	var old := ConfigFile.new()
+	old.set_value("graphics", "preset_id", &"potato")
+	old.save(path)
+	var d: Node = settings_script.new()
+	d.call(&"load_presets")
+	d.call(&"load_from", path)
+	var potato := d.get(&"presets")[&"potato"] as QualityPreset
+	var eff := d.call(&"effective_preset") as QualityPreset
+	_check(eff.trash_instance_budget == potato.trash_instance_budget
+			and is_equal_approx(eff.wildlife_multiplier, potato.wildlife_multiplier)
+			and eff.small_trash_outlines == potato.small_trash_outlines and eff.foam_detail == potato.foam_detail,
+			"an older settings file takes trash / wildlife / outlines / foam from its preset")
+	old.set_value("graphics", "trash_budget", 25000)
+	old.set_value("graphics", "wildlife_amount", 1.25)
+	old.set_value("graphics", "small_trash_outlines", true)
+	old.save(path)
+	var e: Node = settings_script.new()
+	e.call(&"load_presets")
+	e.call(&"load_from", path)
+	var mine := e.call(&"effective_preset") as QualityPreset
+	_check(mine.trash_instance_budget == 25000 and is_equal_approx(mine.wildlife_multiplier, 1.25)
+			and mine.small_trash_outlines, "the player's own trash / wildlife / outline picks are used")
+	var e_potato := e.get(&"presets")[&"potato"] as QualityPreset
+	_check(e_potato.trash_instance_budget == potato.trash_instance_budget and mine != e_potato,
+			"picking them never changes the preset itself")
 	DirAccess.remove_absolute(path)
 	a.free()
 	b.free()
 	c.free()
+	d.free()
+	e.free()
 
 
 func _test_input_actions() -> void:
@@ -2110,3 +2141,63 @@ func _test_ploughing() -> void:
 				"%s vs a wall %d thick: %s (z %.1f, shoved %d, nothing lost)" % [case[0], case[1],
 				"ploughs through" if through else "stops", z, int(boat.get(&"ploughed"))])
 		boat.free()
+
+
+# --- Phase 6: day and night ---------------------------------------------------
+func _test_day_cycle() -> void:
+	print("\n[Day and night]")
+	var def := load("res://data/day_cycle.tres") as DayCycleDef
+	var look := load("res://data/world_look.tres") as WorldLook
+	_check(def != null and def.dawn != null and def.sunset != null and def.night != null,
+			"day_cycle.tres loads with dawn, sunset and night looks")
+	if def == null or def.dawn == null or def.sunset == null or def.night == null:
+		return
+	_check(def.day_from < def.day_until and def.day_until < def.sunset_at
+			and def.sunset_at < def.night_from and def.night_from < def.night_until
+			and def.night_until < 1.0, "the schedule runs in order (day, sunset, night, dawn)")
+	var day := DayLook.from_world_look(look)
+	var out := DayLook.new()
+	# Full day = exactly the world's normal look (nothing changes for day screenshots).
+	DayMath.look_at(def, day, def.dawn, def.sunset, def.night, DayMath.NOON, out)
+	_check(out.sky_zenith.is_equal_approx(look.sky_zenith) and is_equal_approx(out.light_energy, look.sun_energy)
+			and out.star_amount == 0.0, "noon looks exactly like the normal daytime world")
+	DayMath.look_at(def, day, def.dawn, def.sunset, def.night, 0.8, out)
+	_check(out.sky_zenith.is_equal_approx(def.night.sky_zenith) and out.star_amount > 0.99
+			and out.lanterns > 0.99, "deep night: night sky, full stars, lanterns lit")
+	# The blend is smooth: no jumps anywhere around the clock.
+	var prev := DayLook.new()
+	DayMath.look_at(def, day, def.dawn, def.sunset, def.night, 0.0, prev)
+	var worst: float = 0.0
+	for i: int in range(1, 1001):
+		DayMath.look_at(def, day, def.dawn, def.sunset, def.night, i / 1000.0, out)
+		worst = maxf(worst, _color_jump(prev.sky_horizon, out.sky_horizon))
+		worst = maxf(worst, absf(prev.light_energy - out.light_energy))
+		DayLook.mix_looks(out, out, 0.0, prev)
+	_check(worst < 0.05, "the look changes smoothly all day (biggest step %.3f)" % worst)
+	# The sun is up by day, down at night; the moon is the other way round.
+	_check(DayMath.sun_elevation(def, DayMath.NOON) > 40.0 and DayMath.sun_elevation(def, 0.8) < 0.0,
+			"the sun is high at noon and below the sea at night")
+	_check(DayMath.moon_elevation(def, 0.8) > 20.0 and DayMath.moon_elevation(def, DayMath.NOON) < 0.0,
+			"the moon is up at night and down by day")
+	_check(absf(DayMath.sun_elevation(def, def.sunset_at)) < 0.01, "the sun touches the sea at sunset")
+	# The light never comes from below the horizon, and swaps sun -> moon smoothly.
+	var lowest: float = 90.0
+	var biggest_turn: float = 0.0
+	var last: Vector3 = DayMath.light_direction(def, 0.0)
+	for i: int in range(1, 2001):
+		var d: Vector3 = DayMath.light_direction(def, i / 2000.0)
+		lowest = minf(lowest, rad_to_deg(asin(clampf(d.y, -1.0, 1.0))))
+		biggest_turn = maxf(biggest_turn, rad_to_deg(last.angle_to(d)))
+		last = d
+	_check(lowest >= def.light_min_elevation_deg - 0.01,
+			"the light never comes from under the sea (lowest %.1f deg)" % lowest)
+	_check(biggest_turn < 6.0, "the light swings smoothly from sun to moon (biggest step %.2f deg)" % biggest_turn)
+	_check(DayMath.moon_share(def, DayMath.NOON) == 0.0 and DayMath.moon_share(def, 0.8) == 1.0,
+			"by day the sun lights the world, at night the moon")
+	var s := load("res://scripts/autoload/Settings.gd") as GDScript
+	_check(s != null and (s.get_script_constant_map()[&"TIME_OF_DAY_NAMES"] as PackedStringArray).size() == 4,
+			"Settings offers 4 time-of-day choices")
+
+
+func _color_jump(a: Color, b: Color) -> float:
+	return maxf(maxf(absf(a.r - b.r), absf(a.g - b.g)), absf(a.b - b.b))

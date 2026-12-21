@@ -88,12 +88,12 @@ void fragment() {
 	d = max(d, base_y - p.y);
 
 	// Spiral curls tucked under each end.
-	float curl_b = 0.022;
-	float stroke = 0.035;
+	float curl_b = 0.025;
+	float stroke = 0.036;
 	vec2 left_c = vec2(-span - 0.1, base_y + 0.12);
 	vec2 right_c = vec2(span + 0.1, base_y + 0.12);
-	float curl_l = spiral_sd((p - left_c) * vec2(-1.0, 1.0), curl_b, 1.6) - stroke;
-	float curl_r = spiral_sd(p - right_c, curl_b, 1.6) - stroke;
+	float curl_l = spiral_sd((p - left_c) * vec2(-1.0, 1.0), curl_b, 1.75) - stroke;
+	float curl_r = spiral_sd(p - right_c, curl_b, 1.75) - stroke;
 	// Far-away clouds are small on screen: drop the thin curls before they turn to speckles.
 	float px = length(fwidth(p));
 	float curl_hide = smoothstep(stroke * 0.6, stroke * 1.4, px) * 10.0;
@@ -109,6 +109,19 @@ void fragment() {
 	float shade_line = base_y + 0.1 + 0.025 * sin(p.x * 9.0 + seed);
 	vec3 col = mix(shade_color, cloud_color, smoothstep(shade_line - fw, shade_line + fw, p.y));
 	col = mix(col, edge_color, smoothstep(-0.03 - fw, -0.03 + fw, d) * 0.85);
+	// Phase 6: an inked swirl painted inside most clouds (storybook style),
+	// turning the way the cloud's curls lean. Hidden when the cloud is far away.
+	float swirl_rnd = hash11(seed * 7.1 + 2.3);
+	if (swirl_rnd < 0.75 && px < 0.02) {
+		float side = v_custom.z > 0.5 ? 1.0 : -1.0;
+		vec2 sc = vec2(mix(-span, span, 0.3 + 0.4 * hash11(seed * 3.9)), base_y + 0.3 + 0.06 * swirl_rnd);
+		float swirl = spiral_sd((p - sc) * vec2(side, 1.0), 0.015, 1.7);
+		float line_w = 0.011;
+		float swirl_line = 1.0 - smoothstep(line_w - fw, line_w + fw, swirl);
+		// Only inside the cloud, well clear of its edge; fades as it gets small.
+		swirl_line *= smoothstep(-0.05, -0.09, d) * (1.0 - smoothstep(0.008, 0.02, px));
+		col = mix(col, edge_color, swirl_line * 0.75);
+	}
 	col = mix(col, haze_color, smoothstep(haze_start, haze_end, v_dist) * 0.8);
 	ALBEDO = col;
 	ALPHA = 1.0 - smoothstep(-fw, fw, d);

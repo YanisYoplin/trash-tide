@@ -26,6 +26,10 @@ extends Resource
 @export_range(1024, 8192, 1024) var shadow_atlas_size: int = 4096
 ## Shadows are only drawn this many meters from the camera (toon style: near only).
 @export_range(10.0, 300.0, 1.0) var shadow_max_distance: float = 80.0
+## Phase 6: how much the shadow map is smoothed before the toon shader makes the
+## edge hard again (0 = none: shadow pixels show as stair-steps; 1-5 = smoother,
+## clean curved edges, a little slower).
+@export_range(0, 5) var shadow_filter: int = 2
 
 @export_group("Ocean & sky")
 ## Spacing (meters) between ocean vertices near the camera. Smaller = smoother waves.

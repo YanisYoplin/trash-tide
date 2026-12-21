@@ -41,6 +41,7 @@ func setup(world_look: WorldLook, cloud_count: int) -> void:
 	sky_material.set_shader_parameter(&"cloud_edge_color", look.cloud_edge_color)
 	sky_material.set_shader_parameter(&"bank_height", deg_to_rad(look.horizon_cloud_height_deg))
 	sky_material.set_shader_parameter(&"back_layer_tint", look.horizon_back_layer_tint)
+	sky_material.set_shader_parameter(&"sun_direction", DayMath.direction(look.sun_elevation_deg, look.sun_azimuth_deg))
 
 	_cloud_material = ShaderMaterial.new()
 	_cloud_material.shader = CLOUD_SHADER
@@ -60,6 +61,29 @@ func setup(world_look: WorldLook, cloud_count: int) -> void:
 	_clouds.custom_aabb = AABB(Vector3(-r, -r, -r), Vector3(2.0 * r, 2.0 * r, 2.0 * r))
 	add_child(_clouds)
 	set_cloud_count(cloud_count)
+
+
+## The day/night cycle (Phase 6) recolors the sky and the clouds and moves the
+## sun and moon. `sun_dir` / `moon_dir` point toward them (may be below the horizon).
+func apply_look(d: DayLook, sun_dir: Vector3, moon_dir: Vector3) -> void:
+	sky_material.set_shader_parameter(&"zenith_color", d.sky_zenith)
+	sky_material.set_shader_parameter(&"mid_color", d.sky_mid)
+	sky_material.set_shader_parameter(&"horizon_color", d.sky_horizon)
+	sky_material.set_shader_parameter(&"sun_disc_color", d.sun_disc_color)
+	sky_material.set_shader_parameter(&"halo_inner_color", d.sun_halo_inner_color)
+	sky_material.set_shader_parameter(&"halo_outer_color", d.sun_halo_outer_color)
+	sky_material.set_shader_parameter(&"sun_size_scale", d.sun_size_scale)
+	sky_material.set_shader_parameter(&"sun_direction", sun_dir)
+	sky_material.set_shader_parameter(&"moon_direction", moon_dir)
+	sky_material.set_shader_parameter(&"moon_amount", d.moon_amount)
+	sky_material.set_shader_parameter(&"star_amount", d.star_amount)
+	sky_material.set_shader_parameter(&"cloud_color", d.cloud_color)
+	sky_material.set_shader_parameter(&"cloud_shade_color", d.cloud_shade_color)
+	sky_material.set_shader_parameter(&"cloud_edge_color", d.cloud_edge_color)
+	_cloud_material.set_shader_parameter(&"cloud_color", d.cloud_color)
+	_cloud_material.set_shader_parameter(&"shade_color", d.cloud_shade_color)
+	_cloud_material.set_shader_parameter(&"edge_color", d.cloud_edge_color)
+	_cloud_material.set_shader_parameter(&"haze_color", d.fog_color)
 
 
 func set_cloud_count(count: int) -> void:

@@ -9,30 +9,22 @@ extends Node3D
 ##   end     the camera hands back to whichever view you were using
 ##
 ## You can't steer or grab during the show (it's about 2 seconds). The horn
-## blast comes with the audio phase (Phase 7). Everything is pooled: the puffs
-## and confetti are two MultiMeshes made once.
+## blast comes with the audio phase (Phase 7). The smoke comes from the shared toon
+## effects kit (ToonFx); the confetti is one MultiMesh made once.
 
 signal finished()
 
-const PUFF_COLOR := Color(0.98, 0.97, 0.94)
-const PUFF_SHADE := Color(0.86, 0.88, 0.95)
 const SWAP_AT: float = 0.15
 const CONFETTI_AT: float = 0.25
 const BANNER_AT: float = 0.3
 const PUFF_LIFE: float = 0.9
 const PUFF_RISE: float = 1.4
-const ZERO_XFORM := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3.ZERO)
 const INK := Color("2b1a0e")
 
 var feel: FeelDef
 var boat: Boat
 var _camera: Camera3D
-var _puffs: MultiMeshInstance3D
 var _confetti: ConfettiBurst
-var _puff_pos := PackedVector3Array()
-var _puff_vel := PackedVector3Array()
-var _puff_size := PackedFloat32Array()
-var _puff_age := PackedFloat32Array()
 var _rng := RandomNumberGenerator.new()
 var _banner: CanvasLayer
 var _title: Label
@@ -57,7 +49,6 @@ func setup(game_feel: FeelDef, the_boat: Boat) -> void:
 	_camera.fov = 60.0
 	_camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_camera)
-	_build_puffs()
 	_confetti = ConfettiBurst.new()
 	_confetti.name = "ShowConfetti"
 	add_child(_confetti)
@@ -102,15 +93,11 @@ func skip() -> void:
 	_finish()
 	_title.modulate.a = 0.0
 	_name.modulate.a = 0.0
-	# No smoke or confetti left hanging around.
-	_puff_age.fill(INF)
-	for k: int in _puff_age.size():
-		_puffs.multimesh.set_instance_transform(k, ZERO_XFORM)
+	# No confetti left hanging around (the smoke shrinks away on its own).
 	_confetti.stop()
 
 
 func _process(delta: float) -> void:
-	_update_puffs(delta)
 	if _t < 0.0:
 		return
 	_t += delta
@@ -162,75 +149,32 @@ func _finish() -> void:
 
 
 # =============================================================================
-# Smoke puffs: round toon blobs that pop up, drift and shrink away
+# Smoke puffs: a ring of toon smoke (drawn by the effects kit, ToonFx) pops up
+# around the hull, with a flash in the middle and wind streaks flying out.
 # =============================================================================
 
-func _build_puffs() -> void:
-	var n: int = maxi(feel.show_puffs, 1)
-	var kit := MeshKit.new()
-	kit.ellipsoid(Vector3.ZERO, Vector3.ONE, 5, 9, Color.WHITE)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = kit.commit()
-	mm.instance_count = n
-	for k: int in n:
-		mm.set_instance_transform(k, ZERO_XFORM)
-		mm.set_instance_color(k, PUFF_COLOR.lerp(PUFF_SHADE, float(k % 3) / 3.0))
-	mm.custom_aabb = AABB(Vector3(-1e5, -100.0, -1e5), Vector3(2e5, 200.0, 2e5))
-	_puffs = MultiMeshInstance3D.new()
-	_puffs.name = "ShowPuffs"
-	_puffs.multimesh = mm
-	_puffs.material_override = ToonMaterials.toon_outlined()
-	_puffs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_puffs.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	add_child(_puffs)
-	_puff_pos.resize(n)
-	_puff_vel.resize(n)
-	_puff_size.resize(n)
-	_puff_age.resize(n)
-	_puff_age.fill(INF)
-
-
 func _poof() -> void:
+	var fx: ToonFx = ToonFx.current
+	if fx == null:
+		return
 	var d: BoatDef = _next if _next != null else boat.boat_def
 	var half_l: float = d.waterline_half_length * 1.1
 	var half_w: float = d.waterline_half_width * 1.2
 	var b: Basis = Basis(Vector3.UP, boat.heading)
-	var n: int = _puff_age.size()
+	var n: int = maxi(feel.show_puffs, 1)
 	for k: int in n:
 		# Around an oval the size of the NEW hull, plus a few on deck.
 		var a: float = TAU * float(k) / float(n) + _rng.randf_range(-0.15, 0.15)
 		var ring: float = 1.0 if k % 4 != 0 else 0.35
 		var local := Vector3(cos(a) * half_w * ring, _rng.randf_range(0.0, 0.5), sin(a) * half_l * ring)
-		_puff_pos[k] = boat.global_position + b * local
-		var out: Vector3 = (b * Vector3(cos(a), 0.0, sin(a))) * _rng.randf_range(0.6, 1.4)
-		_puff_vel[k] = out + Vector3(0.0, PUFF_RISE * _rng.randf_range(0.6, 1.2), 0.0)
-		_puff_size[k] = _rng.randf_range(0.45, 0.85) * maxf(d.camera_zoom, 1.0)
-		_puff_age[k] = -_rng.randf_range(0.0, 0.08)
-
-
-func _update_puffs(delta: float) -> void:
-	var mm: MultiMesh = _puffs.multimesh
-	for k: int in _puff_age.size():
-		var age: float = _puff_age[k]
-		if age == INF:
-			continue
-		age += delta
-		if age >= PUFF_LIFE:
-			_puff_age[k] = INF
-			mm.set_instance_transform(k, ZERO_XFORM)
-			continue
-		_puff_age[k] = age
-		if age < 0.0:
-			continue
-		_puff_vel[k] *= exp(-2.5 * delta)
-		_puff_pos[k] += _puff_vel[k] * delta
-		# Pop up big fast, then shrink away to nothing (toon smoke never fades, it shrinks).
-		var u: float = age / PUFF_LIFE
-		var grow: float = minf(age / 0.12, 1.0)
-		var s: float = _puff_size[k] * grow * (1.0 - u * u) * (1.0 + 0.3 * u)
-		mm.set_instance_transform(k, Transform3D(Basis.from_scale(Vector3(s, s * 0.85, s)), _puff_pos[k]))
+		var out: Vector3 = (b * Vector3(cos(a), 0.0, sin(a))) * _rng.randf_range(1.2, 2.6)
+		var vel: Vector3 = out + Vector3(0.0, PUFF_RISE * _rng.randf_range(0.6, 1.2), 0.0)
+		var size: float = _rng.randf_range(0.9, 1.7) * maxf(d.camera_zoom, 1.0)
+		var kind: int = ToonFx.Smoke.SMOKE if k % 3 == 0 else ToonFx.Smoke.STEAM
+		fx.puff(boat.global_position + b * local, vel, kind, size, PUFF_LIFE * _rng.randf_range(0.9, 1.3),
+				0.4, 2.5, k % 3 == 1, _rng.randf_range(0.0, 0.08))
+	fx.flash(boat.global_position + Vector3.UP * 1.5, 1.5 * maxf(d.camera_zoom, 1.0))
+	fx.event_streaks(boat.global_position + Vector3.UP)
 
 
 # =============================================================================

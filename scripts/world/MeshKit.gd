@@ -25,6 +25,10 @@ var _outline_dir := PackedVector3Array()
 var shininess: float = 0.0
 ## Cloth flex weights for the next shapes (x = billow, y = flutter). Usually zero.
 var flex: Vector2 = Vector2.ZERO
+## Phase 6: shapes added while this is on get smooth (rounded) shading instead
+## of flat faces: used for soft things like hands and faces.
+var smooth_shading: bool = false
+var _smooth := PackedByteArray()
 ## Moves/turns every shape added after it is set (e.g. to tip a whole model over).
 var xform: Transform3D = Transform3D.IDENTITY
 
@@ -300,11 +304,14 @@ func commit() -> ArrayMesh:
 		sums[key] = acc + _nrm[i]
 	var custom := PackedFloat32Array()
 	custom.resize(count * 4)
+	var normals: PackedVector3Array = _nrm
 	for i: int in count:
 		var o: Vector3 = _outline_dir[i]
 		if o == Vector3.ZERO:
 			var s: Vector3 = sums[_key(_pos[i])]
 			o = s.normalized() if s.length_squared() > 1e-10 else _nrm[i]
+			if _smooth[i] == 1:
+				normals[i] = o
 		custom[i * 4] = o.x
 		custom[i * 4 + 1] = o.y
 		custom[i * 4 + 2] = o.z
@@ -312,7 +319,7 @@ func commit() -> ArrayMesh:
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = _pos
-	arrays[Mesh.ARRAY_NORMAL] = _nrm
+	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = _col
 	arrays[Mesh.ARRAY_TEX_UV2] = _uv2
 	arrays[Mesh.ARRAY_CUSTOM0] = custom
@@ -362,6 +369,7 @@ func _push(p: Vector3, n: Vector3, col: Color, f: Vector2, o: Vector3) -> void:
 	_uv2.append(f)
 	_shiny.append(shininess)
 	_outline_dir.append(o)
+	_smooth.append(1 if smooth_shading else 0)
 
 
 static func _key(p: Vector3) -> Vector3i:

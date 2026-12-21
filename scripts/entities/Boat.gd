@@ -126,6 +126,11 @@ func _ready() -> void:
 
 ## Swaps in a different boat (a shop purchase): new model, new hull outline,
 ## new speeds. The boat keeps its place, heading and speed.
+## Top of the mast in boat space (the masthead lantern hangs here).
+func mast_top() -> Vector3:
+	return _parts.pennant_pivot if _parts != null else Vector3.UP * 3.0
+
+
 func change_def(next: BoatDef) -> void:
 	boat_def = next
 	for mi: MeshInstance3D in [_hull, _boom, _pennant, _rudder]:

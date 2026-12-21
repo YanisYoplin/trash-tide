@@ -9,6 +9,9 @@
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 
+// Day/night (Phase 6): unlit things dim with the light at night.
+global uniform vec3 fx_unlit_tint;
+
 #include "res://shaders/include/waves.gdshaderinc"
 
 const float TURN = 6.28318530718;
@@ -63,7 +66,7 @@ void fragment() {
 	// The eye: two flat bands of deep blue (no gradients, it's a cartoon).
 	vec3 water = mix(rim_color, deep_color, 1.0 - smoothstep(0.5 - aa, 0.5 + aa, r));
 	water = mix(water, deep_color * 0.45, 1.0 - smoothstep(0.2 - aa, 0.2 + aa, r));
-	ALBEDO = mix(water, foam_color, clamp(foam, 0.0, 1.0));
+	ALBEDO = mix(water, foam_color, clamp(foam, 0.0, 1.0)) * fx_unlit_tint;
 	float inside = 1.0 - smoothstep(0.98 - aa, 0.98 + aa, r);
 	ALPHA = inside * clamp(mix(0.82, 1.0, foam), 0.0, 1.0) * step(0.001, open);
 }

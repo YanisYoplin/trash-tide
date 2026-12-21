@@ -221,6 +221,12 @@ func _animate(t: float) -> void:
 
 
 func _thud() -> void:
+	# Comic speed lines and wind streaks whip out as the banner lands.
+	if ToonFx.current != null:
+		ToonFx.current.speed_lines(1.0, 0.25)
+		var cam: Camera3D = get_viewport().get_camera_3d()
+		if cam != null:
+			ToonFx.current.event_streaks(cam.global_position - cam.global_transform.basis.z * 8.0)
 	if view != null and view.is_active():
 		view.kick(def.thud_kick)
 	elif camera_rig != null:

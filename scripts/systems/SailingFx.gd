@@ -274,6 +274,10 @@ func _on_boat_bumped(where: Vector3, strength: float) -> void:
 	var s: float = clampf(strength, 0.3, 1.0)
 	var at := Vector3(where.x, WaveMath.height_at(where.x, where.z, WaveMath.shader_time), where.z)
 	juice.splash(at, def.bump_splash * s)
+	# A toon impact flash and a puff of spray where the hull hit.
+	if juice.fx != null:
+		juice.fx.flash(at + Vector3.UP * 0.3, def.bump_flash * s)
+		juice.fx.smoke(at + Vector3.UP * 0.2, ToonFx.Smoke.STEAM, 3, 0.35 * s, 0.7, 1.2, 0.4, 0.2)
 	boat.jolt(where, def.bump_kick * s)
 	if view.is_active():
 		view.kick(def.bump_kick * s * 0.5)

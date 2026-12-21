@@ -461,7 +461,8 @@ func _build() -> void:
 	root.add_child(top)
 	_plaque = PanelContainer.new()
 	_plaque.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var wood := UiTheme.panel_box(PLAQUE_WOOD, PLAQUE_EDGE, 7, 22)
+	# Carved plaque with brass rivets in the corners (no rope: the bar is one).
+	var wood := StoryBox.make(PLAQUE_WOOD, PLAQUE_EDGE, 7, 22, false)
 	wood.content_margin_left = 34.0
 	wood.content_margin_right = 34.0
 	wood.content_margin_top = 8.0

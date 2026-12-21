@@ -46,5 +46,15 @@ extends Resource
 @export_range(0.05, 10.0, 0.05) var clean_fade_time: float = 1.0
 ## How many times a second fading cells are redrawn (lower = cheaper).
 @export_range(5.0, 144.0, 1.0) var clean_fade_updates: float = 30.0
+## Big clears (Phase 6): when lots of cells empty at once, each one turns blue
+## quickly but at its own moment (from a smooth noise pattern), so the clean
+## water rolls across in waves with a foam edge instead of the whole area
+## fading together (which made big white foam blotches).
+## Cells emptied within a quarter second before the rolling kicks in.
+@export_range(1, 1000, 1) var clean_roll_batch: int = 24
+## Share of the fade each rolling cell takes to turn blue (smaller = sharper waves).
+@export_range(0.05, 1.0, 0.01) var clean_roll_window: float = 0.28
+## Size of the rolling pattern (cells per noise blob).
+@export_range(1.0, 40.0, 0.5) var clean_roll_scale: float = 5.0
 ## Most sparkle rings started in one frame (a huge clear would flood the screen).
 @export_range(0, 64) var cleaned_sparkles_per_frame: int = 6

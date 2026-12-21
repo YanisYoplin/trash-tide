@@ -70,6 +70,11 @@ uniform vec3 foam_color : source_color = vec3(1.0);
 uniform vec3 foam_lift = vec3(0.0, 0.05, 0.17);
 // Phase 4 (90% clean): glowing sea sparkles in clean water. 0 = off, 1 = full.
 global uniform float biolum;
+// Phase 6 day/night: the sea-glow shines brighter at night, and the sun-lit
+// extras (glints, foam lift) dim with the light (both pushed by DayCycle).
+global uniform float sea_glow_boost;
+global uniform vec3 sea_tint;
+global uniform vec3 fx_unlit_tint;
 uniform vec3 biolum_color : source_color = vec3(0.35, 0.95, 1.0);
 uniform float biolum_sparkle_scale = 0.45;
 uniform sampler2D foam_noise : filter_linear_mipmap, repeat_enable;
@@ -597,12 +602,12 @@ void fragment() {
 		float twinkle = 0.5 + 0.5 * sin(world_time * 3.1 + speck_n * 40.0);
 		float speck = smoothstep(0.74, 0.8, speck_n) * twinkle * (1.0 - smoothstep(25.0, 90.0, dist));
 		float clean_w = 1.0 - murk_mask;
-		glow = biolum_color * biolum * clean_w * (foam * 0.55 + crest * bands * 0.18 + speck * 0.9);
+		glow = biolum_color * biolum * clean_w * (foam * 0.55 + crest * bands * 0.18 + speck * 0.9) * sea_glow_boost;
 		col = mix(col, biolum_color, biolum * clean_w * speck * 0.35);
 	}
 
-	ALBEDO = col;
-	EMISSION = glint_color * glint * 1.35 + foam_lift * foam + reach_col * reach * 0.35 + tool_color * tool_line * 0.4
+	ALBEDO = col * sea_tint;
+	EMISSION = (glint_color * glint * 1.35 + foam_lift * foam) * fx_unlit_tint + reach_col * reach * 0.35 + tool_color * tool_line * 0.4
 			+ glow;
 	// 8. Inside the hull there is no water to see: cut it out (done last, after
 	//    every fwidth() above, so the screen-space slopes stay valid).

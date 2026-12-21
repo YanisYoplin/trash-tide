@@ -9,6 +9,7 @@ display_name = "Ultra"
 sort_order = 4
 msaa = 2
 shadow_max_distance = 120.0
+shadow_filter = 3
 ocean_inner_spacing = 0.35
 cloud_count = 44
 trash_instance_budget = 100000

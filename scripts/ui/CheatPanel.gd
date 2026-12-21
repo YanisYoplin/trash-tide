@@ -82,6 +82,9 @@ func _build() -> void:
 	_row(box, [["Clean to next milestone", _clean_to_milestone]])
 	_row(box, [["Late-game kit", _late_kit], ["Next Recycler", _next_recycler]])
 	_row(box, [["Leave 2% (Sonar)", _leave_share.bind(SONAR_SHARE)], ["Leave 1,000 pieces", _leave.bind(LEAVE_PIECES)]])
+	# Phase 6: jump the clock ahead (sunset, night, dawn, day, then round again).
+	_row(box, [["Time: sunset", _set_time.bind(0.6)], ["Night", _set_time.bind(0.8)],
+			["Dawn", _set_time.bind(0.98)], ["Day", _set_time.bind(0.2)]])
 	_milestone_row(box)
 	_row(box, [["Deckhand: panic", _deckhand.bind(Deckhand.Move.PANIC)],
 			["Victory dance", _deckhand.bind(Deckhand.Move.DANCE)]])
@@ -195,6 +198,13 @@ func _next_recycler() -> void:
 ## Cleans (nearest first) until only this share of the trash is left.
 func _leave_share(share: float) -> void:
 	_leave(int(float(field.total_trash) * share))
+
+
+## Moves the day/night clock (0 = sunrise). Works only with "Day and night" on.
+func _set_time(t: float) -> void:
+	if world != null and world.day_cycle != null:
+		world.day_cycle.time_of_day = t
+		world.day_cycle.repaint()
 
 
 ## Cleans (nearest first) until only `left` pieces are left.

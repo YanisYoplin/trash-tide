@@ -1,0 +1,6 @@
+[gd_resource type="Resource" script_class="FxDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/FxDef.gd" id="1_eojvl"]
+
+[resource]
+script = ExtResource("1_eojvl")

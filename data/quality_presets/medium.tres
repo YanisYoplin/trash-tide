@@ -9,6 +9,7 @@ display_name = "Medium"
 sort_order = 2
 shadow_atlas_size = 2048
 shadow_max_distance = 60.0
+shadow_filter = 1
 ocean_inner_spacing = 0.6
 foam_detail = 1
 cloud_count = 22

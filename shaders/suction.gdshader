@@ -9,6 +9,9 @@
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 
+// Day/night (Phase 6): unlit things dim with the light at night.
+global uniform vec3 fx_unlit_tint;
+
 uniform float strength = 0.0;
 uniform float now = 0.0;
 uniform vec3 line_color : source_color = vec3(1.0, 1.0, 1.0);
@@ -22,6 +25,6 @@ void fragment() {
 	line *= smoothstep(0.1, 0.25, dash) * (1.0 - smoothstep(0.55, 0.7, dash));
 	// Fade at both ends, strongest near the nozzle.
 	float ends = smoothstep(0.0, 0.08, along) * (1.0 - smoothstep(0.55, 1.0, along));
-	ALBEDO = line_color;
+	ALBEDO = line_color * fx_unlit_tint;
 	ALPHA = clamp(line * ends * strength * 0.85, 0.0, 1.0);
 }

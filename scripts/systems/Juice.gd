@@ -121,6 +121,8 @@ var renderer: TrashRenderer
 var pile: HoldPile
 var recycler: Recycler
 var hud: HUD
+## The toon effects kit (smoke, booms, flashes, wind streaks), set up by World.
+var fx: ToonFx
 
 var _flights: Array[Flight] = []
 var _crowns: Array[Crown] = []
@@ -703,6 +705,9 @@ func hitstop(seconds: float, time_scale: float) -> void:
 func _on_jackpot(_type_index: int, where: Vector3) -> void:
 	popup("JACKPOT!", where + Vector3.UP * 0.5, POPUP_JACKPOT_COLOR, true)
 	splash(where, 2.0)
+	if fx != null:
+		fx.flash(where + Vector3.UP * 0.4, 1.2, POPUP_JACKPOT_COLOR)
+		fx.speed_lines(0.7, 0.2)
 	# Hit-stop: a split second of slow motion so the moment lands.
 	if feel.jackpot_hitstop > 0.0:
 		TimeScale.slow(&"jackpot", feel.jackpot_time_scale)

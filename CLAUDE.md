@@ -66,6 +66,7 @@ Godot: `C:\Users\Wmcag\Godot\Godot_v4.8-stable_win64_console.exe` (call it `godo
 | Late-game benchmark | `godot --path . -- --shots=20:-17 --bench=10 --bench-sailing --buy=cleaner_drones,drone_count:7,sweeper_booms,mothership,black_hole_recycler` |
 | Full-kit benchmark (5.5) | `... --bench=10 --bench-sailing --buy=claw_crane,cleaner_drones,drone_count:7,sweeper_booms,ocean_ark,black_hole_recycler,depth_charges,charge_racks:3,extra_crane:3` |
 | Phase 5.5 captures | `--walk` (tiller, walk, rail reach, overboard, stairs on ships, Cruise Control, Trash Seeker; `walk_*.png`; don't also `--buy=autopilot`, it grants the levels itself), `--plough` (full sail into the trash, `plough_*.png`), `--bench-plough` (benchmark while shoving), `--charges` (watch the racks; buy `depth_charges` + a Trawler or bigger), `--win-dance` (the 100% show, `dance_*.png`), `--rough=0.35` (rough seas, for deck-water checks) |
+| Phase 6 captures | `--fx` (effects kit: puffs, booms, flashes, streaks, then a big clear rolling to blue; `fx_*.png`), `--time=X` (hold the time of day: 0 = sunrise, 0.31 noon, ~0.6 sunset, 0.8 night, 0.97 dawn), `--splash` (photographs the boot splash, prints the shader warm-up time; `splash_*.png`), `--list-draws` (prints every visible 3D object, for hunting extra draw calls). F3 has Time: sunset / Night / Dawn / Day buttons |
 | Scripted tool use | `godot --path . -- --capture=<dir> --buy=... --tools` (uses every owned tool for real in first person, then lets the conveyor work; saves `tool_NN_*.png`, prints what each tool took) |
 | Pace simulation | `godot --headless --path . --script res://tools/pace_sim.gd` (a bot plays the whole game to 100% and prints when it reached each spec section 12 target, plus how the late-game tools did; `-- --verbose --minutes=N`) |
 | Change a price | edit `base_cost` in `data/upgrades/<id>.tres` AND the matching line in `tools/make_default_data.gd`, then rerun the pace simulation |
@@ -279,6 +280,34 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
   our CPU copy (`_mm_bufs`) and `_flush_instances` re-uploads each changed MultiMesh once a
   frame. Never call `MultiMesh.set_instance_*` on a MultiMesh filled with `.buffer`: after
   every rebuild Godot reads the whole buffer back from the GPU first (a ~10 ms stall).
+- **Phase 6** (art & juice pass):
+  - **ToonFx** (`scripts/systems/ToonFx.gd`, numbers in `data/fx.tres` = `FxDef`): pooled toon
+    effects, `puff` / `smoke` / `boom` (kinds STEAM, SMOKE, SOOT, FIRE, DUST; banded puffs with
+    curl tails, `fx_smoke*.gdshader`, `fx_curl`), `flash` (impact circles), `event_streaks` (wind
+    ribbons) and `speed_lines`. `ToonFx.current` is the one in the world. Effects multiply by the
+    `fx_unlit_tint` global so they darken at night.
+  - **Day/night** (`DayCycle` node in World, pure math in `DayMath`, numbers in
+    `data/day_cycle.tres` = `DayCycleDef` with `DayLook` dawn/sunset/night; day = `WorldLook`):
+    moves the sun/moon (`sun_direction`/`moon_direction` in `sky.gdshader`: stars, moon, halo),
+    repaints every 0.5 s (sun light, `toon_shadow_tint`, `fx_unlit_tint`, `sea_tint`,
+    `sea_glow_boost`, fog, clouds), and hangs a lantern at the masthead (`lantern_glass.gdshader`).
+    `Settings.time_of_day` = Day and night / Always day / sunset / night. `hold_at` freezes it.
+  - **Rolling clears**: when many cells empty at once (`clean_roll_batch`), `TrashRenderer`
+    gives each a short noise-based delay, so a big clear rolls to blue instead of popping.
+  - **UI skin**: `StoryBox` (StyleBox: parchment panel + rope border + brass rivets),
+    `ButtonSquash` (every Button squashes and springs on press), `TitleLogo` (animated logo),
+    wooden scroll bars in `UiTheme`. Settings pages scroll.
+  - **Boot splash + shader warm-up**: `Main` starts in BOOT with `BootSplash` (logo, rope bar,
+    fun lines); `ShaderWarmup` draws a tiny copy of every material in the world (plus a quad
+    for each spatial shader nobody uses yet) in front of the camera, then PLAYING. Dev runs
+    skip it unless `--splash`.
+  - **Graphics choices** on top of the preset: `Settings.small_trash_outlines`,
+    `trash_budget`, `wildlife_amount`, `foam_detail` (+ `time_of_day`, `wind_streaks`).
+    Gameplay reads `Settings.effective_preset()` (the preset with those applied), never
+    `get_active_preset()` directly. `screen_shake` scales `CameraRig.shake` and
+    `FirstPersonCamera.kick` (0 = off). Soft shadow filter per preset (`shadow_filter`).
+  - Hands: `HandModels` uses smooth shading (MeshKit `smooth_shading`); decks have ribs,
+    stripes and nails (`BoatModels._interior_trim`).
 - Rendering is vertex-bound (millions of trash triangles), so the **depth prepass is
   off** (`project.godot`): it doubled the vertex work for no visible gain.
 - Toon look: environment ambient is zeroed; every material's custom `light()`
@@ -308,7 +337,11 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
   so they look washed out unless you write darker, linear values; a typed `Array[float]`
   can't take a ternary of array literals (untyped `Array` at runtime: use `.assign()`); in
   perl double-quoted replacement strings write `@` as `\@` and `"` as `\"`, and a failed edit exits
-  non-zero, so anything chained after it with `&&` is silently skipped.
+  non-zero, so anything chained after it with `&&` is silently skipped; tests must not name a
+  class whose script uses an autoload (e.g. `DayCycle.NOON`), put such constants in a pure class
+  (`DayMath.NOON`); list resource folders with `ResourceLoader.list_directory` (exported games
+  store files renamed, so `DirAccess` misses them); a settings key saved as a StringName
+  (`&"potato"`) doesn't load into a String-typed check and vice versa.
 
 ## Phase status
 - [x] Phase 0: Project & Toon Foundation
@@ -320,7 +353,7 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
 - [x] Phase 5: Late-Game Power Fantasy
 - [x] Phase 5.5: Revisions (user-approved: walking, Autopilot, ploughing, depth charges,
       extra cranes, modern ships + tiers 7-8, level caps, calmer text, win dance)
-- [ ] Phase 6: Full Art & Juice Pass
+- [x] Phase 6: Full Art & Juice Pass
 - [ ] Phase 7: Audio
 - [ ] Phase 8: Streamer Integration
 - [ ] Phase 9: Ship It

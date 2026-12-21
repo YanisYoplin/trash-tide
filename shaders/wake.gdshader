@@ -13,6 +13,9 @@
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 
+// Day/night (Phase 6): unlit things dim with the light at night.
+global uniform vec3 fx_unlit_tint;
+
 #include "res://shaders/include/waves.gdshaderinc"
 
 // Must match SailingFx.TRAIL_POINTS.
@@ -93,7 +96,7 @@ void fragment() {
 	float gap = mix(-0.05, 0.7, v_age) + v_wash * 0.15;
 	float keep = step(gap, blobs);
 	float on = body * keep * step(0.02, v_strength);
-	ALBEDO = foam_color;
+	ALBEDO = foam_color * fx_unlit_tint;
 	// The middle wash is a see-through churned stripe, the arms solid foam.
 	ALPHA = on * mix(1.0, 0.4, v_wash);
 }

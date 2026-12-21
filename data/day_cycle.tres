@@ -1,0 +1,75 @@
+[gd_resource type="Resource" script_class="DayCycleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/DayLook.gd" id="1_0tqp6"]
+[ext_resource type="Script" path="res://scripts/resources/DayCycleDef.gd" id="2_fmshh"]
+
+[sub_resource type="Resource" id="Resource_ehtm1"]
+script = ExtResource("1_0tqp6")
+sky_zenith = Color(0.2901961, 0.4, 0.7490196, 1)
+sky_mid = Color(0.9490196, 0.654902, 0.7647059, 1)
+sky_horizon = Color(1, 0.8509804, 0.6509804, 1)
+light_color = Color(1, 0.8235294, 0.67058825, 1)
+light_energy = 0.85
+toon_shadow_tint = Color(0.58431375, 0.5411765, 0.9019608, 1)
+unlit_tint = Color(1, 0.9137255, 0.87058824, 1)
+sun_disc_color = Color(1, 0.9607843, 0.84705883, 1)
+sun_halo_inner_color = Color(1, 0.8627451, 0.6509804, 1)
+sun_halo_outer_color = Color(1, 0.7529412, 0.7058824, 1)
+sun_size_scale = 1.4
+star_amount = 0.12
+cloud_color = Color(1, 0.9019608, 0.8392157, 1)
+cloud_shade_color = Color(0.8117647, 0.6392157, 0.8117647, 1)
+cloud_edge_color = Color(0.6627451, 0.5294118, 0.7176471, 1)
+fog_color = Color(0.96862745, 0.8117647, 0.7529412, 1)
+sea_tint = Color(0.9137255, 0.8392157, 0.91764706, 1)
+lanterns = 0.35
+sea_glow_boost = 1.5
+
+[sub_resource type="Resource" id="Resource_as2ml"]
+script = ExtResource("1_0tqp6")
+sky_zenith = Color(0.043137256, 0.09019608, 0.2784314, 1)
+sky_mid = Color(0.105882354, 0.18431373, 0.44705883, 1)
+sky_horizon = Color(0.2, 0.32156864, 0.56078434, 1)
+light_color = Color(0.6431373, 0.7372549, 1, 1)
+light_energy = 0.62
+toon_shadow_tint = Color(0.29411766, 0.30980393, 0.6901961, 1)
+unlit_tint = Color(0.5568628, 0.62352943, 0.8392157, 1)
+sun_disc_color = Color(1, 0.972549, 0.8784314, 1)
+sun_halo_inner_color = Color(0.85882354, 0.9019608, 1, 1)
+sun_halo_outer_color = Color(0.62352943, 0.7058824, 0.9254902, 1)
+star_amount = 1.0
+moon_amount = 1.0
+cloud_color = Color(0.3529412, 0.42745098, 0.69803923, 1)
+cloud_shade_color = Color(0.20392157, 0.26666668, 0.49803922, 1)
+cloud_edge_color = Color(0.15294118, 0.2, 0.41568628, 1)
+fog_color = Color(0.13725491, 0.22352941, 0.43529412, 1)
+sea_tint = Color(0.3647059, 0.41568628, 0.6509804, 1)
+lanterns = 1.0
+sea_glow_boost = 2.6
+
+[sub_resource type="Resource" id="Resource_8tnuv"]
+script = ExtResource("1_0tqp6")
+sky_zenith = Color(0.23137255, 0.30980393, 0.68235296, 1)
+sky_mid = Color(0.85882354, 0.49803922, 0.6509804, 1)
+sky_horizon = Color(1, 0.6784314, 0.4, 1)
+light_color = Color(1, 0.69803923, 0.4862745, 1)
+light_energy = 0.95
+toon_shadow_tint = Color(0.5411765, 0.43529412, 0.84705883, 1)
+unlit_tint = Color(1, 0.8509804, 0.76862746, 1)
+sun_disc_color = Color(1, 0.9411765, 0.7607843, 1)
+sun_halo_inner_color = Color(1, 0.8, 0.52156866, 1)
+sun_halo_outer_color = Color(1, 0.62352943, 0.4862745, 1)
+sun_size_scale = 1.7
+cloud_color = Color(1, 0.827451, 0.6901961, 1)
+cloud_shade_color = Color(0.78039217, 0.5176471, 0.7254902, 1)
+cloud_edge_color = Color(0.60784316, 0.37254903, 0.62352943, 1)
+fog_color = Color(0.95686275, 0.67058825, 0.54901963, 1)
+sea_tint = Color(0.9490196, 0.8117647, 0.76862746, 1)
+lanterns = 0.45
+sea_glow_boost = 1.4
+
+[resource]
+script = ExtResource("2_fmshh")
+dawn = SubResource("Resource_ehtm1")
+sunset = SubResource("Resource_8tnuv")
+night = SubResource("Resource_as2ml")

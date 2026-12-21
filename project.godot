@@ -53,6 +53,18 @@ environment/defaults/default_clear_color=Color(0.74, 0.88, 0.98, 1)
 
 [shader_globals]
 
+sea_tint={
+"type": "vec3",
+"value": Vector3(1, 1, 1)
+}
+sea_glow_boost={
+"type": "float",
+"value": 1.0
+}
+fx_unlit_tint={
+"type": "vec3",
+"value": Vector3(1, 1, 1)
+}
 biolum={
 "type": "float",
 "value": 0.0

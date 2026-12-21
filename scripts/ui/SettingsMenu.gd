@@ -88,6 +88,8 @@ func _build() -> void:
 
 	_panel = PanelContainer.new()
 	_panel.custom_minimum_size = Vector2(700, 0)
+	# Phase 6: parchment in a wooden frame with a rope border and brass rivets.
+	_panel.add_theme_stylebox_override(&"panel", StoryBox.make(UiTheme.PARCHMENT, UiTheme.WOOD, 7, 18))
 	center.add_child(_panel)
 
 	var col := VBoxContainer.new()
@@ -137,11 +139,18 @@ func _build() -> void:
 
 
 func _make_tab(tabs: TabContainer, tab_title: String) -> GridContainer:
+	# Each page scrolls (mouse wheel) when it has more rows than fit, so the
+	# Resume / Quit buttons below always stay on screen.
+	var scroll := ScrollContainer.new()
+	scroll.name = tab_title
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	tabs.add_child(scroll)
 	var margin := MarginContainer.new()
-	margin.name = tab_title
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for side: StringName in [&"margin_left", &"margin_right", &"margin_top", &"margin_bottom"]:
 		margin.add_theme_constant_override(side, 10)
-	tabs.add_child(margin)
+	margin.add_theme_constant_override(&"margin_right", 22)
+	scroll.add_child(margin)
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override(&"h_separation", 18)
@@ -226,9 +235,26 @@ func _build_graphics_rows() -> void:
 	_add_check(g, "Shadows", Settings.shadows, _on_check.bind(&"graphics", &"shadows"))
 	_add_check(g, "Glow on bright things", Settings.glow, _on_check.bind(&"graphics", &"glow"))
 	_add_check(g, "Screen vignette", Settings.vignette, _on_check.bind(&"graphics", &"vignette"))
+	_add_option(g, "Time of day", Settings.TIME_OF_DAY_NAMES, Settings.time_of_day,
+			_on_option.bind(&"graphics", &"time_of_day"))
+	_add_check(g, "Wind streaks", Settings.wind_streaks, _on_check.bind(&"graphics", &"wind_streaks"))
+	_add_check(g, "Outlines on small trash", Settings.small_trash_outlines,
+			_on_check.bind(&"graphics", &"small_trash_outlines"))
+	var budget_names := PackedStringArray()
+	for n: int in Settings.TRASH_BUDGET_CHOICES:
+		budget_names.append("%s pieces" % _thousands(n))
+	_add_option(g, "Trash drawn up close", budget_names,
+			_closest_int(Settings.TRASH_BUDGET_CHOICES, Settings.trash_budget), _on_budget)
+	var wildlife_names := PackedStringArray()
+	for i: int in Settings.WILDLIFE_CHOICES.size():
+		wildlife_names.append("%s (%d%%)" % [Settings.WILDLIFE_NAMES[i], roundi(Settings.WILDLIFE_CHOICES[i] * 100.0)])
+	_add_option(g, "Wildlife", wildlife_names,
+			_closest_float(Settings.WILDLIFE_CHOICES, Settings.wildlife_amount), _on_wildlife)
+	_add_option(g, "Foam detail", Settings.FOAM_DETAIL_NAMES, Settings.foam_detail,
+			_on_option.bind(&"graphics", &"foam_detail"))
 	var note := Label.new()
 	note.theme_type_variation = &"SmallLabel"
-	note.text = "Ocean detail, foam layers and cloud count follow the preset."
+	note.text = "Ocean detail and cloud count follow the preset."
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	g.add_child(Control.new())
 	g.add_child(note)
@@ -244,11 +270,13 @@ func _build_controls_rows() -> void:
 			_on_value.bind(&"gameplay", &"field_of_view"))
 	_add_slider(g, "Camera sway with the waves", 0.0, 100.0, 5.0, Settings.camera_sway * 100.0, "%d%%",
 			_on_percent.bind(&"gameplay", &"camera_sway"))
+	_add_slider(g, "Screen shake", 0.0, 200.0, 10.0, Settings.screen_shake * 100.0, "%d%%",
+			_on_percent.bind(&"gameplay", &"screen_shake"))
 	_add_option(g, "Pop-up text", Settings.POPUPS_NAMES, Settings.popups,
 			_on_option.bind(&"gameplay", &"popups"))
 	var note := Label.new()
 	note.theme_type_variation = &"SmallLabel"
-	note.text = "Feeling seasick? Turn camera sway down to keep the horizon steady."
+	note.text = "Feeling seasick? Turn camera sway down to keep the horizon steady, and screen shake to 0% to turn it off."
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	g.add_child(Control.new())
 	g.add_child(note)
@@ -265,6 +293,42 @@ func _refresh_later() -> void:
 func _on_option(index: int, section: StringName, key: StringName) -> void:
 	Settings.set_value(section, key, index)
 	_refresh_later()
+
+
+func _on_budget(index: int) -> void:
+	Settings.set_value(&"graphics", &"trash_budget", Settings.TRASH_BUDGET_CHOICES[index])
+	_refresh_later()
+
+
+func _on_wildlife(index: int) -> void:
+	Settings.set_value(&"graphics", &"wildlife_amount", Settings.WILDLIFE_CHOICES[index])
+	_refresh_later()
+
+
+static func _closest_int(choices: Array[int], value: int) -> int:
+	var best: int = 0
+	for i: int in choices.size():
+		if absi(choices[i] - value) < absi(choices[best] - value):
+			best = i
+	return best
+
+
+static func _closest_float(choices: Array[float], value: float) -> int:
+	var best: int = 0
+	for i: int in choices.size():
+		if absf(choices[i] - value) < absf(choices[best] - value):
+			best = i
+	return best
+
+
+## 50000 -> "50,000".
+static func _thousands(n: int) -> String:
+	var s: String = str(n)
+	var out: String = ""
+	while s.length() > 3:
+		out = "," + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return s + out
 
 
 func _on_check(on: bool, section: StringName, key: StringName) -> void:

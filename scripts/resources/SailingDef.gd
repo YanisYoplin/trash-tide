@@ -10,6 +10,8 @@ extends Resource
 @export_range(0.05, 2.0, 0.01) var bump_cooldown: float = 0.35
 ## Splash size at the point of impact, at full speed.
 @export_range(0.0, 3.0, 0.01) var bump_splash: float = 1.1
+## Size of the toon impact flash where the hull hits trash (Phase 6).
+@export_range(0.0, 3.0, 0.01) var bump_flash: float = 0.6
 ## How much the view jolts (1 = the grab "nod"), at full speed.
 @export_range(0.0, 4.0, 0.01) var bump_kick: float = 1.6
 ## Third-person camera shake (m) at full speed.

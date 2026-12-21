@@ -117,9 +117,10 @@ func lean_toward(world: Vector3, amount: float) -> void:
 	_lean_goal = (flat * def.lean_distance + Vector3.DOWN * def.lean_drop) * amount
 
 
-## A small nod, e.g. when you yank trash aboard (1 = the full nod).
+## A small nod, e.g. when you yank trash aboard (1 = the full nod). Scaled by
+## the Screen shake setting (0 = off), like every shake in the game.
 func kick(amount: float = 1.0) -> void:
-	_kick = maxf(_kick, deg_to_rad(def.kick_degrees) * amount)
+	_kick = maxf(_kick, deg_to_rad(def.kick_degrees) * amount * Settings.screen_shake)
 
 
 # =============================================================================

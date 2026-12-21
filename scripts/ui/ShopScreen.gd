@@ -370,9 +370,8 @@ func _build() -> void:
 		margin.add_theme_constant_override("margin_" + side, 60)
 	_root.add_child(margin)
 	_panel = PanelContainer.new()
-	var sb := UiTheme.panel_box(UiTheme.PARCHMENT, UiTheme.WOOD_DARK, 8, 22)
-	sb.set_content_margin_all(22.0)
-	_panel.add_theme_stylebox_override(&"panel", sb)
+	# Phase 6: parchment in a wooden frame with a rope border and brass rivets.
+	_panel.add_theme_stylebox_override(&"panel", StoryBox.make(UiTheme.PARCHMENT, UiTheme.WOOD_DARK, 8, 22))
 	margin.add_child(_panel)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override(&"separation", 12)

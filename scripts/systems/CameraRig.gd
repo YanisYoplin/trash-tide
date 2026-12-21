@@ -130,8 +130,9 @@ func _clamp_distance(d: float) -> float:
 
 
 ## Shakes the camera (bumps). `amount` = how far it jumps (m), dying down fast.
+## Scaled by the Screen shake setting (0 = off).
 func shake(amount: float) -> void:
-	_shake = maxf(_shake, amount)
+	_shake = maxf(_shake, amount * Settings.screen_shake)
 
 
 func _unhandled_input(event: InputEvent) -> void:

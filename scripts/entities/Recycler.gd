@@ -29,8 +29,8 @@ const SQUASH_DAMPING: float = 0.32
 ## Gentle idle "breathing" and the faster working rumble (fraction of size).
 const HUM_IDLE: float = 0.006
 const HUM_BUSY: float = 0.014
-## Steam puffs (Steam Recycler): how many at once, how long each lives, how often.
-const PUFFS: int = 6
+## Steam puffs (Steam Recycler): size, how long each lives, how often.
+const PUFF_SIZE: float = 0.36
 const PUFF_LIFE: float = 1.1
 const PUFF_GAP: float = 0.32
 ## A new model pops in: it grows from this size with a springy overshoot.
@@ -77,10 +77,7 @@ var _lump_coins: float = 0.0
 var _lump_timer: float = 0.0
 var _lump_grinder: bool = false
 # Steam puffs.
-var _puffs: Array[MeshInstance3D] = []
-var _puff_age := PackedFloat32Array()
 var _puff_timer: float = 0.0
-var _next_puff: int = 0
 
 
 func setup(recycler_def: RecyclerDef, game_feel: FeelDef, trash_types: Array[TrashType],
@@ -105,7 +102,6 @@ func setup(recycler_def: RecyclerDef, game_feel: FeelDef, trash_types: Array[Tra
 	_spinner.name = "Spinner"
 	_spinner.material_override = ToonMaterials.toon_outlined()
 	add_child(_spinner)
-	_build_puffs()
 	var hc: Color = feel.hover_outline_color.srgb_to_linear()
 	_highlight_color = Vector3(hc.r, hc.g, hc.b)
 	_apply_model(recycler_def)
@@ -397,50 +393,16 @@ func _kick(amount: float) -> void:
 
 
 # =============================================================================
-# Steam puffs (Steam Recycler): round toon clouds that swell, drift and shrink
+# Steam puffs (Steam Recycler): drawn by the toon effects kit (ToonFx), so
+# they get the same round lobes and curly tails as every other smoke.
 # =============================================================================
-
-func _build_puffs() -> void:
-	var kit := MeshKit.new()
-	kit.ellipsoid(Vector3.ZERO, Vector3(0.09, 0.08, 0.09), 4, 8, Color("f4f1ea"))
-	kit.ellipsoid(Vector3(0.06, 0.03, 0.02), Vector3(0.06, 0.055, 0.06), 3, 7, Color("f4f1ea"))
-	var mesh: ArrayMesh = kit.commit()
-	var mat: ShaderMaterial = ToonMaterials.toon_outlined()
-	for i: int in PUFFS:
-		var mi := MeshInstance3D.new()
-		mi.name = "Puff%d" % i
-		mi.mesh = mesh
-		mi.material_override = mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.visible = false
-		mi.top_level = true
-		mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-		add_child(mi)
-		_puffs.append(mi)
-		_puff_age.append(-1.0)
-
 
 func _update_puffs(delta: float, busy: bool) -> void:
 	_puff_timer -= delta
-	if busy and _puff_timer <= 0.0:
-		_puff_timer = PUFF_GAP * (0.8 + 0.4 * _rng.randf())
-		_puff_age[_next_puff] = 0.0
-		_puffs[_next_puff].global_position = get_global_transform_interpolated() * _layout.puff_from
-		_puffs[_next_puff].visible = true
-		_next_puff = (_next_puff + 1) % PUFFS
-	for i: int in PUFFS:
-		var age: float = _puff_age[i]
-		if age < 0.0:
-			continue
-		age += delta
-		var mi: MeshInstance3D = _puffs[i]
-		if age >= PUFF_LIFE:
-			_puff_age[i] = -1.0
-			mi.visible = false
-			continue
-		_puff_age[i] = age
-		var u: float = age / PUFF_LIFE
-		# Swell fast, drift up and downwind, then shrink away (toon smoke never fades).
-		var s: float = sin(PI * minf(u * 1.25, 1.0)) * (0.8 + u * 0.9)
-		mi.global_position += Vector3(0.12, 0.55, 0.05) * delta
-		mi.scale = Vector3.ONE * maxf(s, 0.01)
+	if not busy or _puff_timer > 0.0 or ToonFx.current == null:
+		return
+	_puff_timer = PUFF_GAP * (0.8 + 0.4 * _rng.randf())
+	var from: Vector3 = get_global_transform_interpolated() * _layout.puff_from
+	var up := Vector3(_rng.randf_range(-0.15, 0.15), _rng.randf_range(0.5, 0.8), _rng.randf_range(-0.15, 0.15))
+	ToonFx.current.puff(from, up, ToonFx.Smoke.STEAM, PUFF_SIZE * _rng.randf_range(0.8, 1.2),
+			PUFF_LIFE * _rng.randf_range(0.85, 1.15), 0.35, 1.0, _rng.randf() < 0.3)

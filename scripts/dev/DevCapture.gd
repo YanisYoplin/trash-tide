@@ -93,9 +93,17 @@ var _plough: bool = false
 ## --charges: watch the Depth Charge Racks work (buy them with --buy).
 var _charges: bool = false
 var _win_dance: bool = false
+var _fx: bool = false
+## --splash (Phase 6): photograph the boot splash and time the shader warm-up.
+var _splash: bool = false
+## --list-draws: prints every visible 3D object (for hunting extra draw calls).
+var _list_draws: bool = false
 var _walk: bool = false
 ## --rough=X: every wave X times taller (checks water against low decks).
 var _rough: float = 1.0
+## --time=X (Phase 6): hold the time of day (0 = sunrise, 0.62 = sunset, 0.8 = night).
+## Without it, dev runs hold noon so screenshots stay comparable.
+var _time_of_day: float = -1.0
 var _auto_index: int = 0
 var _world: World
 
@@ -184,6 +192,14 @@ func _parse_args() -> void:
 			_charges = true
 		elif arg == "--win-dance":
 			_win_dance = true
+		elif arg == "--splash":
+			_splash = true
+		elif arg == "--list-draws":
+			_list_draws = true
+		elif arg == "--fx":
+			_fx = true
+		elif arg.begins_with("--time="):
+			_time_of_day = clampf(arg.trim_prefix("--time=").to_float(), 0.0, 1.0)
 		elif arg.begins_with("--rough="):
 			_rough = maxf(arg.trim_prefix("--rough=").to_float(), 0.0)
 		elif arg.begins_with("--tweak="):
@@ -221,6 +237,13 @@ func _run() -> void:
 		get_tree().quit()
 		return
 	_world.view.capture_allowed = false
+	if _list_draws:
+		await _seconds(1.0)
+		_print_draws(_world, "")
+	if _splash and _out_dir != "":
+		await _run_splash()
+	_world.day_cycle.hold_at = _time_of_day if _time_of_day >= 0.0 else DayCycle.NOON
+	_world.day_cycle.repaint()
 	if not is_equal_approx(_rough, 1.0):
 		# In memory only: the wave list is shared, but dev runs never save it.
 		for w: WaveDef in _world.ocean_def.waves:
@@ -297,6 +320,8 @@ func _run() -> void:
 		await _run_charges()
 	if _win_dance and _out_dir != "":
 		await _run_win_dance()
+	if _fx and _out_dir != "":
+		await _run_fx()
 	if _sail and _out_dir != "":
 		await _run_sail()
 	if _bench_seconds > 0.0:
@@ -1301,6 +1326,95 @@ func _run_win_dance() -> void:
 
 
 const WIN_DANCE_BAY: float = 48.0
+
+
+## --fx (Phase 6): every effect in the toon kit, fired beside the boat and
+## photographed as it plays: smoke kinds, a boom, flashes, wind streaks.
+func _print_draws(n: Node, indent: String) -> void:
+	if n is GeometryInstance3D and (n as GeometryInstance3D).is_visible_in_tree():
+		var g := n as GeometryInstance3D
+		var passes: int = 0
+		var m: Material = g.material_override
+		while m != null:
+			passes += 1
+			m = m.next_pass
+		var count: String = ""
+		if g is MultiMeshInstance3D and (g as MultiMeshInstance3D).multimesh != null:
+			var mm: MultiMesh = (g as MultiMeshInstance3D).multimesh
+			count = " instances=%d/%d" % [mm.visible_instance_count, mm.instance_count]
+		print("[draws] %s (%s) passes=%d%s" % [g.get_path(), g.get_class(), passes, count])
+	for c: Node in n.get_children():
+		_print_draws(c, indent)
+
+
+func _run_splash() -> void:
+	var t0: int = Time.get_ticks_msec()
+	for k: int in 3:
+		await _seconds(0.35 + 0.5 * float(k))
+		_save("splash_%02d.png" % k)
+	while GameState.state == GameState.State.BOOT:
+		await get_tree().process_frame
+	print("[DevCapture] splash: playing after %.2f s" % ((Time.get_ticks_msec() - t0) / 1000.0))
+	await _seconds(0.2)
+	_save("splash_03_after.png")
+
+
+func _run_fx() -> void:
+	var w: World = _world
+	var fx: ToonFx = w.fx
+	var boat: Boat = w.player_control.boat
+	var here := Vector2(boat.global_position.x, boat.global_position.z)
+	w.field.clear_nearest(here, 1 << 30, 30.0)
+	await _frames(3)
+	w.milestone_show.skip_all()
+	_view(Vector3(25.0, 10.0, 13.0))
+	await _seconds(0.5)
+	var right: Vector3 = boat.global_transform.basis.x
+	var fwd: Vector3 = -boat.global_transform.basis.z
+	var base: Vector3 = boat.global_position + fwd * 6.0 + Vector3.UP * 0.6
+	for k: int in 5:
+		fx.smoke(base + right * (float(k) - 2.0) * 3.0, k, 6, 0.55, 2.4, 0.7, 0.6, 0.3)
+	await _seconds(0.45)
+	_save("fx_00_smoke_kinds.png")
+	await _seconds(0.7)
+	_save("fx_01_smoke_later.png")
+	await _seconds(1.6)
+	var boom_at: Vector3 = boat.global_position + fwd * 9.0 + right * 3.0
+	fx.boom(boom_at, 1.0)
+	await _seconds(0.06)
+	_save("fx_02_boom_flash.png")
+	await _seconds(0.25)
+	_save("fx_03_boom_fire.png")
+	await _seconds(0.6)
+	_save("fx_04_boom_smoke.png")
+	await _seconds(1.5)
+	fx.boom(boat.global_position + fwd * 8.0 - right * 4.0, 1.6, ToonFx.Smoke.STEAM)
+	await _seconds(0.3)
+	_save("fx_05_water_blast.png")
+	await _seconds(1.8)
+	for i: int in 3:
+		fx.flash(boat.global_position + fwd * (5.0 + float(i) * 2.0) + right * (float(i) - 1.0) * 3.0 + Vector3.UP, 1.0 + float(i) * 0.5)
+	await _seconds(0.05)
+	_save("fx_06_flashes.png")
+	for i: int in 4:
+		fx.event_streaks(boat.global_position + fwd * 6.0 + Vector3.UP)
+	await _seconds(0.35)
+	_save("fx_07_streaks.png")
+	fx.speed_lines(1.0, 0.5)
+	await _seconds(0.1)
+	_save("fx_08_speed_lines.png")
+	print("[DevCapture] fx: %d puffs alive at the end" % fx.puffs_alive())
+	# A big clear all at once (the ring from 30 to 50 m): the blue should roll
+	# across in waves with a foam edge, not flash white.
+	_view(Vector3(0.0, 58.0, 46.0))
+	await _seconds(1.0)
+	_save("fx_09_before_big_clear.png")
+	var took: int = w.field.clear_nearest(Vector2(boat.global_position.x, boat.global_position.z), 1 << 30, 50.0)
+	var times: Array[float] = [0.12, 0.25, 0.25, 0.25, 0.4, 0.8]
+	for k: int in times.size():
+		await _seconds(times[k])
+		_save("fx_%02d_big_clear_%d.png" % [10 + k, k])
+	print("[DevCapture] fx: big clear took %d pieces" % took)
 
 
 func _run_charges() -> void:

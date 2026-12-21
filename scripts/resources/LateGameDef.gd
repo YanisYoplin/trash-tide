@@ -92,6 +92,8 @@ extends Resource
 @export_range(0.0, 1.0, 0.005) var charge_combo_weight: float = 0.01
 ## The BOOM: splash size, ripple size, camera shake, the white geyser.
 @export var charge_splash: float = 3.5
+## Size of the toon spray blast (puffs, flash) per metre of blast radius.
+@export var charge_fx_scale: float = 0.4
 @export var charge_ripple: float = 3.0
 @export var charge_shake: float = 0.45
 @export var charge_geyser_height: float = 5.5
@@ -100,6 +102,10 @@ extends Resource
 @export var charge_hitstop: float = 0.06
 @export_range(0.05, 1.0, 0.01) var charge_hitstop_scale: float = 0.2
 @export var charge_hitstop_gap: float = 2.5
+## Phase 6 (spec 15): the same split-second freeze when the whirlpool's last
+## gulp lands and when the laser hits the sea (s, and how slow).
+@export var big_clear_hitstop: float = 0.08
+@export_range(0.05, 1.0, 0.01) var big_clear_hitstop_scale: float = 0.15
 
 @export_group("Whirlpool Generator")
 
