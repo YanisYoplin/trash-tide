@@ -446,7 +446,9 @@ func _plough(x: float, z: float, delta: float) -> int:
 		var wx: float = x + c * p.x + s * p.y
 		var wz: float = z - s * p.x + c * p.y
 		var cell: Vector2i = field.world_to_cell(wx, wz)
-		if field.is_navigable(cell):
+		# Past the edge of the map there's no cell to shove (the edge is a
+		# wall for sailing, so is_navigable says "blocked" out there).
+		if not field.in_bounds(cell) or field.is_navigable(cell):
 			continue
 		var i: int = field.index_of(cell)
 		var n: int = field.count[i]

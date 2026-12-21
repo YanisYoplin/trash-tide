@@ -2141,6 +2141,78 @@ func _test_ploughing() -> void:
 				"%s vs a wall %d thick: %s (z %.1f, shoved %d, nothing lost)" % [case[0], case[1],
 				"ploughs through" if through else "stops", z, int(boat.get(&"ploughed"))])
 		boat.free()
+	# At the edge of the map (a wall for sailing) part of the hull pokes past
+	# the last row of cells. Ploughing must skip those spots (there's no cell
+	# there) and still shove the trash on the map side.
+	var south: Dictionary = _plough_at_edge(b, true)
+	_check(typeof(south["result"]) == TYPE_INT and int(south["past"]) > 0 and int(south["cells"]) > 0
+			and bool(south["shoved"]) and bool(south["kept"]),
+			"at the bottom edge the hull pokes past it (%d spots) and still shoves the %d trash cells on the map side"
+			% [south["past"], south["cells"]])
+	# Past the right edge a cell number would wrap to the far LEFT side of
+	# the map: that trash must stay where it is.
+	var east: Dictionary = _plough_at_edge(b, false)
+	_check(int(east["past"]) > 0 and int(east["decoys"]) > 0 and bool(east["decoys_kept"])
+			and bool(east["shoved"]) and bool(east["kept"]),
+			"at the right edge it never touches trash on the far side of the map (%d decoy cells)" % east["decoys"])
+
+
+## Puts a dinghy across the bottom (south) or right edge of the map with its
+## centerline just inside, fills the map-side cells under the hull with thin
+## trash and ploughs once. "Decoys" are the cells a spot past the edge would
+## wrap to if nobody checked the edge (only the right edge has them).
+func _plough_at_edge(b: BalanceDef, south: bool) -> Dictionary:
+	var f := TrashField.new()
+	f.generate(b)
+	var mid: int = floori(float(f.size) * 0.5)
+	var corner: Vector2 = f.cell_center(Vector2i(f.size - 1, f.size - 1)) + Vector2.ONE * f.cell_size * 0.5
+	var at := Vector2(corner.x - f.cell_size * 0.4, f.cell_center(Vector2i(mid, mid)).y)
+	var heading: float = 0.0 # bow to -Z, hull along the right edge
+	if south:
+		at = Vector2(f.cell_center(Vector2i(mid, mid)).x, corner.y - f.cell_size * 0.4)
+		heading = PI * 0.5 # bow to -X, hull along the bottom edge
+	f.clear_nearest(at, 1 << 30, 14.0)
+	var boat := (load("res://scripts/entities/Boat.gd") as GDScript).new() as Node3D
+	boat.set(&"boat_def", load("res://data/boats/leaky_dinghy.tres") as BoatDef)
+	get_root().add_child(boat)
+	boat.set(&"read_input", false)
+	boat.set(&"field", f)
+	boat.call(&"place", at.x, at.y, heading)
+	var c: float = cos(heading)
+	var s: float = sin(heading)
+	var source := Vector2i(mid - 40, mid - 40)
+	var past: int = 0
+	var cells: Array[int] = []
+	var decoys: Array[int] = []
+	for p: Vector2 in boat.get(&"_footprint") as PackedVector2Array:
+		var spot: Vector2i = f.world_to_cell(at.x + c * p.x + s * p.y, at.y - s * p.x + c * p.y)
+		var k: int = f.index_of(spot)
+		if f.in_bounds(spot):
+			if not cells.has(k):
+				_fill_cell(f, k, 3, source)
+				cells.append(k)
+		else:
+			past += 1
+			if k >= 0 and k < f.count.size() and not decoys.has(k):
+				decoys.append(k)
+	for k: int in decoys: # clear around them all first: they sit side by side
+		f.clear_nearest(f.cell_center(f.cell_of_index(k)), 1 << 30, 2.0)
+	for k: int in decoys:
+		_fill_cell(f, k, 3, source)
+	f.clear_dirty()
+	var left: int = f.remaining
+	var result: Variant = boat.call(&"_plough", at.x, at.y, 10.0)
+	var shoved: bool = true
+	for k: int in cells:
+		if not f.is_navigable(f.cell_of_index(k)):
+			shoved = false
+	var decoys_kept: bool = true
+	for k: int in decoys:
+		if f.count[k] != 3:
+			decoys_kept = false
+	boat.free()
+	return {"result": result, "past": past, "cells": cells.size(), "shoved": shoved,
+		"kept": f.remaining == left, "decoys": decoys.size(), "decoys_kept": decoys_kept}
 
 
 # --- Phase 6: day and night ---------------------------------------------------
