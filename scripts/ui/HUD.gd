@@ -74,6 +74,8 @@ var _gust: GustBadge
 var _in_flight: float = 0.0
 var _shown_coins: int = -1
 var _shown_removed: int = -1
+## When each counter last bumped (ms), so a busy one doesn't wobble non-stop.
+var _bumped_at: Dictionary[Control, int] = {}
 var _hint: Hint = Hint.NONE
 var _hint_timer: float = 0.0
 var _taught_grab: bool = false
@@ -167,10 +169,6 @@ func add_top_right(c: Control) -> void:
 	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	get_node(^"HUDRoot").add_child(corner)
 	corner.add_child(c)
-
-
-func coin_target() -> Vector2:
-	return _coin_icon.get_global_rect().get_center()
 
 
 ## Coins that are on their way (already counted in GameState, not shown yet).
@@ -277,8 +275,13 @@ func _on_trash_collected(_cell: Vector2i, _type_index: int, _count: int) -> void
 		_show_hint(_persistent_hint(), 0.0)
 
 
-func _on_bulk_collected(_where: Vector3, _pieces: int, _source: StringName) -> void:
+func _on_bulk_collected(_where: Vector3, _pieces: int, source: StringName) -> void:
 	_refresh_percent(true)
+	# The vacuum and magnet send their catch straight to the Recycler: still
+	# proof you know how to grab, so the "click to grab" hint can retire.
+	if not _taught_grab and (source == &"vacuum" or source == &"magnet"):
+		_taught_grab = true
+		_show_hint(_persistent_hint(), 0.0)
 
 
 func _on_hold_changed(held: int, capacity: int) -> void:
@@ -433,6 +436,10 @@ func _update_arrow() -> void:
 
 
 func _bump(c: Control, amount: float) -> void:
+	var now: int = Time.get_ticks_msec()
+	if now - _bumped_at.get(c, -100000) < int(feel.counter_bump_gap * 1000.0):
+		return
+	_bumped_at[c] = now
 	c.pivot_offset = c.size * 0.5
 	var tw: Tween = c.create_tween()
 	tw.tween_property(c, "scale", Vector2.ONE * amount, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)

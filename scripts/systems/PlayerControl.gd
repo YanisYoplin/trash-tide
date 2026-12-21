@@ -89,6 +89,12 @@ var _crane_jobs: Array[CraneJob] = []
 var _pending_tool: ToolDef
 var _hand_combo: float = 1.0
 var _full_warned: bool = false
+## The vacuum: suction banked for the next frame (pieces), and how many more
+## may be shown flying into the nozzle.
+var _suck_budget: float = 0.0
+var _show_budget: float = 0.0
+## Types of trash in the haul being sent to the Recycler (vacuum, magnet).
+var _haul_types := PackedInt32Array()
 var _mesh_targets: Array[Vector2i] = []
 var _rng := RandomNumberGenerator.new()
 
@@ -252,7 +258,7 @@ func _process(delta: float) -> void:
 	if can:
 		_update_hover(delta)
 		if _grab_held:
-			_keep_using()
+			_keep_using(delta)
 	elif _enabled:
 		_clear_hover()
 	_enabled = can
@@ -373,11 +379,11 @@ func _click() -> void:
 
 
 ## Holding the button down keeps the tool going as fast as it allows.
-func _keep_using() -> void:
+func _keep_using(delta: float) -> void:
 	if _hover_recycler:
 		return
 	if tool.is_continuous():
-		_suck()
+		_suck(delta)
 		return
 	if not tool.ready_to_use():
 		return
@@ -428,36 +434,79 @@ func _use_area() -> bool:
 	return true
 
 
-## The vacuum: while the button is held, one piece at a time from the cone.
-func _suck() -> void:
-	if not tool.ready_to_use() or not _area_ok:
+## The vacuum (Phase 6.5: a firehose): while the button is held it pulls a
+## steady stream of trash out of the cone, nearest first, straight up the
+## hose into the Recycler, so a full hold never stops it. It takes
+## suction_rate() pieces a second; only some of them are shown flying into
+## the nozzle, the rest just vanish into the suction.
+func _suck(delta: float) -> void:
+	if not _area_ok or big_tools == null:
+		_suck_budget = 0.0
 		return
-	if GameState.is_hold_full():
-		if not _full_warned:
-			_full_warned = true
-			_refuse(&"hold_full", _area_world())
-			recycler.nudge()
+	var rate: float = tool.suction_rate()
+	_suck_budget = minf(_suck_budget + rate * delta, maxf(rate * delta * 2.0, 1.0))
+	_show_budget = minf(_show_budget + feel.vacuum_shown_per_second * delta, 2.0)
+	var want: int = mini(int(_suck_budget), feel.vacuum_max_per_frame)
+	if want <= 0:
 		return
-	if tool.targets(field, Vector2i(-1, -1), _area_center, _apex, _facing, 1, _targets) == 0:
+	if tool.targets(field, Vector2i(-1, -1), _area_center, _apex, _facing, want, _targets) == 0:
+		_suck_budget = 0.0 # nothing in the cone: don't bank suction for later
 		return
-	var t: Vector2i = _targets[0]
-	var ty: int = field.slot_type(t.x, t.y)
-	var paint: Vector2 = renderer.slot_paint(t.x, t.y, ty)
-	var piece_scale: float = renderer.slot_scale(t.x, t.y, ty)
-	var from: Vector3 = _piece_world(t)
-	if field.remove_piece(t.x, t.y) < 0:
+	_suck_budget -= float(_targets.size())
+	_haul_types.clear()
+	var first_from := Vector3.ZERO
+	for t: Vector2i in _targets:
+		var ty: int = field.slot_type(t.x, t.y)
+		var paint: Vector2 = renderer.slot_paint(t.x, t.y, ty)
+		var piece_scale: float = renderer.slot_scale(t.x, t.y, ty)
+		var from: Vector3 = _piece_world(t)
+		if field.remove_piece(t.x, t.y) < 0:
+			continue
+		if _haul_types.is_empty():
+			first_from = from
+		_haul_types.append(ty)
+		if _show_budget >= 1.0:
+			_show_budget -= 1.0
+			if first_person:
+				juice.launch_suck(ty, paint.x, paint.y, piece_scale, from, tool_hands.nozzle_tip(), Vector3.ZERO,
+						feel.vacuum_flight_time)
+			else:
+				juice.launch_show(ty, paint.x, paint.y, piece_scale, from, 0.0,
+						feel.vacuum_flight_time * 2.0, feel.deposit_arc_height * 0.5)
+			ocean.add_ripple(from)
+	if _haul_types.is_empty():
 		return
-	GameState.hold_push(ty)
-	var combo: float = _add_combo(tool.def.combo_weight, from)
-	if first_person:
-		juice.launch_into(ty, paint.x, paint.y, piece_scale, from, tool_hands.nozzle_tip(), Vector3.ZERO,
-				feel.vacuum_flight_time, combo)
-	else:
-		juice.launch_grab(ty, paint.x, paint.y, piece_scale, from, pile.count() + juice.deck_flights(), combo)
-	ocean.add_ripple(from)
-	_check_jackpot(ty, from)
-	EventBus.trash_collected.emit(field.cell_of_index(t.x), ty, 1)
-	tool.start_cooldown()
+	# Paid like the big tools: one haul, no per-piece perks (a Lucky Duck roll
+	# or Whirlpool count every frame would go off far too often).
+	big_tools.haul(_haul_types, first_from, &"vacuum", tool.def.combo_weight)
+
+
+## Tools that fling their whole catch straight into the Recycler (the magnet,
+## Phase 6.5): it's paid as one haul, and up to feel.magnet_shown_pieces of it
+## swirl through the air into the hopper.
+func _haul_pending(where: Vector3) -> void:
+	_haul_types.clear()
+	for t: Vector2i in _pending:
+		var ty: int = field.slot_type(t.x, t.y)
+		var paint: Vector2 = renderer.slot_paint(t.x, t.y, ty)
+		var piece_scale: float = renderer.slot_scale(t.x, t.y, ty)
+		var from: Vector3 = _piece_world(t)
+		if field.remove_piece(t.x, t.y) < 0:
+			continue
+		var shown: int = _haul_types.size()
+		_haul_types.append(ty)
+		if shown == 0:
+			_splash(ty, from)
+		if shown < feel.magnet_shown_pieces:
+			juice.launch_show(ty, paint.x, paint.y, piece_scale, from, feel.net_stagger * 0.5 * float(shown),
+					feel.deposit_flight_time * feel.magnet_flight_stretch * 2.0, feel.deposit_arc_height,
+					feel.magnet_swirl_turns)
+			if shown % 3 == 0:
+				ocean.add_ripple(from)
+	_pending.clear()
+	if _haul_types.is_empty():
+		return
+	big_tools.haul(_haul_types, where, tool.def.kind, tool.def.combo_weight)
 
 
 ## A swing landed (stick, net, magnet): the pieces it was aimed at leave the
@@ -466,6 +515,13 @@ func _take_pending(where: Vector3) -> void:
 	var kind: StringName = tool.def.kind
 	if kind == &"magnet":
 		juice.pulse_ring(where, tool.area_radius())
+	if tool.def.auto_deposit:
+		if _pending.is_empty():
+			juice.splash(where, 0.6)
+			ocean.add_ripple(where)
+		else:
+			_haul_pending(where)
+		return
 	var room: int = GameState.hold_space()
 	var taking: int = mini(_pending.size(), room)
 	if taking <= 0:

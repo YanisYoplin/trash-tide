@@ -6,7 +6,7 @@ extends Node3D
 ##   * trash you let go of above the funnel drops in (first person)
 ##   * splash crowns + droplets + ripple rings where trash leaves the water
 ##   * "+3" number popups and refusals ("Hold full!") floating up from the world
-##   * coins that fly from the recycler's chute into the HUD coin counter
+##   * coins that pop out of the recycler's chute (the HUD counter counts up)
 ##   * JACKPOT: big popup, a fountain of coins and a split-second hit-stop
 ##   * Phase 3: pieces spiralling in to the magnet, getting sucked into the
 ##     vacuum nozzle, dumped from the crane's claw; the magnet's pulse ring
@@ -26,7 +26,8 @@ extends Node3D
 ## (the vacuum nozzle; the piece then shows up on deck, sent down the hose).
 ## SHOW flies into the hopper too but hands nothing over (the piece stands
 ## for a big haul the Recycler already took).
-enum Goal { DECK, HOPPER, INTO, SHOW, WATER }
+## SUCK: into the vacuum nozzle, just for show (the hose already sent it to the Recycler).
+enum Goal { DECK, HOPPER, SHOW, WATER, SUCK }
 
 const CROWN_POOL: int = 8
 const DROPLET_POOL: int = 64
@@ -76,7 +77,7 @@ class Flight:
 	## Turns it spirals around its path (the magnet's swirl), and how wide (m).
 	var swirl_turns: float = 0.0
 	var swirl_radius: float = 0.0
-	## Goal.INTO: the node it flies into (and where on it).
+	## Goal.SUCK: the node it flies into (and where on it).
 	var end_node: Node3D = null
 	## Goal WATER: where on the sea the piece lands (ploughing hops).
 	var end_world := Vector3.ZERO
@@ -113,7 +114,8 @@ class Coin:
 	var duration: float = 0.6
 	var amount: float = 0.0
 	var start := Vector2.ZERO
-	var bend := Vector2.ZERO
+	## Where it peaks, relative to `start` (pixels).
+	var peak := Vector2.ZERO
 
 
 var feel: FeelDef
@@ -144,6 +146,8 @@ var _drops_alive: int = 0
 var _canvas: CanvasLayer
 var _rng := RandomNumberGenerator.new()
 var _hitstop_left: float = 0.0
+## When the last full JACKPOT! show played (ms; see feel.jackpot_show_gap).
+var _jackpot_shown_at: int = -1000000
 var _hitstop_start_usec: int = 0
 var _pulses: Array[MeshInstance3D] = []
 var _magnet_ring: ArrayMesh
@@ -329,17 +333,16 @@ func free_flights() -> int:
 	return n
 
 
-## A piece gets sucked into `node` (the vacuum nozzle, at `local` on it),
-## shrinking to nothing, then lands on the deck pile (down the hose).
-func launch_into(type_index: int, paint: float, seed_value: float, piece_scale: float,
-		from: Vector3, node: Node3D, local: Vector3, duration: float, combo: float = 1.0) -> void:
+## A piece gets sucked into `node` (the vacuum nozzle, at `local` on it) and
+## shrinks to nothing: just the show, the hose already took it to the
+## Recycler (Phase 6.5). Nothing happens when the pool is busy.
+func launch_suck(type_index: int, paint: float, seed_value: float, piece_scale: float,
+		from: Vector3, node: Node3D, local: Vector3, duration: float) -> void:
 	var f: Flight = _free_flight()
 	if f == null:
-		pile.add_piece(type_index, paint, seed_value, piece_scale, combo)
 		return
 	_prepare(f, type_index, paint, seed_value, piece_scale)
-	f.combo = combo
-	f.goal = Goal.INTO
+	f.goal = Goal.SUCK
 	f.start_world = from
 	f.start_node = null
 	f.end_node = node
@@ -370,7 +373,7 @@ func pulse_ring(center: Vector3, radius: float, foam: bool = false) -> void:
 func deck_flights() -> int:
 	var n: int = 0
 	for f: Flight in _flights:
-		if f.active and (f.goal == Goal.DECK or f.goal == Goal.INTO):
+		if f.active and f.goal == Goal.DECK:
 			n += 1
 	return n
 
@@ -379,7 +382,7 @@ func deck_flights() -> int:
 ## the recycler instead of the deck.
 func redirect_to_hopper() -> void:
 	for f: Flight in _flights:
-		if not f.active or (f.goal != Goal.DECK and f.goal != Goal.INTO):
+		if not f.active or f.goal != Goal.DECK:
 			continue
 		f.start_world = f.mi.global_position
 		f.swirl_turns = 0.0
@@ -431,7 +434,7 @@ func _flight_end(f: Flight) -> Vector3:
 		return f.end_world
 	if f.goal == Goal.DECK:
 		return pile.slot_world(f.deck_index)
-	if f.goal == Goal.INTO and is_instance_valid(f.end_node):
+	if f.goal == Goal.SUCK and is_instance_valid(f.end_node):
 		return f.end_node.global_transform * f.end_local
 	return recycler.hopper_world_position()
 
@@ -472,7 +475,7 @@ func _place_flight(f: Flight, u: float) -> void:
 func _arrive(f: Flight) -> void:
 	f.active = false
 	f.mi.visible = false
-	if f.goal == Goal.DECK or f.goal == Goal.INTO:
+	if f.goal == Goal.DECK:
 		pile.add_piece(f.type_index, f.paint, f.seed_value, f.piece_scale, f.combo)
 	elif f.goal == Goal.HOPPER:
 		recycler.accept(f.type_index, f.combo)
@@ -631,9 +634,10 @@ func _coin_popup(coins: float, where: Vector3, big: bool) -> void:
 	_tally.hold = feel.coin_tally_hold
 
 
-## Throws `count` coins from a point in the world to the HUD counter,
-## together carrying `amount` coins.
-func throw_coins(from: Vector3, amount: float, count: int, spread_time: float = 0.25) -> void:
+## Pops `count` coins out of a point in the world (the Recycler's chute):
+## they hop up, tumble down a little and fade right there, together carrying
+## `amount` coins into the HUD counter as they go. `lift` = how high (1 = normal).
+func pop_coins(from: Vector3, amount: float, count: int, lift: float = 1.0, spread_time: float = 0.2) -> void:
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	if cam == null or cam.is_position_behind(from):
 		hud.coin_arrived(amount)
@@ -648,11 +652,12 @@ func throw_coins(from: Vector3, amount: float, count: int, spread_time: float = 
 			break
 		c.time = 0.0
 		c.delay = spread_time * float(i) / float(n)
-		c.duration = feel.coin_fly_time * _rng.randf_range(0.85, 1.15)
+		c.duration = feel.coin_pop_time * _rng.randf_range(0.85, 1.15)
 		c.amount = share
 		thrown += share
 		c.start = start
-		c.bend = Vector2(_rng.randf_range(-110.0, 110.0), _rng.randf_range(-200.0, -120.0))
+		c.peak = Vector2(_rng.randf_range(-1.0, 1.0) * feel.coin_pop_spread,
+				-feel.coin_pop_height * lift * _rng.randf_range(0.75, 1.15))
 		c.icon.visible = false
 	# Whatever didn't fit in the pool shows up right away.
 	if amount - thrown > 0.0001:
@@ -671,7 +676,7 @@ func _on_piece_recycled(type_index: int, coins: float, where: Vector3, combo: fl
 	var count: int = clampi(ceili(coins), 1, feel.max_coins_per_payout)
 	if renderer.types[type_index].is_jackpot:
 		count = feel.jackpot_coins
-	throw_coins(where, coins, count)
+	pop_coins(where, coins, count, 1.6 if count > feel.max_coins_per_payout else 1.0)
 	# Combo pieces make the coin counter bigger and golder.
 	_coin_popup(coins, where + Vector3.UP * 0.25, combo >= BIG_COMBO)
 
@@ -679,7 +684,7 @@ func _on_piece_recycled(type_index: int, coins: float, where: Vector3, combo: fl
 ## A lump payout from a fast Recycler: one coin shower and one popup.
 func _on_bulk_recycled(pieces: int, coins: float, where: Vector3) -> void:
 	hud.expect_coins(coins)
-	throw_coins(where, coins, clampi(pieces, 1, feel.max_coins_per_payout))
+	pop_coins(where, coins, clampi(pieces, 1, feel.max_coins_per_payout))
 	_coin_popup(coins, where + Vector3.UP * 0.3, pieces >= feel.max_coins_per_payout * 4)
 
 
@@ -703,10 +708,16 @@ func hitstop(seconds: float, time_scale: float) -> void:
 
 
 func _on_jackpot(_type_index: int, where: Vector3) -> void:
-	popup("JACKPOT!", where + Vector3.UP * 0.5, POPUP_JACKPOT_COLOR, true)
 	splash(where, 2.0)
 	if fx != null:
 		fx.flash(where + Vector3.UP * 0.4, 1.2, POPUP_JACKPOT_COLOR)
+	# The big show only now and then (a late-game haul can find ducks often).
+	var now: int = Time.get_ticks_msec()
+	if now - _jackpot_shown_at < int(feel.jackpot_show_gap * 1000.0):
+		return
+	_jackpot_shown_at = now
+	popup("JACKPOT!", where + Vector3.UP * 0.5, POPUP_JACKPOT_COLOR, true)
+	if fx != null:
 		fx.speed_lines(0.7, 0.2)
 	# Hit-stop: a split second of slow motion so the moment lands.
 	if feel.jackpot_hitstop > 0.0:
@@ -828,7 +839,6 @@ func _update_popups(delta: float) -> void:
 
 
 func _update_coins(delta: float) -> void:
-	var target: Vector2 = hud.coin_target()
 	for c: Coin in _coins:
 		if c.time < 0.0:
 			continue
@@ -841,15 +851,14 @@ func _update_coins(delta: float) -> void:
 			c.icon.visible = false
 			hud.coin_arrived(c.amount)
 			continue
-		# Pop up out of the chute, then swoop into the counter.
-		var e: float = u * u * (3.0 - 2.0 * u)
-		var ctrl: Vector2 = c.start + c.bend
-		var a: Vector2 = c.start.lerp(ctrl, e)
-		var b: Vector2 = ctrl.lerp(target, e)
+		# A little hop out of the chute: up to the peak at 40%, then half way
+		# back down while it shrinks and fades. Sideways it just drifts.
+		var up: float = 1.0 - pow((u - 0.4) / 0.4, 2.0) if u < 0.4 else 1.0 - 0.5 * pow((u - 0.4) / 0.6, 2.0)
 		c.icon.visible = true
-		c.icon.position = a.lerp(b, e) - c.icon.size * 0.5
-		var s: float = lerpf(0.7, 1.15, sin(u * PI)) * (1.0 - 0.25 * u)
+		c.icon.position = c.start + Vector2(c.peak.x * u, c.peak.y * up) - c.icon.size * 0.5
+		var s: float = lerpf(0.6, 1.1, sin(minf(u * 2.5, 1.0) * PI * 0.5)) * (1.0 - 0.35 * smoothstep(0.6, 1.0, u))
 		c.icon.scale = Vector2(s, s)
+		c.icon.modulate.a = 1.0 - smoothstep(0.65, 1.0, u)
 
 
 # =============================================================================

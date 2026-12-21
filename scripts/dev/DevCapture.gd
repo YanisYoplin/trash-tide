@@ -52,10 +52,19 @@ extends Node
 ##   --charges          watch the Depth Charge Racks (buy depth_charges + a Trawler+)
 ##   --win-dance        play the 100% show and the animals' dance; saves dance_*.png
 ##   --rough=X          every wave X times taller (deck-water checks)
+##   --crane-reach      send a deck crane near, middle and as far as it reaches and
+##                      photograph its arm each time (buy a Trawler + claw_crane)
+##   --busy             the late game at full tilt from the deck (booms, drones,
+##                      charges, cranes, the vacuum); saves busy_*.png every 2 s
 ## The game quits by itself when done. Dev runs never grab the mouse.
 
 const WARMUP_FRAMES: int = 150
 const SETTLE_FRAMES: int = 40
+## --busy: shots, seconds between them, sail setting, how far to look for trash (m).
+const BUSY_SHOTS: int = 8
+const BUSY_GAP: float = 2.0
+const BUSY_THROTTLE: float = 0.4
+const BUSY_VACUUM_RANGE: float = 9.0
 
 var _out_dir: String = ""
 ## x = yaw, y = pitch, z = distance (negative = a first-person view).
@@ -86,6 +95,8 @@ var _milestone: int = -1
 var _wildlife: bool = false
 var _deckhand: bool = false
 var _perks: bool = false
+var _crane_reach: bool = false
+var _busy: bool = false
 var _late: bool = false
 ## --walk: walk the deck for real (keys), jump, fall overboard, Autopilot.
 ## --plough: sail the current boat straight into the trash and watch it shove.
@@ -182,6 +193,10 @@ func _parse_args() -> void:
 			_deckhand = true
 		elif arg == "--perks":
 			_perks = true
+		elif arg == "--crane-reach":
+			_crane_reach = true
+		elif arg == "--busy":
+			_busy = true
 		elif arg == "--late":
 			_late = true
 		elif arg == "--walk":
@@ -310,6 +325,10 @@ func _run() -> void:
 		await _run_deckhand()
 	if _perks and _out_dir != "":
 		await _run_perks()
+	if _crane_reach and _out_dir != "":
+		await _run_crane_reach()
+	if _busy and _out_dir != "":
+		await _run_busy()
 	if _late and _out_dir != "":
 		await _run_late()
 	if _walk and _out_dir != "":
@@ -409,6 +428,59 @@ func _run_tools() -> void:
 	_save("tool_%02d_conveyor.png" % shown)
 	print("[DevCapture] tools: conveyor: hold %d -> %d in 3 s, coins %.0f -> %.0f" % [
 			held, GameState.hold.size(), coins, GameState.coins])
+
+
+## --busy: the late game at full tilt, seen from the deck. The boat cruises
+## (booms plough), drones, depth charges and cranes all work, and you hose the
+## nearest trash with the vacuum (if you own one). Every BUSY_GAP seconds it
+## saves busy_NN.png, turning between the Recycler (coins popping out) and the
+## trash, to check how calm the screen stays. Prints pieces and coins per second.
+func _run_busy() -> void:
+	var w: World = _world
+	var boat: Boat = w.player_control.boat
+	_view(Vector3(w.first_person_def.yaw_default, w.first_person_def.pitch_default, -1.0))
+	boat.read_input = false
+	boat.throttle = BUSY_THROTTLE
+	var vac: ToolDef = GameState.progress.tool_of_kind(&"vacuum")
+	if vac != null:
+		GameState.equip_tool(vac, 0)
+	await _seconds(1.0)
+	var removed0: int = w.field.removed
+	var coins0: float = GameState.coins
+	var started: int = Time.get_ticks_msec()
+	var holding: bool = false
+	for shot: int in BUSY_SHOTS:
+		# Even shots: look at the Recycler. Odd shots: hose the nearest trash.
+		var want_vacuum: bool = shot % 2 == 1 and vac != null
+		var target: Vector2i = _nearest_piece(BUSY_VACUUM_RANGE, 0.0) if want_vacuum else Vector2i(-1, -1)
+		if target.x >= 0:
+			await _look_at_piece(target)
+			if not holding:
+				_grab_button(true)
+				holding = true
+		else:
+			if holding:
+				_grab_button(false)
+				holding = false
+			w.view.look_at_point(w.recycler.hopper_world_position())
+		while float(Time.get_ticks_msec() - started) / 1000.0 < BUSY_GAP * float(shot + 1):
+			await get_tree().process_frame
+		_save("busy_%02d.png" % shot)
+	if holding:
+		_grab_button(false)
+	boat.throttle = 0.0
+	var secs: float = float(Time.get_ticks_msec() - started) / 1000.0
+	print("[DevCapture] busy: %.0f pieces/s, %s coins/s over %.0f s (%.2f%% clean)" % [
+			float(w.field.removed - removed0) / secs, Economy.format_big((GameState.coins - coins0) / secs),
+			secs, w.field.percent_cleaned()])
+
+
+## Holds (or lets go of) the grab button, like a player would.
+func _grab_button(down: bool) -> void:
+	var ev := InputEventAction.new()
+	ev.action = &"grab"
+	ev.pressed = down
+	Input.parse_input_event(ev)
 
 
 func _nearest_metal(max_dist: float) -> Vector2i:
@@ -538,6 +610,38 @@ func _run_deckhand() -> void:
 
 
 ## --perks: sets off the sea chart's tricks (combine with --skills=all and --buy=...).
+## --crane-reach: sends the first deck crane to a near, a middle and the
+## farthest spot it can reach, and photographs the arm from the side each time
+## (the telescope must stay in one piece).
+func _run_crane_reach() -> void:
+	var w: World = _world
+	if w.cranes.is_empty():
+		print("[DevCapture] crane-reach: no crane (buy a Trawler and claw_crane)")
+		return
+	var crane: DeckCrane = w.cranes[0]
+	var boat := w.get_node(^"Boat") as Boat
+	var cam: Camera3D = _closeup_camera()
+	var side: float = 1.0 if crane.position.x >= 0.0 else -1.0
+	var reaches: Array[float] = [1.6, 3.3, 4.9]
+	for i: int in reaches.size():
+		var out: float = reaches[i] * crane.scale.y
+		var where: Vector3 = boat.global_transform * (crane.position + Vector3(side * out, 0.0, -0.4))
+		where.y = 0.0
+		crane.grab_at(where)
+		# Fully swung out and lowering: the arm is at its longest.
+		await _seconds(crane.tool.strike_time * 0.6)
+		var mid: Vector3 = boat.global_transform * (crane.position + Vector3(side * out * 0.5, 1.8, 0.0))
+		cam.global_position = boat.global_transform * (crane.position + Vector3(side * out * 0.5, 3.0, 6.5))
+		cam.look_at(mid, Vector3.UP)
+		await _frames(2)
+		_save("crane_%d.png" % i)
+		while crane.is_busy():
+			await get_tree().process_frame
+		await _seconds(0.8)
+	print("[DevCapture] crane-reach: 3 reaches photographed")
+	cam.queue_free()
+
+
 func _run_perks() -> void:
 	var w: World = _world
 	var boat := w.get_node(^"Boat") as Boat

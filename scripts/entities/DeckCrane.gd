@@ -26,7 +26,8 @@ const RECOVER_SHARES: Array[float] = [0.12, 0.3, 0.38, 0.2]
 ## The jib tilts this much when the job is far away (degrees), and at most this much.
 const LUFF_MIN_DEG: float = 8.0
 const LUFF_MAX_DEG: float = 68.0
-## How far the inner jib can slide out (m).
+## How far the telescope can slide out in all (m): the sum of
+## ToolModels.CRANE_STAGE_TRAVEL (a test checks they match).
 const MAX_EXTEND: float = 3.4
 ## Shortest cable (claw tucked up under the jib) and how far above the hopper it opens (m).
 const CABLE_MIN: float = 0.25
@@ -70,7 +71,8 @@ var _load_combo: float = 1.0
 
 var _turret: Node3D
 var _luff_node: Node3D
-var _inner: Node3D
+## The telescope sections, biggest first.
+var _stages: Array[Node3D] = []
 var _cable_mi: MeshInstance3D
 var _hub: Node3D
 var _fingers: Array[Node3D] = []
@@ -207,6 +209,9 @@ func _drop_load() -> void:
 	var from: Vector3 = _claw_world() + Vector3.DOWN * 0.2
 	for i: int in _load.size():
 		var p: Vector4 = _load[i]
+		if i >= feel.crane_shown_pieces:
+			juice.recycler.accept(int(p.x), _load_combo)
+			continue
 		juice.launch_to_hopper(int(p.x), p.y, p.z, p.w, from, feel.crane_drop_stagger * float(i),
 				feel.deposit_flight_time * 0.7, 0.05, _load_combo)
 	_load.clear()
@@ -259,7 +264,11 @@ func _claw_world() -> Vector3:
 func _place() -> void:
 	_turret.rotation = Vector3(0.0, _yaw, 0.0)
 	_luff_node.rotation = Vector3(_luff, 0.0, 0.0)
-	_inner.position = Vector3(0.0, 0.0, -JIB_ROOT - _extend)
+	# Every section slides its share of the reach out of the one before it.
+	var slid: float = 0.0
+	for k: int in _stages.size():
+		slid += _extend * ToolModels.CRANE_STAGE_TRAVEL[k] / MAX_EXTEND
+		_stages[k].position = Vector3(0.0, 0.0, -JIB_ROOT - slid)
 	var tip: Vector3 = _tip()
 	_cable_mi.position = tip
 	_cable_mi.scale = Vector3(1.0, _cable, 1.0)
@@ -295,10 +304,13 @@ func _build() -> void:
 	var outer: MeshInstance3D = _mesh("OuterJib", ToolModels.crane_jib(), mat)
 	outer.position = Vector3(0.0, -JIB_RISE, 0.0)
 	_luff_node.add_child(outer)
-	_inner = Node3D.new()
-	_inner.name = "InnerJib"
-	_luff_node.add_child(_inner)
-	_inner.add_child(_mesh("Model", ToolModels.crane_jib_inner(), mat))
+	for k: int in ToolModels.CRANE_STAGE_TRAVEL.size():
+		var stage := Node3D.new()
+		stage.name = "JibSection%d" % k
+		_luff_node.add_child(stage)
+		# Small parts: no shadow (see the cable below).
+		stage.add_child(_mesh("Model", ToolModels.crane_jib_stage(k), mat, k == 0))
+		_stages.append(stage)
 	# The thin, small parts cast no shadow: barely visible, and with up to
 	# four cranes on a ship every shadow pass is many extra draws.
 	_cable_mi = _mesh("Cable", ToolModels.cable(), mat, false)

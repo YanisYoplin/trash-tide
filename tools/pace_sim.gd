@@ -46,6 +46,8 @@ const PARK_HEADINGS: int = 8
 ## A sail is worth it when it brings at least this many pieces into reach (more if the hold is big).
 const MIN_SAIL_PIECES: int = 4
 const MAX_SAIL_PIECES: int = 30
+## One vacuum use = holding the button this long on the best direction (s).
+const VACUUM_BURST: float = 1.0
 ## Ploughing with the booms: seconds per step, headings tried, and the fewest
 ## pieces ahead that make it worth it.
 const PLOUGH_SECONDS: float = 1.0
@@ -104,6 +106,8 @@ var heading: float = 0.0
 var start := Vector2.ZERO
 var sailed: float = 0.0
 var pieces: int = 0
+## Pieces each hotbar tool took (tool id -> pieces), for the report.
+var tool_pieces: Dictionary[StringName, int] = {}
 var trips: int = 0
 var sails: int = 0
 var big_shots: int = 0
@@ -197,6 +201,9 @@ func _play(limit: float) -> void:
 		if _collect(true): # the Whirlpool / Laser, whenever they're recharged
 			continue
 		if _sail_big(): # a big tool with nothing worth it in reach: go where it's full
+			continue
+		# A strong vacuum out-sucks the booms: then hose down what's in reach first.
+		if _vacuum_beats_booms() and _collect(false):
 			continue
 		if _plough():
 			continue
@@ -350,6 +357,13 @@ func _use(tool: CleanupTool, room: int) -> int:
 		walks = _out.is_empty()
 	if _out.is_empty():
 		_gather_with(tool, seg, radius, room, mask)
+	if _out.is_empty() and def.area == ToolDef.Area.CONE:
+		# The vacuum points from where you stand: walk to the rail nearest the
+		# closest trash, then aim again.
+		var near: Array[Vector2i] = []
+		if field.gather_capsule(seg, radius + tool.area_radius(), 1, mask, near) > 0:
+			_walk_to(_deck_spot_near(field.slot_position(near[0].x, near[0].y)))
+			_gather_with(tool, seg, radius, room, mask)
 	if _out.is_empty():
 		return 0
 	if walks:
@@ -359,8 +373,23 @@ func _use(tool: CleanupTool, room: int) -> int:
 		tool_in_hand = def.id
 		switch_time = 0.3
 	var weight_each: float = def.combo_weight
-	var m: float = combo.add(weight_each * float(_out.size()))
 	var taken: int = 0
+	# The vacuum and magnet fling their catch straight into the Recycler as one
+	# haul (Phase 6.5), like PlayerControl._suck / _haul_pending.
+	if def.kind == &"vacuum" or def.kind == &"magnet":
+		var types := PackedInt32Array()
+		for p: Vector2i in _out:
+			var ty: int = field.remove_piece(p.x, p.y)
+			if ty >= 0:
+				types.append(ty)
+		taken = types.size()
+		_haul(types, weight_each)
+		tool_pieces[def.id] = tool_pieces.get(def.id, 0) + taken
+		var busy_time: float = float(taken) / maxf(tool.suction_rate(), 0.01) if def.kind == &"vacuum" \
+				else maxf(tool.cooldown(), (def.strike_time + def.recover_time) * _stat(Progress.COOLDOWN_MULT, 1.0))
+		_advance(pace_def.aim_time + switch_time + busy_time)
+		return taken
+	var m: float = combo.add(weight_each * float(_out.size()))
 	for p: Vector2i in _out:
 		var ty: int = field.remove_piece(p.x, p.y)
 		if ty < 0:
@@ -372,9 +401,10 @@ func _use(tool: CleanupTool, room: int) -> int:
 			hold.append(v)
 		taken += 1
 	pieces += taken
+	tool_pieces[def.id] = tool_pieces.get(def.id, 0) + taken
 	var time: float = pace_def.aim_time + switch_time
 	if def.area == ToolDef.Area.CONE:
-		time += tool.cooldown() * float(taken)
+		time += float(taken) / maxf(tool.suction_rate(), 0.01)
 	else:
 		var anim: float = (def.strike_time + def.recover_time) * _stat(Progress.COOLDOWN_MULT, 1.0)
 		var busy: float = maxf(tool.cooldown(), anim)
@@ -396,7 +426,7 @@ func _gather_with(tool: CleanupTool, seg: Vector4, radius: float, room: int, mas
 		ToolDef.Area.CIRCLE:
 			_best_circle(tool, seg, radius, mini(room, tool.max_pieces()), mask)
 		ToolDef.Area.CONE:
-			_best_cone(tool, mini(room, 24), mask)
+			_best_cone(tool, maxi(int(tool.suction_rate() * VACUUM_BURST), 1), mask)
 
 
 ## The densest circle the tool can land in (the bot aims well).
@@ -420,10 +450,9 @@ func _best_circle(tool: CleanupTool, seg: Vector4, radius: float, limit: int, ma
 		field.gather_capsule(Vector4(best_spot.x, best_spot.y, best_spot.x, best_spot.y), r, limit, mask, _out)
 
 
-## The best direction to point the vacuum.
+## The best direction to point the vacuum from where you stand.
 func _best_cone(tool: CleanupTool, limit: int, mask: int) -> void:
-	var stand: Vector3 = progress.boat.stand_position
-	var apex: Vector2 = HullShape.to_world(Vector2(stand.x, stand.z), pos.x, pos.y, heading)
+	var apex: Vector2 = HullShape.to_world(on_deck, pos.x, pos.y, heading)
 	var best: int = 0
 	var best_dir := Vector2.ZERO
 	var probe: Array[Vector2i] = []
@@ -608,6 +637,19 @@ func _haul(types: PackedInt32Array, weight_each: float) -> void:
 
 ## Sweeper Booms: sail into the trash for a second while the booms clear a V
 ## ahead of the bow. False when there are no booms or no trash ahead.
+## True when the Vacuum Hose (if on the hotbar) pulls more pieces a second
+## than the Sweeper Booms would.
+func _vacuum_beats_booms() -> bool:
+	var vac: ToolDef = progress.tool_of_kind(&"vacuum")
+	if vac == null or not progress.slots.has(vac):
+		return false
+	var booms: ToolDef = progress.tool_of_kind(&"booms")
+	var boom_rate: float = 0.0
+	if booms != null and progress.boat.has_boom_mounts:
+		boom_rate = late.boom_rate * CleanupTool.create(booms, progress).size_multiplier()
+	return CleanupTool.create(vac, progress).suction_rate() > boom_rate
+
+
 func _plough() -> bool:
 	var def: ToolDef = progress.tool_of_kind(&"booms")
 	var boat: BoatDef = progress.boat
@@ -1009,6 +1051,10 @@ func _report(as_json: bool, ms: int) -> void:
 	print("  walking: %.0f m in %.0f s (%.1f%% of the game); %d sails pushed through trash" % [walked, walk_seconds,
 			walk_seconds / maxf(t, 1.0) * 100.0, ploughed_sails])
 	print("  depth charges: %d blasts took %d pieces" % [charge_booms, charge_pieces])
+	var by_tool: PackedStringArray = []
+	for id: StringName in tool_pieces:
+		by_tool.append("%s %d" % [id, tool_pieces[id]])
+	print("  hotbar tools took: " + ", ".join(by_tool))
 	print("  coins: earned %s, %s of it on levelled stats" % [Economy.format_big(_coins_earned),
 			Economy.format_big(_stat_spent)])
 

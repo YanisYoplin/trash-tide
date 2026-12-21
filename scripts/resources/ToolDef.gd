@@ -31,7 +31,8 @@ enum Area { SINGLE, CIRCLE, CONE }
 @export var reach: float = 1.5
 ## Most pieces one use can take.
 @export var pieces_per_action: int = 1
-## Seconds between uses (for the vacuum: seconds between pieces it sucks up).
+## Seconds between uses (for the vacuum: 1 / the pieces it sucks up per second
+## before upgrades; see CleanupTool.suction_rate).
 @export var cooldown: float = 0.28
 ## Hold the mouse button to keep using it (the vacuum hose).
 @export var hold_to_use: bool = false

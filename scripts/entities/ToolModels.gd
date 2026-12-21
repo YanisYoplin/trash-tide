@@ -53,8 +53,15 @@ const NOZZLE_MOUTH_RADIUS: float = 0.085
 const REMOTE_BUTTON := Vector3(0.0, 0.035, -0.09)
 ## Deck crane: mast height, jib lengths, claw finger length.
 const CRANE_MAST_HEIGHT: float = 1.55
-const CRANE_JIB_OUTER: float = 1.1
+## The fixed outer jib (a box beam) and, when the arm is pulled all the way in,
+## how far the pulley at its tip sits from the jib root.
+const CRANE_JIB_OUTER: float = 1.4
 const CRANE_JIB_INNER: float = 1.5
+## The telescope: nested sections, each sliding out of the one before it by up
+## to this much (m). Every section keeps CRANE_STAGE_LENGTH - travel (at least
+## a hand-width) tucked inside its parent, so the arm never comes apart.
+const CRANE_STAGE_TRAVEL: Array[float] = [1.1, 1.15, 1.15]
+const CRANE_STAGE_LENGTH: float = 1.42
 const CRANE_FINGER: float = 0.34
 
 
@@ -256,22 +263,34 @@ static func crane_jib() -> ArrayMesh:
 	# Outer jib: a hollow-looking box beam with diagonal bracing.
 	var y: float = 0.22
 	kit.box(Vector3(0.0, y, -CRANE_JIB_OUTER * 0.5 - 0.1), Vector3(0.16, 0.14, CRANE_JIB_OUTER), CRANE_ORANGE)
-	for k: int in 4:
+	# A dark collar round the mouth the first section slides out of.
+	kit.box(Vector3(0.0, y, -CRANE_JIB_OUTER - 0.07), Vector3(0.19, 0.17, 0.07), CRANE_STRIPE)
+	for k: int in 5:
 		var z: float = -0.25 - float(k) * 0.24
 		kit.bar(Vector3(0.085, y - 0.06, z), Vector3(0.085, y + 0.06, z - 0.18), 0.02, CRANE_STRIPE)
 		kit.bar(Vector3(-0.085, y - 0.06, z), Vector3(-0.085, y + 0.06, z - 0.18), 0.02, CRANE_STRIPE)
 	return kit.commit()
 
 
-## The inner jib section that slides out of the outer one (telescopic).
+## One section of the telescopic jib (0 = the biggest, sliding out of the
+## outer jib; the last one carries the pulley). Each is a little thinner than
+## the one it slides out of, with a dark collar round its front end.
 ## Origin = its back end; it points ahead (-Z).
-static func crane_jib_inner() -> ArrayMesh:
+static func crane_jib_stage(stage: int) -> ArrayMesh:
 	var kit := MeshKit.new()
-	kit.box(Vector3(0.0, 0.0, -CRANE_JIB_INNER * 0.5), Vector3(0.11, 0.09, CRANE_JIB_INNER), BRASS)
-	# The pulley head at the tip.
-	kit.shininess = 0.7
-	kit.frustum(Vector3(-0.05, -0.02, -CRANE_JIB_INNER), Vector3.RIGHT, 0.1, 0.06, 0.06, 10, STEEL)
-	kit.shininess = 0.0
+	var last: bool = stage >= CRANE_STAGE_TRAVEL.size() - 1
+	var length: float = CRANE_JIB_INNER if last else CRANE_STAGE_LENGTH
+	var w: float = 0.13 - 0.022 * float(stage)
+	var h: float = 0.115 - 0.019 * float(stage)
+	var colors: Array[Color] = [CRANE_ORANGE, STEEL, BRASS]
+	kit.box(Vector3(0.0, 0.0, -length * 0.5), Vector3(w, h, length), colors[mini(stage, colors.size() - 1)])
+	if last:
+		# The pulley head at the tip.
+		kit.shininess = 0.7
+		kit.frustum(Vector3(-0.05, -0.02, -length), Vector3.RIGHT, 0.1, 0.06, 0.06, 10, STEEL)
+		kit.shininess = 0.0
+	else:
+		kit.box(Vector3(0.0, 0.0, -length + 0.035), Vector3(w + 0.025, h + 0.025, 0.07), CRANE_STRIPE)
 	return kit.commit()
 
 

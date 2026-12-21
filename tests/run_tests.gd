@@ -1080,7 +1080,18 @@ func _test_tools() -> void:
 	for t: Vector2i in out:
 		var d: Vector2 = field.slot_position(t.x, t.y) - apex
 		in_cone = in_cone and d.length() <= vac.area_radius() + 1e-3 and absf(d.angle_to(Vector2.RIGHT)) <= half + 1e-3
-	_check(n > 0 and in_cone, "the vacuum sucks from its cone, one piece per puff (%d)" % n)
+	_check(n > 0 and in_cone, "the vacuum sucks from its cone (%d pieces)" % n)
+	# Phase 6.5: the vacuum and magnet skip the hold, and Vacuum Power makes the
+	# hose pull much harder (rate grows with the size squared).
+	_check(defs[&"vacuum"].auto_deposit and defs[&"magnet"].auto_deposit,
+			"the vacuum and magnet send their catch straight to the Recycler (a full hold never stops them)")
+	var rate0: float = vac.suction_rate()
+	var power: UpgradeDef = shop.find(&"vacuum_power")
+	var p_max := Progress.new(shop)
+	p_max.apply(power, power.max_level)
+	var rate_max: float = CleanupTool.create(defs[&"vacuum"], p_max).suction_rate()
+	_check(rate0 >= 20.0 and rate_max >= rate0 * 7.0,
+			"the hose pulls %.0f pieces/s, %.0f at Vacuum Power %d" % [rate0, rate_max, power.max_level])
 	# Upgrades change the numbers.
 	var stick := CleanupTool.create(defs[&"stick"], p)
 	var reach0: float = stick.reach()
@@ -1983,6 +1994,19 @@ func _test_win_dance() -> void:
 
 func _test_charges_and_cranes() -> void:
 	print("\n[depth charges and cranes]")
+	# The crane's telescope: its sections add up to the full reach, and at full
+	# stretch each one still has a hand-width tucked inside the one before it.
+	var crane_consts: Dictionary = (load("res://scripts/entities/DeckCrane.gd") as GDScript).get_script_constant_map()
+	var travel: Array[float] = ToolModels.CRANE_STAGE_TRAVEL
+	var reach: float = 0.0
+	var tucked: float = ToolModels.CRANE_JIB_OUTER - travel[0]
+	for k: int in travel.size():
+		reach += travel[k]
+		if k > 0:
+			tucked = minf(tucked, ToolModels.CRANE_STAGE_LENGTH - travel[k])
+	_check(is_equal_approx(reach, float(crane_consts["MAX_EXTEND"])) and tucked >= 0.25,
+			"the crane's arm reaches %.1f m out in %d sections and never comes apart (%.2f m always tucked in)"
+			% [reach, travel.size(), tucked])
 	var shop := load("res://data/shop.tres") as ShopDef
 	var late := load("res://data/late_game.tres") as LateGameDef
 	var b := load("res://data/balance.tres") as BalanceDef

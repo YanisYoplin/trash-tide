@@ -44,6 +44,11 @@ The full design spec is `docs/GAME_SPEC.md`. Follow it exactly.
   tally, popup cap, one announcement at a time, hints retire, popups All/Big only/Off);
   whirlpool really sucks trash in; no water through decks; drones search ~45 m (+ Drone
   Range) and all take off; at 100% every animal dances in sync around the boat.
+- **Phase 6.5 revisions (approved 2026-12-21).** The user's notes after Phase 6: remodel
+  the dolphins, orcas and whale (real tails, clean markings); mid-to-late tools much
+  stronger so lots of trash comes in at once (the vacuum most of all); the crane arm must
+  not come apart; calmer late-game text, Recycler coins must not fly across the screen.
+  Blender isn't installed: the animals stay procedural (`CreatureModels`).
 
 ## Commands (run from the project folder)
 Godot: `C:\Users\Wmcag\Godot\Godot_v4.8-stable_win64_console.exe` (call it `godot` below).
@@ -68,6 +73,8 @@ Godot: `C:\Users\Wmcag\Godot\Godot_v4.8-stable_win64_console.exe` (call it `godo
 | Phase 5.5 captures | `--walk` (tiller, walk, rail reach, overboard, stairs on ships, Cruise Control, Trash Seeker; `walk_*.png`; don't also `--buy=autopilot`, it grants the levels itself), `--plough` (full sail into the trash, `plough_*.png`), `--bench-plough` (benchmark while shoving), `--charges` (watch the racks; buy `depth_charges` + a Trawler or bigger), `--win-dance` (the 100% show, `dance_*.png`), `--rough=0.35` (rough seas, for deck-water checks) |
 | Phase 6 captures | `--fx` (effects kit: puffs, booms, flashes, streaks, then a big clear rolling to blue; `fx_*.png`), `--time=X` (hold the time of day: 0 = sunrise, 0.31 noon, ~0.6 sunset, 0.8 night, 0.97 dawn), `--splash` (photographs the boot splash, prints the shader warm-up time; `splash_*.png`), `--list-draws` (prints every visible 3D object, for hunting extra draw calls). F3 has Time: sunset / Night / Dawn / Day buttons |
 | Scripted tool use | `godot --path . -- --capture=<dir> --buy=... --tools` (uses every owned tool for real in first person, then lets the conveyor work; saves `tool_NN_*.png`, prints what each tool took) |
+| Phase 6.5 captures | `--busy` (full late kit from the deck: booms, drones, charges, cranes, vacuum; `busy_*.png` every 2 s, prints pieces/s and coins/s), `--crane-reach` (a deck crane near / middle / full reach, `crane_*.png`; buy a Trawler + `claw_crane`) |
+| Animal close-ups | `godot --path . --script res://tools/creature_studio.gd -- --out=<dir> [--only=dolphin,orca,whale]` (each animal alone, side/front/back/top/below/leap views, prints vertex counts; needs a window) |
 | Pace simulation | `godot --headless --path . --script res://tools/pace_sim.gd` (a bot plays the whole game to 100% and prints when it reached each spec section 12 target, plus how the late-game tools did; `-- --verbose --minutes=N`) |
 | Change a price | edit `base_cost` in `data/upgrades/<id>.tres` AND the matching line in `tools/make_default_data.gd`, then rerun the pace simulation |
 | Try a preset tweak | add `--tweak=FIELD:VALUE` (e.g. `msaa:0`, `trash_instance_budget:30000`) to a capture/bench run |
@@ -158,7 +165,15 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
 - **Tools**: `CleanupTool.create(def, progress)` picks by `ToolDef.kind`: Hands, GrabberStick,
   ScoopNet, ClawCrane, MagnetPulse, VacuumHose (`scripts/entities/tools/`). They give reach,
   cooldown and area (plus upgrades) and pick `targets()` with `TrashField.gather_capsule`
-  (`metal_mask()` for the magnet, a cone for the vacuum). `ToolHands` (camera child, meshes
+  (`metal_mask()` for the magnet, a cone for the vacuum). Phase 6.5: the **vacuum and magnet
+  are `auto_deposit`**: their catch skips the hold and is paid as one `BigTools.haul` (no
+  per-piece Lucky Duck / Whirlpool count). The vacuum is a firehose: `_suck` takes
+  `CleanupTool.suction_rate()` pieces/s (size upgrade squared x pieces mult / cooldown; a
+  `VacuumHose.max_pieces()` gulp = 0.25 s of it, at most `feel.vacuum_max_per_frame`) and
+  shows only `vacuum_shown_per_second` of them (`Juice.launch_suck`); the magnet shows
+  `magnet_shown_pieces`, a crane load `crane_shown_pieces` (the rest go in unseen).
+  The crane jib is a 3-stage telescope (`ToolModels.CRANE_STAGE_TRAVEL`, sums to
+  `DeckCrane.MAX_EXTEND`, always overlapping). `ToolHands` (camera child, meshes
   from `ToolModels`) animates held tools; bare hands still use `DeckhandHands`. The
   `DeckCrane` (one per `BoatDef.crane_mounts` spot in use, tier 3+) swings out, drops the claw, grabs a
   circle, swings over the hopper, then stows over the side. The `Conveyor` moves the oldest
@@ -189,7 +204,9 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
   (queue; slow-mo, banner, rays, `ConfettiBurst`, cheering hands/deckhand). Slow motion always
   goes through `TimeScale` (named requests, the slowest wins), never `Engine.time_scale`.
 - **Wildlife** (`data/wildlife.tres`): each animal kind is one MultiMesh (`CreatureModels`,
-  `creature.gdshader` bends tails and wings by vertex position). Swimmers stay in clean water
+  `creature.gdshader` bends tails and wings by vertex position). Dolphin, orca and whale are
+  lofted bodies (`_loft`: Catmull-Rom rings, markings cut exactly along a paint function by
+  `_paint_quad`) with lens-section fins/flukes (`_paddle`, `_flukes`). Swimmers stay in clean water
   (`_clean_area`). The water is opaque, so animals must ride high to be seen. 90% glow and 99%
   rainbow are the shader globals `biolum` and `rainbow` (fade in over 6 s).
 - **Deckhand** (`Deckhand` + `DeckhandModels`, `data/deckhand.tres`): posed in code, rubber-hose
@@ -264,10 +281,12 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
     `Wildlife.start_dance()` poses every MultiMesh animal on one beat (rings, conga, leaps,
     spy-hops, whale breach) while `CameraRig.show_orbit` circles; World starts it from the
     last milestone show and returns to first person after `dance_finished`.
-  - **Popup director** (`Juice`): Recycler coins roll into one tally; at most
+  - **Popup director** (`Juice`): Recycler coins pop out of the chute and fade there
+    (`pop_coins`; the HUD counter just counts up; Phase 6.5) and roll into one tally; at most
     `max_small_popups`; big announcements queue (`announce_overlap`) and a new one cuts the
     old one (`announce_cut`); `Settings.popups` All / Big only / Off. The HUD redraws
-    % cleaned whenever `field.removed` changes (any way trash leaves).
+    % cleaned whenever `field.removed` changes (any way trash leaves). HUD counters bump at
+    most every `counter_bump_gap`; the full JACKPOT! show at most every `jackpot_show_gap`.
   - **Drones**: scan cells near the boat (`_find_spot`), each claims its own target
     (`_claims_in`), all free drones launch with a short stagger; `drone_range` upgrade.
   - **Level caps**: `UpgradeDef.taper_from` / `taper`: full steps up to `taper_from`, then
@@ -275,7 +294,10 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
   - **Pacing bot**: walks (deck spots, Recycler, tiller unless Trash Seeker), ploughs thin
     trash on the way, fires depth charges, shares crane work. `PaceDef.stat_budget_share`:
     stats may take only that share of all coins earned (with 25 levels there's always a
-    cheap level). `goal_ids` accepts "id:N" (save for level N).
+    cheap level). `goal_ids` accepts "id:N" (save for level N). Phase 6.5: it vacuums from
+    where it stands (walks to the rail first) in 1 s bursts, prefers the hose over ploughing
+    once `suction_rate` beats the booms, hauls vacuum/magnet catches as bulk, and prints
+    what each hotbar tool took.
 - **Trash MultiMesh edits** (`TrashRenderer`): hiding a piece or lighting its outline edits
   our CPU copy (`_mm_bufs`) and `_flush_instances` re-uploads each changed MultiMesh once a
   frame. Never call `MultiMesh.set_instance_*` on a MultiMesh filled with `.buffer`: after
@@ -325,6 +347,8 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
   `POSITION` must write it on every path (write it unconditionally); dev autoplay must wait
   in real seconds, not frames (the game runs at 144+ fps); `Vector2/3` parameters are
   copies (no out-params); a parameter named `scale` shadows a CanvasLayer/Node3D property;
+  `CleanupTool.targets()` never returns more than `max_pieces()` (a continuous tool must
+  override it, or it is throttled to the frame rate);
   in a `s|...|` perl edit, `\|` is regex alternation, not a literal bar (use `s{}{}`);
   perl `s{}{}` needs balanced braces (for code with braces use an `index`/`substr` swap),
   and never pass `"$1..."` through a helper sub (it interpolates at call time and eats
@@ -354,6 +378,8 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
 - [x] Phase 5.5: Revisions (user-approved: walking, Autopilot, ploughing, depth charges,
       extra cranes, modern ships + tiers 7-8, level caps, calmer text, win dance)
 - [x] Phase 6: Full Art & Juice Pass
+- [x] Phase 6.5: Revisions (user-approved: remodelled sea animals, much stronger tools,
+      telescoping crane arm, coins pop at the Recycler, calmer late-game text)
 - [ ] Phase 7: Audio
 - [ ] Phase 8: Streamer Integration
 - [ ] Phase 9: Ship It

@@ -57,10 +57,14 @@ extends Resource
 @export var recycler_glow_boost: float = 2.5
 
 @export_group("Coins & popups")
-## Most coin icons spawned for one payout.
-@export var max_coins_per_payout: int = 6
-## Seconds for a coin to fly from the recycler to the coin counter.
-@export var coin_fly_time: float = 0.65
+## Most coin icons that pop out of the Recycler for one payout.
+@export var max_coins_per_payout: int = 3
+## Seconds a coin takes to pop out of the Recycler's chute and fade (they
+## don't fly across the screen: the coin counter just counts up).
+@export var coin_pop_time: float = 0.6
+## How high coins pop above the chute, and how far sideways (pixels).
+@export var coin_pop_height: float = 70.0
+@export var coin_pop_spread: float = 50.0
 @export var popup_time: float = 0.9
 ## How far number popups rise (pixels at 1080p).
 @export var popup_rise: float = 70.0
@@ -89,14 +93,21 @@ extends Resource
 @export var plough_hop_reserve: int = 8
 ## Counter "bump" size when it changes.
 @export var counter_bump_scale: float = 1.16
+## Seconds between two bumps of the same counter (a busy Recycler would
+## otherwise keep it wobbling all the time).
+@export var counter_bump_gap: float = 0.35
 
 @export_group("Jackpot")
 ## Hit-stop: the game slows to this speed for a split second on a jackpot.
 @export var jackpot_time_scale: float = 0.12
 ## Real seconds the hit-stop lasts.
 @export var jackpot_hitstop: float = 0.14
-## Coin icons thrown for a jackpot.
-@export var jackpot_coins: int = 14
+## The full JACKPOT! show (big popup, hit-stop, speed lines) plays at most once
+## in this many seconds; ducks found sooner (big hauls in the late game) just
+## flash gold. Every duck still pays its Eco Points.
+@export var jackpot_show_gap: float = 20.0
+## Coin icons that pop out for a jackpot (a bigger, higher fountain).
+@export var jackpot_coins: int = 10
 
 @export_group("Tools (Phase 3)")
 ## Seconds between pieces leaving the net (they hop out one after another).
@@ -111,8 +122,18 @@ extends Resource
 @export var magnet_flight_stretch: float = 1.6
 ## Seconds a piece takes to get sucked into the vacuum nozzle.
 @export var vacuum_flight_time: float = 0.3
+## The vacuum can pull hundreds of pieces a second: at most this many a second
+## are shown flying into the nozzle (the rest just vanish into the suction).
+@export var vacuum_shown_per_second: float = 45.0
+## Most pieces the vacuum takes in one frame (keeps big upgrades smooth).
+@export_range(1, 120) var vacuum_max_per_frame: int = 40
+## Most pieces of one magnet pulse shown swirling into the Recycler.
+@export_range(1, 96) var magnet_shown_pieces: int = 28
 ## Crane: seconds between pieces dropping from the claw into the hopper.
 @export var crane_drop_stagger: float = 0.04
+## Crane: most pieces of one load shown tumbling into the hopper (a big claw
+## carries hundreds; the rest drop in unseen, paid the same).
+@export_range(1, 96) var crane_shown_pieces: int = 24
 ## Conveyor: seconds a piece takes to ride the belt into the hopper.
 @export var belt_ride_time: float = 0.6
 

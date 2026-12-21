@@ -70,6 +70,14 @@ func area_radius() -> float:
 	return def.area_radius * size_multiplier() * skill
 
 
+## The vacuum: pieces it pulls up the hose per second. Like an area, a
+## longer, wider cone holds more, so the rate grows with the size upgrade
+## squared; Quick Hands (a shorter cooldown) speeds it up too.
+func suction_rate() -> float:
+	var m: float = size_multiplier()
+	return m * m * _stat(Progress.PIECES_MULT, 1.0) / maxf(cooldown(), 0.001)
+
+
 ## Most pieces one use can take. A bigger area holds more: it grows with the
 ## area (radius squared).
 func max_pieces() -> int:

@@ -48,7 +48,7 @@ extends Resource
 
 @export_group("Sweeper Booms")
 ## Pieces per second the booms can funnel in at full speed.
-@export var boom_rate: float = 100.0
+@export var boom_rate: float = 140.0
 ## The booms only sweep while you sail at least this fast (m/s) or hold W.
 @export var boom_min_speed: float = 0.35
 ## Angle of each arm away from straight ahead (degrees).
