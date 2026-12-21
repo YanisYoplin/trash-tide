@@ -109,6 +109,11 @@ func set_sucking(on: bool) -> void:
 	_sucking = on and kind == &"vacuum" and _mode == Mode.IDLE
 
 
+## True while the vacuum hose is pulling (its sound loops).
+func is_sucking() -> bool:
+	return _sucking
+
+
 ## True when the tool is ready for another use.
 func can_strike() -> bool:
 	return _mode == Mode.IDLE or (_mode == Mode.RECOVER and _t > _dur * 0.5)

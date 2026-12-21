@@ -55,6 +55,7 @@ func _run() -> void:
 	_test_charges_and_cranes()
 	_test_win_dance()
 	_test_day_cycle()
+	_test_audio()
 	print("\n%d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -2297,3 +2298,210 @@ func _test_day_cycle() -> void:
 
 func _color_jump(a: Color, b: Color) -> float:
 	return maxf(maxf(absf(a.r - b.r), absf(a.g - b.g)), absf(a.b - b.b))
+
+
+# =============================================================================
+# Phase 7: audio
+# =============================================================================
+
+func _test_audio() -> void:
+	print("\n[Audio: synth, sound bank, shanty, band, sea]")
+	var bank := load("res://data/audio/sound_bank.tres") as SoundBankDef
+	_check(bank != null and bank.sounds.size() >= 80, "the sound bank has %d sounds" % (bank.sounds.size() if bank else 0))
+	var ids: Dictionary[StringName, bool] = {}
+	var dupes: int = 0
+	for s: SoundDef in bank.sounds:
+		if ids.has(s.id):
+			dupes += 1
+		ids[s.id] = true
+	_check(dupes == 0, "every sound has its own name")
+	# Every sound the code asks for by name exists (catches typos).
+	var asked: Dictionary[StringName, String] = {}
+	var re := RegEx.new()
+	re.compile("(?:play|play_at|make_loop)\\(&\"([a-z_0-9]+)\"|: &\"([a-z_0-9]+)\",?\\s*$")
+	for path: String in _gd_files("res://scripts"):
+		var text: String = FileAccess.get_file_as_string(path)
+		for m: RegExMatch in re.search_all(text):
+			if m.get_string(1) != "":
+				asked[StringName(m.get_string(1))] = path.get_file()
+	for path: String in ["res://scripts/audio/SoundDirector.gd"]:
+		var text: String = FileAccess.get_file_as_string(path)
+		var re2 := RegEx.new()
+		re2.compile("&\"[a-z_]+\": &\"([a-z_0-9]+)\"")
+		for m: RegExMatch in re2.search_all(text):
+			asked[StringName(m.get_string(1))] = path.get_file()
+	var missing: PackedStringArray = []
+	for id: StringName in asked:
+		if not ids.has(id):
+			missing.append("%s (%s)" % [id, asked[id]])
+	_check(asked.size() >= 60 and missing.is_empty(), "all %d sounds the game plays exist%s" % [
+			asked.size(), "" if missing.is_empty() else ": missing " + ", ".join(missing)])
+	for need: StringName in [&"plip", &"clunk", &"crunch", &"coin", &"ka_ching", &"bump", &"splash_small", &"gull",
+			&"whale_song", &"meteor_whoosh", &"meteor_boom", &"tornado", &"fanfare", &"win_jingle"]:
+		_check(ids.has(need), "spec 16 sound '%s' is in the bank" % need)
+	# The synth: same recipe + seed = the same sound; never NaN; peak as asked.
+	var plip: SoundDef = bank.find(&"plip")
+	var a: PackedFloat32Array = Synth.render(plip, bank.mix_rate, bank.peak, 3)
+	var b: PackedFloat32Array = Synth.render(plip, bank.mix_rate, bank.peak, 3)
+	_check(a == b, "the synth is repeatable (same seed, same samples)")
+	var bad: int = 0
+	var worst: float = 0.0
+	var t0: int = Time.get_ticks_usec()
+	for s: SoundDef in bank.sounds:
+		var pcm: PackedFloat32Array = Synth.render(s, bank.mix_rate, bank.peak, 1)
+		var top: float = 0.0
+		for v: float in pcm:
+			if is_nan(v) or is_inf(v):
+				bad += 1
+				break
+			top = maxf(top, absf(v))
+		worst = maxf(worst, absf(top - bank.peak))
+		if s.loop:
+			# A loop must flow from its end straight back to its start.
+			var jump: float = absf(pcm[pcm.size() - 1] - pcm[0])
+			_check(jump < 0.25, "loop '%s' has no click at its seam (jump %.3f)" % [s.id, jump])
+	_check(bad == 0, "no sound has broken (NaN) samples")
+	_check(worst < 0.001, "every sound peaks right at the bank level (off by %.4f)" % worst)
+	print("        (all %d sounds made on one thread in %.0f ms)" % [bank.sounds.size(), float(Time.get_ticks_usec() - t0) / 1000.0])
+	# Pitch: a 440 Hz sine crosses zero 880 times a second.
+	var tone := SoundDef.new()
+	var layer := SoundLayer.new()
+	layer.frequency = 440.0
+	layer.attack = 0.0
+	layer.hold = 1.0
+	layer.decay = 0.0
+	layer.release = 0.0001
+	tone.layers = [layer]
+	var pcm440: PackedFloat32Array = Synth.render(tone, 32000, 0.9, 1)
+	var crossings: int = 0
+	for i: int in range(1, mini(pcm440.size(), 32000)):
+		if (pcm440[i - 1] < 0.0) != (pcm440[i] < 0.0):
+			crossings += 1
+	_check(absi(crossings - 880) <= 2, "the synth plays in tune (440 Hz: %d zero crossings a second)" % crossings)
+	# Packed for Godot: 16-bit, right length, loops marked.
+	var wav: AudioStreamWAV = Synth.to_stream(pcm440, 32000, true)
+	_check(wav.data.size() == pcm440.size() * 2 and wav.loop_mode == AudioStreamWAV.LOOP_FORWARD,
+			"sounds pack into 16-bit looping streams")
+	_test_shanty()
+	_test_band_and_sea()
+
+
+func _gd_files(dir: String) -> PackedStringArray:
+	var out: PackedStringArray = []
+	var d := DirAccess.open(dir)
+	if d == null:
+		return out
+	for f: String in d.get_files():
+		if f.ends_with(".gd"):
+			out.append(dir + "/" + f)
+	for sub: String in d.get_directories():
+		out.append_array(_gd_files(dir + "/" + sub))
+	return out
+
+
+func _test_shanty() -> void:
+	var music := load("res://data/audio/music.tres") as MusicDef
+	_check(music != null and music.pluck != null and music.stomp != null, "music.tres has its instruments")
+	_check(music.join_percent == PackedFloat32Array([25.0, 50.0, 75.0]),
+			"the band gains a player at 25 / 50 / 75%% (spec 16)")
+	var major: Array[int] = [0, 2, 4, 5, 7, 9, 11]
+	for steps: int in [6, 8]:
+		for home: bool in [true, false]:
+			for seed_value: int in [1, 7, 99, 12345]:
+				var sec: ShantyComposer.Section = ShantyComposer.compose(seed_value, steps, home, music.key_root,
+						music.melody_low, music.melody_high, music.fiddle_low, music.fiddle_high)
+				var in_key: bool = true
+				var in_range: bool = true
+				var next_start: int = 0
+				var gapless: bool = true
+				for k: int in sec.note_count():
+					var m: int = sec.melody[k * 3 + 2]
+					in_key = in_key and major.has(posmod(m - music.key_root, 12))
+					in_range = in_range and m >= music.melody_low and m <= music.melody_high
+					gapless = gapless and sec.melody[k * 3] == next_start
+					next_start += sec.melody[k * 3 + 1]
+				for k: int in floori(sec.fiddle.size() / 3.0):
+					var m: int = sec.fiddle[k * 3 + 2]
+					in_key = in_key and major.has(posmod(m - music.key_root, 12))
+					in_range = in_range and m >= music.fiddle_low and m <= music.fiddle_high
+				var last: int = sec.melody[sec.melody.size() - 1]
+				var ends_on: int = posmod(last - music.key_root, 12)
+				var label: String = "%s %s seed %d" % ["6/8" if steps == 6 else "4/4", "A" if home else "B", seed_value]
+				_check(in_key and in_range, "%s: every note is in the key and in range" % label)
+				_check(gapless and next_start == steps * ShantyComposer.BARS, "%s: the melody fills all 8 bars exactly" % label)
+				_check(ends_on == (0 if home else 7), "%s: it ends %s" % [label, "home" if home else "on V (leading back in)"])
+	var s1: ShantyComposer.Section = ShantyComposer.compose(5, 6, true, 55, 64, 86, 74, 93)
+	var s2: ShantyComposer.Section = ShantyComposer.compose(5, 6, true, 55, 64, 86, 74, 93)
+	var s3: ShantyComposer.Section = ShantyComposer.compose(6, 6, true, 55, 64, 86, 74, 93)
+	_check(s1.melody == s2.melody, "the same seed writes the same tune")
+	_check(s1.melody != s3.melody, "a new seed writes a new tune")
+
+
+func _test_band_and_sea() -> void:
+	var music := load("res://data/audio/music.tres") as MusicDef
+	var audio := load("res://data/audio/audio.tres") as AudioDef
+	var band := MusicEngine.new(music, 32000)
+	band.prepare()
+	var buf := PackedVector2Array()
+	buf.resize(512)
+	var quiet: float = _band_rms(band, buf, 3.0)
+	band.set_mix(PackedFloat32Array([1.0, 1.0, 1.0, 1.0, 1.0]), 1.0)
+	_band_rms(band, buf, music.join_fade + 0.5)
+	var full: float = _band_rms(band, buf, 3.0)
+	_check(quiet > 0.01, "the squeezebox and bass play from the start (rms %.3f)" % quiet)
+	_check(full > quiet * 1.3, "the whole band is louder (rms %.3f vs %.3f)" % [full, quiet])
+	_check(_band_peak < 1.0001 and not _band_nan, "the band never clips or breaks (peak %.3f)" % _band_peak)
+	# Tempo: 6/8 at tempo_bpm = 2 beats a bar.
+	var dancer := MusicEngine.new(music, 32000)
+	dancer.prepare()
+	_band_rms(dancer, buf, 0.05)
+	var bars0: int = dancer.bars_played
+	_band_rms(dancer, buf, 60.0 / music.tempo_bpm * 2.0 * 8.0)
+	_check(absi(dancer.bars_played - bars0 - 8) <= 1, "8 bars of shanty take 8 bars of time (%d)" % (dancer.bars_played - bars0))
+	dancer.start_dance(0.0, 120.0)
+	_band_rms(dancer, buf, 0.05)
+	var d0: int = dancer.bars_played
+	_band_rms(dancer, buf, 16.0)
+	_check(absi(dancer.bars_played - d0 - 8) <= 1, "the dance tune plays 4/4 at 120 bpm (8 bars in 16 s: %d)" % (dancer.bars_played - d0))
+	# The sea: louder and brighter when sailing fast.
+	var sea := AmbienceEngine.new(audio, 32000)
+	sea.set_conditions(0.0, 0.5, 0.0, 1.0)
+	var still: float = _sea_rms(sea, buf, 3.0)
+	sea.set_conditions(1.0, 0.5, 0.0, 1.0)
+	_sea_rms(sea, buf, 1.0)
+	var fast: float = _sea_rms(sea, buf, 3.0)
+	_check(still > 0.01 and fast > still * 1.2, "the sea gets louder as the boat speeds up (%.3f -> %.3f)" % [still, fast])
+	_check(_band_peak < 1.0001 and not _band_nan, "the sea never clips (peak %.3f)" % _band_peak)
+
+
+var _band_peak: float = 0.0
+var _band_nan: bool = false
+
+
+func _band_rms(band: MusicEngine, buf: PackedVector2Array, seconds: float) -> float:
+	var sum: float = 0.0
+	var n: int = 0
+	var chunks: int = int(seconds * 32000.0 / float(buf.size())) + 1
+	for c: int in chunks:
+		band.fill(buf)
+		for v: Vector2 in buf:
+			sum += v.x * v.x + v.y * v.y
+			_band_peak = maxf(_band_peak, maxf(absf(v.x), absf(v.y)))
+			_band_nan = _band_nan or is_nan(v.x) or is_nan(v.y)
+		n += buf.size() * 2
+	return sqrt(sum / float(maxi(n, 1)))
+
+
+func _sea_rms(sea: AmbienceEngine, buf: PackedVector2Array, seconds: float) -> float:
+	_band_peak = 0.0
+	var sum: float = 0.0
+	var n: int = 0
+	var chunks: int = int(seconds * 32000.0 / float(buf.size())) + 1
+	for c: int in chunks:
+		sea.fill(buf)
+		for v: Vector2 in buf:
+			sum += v.x * v.x + v.y * v.y
+			_band_peak = maxf(_band_peak, maxf(absf(v.x), absf(v.y)))
+			_band_nan = _band_nan or is_nan(v.x) or is_nan(v.y)
+		n += buf.size() * 2
+	return sqrt(sum / float(maxi(n, 1)))

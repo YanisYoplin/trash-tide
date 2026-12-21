@@ -1,0 +1,7 @@
+[gd_resource type="Resource" script_class="AudioDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/AudioDef.gd" id="1_wj1oi"]
+
+[resource]
+script = ExtResource("1_wj1oi")
+plip_steps = PackedFloat32Array(0, 2, 5, 7, 9, 12, 14, 17, 19, 21, 24)

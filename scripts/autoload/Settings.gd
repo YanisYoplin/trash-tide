@@ -59,7 +59,7 @@ const SAVED_KEYS: Dictionary = {
 	&"graphics": [&"preset_id", &"preset_modified", &"msaa", &"screen_space_aa",
 			&"shadows", &"glow", &"vignette", &"time_of_day", &"wind_streaks",
 			&"small_trash_outlines", &"trash_budget", &"wildlife_amount", &"foam_detail"],
-	&"audio": [&"volume_master", &"volume_music", &"volume_sfx", &"volume_ambient"],
+	&"audio": [&"volume_master", &"volume_music", &"volume_sfx", &"volume_ambient", &"mute_in_background"],
 	&"gameplay": [&"screen_shake", &"popups", &"colorblind_palette", &"pause_on_focus_loss",
 			&"mouse_sensitivity", &"invert_mouse_y", &"field_of_view", &"camera_sway"],
 }
@@ -99,6 +99,8 @@ var volume_master: float = 0.8
 var volume_music: float = 0.7
 var volume_sfx: float = 0.8
 var volume_ambient: float = 0.7
+## Go quiet while another window is in front (Phase 7).
+var mute_in_background: bool = true
 
 # --- Gameplay -------------------------------------------------------------------
 var screen_shake: float = 1.0

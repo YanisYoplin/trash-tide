@@ -10,8 +10,8 @@ sparkles blue again and the wildlife comes back (and dances).
 Made with [Godot 4.8](https://godotengine.org). All art is made in code; no outside art
 or models. Fonts: Lilita One and Nunito (SIL Open Font License, see `fonts/`).
 
-**Work in progress:** the gameplay (Phases 0-5 of 9, plus a round of revisions) is in. Still to come: the final art
-polish, sound and music, streamer features, and saving. **Progress isn't saved yet**, so
+**Work in progress:** the gameplay, art and sound (Phases 0-7 of 9, plus revisions) are in. Still to come:
+streamer features and saving. **Progress isn't saved yet**, so
 closing the game starts you over.
 
 ## How to play it

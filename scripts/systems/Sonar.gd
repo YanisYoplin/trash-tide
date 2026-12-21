@@ -151,6 +151,7 @@ func _update_ring(delta: float) -> void:
 		if Vector2(c.x - _ring_center.x, c.z - _ring_center.z).length() <= r:
 			_beacon_on[i] = 1
 			_beacon_age[i] = 0.0
+			AudioBus.play_at(&"beacon_blip", _clumps[i])
 
 
 func _update_beacons(delta: float) -> void:

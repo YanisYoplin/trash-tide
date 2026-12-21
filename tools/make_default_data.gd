@@ -115,6 +115,7 @@ func _initialize() -> void:
 	_phase_4()
 	_phase_5()
 	_phase_6()
+	_phase_7()
 	quit()
 
 
@@ -211,6 +212,16 @@ func _phase_4() -> void:
 
 
 ## Phase 5: the late game's shared numbers (drones, booms, big clears, Sonar).
+## Phase 7: every synthesized sound effect (recipes in tools/sound_designs.gd).
+func _phase_7() -> void:
+	DirAccess.make_dir_recursive_absolute("res://data/audio")
+	var bank := SoundBankDef.new()
+	bank.sounds = SoundDesigns.build()
+	_save(bank, "res://data/audio/sound_bank.tres")
+	_save(AudioDef.new(), "res://data/audio/audio.tres")
+	_save(SoundDesigns.music(), "res://data/audio/music.tres")
+
+
 func _phase_6() -> void:
 	_save(FxDef.new(), "res://data/fx.tres")
 	var day := DayCycleDef.new()

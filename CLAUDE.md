@@ -74,6 +74,9 @@ Godot: `C:\Users\Wmcag\Godot\Godot_v4.8-stable_win64_console.exe` (call it `godo
 | Phase 6 captures | `--fx` (effects kit: puffs, booms, flashes, streaks, then a big clear rolling to blue; `fx_*.png`), `--time=X` (hold the time of day: 0 = sunrise, 0.31 noon, ~0.6 sunset, 0.8 night, 0.97 dawn), `--splash` (photographs the boot splash, prints the shader warm-up time; `splash_*.png`), `--list-draws` (prints every visible 3D object, for hunting extra draw calls). F3 has Time: sunset / Night / Dawn / Day buttons |
 | Scripted tool use | `godot --path . -- --capture=<dir> --buy=... --tools` (uses every owned tool for real in first person, then lets the conveyor work; saves `tool_NN_*.png`, prints what each tool took) |
 | Phase 6.5 captures | `--busy` (full late kit from the deck: booms, drones, charges, cranes, vacuum; `busy_*.png` every 2 s, prints pieces/s and coins/s), `--crane-reach` (a deck crane near / middle / full reach, `crane_*.png`; buy a Trawler + `claw_crane`) |
+| Sound lab (Phase 7) | `godot --headless --path . --script res://tools/sound_lab.gd -- --out=<dir> [--only=id,...]` (renders every sound effect to WAV + a spectrogram PNG, prints secs / peak / rms / brightness) |
+| Music lab (Phase 7) | `godot --headless --path . --script res://tools/music_lab.gd -- --out=<dir> [--seconds=20]` (records the band at 0/25/50/75% and the dance tune, plus the sea still / sailing, to WAV + spectrogram; prints the theme's notes and ms of CPU per second of sound) |
+| Change a sound | edit its recipe in `tools/sound_designs.gd` (`specs()`, the band in `music()`), delete `data/audio/*.tres`, rerun the data maker, check it with the sound lab. F3 has a sound test and the band at each %. |
 | Animal close-ups | `godot --path . --script res://tools/creature_studio.gd -- --out=<dir> [--only=dolphin,orca,whale]` (each animal alone, side/front/back/top/below/leap views, prints vertex counts; needs a window) |
 | Pace simulation | `godot --headless --path . --script res://tools/pace_sim.gd` (a bot plays the whole game to 100% and prints when it reached each spec section 12 target, plus how the late-game tools did; `-- --verbose --minutes=N`) |
 | Change a price | edit `base_cost` in `data/upgrades/<id>.tres` AND the matching line in `tools/make_default_data.gd`, then rerun the pace simulation |
@@ -91,7 +94,7 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
 - Autoloads (no `class_name`): `EventBus` (all cross-system signals), `Settings`
   (`user://settings.cfg`, display/graphics/audio/gameplay, quality presets), `GameState`,
   `SaveSystem` (shell until Phase 9: saves/backups/offline earnings), `AudioBus`
-  (bus setup only until Phase 7: audio).
+  (Phase 7: buses, sound bank, players; see Audio below).
 - `scenes/Main.tscn` = World + Vignette + SettingsMenu (Esc) + DebugOverlay (F1).
   World adds `CheatPanel` (F3) only in debug builds or with `-- --debug`.
 - `scenes/World.tscn` = WorldEnvironment, Sun, Sky (`SkyDome`), Ocean, Boat, CameraRig
@@ -330,6 +333,32 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
     `FirstPersonCamera.kick` (0 = off). Soft shadow filter per preset (`shadow_filter`).
   - Hands: `HandModels` uses smooth shading (MeshKit `smooth_shading`); decks have ribs,
     stripes and nails (`BoatModels._interior_trim`).
+- **Audio** (Phase 7; everything synthesized, no sound files):
+  - **Sound effects**: recipes are `SoundDef`s (layers of `SoundLayer`: wave, pitch glide, ADSR,
+    filter sweep, drive, crush, echo) in `data/audio/sound_bank.tres` (`SoundBankDef`), written by
+    `tools/sound_designs.gd`. `Synth` (pure, static) renders one to samples; `SoundBank` renders
+    them all on `WorkerThreadPool` at startup, longest first (~1.3-2.3 s, behind the boot splash;
+    headless runs skip it). Loops fold their tail over their start (no click at the seam).
+  - **`AudioBus`** (autoload): buses Master (muffle low-pass for overboard + hard limiter) /
+    Music (low-pass for menus + light reverb) / SFX / Ambient. `play(id, semitones, db)` = one
+    `AudioStreamPolyphonic` player with a voice cap per sound (oldest stolen) and `min_gap`;
+    `play_at(id, pos)` = pool of `AudioStreamPlayer3D` under a PAUSABLE node; `make_loop` /
+    `set_loop` / `free_loop` = faded loop handles. Mixer and ambience numbers: `data/audio/audio.tres`
+    (`AudioDef`). `played` counts every sound (DevCapture prints it at the end of a run).
+  - **`SoundDirector`** (World child) turns EventBus signals and gear state into sounds and loops
+    (hums per Recycler model, vacuum, drones, booms, plough, conveyor, cranes, combo plip climbing
+    `plip_steps`, critter calls near real animals, creaks, slaps, knocks). Systems that already use
+    autoloads play their own (Juice, DeckWalker, DepthCharges, CleanerDrones, Sonar, BigTools,
+    ButtonSquash for every button).
+  - **Music + sea** are live streams: `LiveStream` = an `AudioStreamGenerator` fed by a worker
+    thread in 512-frame chunks from a pure engine (`MusicEngine`, `AmbienceEngine`; main-thread
+    controls go through a Mutex, never allocate in `fill`). `MusicDirector` (World child) sets the
+    mix each frame. `ShantyComposer` (pure) writes 8-bar sections in G major 6/8 (A ends home,
+    B on V; a new B every cycle) from `MusicDef` (`data/audio/music.tres`: tempo, ranges, players,
+    instrument patches). The band: squeezebox + bass always, melody at 25%, drums at 50%, fiddle at
+    75% (`join_percent`); quieter and muffled in menus, ducked under shows, swells at 100%, and the
+    win dance switches to a 4/4 tune at `dance_bpm`, locked to the animals' beat. Fanfare / win
+    jingle are sound effects. F1 shows the bank time and the music+sea thread load.
 - Rendering is vertex-bound (millions of trash triangles), so the **depth prepass is
   off** (`project.godot`): it doubled the vertex work for no visible gain.
 - Toon look: environment ambient is zeroed; every material's custom `light()`
@@ -380,6 +409,6 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
 - [x] Phase 6: Full Art & Juice Pass
 - [x] Phase 6.5: Revisions (user-approved: remodelled sea animals, much stronger tools,
       telescoping crane arm, coins pop at the Recycler, calmer late-game text)
-- [ ] Phase 7: Audio
+- [x] Phase 7: Audio (synthesized sound effects, adaptive sea-shanty band, live sea and wind)
 - [ ] Phase 8: Streamer Integration
 - [ ] Phase 9: Ship It

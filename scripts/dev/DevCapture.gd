@@ -352,6 +352,7 @@ func _run() -> void:
 		elif _bench_sailing:
 			_start_circling()
 		await _bench()
+	print("[DevCapture] sounds played: ", AudioBus.played_summary())
 	get_tree().quit()
 
 

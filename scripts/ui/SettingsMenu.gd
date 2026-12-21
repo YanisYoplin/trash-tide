@@ -15,6 +15,7 @@ var _panel: PanelContainer
 var _display_grid: GridContainer
 var _graphics_grid: GridContainer
 var _controls_grid: GridContainer
+var _audio_grid: GridContainer
 var _is_open: bool = false
 ## The game state before the menu opened (restored when it closes).
 var _state_before: GameState.State = GameState.State.PLAYING
@@ -113,6 +114,7 @@ func _build() -> void:
 	col.add_child(tabs)
 	_display_grid = _make_tab(tabs, "Display")
 	_graphics_grid = _make_tab(tabs, "Graphics")
+	_audio_grid = _make_tab(tabs, "Audio")
 	_controls_grid = _make_tab(tabs, "Controls")
 
 	var buttons := HBoxContainer.new()
@@ -160,12 +162,13 @@ func _make_tab(tabs: TabContainer, tab_title: String) -> GridContainer:
 
 
 func _rebuild_rows() -> void:
-	for grid: GridContainer in [_display_grid, _graphics_grid, _controls_grid]:
+	for grid: GridContainer in [_display_grid, _graphics_grid, _audio_grid, _controls_grid]:
 		for child: Node in grid.get_children():
 			grid.remove_child(child)
 			child.queue_free()
 	_build_display_rows()
 	_build_graphics_rows()
+	_build_audio_rows()
 	_build_controls_rows()
 
 
@@ -255,6 +258,27 @@ func _build_graphics_rows() -> void:
 	var note := Label.new()
 	note.theme_type_variation = &"SmallLabel"
 	note.text = "Ocean detail and cloud count follow the preset."
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	g.add_child(Control.new())
+	g.add_child(note)
+
+
+## Phase 7: the four volume sliders (spec section 16) and quiet-in-background.
+func _build_audio_rows() -> void:
+	var g := _audio_grid
+	_add_slider(g, "Master volume", 0.0, 100.0, 5.0, Settings.volume_master * 100.0, "%d%%",
+			_on_percent.bind(&"audio", &"volume_master"))
+	_add_slider(g, "Music", 0.0, 100.0, 5.0, Settings.volume_music * 100.0, "%d%%",
+			_on_percent.bind(&"audio", &"volume_music"))
+	_add_slider(g, "Sound effects", 0.0, 100.0, 5.0, Settings.volume_sfx * 100.0, "%d%%",
+			_on_percent.bind(&"audio", &"volume_sfx"))
+	_add_slider(g, "Sea and wind", 0.0, 100.0, 5.0, Settings.volume_ambient * 100.0, "%d%%",
+			_on_percent.bind(&"audio", &"volume_ambient"))
+	_add_check(g, "Mute when the game is in the background", Settings.mute_in_background,
+			_on_check.bind(&"audio", &"mute_in_background"))
+	var note := Label.new()
+	note.theme_type_variation = &"SmallLabel"
+	note.text = "Every sound and every note of music is made by the game itself, from numbers, when it starts. The band gets bigger as the sea gets cleaner!"
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	g.add_child(Control.new())
 	g.add_child(note)

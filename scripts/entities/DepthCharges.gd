@@ -210,6 +210,8 @@ func _launch(from: Vector3, to: Vector3, delay: float) -> bool:
 		_spin[i] = Vector3(_rng.randf_range(-1.0, 1.0), 0.3, _rng.randf_range(-1.0, 1.0)).normalized()
 		_barrels[i].global_position = from
 		_barrels[i].visible = delay <= 0.0
+		if delay <= 0.0:
+			AudioBus.play_at(&"charge_launch", from)
 		return true
 	return false
 
@@ -230,6 +232,8 @@ func _update_shots(delta: float) -> void:
 		var b: MeshInstance3D = _barrels[i]
 		if _t[i] < 0.0:
 			continue
+		if not b.visible:
+			AudioBus.play_at(&"charge_launch", _from[i]) # a staggered barrel leaves the rack
 		b.visible = true
 		if _state[i] == Shot.FLYING:
 			var u: float = minf(_t[i] / maxf(late.charge_flight_seconds, 0.05), 1.0)
@@ -244,6 +248,7 @@ func _update_shots(delta: float) -> void:
 				_t[i] = 0.0
 				_to[i] = z
 				juice.splash(z, 0.9)
+				AudioBus.play_at(&"charge_plop", z)
 				ocean.add_ripple(z, 0.8)
 		else:
 			var u: float = minf(_t[i] / maxf(late.charge_sink_seconds, 0.05), 1.0)
@@ -268,6 +273,7 @@ func _boom(at: Vector3) -> void:
 	_job_flights.append(late.charge_flights)
 	_geyser(at, radius)
 	juice.splash(at, late.charge_splash)
+	AudioBus.play_at(&"charge_boom", at)
 	juice.pulse_ring(at, radius * 1.6, true)
 	# Toon spray blast: a flash, puffs of white water, wind streaks (the camera shake is below).
 	if juice.fx != null:

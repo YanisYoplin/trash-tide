@@ -252,6 +252,7 @@ func _update_laser(delta: float, budget: int) -> int:
 		if not _laser_hit:
 			_laser_hit = true
 			_impact(Vector3(at.x, WaveMath.height_at(at.x, at.y, WaveMath.shader_time), at.y), r)
+			AudioBus.play(&"laser_burn")
 		var u2: float = (t - charge) / maxf(burn, 0.01)
 		_laser_job.reach_share = u2
 		power = 1.0 + 0.15 * sin(t * 40.0)

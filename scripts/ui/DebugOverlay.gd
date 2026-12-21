@@ -124,6 +124,7 @@ func _refresh_text() -> void:
 			Economy.group_digits(f.remaining), Economy.group_digits(f.removed),
 			Economy.group_digits(f.trash_cells), Economy.format_percent(f.removed, f.total_trash)])
 		trash.stat_dirty_peak = 0
+	_add_audio_line(lines)
 	_add_pace_lines(lines)
 	_label.text = "\n".join(lines)
 
@@ -131,6 +132,22 @@ func _refresh_text() -> void:
 ## Pacing (spec sections 12 + 20): each target from data/pace.tres, its
 ## target time, and when it really happened in this run ("--" = not yet;
 ## "!" = it's already late).
+## Phase 7: the sound bank, how many sounds have played, and how hard the
+## music and sea threads work (share of one CPU core, off the game's frame).
+func _add_audio_line(lines: PackedStringArray) -> void:
+	var made: String = "making..."
+	if AudioBus.is_ready():
+		made = "%d made in %.0f ms" % [AudioBus.bank.streams.size(), AudioBus.bank.build_ms]
+	var total: int = 0
+	for id: StringName in AudioBus.played:
+		total += AudioBus.played[id]
+	var world := get_tree().get_first_node_in_group(&"world") as World
+	var load_text: String = "off"
+	if world != null and world.music != null and world.music.band != null:
+		load_text = "%.1f%% of a core" % (world.music.thread_load() * 100.0)
+	lines.append("audio  sfx %s   played %d   music+sea thread %s" % [made, total, load_text])
+
+
 func _add_pace_lines(lines: PackedStringArray) -> void:
 	var world := get_tree().get_first_node_in_group(&"world") as World
 	if world == null or world.pace_def == null:

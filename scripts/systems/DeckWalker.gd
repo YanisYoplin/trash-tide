@@ -210,6 +210,7 @@ func step(delta: float, wish: Vector2, jump: bool) -> void:
 	# 3. Up and down: jump, fall, land, step up smoothly.
 	var ground: float = map.surface_at(pos.x, pos.z, def.body_radius)
 	if on_ground and jump:
+		AudioBus.play(&"jump")
 		vy = def.jump_speed
 		on_ground = false
 		_jumped_from = pos.y
@@ -224,11 +225,17 @@ func step(delta: float, wish: Vector2, jump: bool) -> void:
 		pos.y += vy * delta
 		if ground > -INF and pos.y <= ground:
 			pos.y = ground
+			# Thump: louder the faster you came down.
+			AudioBus.play(&"land", 0.0, linear_to_db(clampf(-vy / maxf(def.jump_speed, 0.1), 0.3, 1.3)))
 			vy = 0.0
 			on_ground = true
 	# 4. Head bob: a step every `stride` metres while walking on deck.
 	var speed: float = velocity.length() if on_ground else 0.0
+	var half_before: int = int(_bob_phase * 2.0)
 	_bob_phase = fposmod(_bob_phase + speed * delta / maxf(def.stride, 0.05) * 0.5, 1.0)
+	# A footstep each time the bob passes a low point (twice per cycle).
+	if int(_bob_phase * 2.0) != half_before and speed > def.walk_speed * 0.25:
+		AudioBus.play(&"footstep", 0.0, linear_to_db(clampf(speed / def.walk_speed, 0.4, 1.0)))
 	_bob_amount = move_toward(_bob_amount, def.head_bob * clampf(speed / def.walk_speed, 0.0, 1.0), delta * 0.3)
 	# 5. Splash! Over the open sea and down at the waterline.
 	if ground == -INF and pos.y <= 0.0:

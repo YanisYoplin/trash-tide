@@ -86,6 +86,7 @@ func _build() -> void:
 	_row(box, [["Time: sunset", _set_time.bind(0.6)], ["Night", _set_time.bind(0.8)],
 			["Dawn", _set_time.bind(0.98)], ["Day", _set_time.bind(0.2)]])
 	_milestone_row(box)
+	_sound_rows(box)
 	_row(box, [["Deckhand: panic", _deckhand.bind(Deckhand.Move.PANIC)],
 			["Victory dance", _deckhand.bind(Deckhand.Move.DANCE)]])
 	var speed_row: Array = []
@@ -223,6 +224,35 @@ func _clean_to_milestone() -> void:
 
 
 ## Pick any milestone and replay its banner (and bring its animals).
+## Phase 7: hear any sound effect, and the band at each cleaning stage.
+func _sound_rows(parent: Container) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 6)
+	parent.add_child(row)
+	var pick := OptionButton.new()
+	pick.focus_mode = Control.FOCUS_NONE
+	var bank := load(AudioBus.BANK_PATH) as SoundBankDef
+	for s: SoundDef in bank.sounds:
+		pick.add_item(String(s.id))
+	row.add_child(pick)
+	var play := Button.new()
+	play.text = "Play sound"
+	play.focus_mode = Control.FOCUS_NONE
+	play.pressed.connect(func() -> void: AudioBus.play(StringName(pick.get_item_text(pick.selected))))
+	row.add_child(play)
+	var band: Array = [["Band: real", _band.bind(-1.0)]]
+	for pct: float in [0.0, 25.0, 50.0, 75.0, 100.0]:
+		band.append(["%d%%" % int(pct), _band.bind(pct)])
+	band.append(["Dance", _band.bind(-2.0)])
+	_row(parent, band)
+
+
+## The band as if the sea were `pct`% clean (-1 = the real %, -2 = the dance).
+func _band(pct: float) -> void:
+	if world.music != null:
+		world.music.preview(pct)
+
+
 func _milestone_row(parent: Container) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override(&"separation", 6)

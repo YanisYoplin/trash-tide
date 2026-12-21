@@ -1,0 +1,142 @@
+[gd_resource type="Resource" script_class="MusicDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/SoundLayer.gd" id="1_rgrr3"]
+[ext_resource type="Script" path="res://scripts/resources/SoundDef.gd" id="2_lpyhn"]
+[ext_resource type="Script" path="res://scripts/resources/MusicDef.gd" id="3_02083"]
+
+[sub_resource type="Resource" id="Resource_16a3p"]
+script = ExtResource("1_rgrr3")
+wave = 1
+attack = 0.004
+hold = 0.04
+decay = 0.35
+sustain_level = 0.25
+sustain = 0.1
+release = 0.12
+filter = 1
+cutoff = 900.0
+drive = 0.4
+
+[sub_resource type="Resource" id="Resource_jxco5"]
+script = ExtResource("1_rgrr3")
+wave = 4
+attack = 0.001
+decay = 0.01
+filter = 3
+cutoff = 1400.0
+resonance = 0.3
+
+[sub_resource type="Resource" id="Resource_tkjgx"]
+script = ExtResource("1_rgrr3")
+wave = 4
+start = 0.012
+attack = 0.001
+decay = 0.01
+filter = 3
+cutoff = 1400.0
+resonance = 0.3
+
+[sub_resource type="Resource" id="Resource_g4mbx"]
+script = ExtResource("1_rgrr3")
+wave = 4
+start = 0.024
+attack = 0.001
+decay = 0.12
+filter = 3
+cutoff = 1300.0
+resonance = 0.3
+
+[sub_resource type="Resource" id="Resource_otkbb"]
+script = ExtResource("2_lpyhn")
+id = &"clap"
+layers = Array[ExtResource("1_rgrr3")]([SubResource("Resource_jxco5"), SubResource("Resource_tkjgx"), SubResource("Resource_g4mbx")])
+
+[sub_resource type="Resource" id="Resource_3th7i"]
+script = ExtResource("1_rgrr3")
+wave = 6
+attack = 0.001
+decay = 1.1
+release = 0.05
+brightness = 0.62
+
+[sub_resource type="Resource" id="Resource_2u4up"]
+script = ExtResource("1_rgrr3")
+wave = 4
+attack = 0.012
+decay = 0.05
+filter = 2
+cutoff = 5500.0
+
+[sub_resource type="Resource" id="Resource_1p4k4"]
+script = ExtResource("2_lpyhn")
+id = &"shaker"
+layers = Array[ExtResource("1_rgrr3")]([SubResource("Resource_2u4up")])
+
+[sub_resource type="Resource" id="Resource_a05ej"]
+script = ExtResource("1_rgrr3")
+frequency = 110.0
+frequency_end = 48.0
+glide_curve = 0.5
+attack = 0.001
+decay = 0.22
+
+[sub_resource type="Resource" id="Resource_j6vdq"]
+script = ExtResource("1_rgrr3")
+wave = 4
+volume = 0.5
+attack = 0.001
+decay = 0.04
+filter = 1
+cutoff = 1200.0
+
+[sub_resource type="Resource" id="Resource_f6esm"]
+script = ExtResource("1_rgrr3")
+wave = 1
+volume = 0.3
+frequency = 220.0
+frequency_end = 160.0
+attack = 0.001
+decay = 0.05
+
+[sub_resource type="Resource" id="Resource_mt71x"]
+script = ExtResource("2_lpyhn")
+id = &"stomp"
+layers = Array[ExtResource("1_rgrr3")]([SubResource("Resource_a05ej"), SubResource("Resource_j6vdq"), SubResource("Resource_f6esm")])
+
+[sub_resource type="Resource" id="Resource_jbytj"]
+script = ExtResource("1_rgrr3")
+wave = 4
+attack = 0.002
+decay = 0.2
+tremolo = 0.6
+tremolo_rate = 35.0
+filter = 2
+cutoff = 6000.0
+
+[sub_resource type="Resource" id="Resource_76ma4"]
+script = ExtResource("1_rgrr3")
+volume = 0.2
+frequency = 5400.0
+attack = 0.001
+
+[sub_resource type="Resource" id="Resource_ho0nf"]
+script = ExtResource("1_rgrr3")
+volume = 0.15
+frequency = 7100.0
+attack = 0.001
+decay = 0.12
+
+[sub_resource type="Resource" id="Resource_3o6x8"]
+script = ExtResource("2_lpyhn")
+id = &"tambourine"
+layers = Array[ExtResource("1_rgrr3")]([SubResource("Resource_jbytj"), SubResource("Resource_76ma4"), SubResource("Resource_ho0nf")])
+
+[resource]
+script = ExtResource("3_02083")
+join_percent = PackedFloat32Array(25, 50, 75)
+pluck = SubResource("Resource_3th7i")
+bass = SubResource("Resource_16a3p")
+stomp = SubResource("Resource_mt71x")
+clap = SubResource("Resource_otkbb")
+shaker = SubResource("Resource_1p4k4")
+tambourine = SubResource("Resource_3o6x8")

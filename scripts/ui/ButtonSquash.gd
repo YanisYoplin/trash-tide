@@ -4,6 +4,9 @@ extends Node
 ## buttons and gives each one a cartoon squash: pressed = squished flat and
 ## wide, let go = it springs back taller, wobbles and settles.
 ## One of these lives in the World; it hooks buttons made at any time.
+## Phase 7: every button also clicks (and ticks softly when the mouse rolls
+## over it), a greyed-out button (can't afford it) answers "nuh-uh", and
+## switching tabs turns a page.
 
 const DOWN_SCALE := Vector2(1.07, 0.88)
 const DOWN_SECONDS: float = 0.06
@@ -25,6 +28,18 @@ func _hook_all(n: Node) -> void:
 
 
 func _on_node_added(n: Node) -> void:
+	if n is TabContainer:
+		var tabs := n as TabContainer
+		if not tabs.tab_changed.is_connected(_on_tab_changed):
+			tabs.tab_changed.connect(_on_tab_changed)
+		return
+	if not (n is BaseButton):
+		return
+	var any := n as BaseButton
+	if not any.pressed.is_connected(_on_pressed):
+		any.pressed.connect(_on_pressed)
+		any.mouse_entered.connect(_on_hover.bind(any))
+		any.gui_input.connect(_on_button_input.bind(any))
 	# Check boxes are toggles drawn as ticks: squashing them looks odd.
 	if not (n is Button) or n is CheckBox or n is CheckButton:
 		return
@@ -33,6 +48,26 @@ func _on_node_added(n: Node) -> void:
 		return
 	b.button_down.connect(_on_down.bind(b))
 	b.button_up.connect(_on_up.bind(b))
+
+
+func _on_pressed() -> void:
+	AudioBus.play(&"ui_click")
+
+
+func _on_hover(b: BaseButton) -> void:
+	if not b.disabled:
+		AudioBus.play(&"ui_hover")
+
+
+## A click on a greyed-out button: "nuh-uh".
+func _on_button_input(event: InputEvent, b: BaseButton) -> void:
+	var mb := event as InputEventMouseButton
+	if b.disabled and mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+		AudioBus.play(&"cant_afford")
+
+
+func _on_tab_changed(_tab: int) -> void:
+	AudioBus.play(&"page_turn")
 
 
 func _on_down(b: Button) -> void:

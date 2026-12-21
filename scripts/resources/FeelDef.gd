@@ -37,6 +37,8 @@ extends Resource
 @export var splash_time: float = 0.5
 ## Size of the splash crown (m).
 @export var splash_size: float = 0.5
+## Splashes at least this strong use the big splash sound (Phase 7).
+@export var big_splash_strength: float = 1.6
 ## Water droplets thrown up per splash.
 @export var splash_droplets: int = 7
 ## Launch speed of the droplets (m/s) and how hard they fall back.

@@ -189,6 +189,8 @@ func _process(delta: float) -> void:
 
 
 func _go(d: Drone, next: int) -> void:
+	if next == State.CLIMB:
+		AudioBus.play_at(&"drone_launch", d.pos)
 	d.state = next
 	d.timer = 0.0
 
@@ -232,6 +234,7 @@ func _drop(d: Drone) -> void:
 	if d.load_types.is_empty():
 		return
 	big_tools.haul(d.load_types, d.pos, &"drones", late.drone_combo_weight)
+	AudioBus.play_at(&"drone_drop", d.pos)
 	var shows: int = mini(3, d.load_keys.size())
 	for k: int in shows:
 		var key: int = d.load_keys[k]

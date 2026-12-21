@@ -97,6 +97,8 @@ var booms: SweeperBooms
 var charges: DepthCharges
 var sonar: Sonar
 var minimap: MiniMap
+var sounds: SoundDirector
+var music: MusicDirector
 var _recycler_confetti: ConfettiBurst
 var _wildlife_amount: float = -1.0
 ## The win dance moved the camera out of first person: go back after it.
@@ -377,6 +379,16 @@ func _setup_cleanup() -> void:
 	_setup_phase_4()
 	_setup_phase_5()
 	_refresh_deck_gear()
+	# Phase 7: every sound effect and looping machine hum.
+	sounds = SoundDirector.new()
+	sounds.name = "SoundDirector"
+	sounds.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(sounds)
+	sounds.setup(AudioBus.def, self)
+	music = MusicDirector.new()
+	music.name = "MusicDirector"
+	add_child(music)
+	music.setup(self)
 	# F3 cheats, for testing (debug builds only).
 	if CheatPanel.allowed():
 		var cheats := CheatPanel.new()

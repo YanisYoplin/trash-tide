@@ -477,8 +477,21 @@ func _arrive(f: Flight) -> void:
 	f.mi.visible = false
 	if f.goal == Goal.DECK:
 		pile.add_piece(f.type_index, f.paint, f.seed_value, f.piece_scale, f.combo)
+		AudioBus.play(&"pile_drop")
 	elif f.goal == Goal.HOPPER:
 		recycler.accept(f.type_index, f.combo)
+		AudioBus.play_at(landing_sound(f.type_index), recycler.hopper_world_position())
+	elif f.goal == Goal.SUCK:
+		AudioBus.play(&"vacuum_thup")
+
+
+## The sound of a piece of this type dropping into the Recycler: a tin can
+## clinks, small plastic goes "tok", big things clunk.
+func landing_sound(type_index: int) -> StringName:
+	var t: TrashType = renderer.types[type_index]
+	if t.is_metal and t.is_small:
+		return &"clink"
+	return &"tok" if t.is_small else &"clunk"
 
 
 # =============================================================================
@@ -496,6 +509,8 @@ func splash(where: Vector3, strength: float = 1.0) -> void:
 			crown = c # all busy: reuse the oldest
 	crown.time = 0.0
 	crown.size = feel.splash_size * strength
+	AudioBus.play_at(&"splash_big" if strength >= feel.big_splash_strength else &"splash_small", where,
+			0.0, linear_to_db(clampf(strength, 0.35, 1.0)))
 	crown.where = where
 	crown.mi.visible = true
 	_place_crown(crown, 0.0)
@@ -644,6 +659,7 @@ func pop_coins(from: Vector3, amount: float, count: int, lift: float = 1.0, spre
 		return
 	var start: Vector2 = cam.unproject_position(from)
 	var n: int = maxi(count, 1)
+	AudioBus.play(&"coin", _rng.randf_range(-1.0, 2.0))
 	var share: float = amount / float(n)
 	var thrown: float = 0.0
 	for i: int in n:
@@ -693,8 +709,12 @@ func _on_action_refused(reason: StringName, where: Vector3) -> void:
 		&"hold_full":
 			var text: String = "Hands full!" if GameState.hold_capacity <= 1 else "Hold full!"
 			popup(text, where + Vector3.UP * 0.3, POPUP_WARN_COLOR, false, true)
+			AudioBus.play(&"hold_full")
 		&"too_far":
 			popup("Too far!", where + Vector3.UP * 0.3, POPUP_WARN_COLOR, false, true)
+			AudioBus.play(&"too_far")
+		&"hold_empty":
+			AudioBus.play_at(&"tok", where)
 
 
 ## A split second of slow motion (`seconds` of real time at `time_scale`),
@@ -709,6 +729,7 @@ func hitstop(seconds: float, time_scale: float) -> void:
 
 func _on_jackpot(_type_index: int, where: Vector3) -> void:
 	splash(where, 2.0)
+	AudioBus.play(&"jackpot")
 	if fx != null:
 		fx.flash(where + Vector3.UP * 0.4, 1.2, POPUP_JACKPOT_COLOR)
 	# The big show only now and then (a late-game haul can find ducks often).
