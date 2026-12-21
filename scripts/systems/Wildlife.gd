@@ -112,6 +112,15 @@ var _whale_splashes: int = 0
 var _glow: float = 0.0
 var _rainbow: float = 0.0
 
+## The 100% win dance (WinDance): seconds since it began, or -1.
+var _dance_t: float = -1.0
+var _pose := WinDance.Pose.new()
+## Each splashing dancer's height last frame (to splash as it crosses the surface).
+var _dance_prev := PackedFloat32Array()
+
+## The win dance is over (the camera can go back to first person).
+signal dance_finished
+
 
 func setup(wildlife_def: WildlifeDef, trash_field: TrashField, the_boat: Boat, the_juice: Juice,
 		rig: CameraRig, first_person: FirstPersonCamera, amount: float = 1.0) -> void:
@@ -247,6 +256,10 @@ func _process(delta: float) -> void:
 	_t += delta
 	var bt: Transform3D = boat.get_global_transform_interpolated()
 	_boat_xz = Vector2(bt.origin.x, bt.origin.z)
+	if _dance_t >= 0.0:
+		_update_dance(delta, bt)
+		_update_glow(delta)
+		return
 	_unlock_check -= delta
 	if _unlock_check <= 0.0:
 		_unlock_check = 0.5
@@ -830,6 +843,156 @@ func _build_whale() -> void:
 	_whale_mm.multimesh.set_instance_custom_data(0, Color(0.0, 1.0, 1.0, 0.0))
 	_whale_mm.visible = false
 	_whale_wait = _rng.randf_range(8.0, 16.0)
+
+
+# =============================================================================
+# The win dance (100%): everyone dances round the boat (see WinDance)
+# =============================================================================
+
+## Starts the win dance: every animal comes and dances in rings round the
+## boat on one beat. It ends by itself (dance_finished).
+func start_dance() -> void:
+	_dance_t = 0.0
+	for mmi: MultiMeshInstance3D in [_fish, _turtle_mm, _dolphin_mm, _orca_mm, _whale_mm, _gulls_flying]:
+		mmi.visible = true
+		# Everyone in step: the same tail-swish and wing-beat phase.
+		var mm: MultiMesh = mmi.multimesh
+		if mmi != _gulls_flying:
+			for k: int in mm.instance_count:
+				var c: Color = mm.get_instance_custom_data(k)
+				mm.set_instance_custom_data(k, Color(0.0, c.g, c.b, c.a))
+	_gulls_sitting.visible = false
+	var splashers: int = _fish.multimesh.instance_count + _turtle_mm.multimesh.instance_count \
+			+ _dolphin_mm.multimesh.instance_count + _orca_mm.multimesh.instance_count + 1
+	_dance_prev.resize(splashers)
+	_dance_prev.fill(-99.0)
+
+
+func is_dancing() -> bool:
+	return _dance_t >= 0.0
+
+
+## Which beat of the dance it is (negative in the lead-in; -INF = no dance).
+func dance_beat() -> float:
+	return WinDance.beat_at(_dance_t, def) if _dance_t >= 0.0 else -INF
+
+
+## How long the whole dance takes, lead-in included (s).
+func dance_seconds() -> float:
+	return def.dance_lead_in + WinDance.length_seconds(def)
+
+
+## Ends the dance early (dev tools); it also ends by itself.
+func stop_dance() -> void:
+	if _dance_t >= 0.0:
+		_end_dance()
+
+
+func _update_dance(delta: float, bt: Transform3D) -> void:
+	_dance_t += delta
+	var b: float = WinDance.beat_at(_dance_t, def)
+	if b >= WinDance.FINALE_END:
+		_end_dance()
+		return
+	# The rings follow the boat around (level, turned with it).
+	var heading: float = LookMath.heading_of(bt.basis)
+	var flat := Transform3D(Basis(Vector3.UP, heading), Vector3(bt.origin.x, 0.0, bt.origin.z))
+	var bd: BoatDef = boat.boat_def
+	var hull := Vector2(bd.hull_half_width, bd.hull_half_length)
+	var slot: int = 0
+	slot = _dance_group(_fish.multimesh, WinDance.Kind.FISH, def.fish_length / FISH_MODEL_LENGTH, FISH_RIDE, 0.25, 8,
+			b, hull, flat, heading, slot)
+	slot = _dance_group(_turtle_mm.multimesh, WinDance.Kind.TURTLE, def.turtle_length / TURTLE_MODEL_LENGTH,
+			TURTLE_RIDE, 0.45, 1, b, hull, flat, heading, slot)
+	slot = _dance_group(_dolphin_mm.multimesh, WinDance.Kind.DOLPHIN, 1.0, 0.0, 0.9, 1, b, hull, flat, heading, slot)
+	slot = _dance_group(_orca_mm.multimesh, WinDance.Kind.ORCA, 1.0, 0.0, 1.5, 1, b, hull, flat, heading, slot)
+	_dance_group(_whale_mm.multimesh, WinDance.Kind.WHALE, 1.0, 0.0, 6.0, 1, b, hull, flat, heading, slot)
+	# Gulls circle overhead, wings beating together.
+	var fly: MultiMesh = _gulls_flying.multimesh
+	var sit: MultiMesh = _gulls_sitting.multimesh
+	var gulls: int = fly.instance_count
+	for g: int in gulls:
+		WinDance.pose_into(_pose, WinDance.Kind.GULL, g, gulls, b, hull, def)
+		var p: Vector3 = flat * Vector3(_pose.pos.x, 0.0, _pose.pos.z)
+		sit.set_instance_transform(g, ZERO_XFORM)
+		var gb := Basis(Vector3.UP, heading + _pose.yaw) * Basis(Vector3.BACK, _pose.roll)
+		fly.set_instance_transform(g, Transform3D(gb, Vector3(p.x, _pose.pos.y, p.z)))
+		fly.set_instance_custom_data(g, Color(0.0, 0.0, 1.0, 0.12))
+	# The camera (behind the boat) slowly circles the party.
+	if camera_rig != null and camera_rig.is_active():
+		var u: float = clampf(_dance_t / dance_seconds(), 0.0, 1.0)
+		var yaw: float = deg_to_rad(def.dance_camera_start) + def.dance_camera_turns * TAU * u
+		camera_rig.show_orbit(yaw, def.dance_camera_pitch, (hull.y + def.dance_orca_gap) * def.dance_camera_distance)
+
+
+## Places every animal in one MultiMesh where the dance puts it. Every
+## `splash_every`-th one splashes as it crosses the surface (so the fish
+## don't drown the screen in foam). Returns the next splash slot.
+func _dance_group(mm: MultiMesh, kind: WinDance.Kind, size: float, ride: float, splash: float, splash_every: int,
+		b: float, hull: Vector2, flat: Transform3D, heading: float, slot: int) -> int:
+	var n: int = mm.instance_count
+	for k: int in n:
+		WinDance.pose_into(_pose, kind, k, n, b, hull, def)
+		var p: Vector3 = flat * Vector3(_pose.pos.x, 0.0, _pose.pos.z)
+		var sea: float = _sea(Vector2(p.x, p.z))
+		if _pose.shown:
+			var turn := Basis(Vector3.UP, heading + _pose.yaw) * Basis(Vector3.RIGHT, _pose.pitch) \
+					* Basis(Vector3.FORWARD, _pose.roll)
+			mm.set_instance_transform(k, Transform3D(turn.scaled(Vector3.ONE * size), Vector3(p.x, sea + ride + _pose.pos.y, p.z)))
+		else:
+			mm.set_instance_transform(k, ZERO_XFORM)
+		if k % splash_every != 0:
+			continue
+		var prev: float = _dance_prev[slot + k]
+		var now: float = _pose.pos.y
+		_dance_prev[slot + k] = now
+		if prev > -90.0 and _pose.shown and (prev < 0.0) != (now < 0.0):
+			_dance_splash(Vector3(p.x, sea, p.z), splash)
+	return slot + n
+
+
+func _dance_splash(at: Vector3, strength: float) -> void:
+	if juice == null:
+		return
+	juice.splash(at, strength)
+	if strength >= 4.0:
+		# The humpback: a ring of foam and a thump you feel.
+		juice.pulse_ring(at, 9.0, true)
+		if camera_rig != null and camera_rig.is_active():
+			camera_rig.shake(0.5)
+		elif view != null:
+			view.kick(1.2)
+
+
+func _end_dance() -> void:
+	_dance_t = -1.0
+	# Everyone dives away; normal life picks up again bit by bit.
+	for mmi: MultiMeshInstance3D in [_fish, _turtle_mm, _dolphin_mm, _orca_mm, _whale_mm, _gulls_flying, _gulls_sitting]:
+		var mm: MultiMesh = mmi.multimesh
+		for k: int in mm.instance_count:
+			mm.set_instance_transform(k, ZERO_XFORM)
+			if mmi != _gulls_flying and mmi != _gulls_sitting and mmi != _whale_mm:
+				var c: Color = mm.get_instance_custom_data(k)
+				mm.set_instance_custom_data(k, Color(_rng.randf() * TAU, c.g, c.b, c.a))
+	var everyone: Array[Swimmer] = []
+	everyone.append_array(_schools)
+	everyone.append_array(_turtles)
+	everyone.append(_pod)
+	everyone.append(_orca_pod)
+	for s: Swimmer in everyone:
+		s.on = false
+		s.shown = false
+		s.wait = _rng.randf_range(1.0, 4.0)
+	_gull_state.fill(Gull.OFF)
+	_fish_hop.fill(-1.0)
+	_dol_leap.fill(-1.0)
+	_orca_rise.fill(-1.0)
+	_whale_u = -1.0
+	_whale_wait = _rng.randf_range(def.whale_breach_every.x, def.whale_breach_every.y)
+	_refresh_unlocks()
+	if camera_rig != null:
+		camera_rig.end_show()
+	dance_finished.emit()
 
 
 # =============================================================================

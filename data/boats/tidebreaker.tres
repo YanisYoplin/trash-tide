@@ -1,0 +1,54 @@
+[gd_resource type="Resource" script_class="BoatDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/BoatDef.gd" id="1_xe2ww"]
+
+[resource]
+script = ExtResource("1_xe2ww")
+boat_id = &"tidebreaker"
+display_name = "Tidebreaker"
+tier = 7
+model_builder = &"tidebreaker"
+hull_half_length = 11.6
+hull_half_width = 4.1
+waterline_half_width = 3.772
+waterline_half_length = 11.136
+waterline_bow_pinch = 0.5
+waterline_center_offset = -0.12
+heave_frequency = 1.0
+tilt_frequency = 0.85
+pitch_scale = 0.45
+roll_scale = 0.5
+max_tilt_deg = 3.5
+idle_rock_deg = 0.3
+recycler_mount = Vector3(1.3, 3.06, 5.3)
+hold_pile_center = Vector3(-1.3, 3.09, 5.2)
+hold_pile_radius = 0.55
+stand_position = Vector3(-0.35, 3.05, 6.2999997)
+crane_mounts = PackedVector3Array(3, 0.55, 2.6, -3, 0.55, 2.6, 2.9, 0.55, -4.4, -2.9, 0.55, -4.4)
+crane_scale = 1.4
+conveyor_start = Vector3(-0.86032504, 3.1, 5.2169104)
+conveyor_end = Vector3(0.75040627, 3.1, 5.278862)
+drone_pads = PackedVector3Array(-1.4, 0.55, -9, 1.4, 0.55, -9, -1.4, 0.55, -4.4, 1.4, 0.55, -4.4, -1.4, 0.55, 2, 1.4, 0.55, 2)
+boom_mount = Vector3(3.5668793, 0, -8.4)
+has_boom_mounts = true
+charge_mounts = PackedVector3Array(3.2426496, 0.55, -6.4, 3.401086, 0.55, -3, 3.4229999, 0.55, 0)
+uplink_mount = Vector3(0, 6.65, 10.4)
+has_uplink = true
+camera_zoom = 4.4
+tool_slots = 7
+max_speed = 9.5
+reverse_speed = 2.0
+acceleration = 2.3
+coast_drag = 0.8
+brake = 3.6
+turn_rate_deg = 23.0
+turn_rate_still_deg = 10.0
+turn_full_speed = 2.4
+turn_response = 2.4
+keel_grip = 7.5
+footprint_inset = 0.2
+plough_max_cell = 32
+plough_rate = 650.0
+plough_speed_keep = 0.7
+plough_clearance = 1.0
+plough_reach_cells = 14

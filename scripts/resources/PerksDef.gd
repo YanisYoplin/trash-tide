@@ -52,6 +52,8 @@ extends Resource
 @export var sticky_min_speed: float = 0.8
 ## Crane Autopilot: seconds between automatic crane jobs.
 @export var autocrane_seconds: float = 3.5
+## Crane Autopilot with several cranes: the next idle one follows this soon (s).
+@export var autocrane_stagger: float = 0.4
 ## Crane Autopilot: how many spots it compares to find the biggest clump.
 @export var autocrane_spots: int = 16
 

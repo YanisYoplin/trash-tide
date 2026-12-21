@@ -84,10 +84,10 @@ func beacons(out: PackedVector3Array) -> void:
 func ping() -> bool:
 	var top: Vector3 = boat.global_position + Vector3.UP * 2.0
 	if not is_unlocked():
-		juice.popup("Sonar wakes up at %s%% clean" % _unlock_text(), top, Juice.POPUP_WARN_COLOR)
+		juice.popup("Sonar wakes up at %s%% clean" % _unlock_text(), top, Juice.POPUP_WARN_COLOR, false, true)
 		return false
 	if _cooldown > 0.0:
-		juice.popup("Sonar recharging...", top, Juice.POPUP_WARN_COLOR)
+		juice.popup("Sonar recharging...", top, Juice.POPUP_WARN_COLOR, false, true)
 		return false
 	_cooldown = late.sonar_cooldown
 	_clumps = field.clumps(late.sonar_max_beacons, late.sonar_min_clump)

@@ -157,7 +157,7 @@ func _begin(i: int) -> void:
 	_title.text = m.title
 	_reward.text = m.reward_text
 	_reward.visible = m.reward_text != ""
-	_hint.visible = GameState.affordable_skills() > 0
+	_hint.visible = GameState.affordable_skills() > 0 and not GameState.tips_seen.has(&"sea_chart")
 	_layer.visible = true
 	_slow_released = false
 	TimeScale.slow(&"milestone", def.slow_motion_scale)

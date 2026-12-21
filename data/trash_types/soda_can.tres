@@ -4,7 +4,6 @@
 
 [resource]
 script = ExtResource("1_lbfej")
-is_metal = true
 id = &"soda_can"
 display_name = "Soda Can"
 value = 2.0
@@ -18,3 +17,4 @@ bob_speed = 2.6
 tilt_follow = 0.8
 pick_radius = 0.15
 crust_color = Color(0.9098039, 0.3372549, 0.2901961, 1)
+is_metal = true

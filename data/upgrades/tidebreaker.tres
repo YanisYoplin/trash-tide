@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Resource" path="res://data/boats/tidebreaker.tres" id="1_os0jf"]
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="2_irn5m"]
+
+[resource]
+script = ExtResource("2_irn5m")
+id = &"tidebreaker"
+display_name = "Tidebreaker"
+description = "A giant red cleanup icebreaker that shoves through anything: seven tool slots, four crane spots, six drone pads."
+icon = &"tidebreaker"
+category = 3
+base_cost = 4000000.0
+max_level = 1
+values = PackedFloat32Array()
+grants_boat = ExtResource("1_os0jf")
+requires_boat_tier = 6

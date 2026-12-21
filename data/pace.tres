@@ -4,5 +4,5 @@
 
 [resource]
 script = ExtResource("1_ss3jh")
-target_minutes = PackedFloat32Array(1, 5, 10, 20, 35, 35, 60, 90, 90, 150, 150, 180, 195, 240)
-target_labels = PackedStringArray("Bigger Pockets", "Scoop Net", "First sail", "Conveyor Belt", "Fishing Skiff", "Claw Crane", "Cleaner Drones", "Vacuum Hose", "Sweeper Booms", "Whirlpool", "Mothership", "Orbital Laser", "90% clean", "100% clean")
+target_minutes = PackedFloat32Array(1, 5, 10, 20, 25, 35, 35, 60, 75, 90, 90, 150, 150, 170, 180, 195, 205, 240)
+target_labels = PackedStringArray("Bigger Pockets", "Scoop Net", "First sail", "Conveyor Belt", "Autopilot", "Fishing Skiff", "Claw Crane", "Cleaner Drones", "Depth Charges", "Vacuum Hose", "Sweeper Booms", "Whirlpool", "Mothership", "Tidebreaker", "Orbital Laser", "90% clean", "Ocean Ark", "100% clean")

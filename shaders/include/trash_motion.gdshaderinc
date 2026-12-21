@@ -166,12 +166,21 @@ void vortex_pull(vec2 p, float seed, inout vec3 move, inout mat3 rot) {
 	// Spins up fast, then keeps turning; stronger toward the middle.
 	float on = smoothstep(0.0, 0.12, vortex.w);
 	float near = 1.0 - dist / reach;
-	float turn = on * near * (1.2 + near * 2.5) * vortex.w * 3.5;
+	// The circle it has already eaten (same curve as BigTools' reach_share:
+	// smoothstep(0.08, 0.8, age) x radius). Pieces just outside it are dragged
+	// almost to the middle, so they vanish right as they arrive there.
+	float eaten = smoothstep(0.08, 0.8, vortex.w) * vortex.z;
+	float pull = 1.0 - clamp(max(dist - eaten, 0.0) / (vortex.z * 0.55), 0.0, 1.0);
+	pull *= pull;
+	// Pieces outside the circle are never taken: they only lean in a little.
+	pull *= mix(1.0, 0.25, smoothstep(vortex.z, reach, dist));
+	float turn = on * (near * (1.2 + near * 2.5) * vortex.w * 3.5 + pull * 4.0);
 	float c = cos(turn);
 	float s = sin(turn);
-	vec2 swirled = vec2(c * rel.x - s * rel.y, s * rel.x + c * rel.y) * (1.0 - on * near * 0.45);
+	float shrink = 1.0 - on * max(near * 0.45, pull * 0.95);
+	vec2 swirled = vec2(c * rel.x - s * rel.y, s * rel.x + c * rel.y) * shrink;
 	move.xz += swirled - rel;
-	move.y -= on * near * near * 0.6;
+	move.y -= on * (near * near * 0.6 + pull * pull * 0.9);
 	rot = rot * rot_y(turn * (1.0 + seed));
 }
 

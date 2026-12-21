@@ -7,10 +7,10 @@
 script = ExtResource("2_7ycbv")
 id = &"mothership"
 display_name = "The Mothership"
-description = "A greenhouse ship with wind turbines and a laser uplink: six tool slots, whirlpool ready."
+description = "A gleaming flagship with a greenhouse dome, wind turbines, a drone helideck and a laser uplink: six tool slots, whirlpool ready."
 icon = &"mothership"
 category = 3
-base_cost = 6000000.0
+base_cost = 2500000.0
 max_level = 1
 values = PackedFloat32Array()
 grants_boat = ExtResource("1_pnt4g")

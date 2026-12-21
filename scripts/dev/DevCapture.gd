@@ -43,6 +43,15 @@ extends Node
 ##   --wildlife         clean a big bay, bring every animal, photograph each one
 ##   --deckhand         photograph the Deckhand doing every move
 ##   --perks            set off the sea chart's tricks one by one and photograph them
+##   --late             Phase 5: boats 4-8, Recyclers, drones, whirlpool, laser, booms,
+##                      Sonar, map, light pillars; saves late_*.png
+##   --walk             Phase 5.5: tiller, walking, rail reach, overboard, stairs,
+##                      Cruise Control, Trash Seeker; saves walk_*.png
+##   --plough           sail straight into thick trash and watch the hull shove it
+##   --bench-plough     run --bench while ploughing straight ahead
+##   --charges          watch the Depth Charge Racks (buy depth_charges + a Trawler+)
+##   --win-dance        play the 100% show and the animals' dance; saves dance_*.png
+##   --rough=X          every wave X times taller (deck-water checks)
 ## The game quits by itself when done. Dev runs never grab the mouse.
 
 const WARMUP_FRAMES: int = 150
@@ -60,6 +69,8 @@ var _autoplay: bool = false
 var _third_person: bool = false
 var _sail: bool = false
 var _bench_sailing: bool = false
+## --bench-plough: the bench sails straight ahead into the trash, shoving it.
+var _bench_plough: bool = false
 var _show_cheats: bool = false
 var _coins: float = 0.0
 var _buys: PackedStringArray = []
@@ -76,6 +87,15 @@ var _wildlife: bool = false
 var _deckhand: bool = false
 var _perks: bool = false
 var _late: bool = false
+## --walk: walk the deck for real (keys), jump, fall overboard, Autopilot.
+## --plough: sail the current boat straight into the trash and watch it shove.
+var _plough: bool = false
+## --charges: watch the Depth Charge Racks work (buy them with --buy).
+var _charges: bool = false
+var _win_dance: bool = false
+var _walk: bool = false
+## --rough=X: every wave X times taller (checks water against low decks).
+var _rough: float = 1.0
 var _auto_index: int = 0
 var _world: World
 
@@ -121,6 +141,8 @@ func _parse_args() -> void:
 			_sail = true
 		elif arg == "--bench-sailing":
 			_bench_sailing = true
+		elif arg == "--bench-plough":
+			_bench_plough = true
 		elif arg == "--cheats":
 			_show_cheats = true
 		elif arg.begins_with("--coins="):
@@ -154,6 +176,16 @@ func _parse_args() -> void:
 			_perks = true
 		elif arg == "--late":
 			_late = true
+		elif arg == "--walk":
+			_walk = true
+		elif arg == "--plough":
+			_plough = true
+		elif arg == "--charges":
+			_charges = true
+		elif arg == "--win-dance":
+			_win_dance = true
+		elif arg.begins_with("--rough="):
+			_rough = maxf(arg.trim_prefix("--rough=").to_float(), 0.0)
 		elif arg.begins_with("--tweak="):
 			tweaks.append(arg.trim_prefix("--tweak="))
 	_apply_tweaks(tweaks)
@@ -189,6 +221,12 @@ func _run() -> void:
 		get_tree().quit()
 		return
 	_world.view.capture_allowed = false
+	if not is_equal_approx(_rough, 1.0):
+		# In memory only: the wave list is shared, but dev runs never save it.
+		for w: WaveDef in _world.ocean_def.waves:
+			if w != null:
+				w.amplitude *= _rough
+		WaveMath.configure(_world.ocean_def)
 	_world.hud.look_prompt_enabled = _look_prompt
 	_world.hud.set_first_person(true)
 	if _show_cheats:
@@ -251,11 +289,23 @@ func _run() -> void:
 		await _run_perks()
 	if _late and _out_dir != "":
 		await _run_late()
+	if _walk and _out_dir != "":
+		await _run_walk()
+	if _plough and _out_dir != "":
+		await _run_plough()
+	if _charges and _out_dir != "":
+		await _run_charges()
+	if _win_dance and _out_dir != "":
+		await _run_win_dance()
 	if _sail and _out_dir != "":
 		await _run_sail()
 	if _bench_seconds > 0.0:
 		_view(_shots[0])
-		if _bench_sailing:
+		if _bench_plough:
+			var pb: Boat = _world.player_control.boat
+			pb.read_input = false
+			pb.throttle = 1.0
+		elif _bench_sailing:
 			_start_circling()
 		await _bench()
 	get_tree().quit()
@@ -274,6 +324,10 @@ func _apply_buys() -> void:
 			await _frames(2)
 			_world.showcase.skip()
 	await _frames(SETTLE_FRAMES)
+	# A bigger hull clears the trash under it, which can pass the first
+	# milestone: skip its banner so it doesn't cover the screenshots.
+	if not _buys.is_empty() and _milestone < 0:
+		_world.milestone_show.skip_all()
 
 
 ## --tools: every tool you own, used for real through the same buttons a player
@@ -495,7 +549,7 @@ func _run_perks() -> void:
 	print("[DevCapture] perks: ram scoop + sticky hull took %d pieces in %d bumps" % [
 			w.field.removed - before, boat.bumps - bumps])
 	boat.throttle = 0.0
-	if w.crane != null:
+	if not w.cranes.is_empty():
 		before = w.field.removed
 		_view(Vector3(40.0, 35.0, 12.0))
 		await _seconds(6.0)
@@ -895,7 +949,8 @@ func _run_late() -> void:
 	var boat := w.get_node(^"Boat") as Boat
 	w.set_first_person(false)
 	# Boats 4-6, from behind and from the side.
-	var dist: Dictionary[StringName, float] = {&"cleanup_barge": 20.0, &"eco_galleon": 26.0, &"mothership": 34.0}
+	var dist: Dictionary[StringName, float] = {&"cleanup_barge": 22.0, &"eco_clipper": 27.0, &"mothership": 34.0,
+			&"tidebreaker": 40.0, &"ocean_ark": 47.0}
 	for id: StringName in dist:
 		await _grant_quietly(id)
 		w.milestone_show.skip_all()
@@ -1045,7 +1100,285 @@ func _run_late() -> void:
 
 
 ## Grants an upgrade for free; a new boat swaps straight in (no show).
+# =============================================================================
+# Walking the deck (--walk, Phase 5.5): real key presses all the way.
+# =============================================================================
+
+func _run_walk() -> void:
+	var w: World = _world
+	var wk: DeckWalker = w.walker
+	_view(Vector3(10.0, -14.0, -1.0))
+	await _seconds(0.4)
+	_save("walk_00_tiller.png")
+	var rb: AABB = w.recycler.deck_box()
+	print("[DevCapture] walk: Recycler box %s .. %s, tiller %s, surface there %.2f" % [rb.position, rb.end,
+			wk.tiller_spot(), wk.map.surface_at(wk.tiller_spot().x, wk.tiller_spot().z, wk.def.body_radius)])
+	# Let go of the tiller and walk toward the bow.
+	await _tap(&"tiller")
+	_world.view.snap_to(0.0, -24.0)
+	await _hold(&"sail_forward", 0.8)
+	_save("walk_01_walking.png")
+	print("[DevCapture] walk: let go = %s, walked to %s" % [not wk.at_tiller, wk.pos])
+	# Squeeze past the Recycler along the side and on to the bow.
+	_world.view.snap_to(-25.0, -24.0)
+	await _hold(&"sail_forward", 0.6)
+	_world.view.snap_to(0.0, -24.0)
+	await _hold(&"sail_forward", 1.0)
+	print("[DevCapture] walk: past the Recycler to %s" % wk.pos)
+	_save("walk_01b_bow.png")
+	# Walk into the starboard rail: it stops you.
+	_world.view.snap_to(-90.0, -30.0)
+	await _hold(&"sail_forward", 1.2)
+	print("[DevCapture] walk: at the rail x = %.2f (deck edge %.2f)" % [wk.pos.x, wk.map.deck_half_width(wk.pos.z)])
+	_world.view.snap_to(-90.0, -48.0)
+	await _seconds(0.3)
+	_save("walk_02_rail_reach.png")
+	# Jump over the rail: splash!
+	var splashes: Array[int] = [0]
+	var count_splash := func(_where: Vector3) -> void: splashes[0] += 1
+	wk.fell_overboard.connect(count_splash)
+	Input.action_press(&"sail_forward")
+	await _tap(&"jump")
+	var wait_left: float = 2.0
+	while splashes[0] == 0 and wait_left > 0.0:
+		await _seconds(0.02)
+		wait_left -= 0.02
+	Input.action_release(&"sail_forward")
+	await _seconds(0.15)
+	_save("walk_03_overboard.png")
+	await _seconds(0.9)
+	_save("walk_04_back_on_deck.png")
+	print("[DevCapture] walk: overboard %d time(s), back at %s (centre %s)" % [splashes[0], wk.pos, wk.map.center])
+	wk.fell_overboard.disconnect(count_splash)
+	# Back to the tiller (up the stair on a ship): face the next spot on the
+	# way and walk until the tiller is in reach, then take it.
+	var t: float = 0.0
+	var route: PackedVector3Array = wk.map.waypoints.duplicate()
+	route.append(wk.tiller_spot())
+	var leg: int = 0
+	var stair_saved: bool = route.size() < 3
+	Input.action_press(&"sail_forward")
+	while not wk.near_tiller() and t < 12.0:
+		var to: Vector3 = route[leg] - wk.pos
+		if leg < route.size() - 1 and Vector2(to.x, to.z).length() < 0.2:
+			leg += 1
+			to = route[leg] - wk.pos
+		_world.view.snap_to(rad_to_deg(atan2(-to.x, -to.z)), -20.0 if leg < route.size() - 1 else -8.0)
+		await _seconds(0.05)
+		t += 0.05
+		if not stair_saved and leg == route.size() - 2 and wk.pos.y > route[0].y + 0.5:
+			stair_saved = true
+			_save("walk_04b_stair.png")
+	Input.action_release(&"sail_forward")
+	await _tap(&"tiller")
+	await _seconds(0.4)
+	print("[DevCapture] walk: back at the tiller = %s after %.1f s" % [wk.at_tiller, t])
+	# Clear a bay so the boat has room to sail.
+	var boat: Boat = w.player_control.boat
+	var here := Vector2(boat.global_position.x, boat.global_position.z)
+	w.field.clear_nearest(here, TrashField.SLOTS * 4000, WALK_BAY + boat.boat_def.hull_half_length * 2.0)
+	w.hud.refresh_progress()
+	await _seconds(0.3)
+	# Autopilot 1, Cruise Control: sail, let go, the boat keeps going.
+	await _grant_quietly(&"autopilot", 1)
+	Input.action_press(&"sail_forward")
+	await _seconds(1.5)
+	await _tap(&"tiller")
+	Input.action_release(&"sail_forward")
+	var held: float = boat.forward_speed()
+	await _seconds(1.5)
+	print("[DevCapture] walk: Cruise Control: speed %.2f when you let go, %.2f 1.5 s later" % [held, boat.forward_speed()])
+	_world.view.snap_to(150.0, -12.0)
+	await _seconds(0.1)
+	_save("walk_05_cruise.png")
+	await _tap(&"tiller")
+	# Autopilot 2, Trash Seeker: sails to the nearest trash and stops beside it.
+	await _grant_quietly(&"autopilot", 1)
+	_world.view.snap_to(0.0, -14.0)
+	await _tap(&"tiller")
+	var start: Vector3 = boat.global_position
+	# Wait until it has sailed off, arrived and stopped (big ships take longer).
+	var waited: float = 0.0
+	while waited < 25.0 and (waited < 2.0 or absf(boat.forward_speed()) > 0.05):
+		await _seconds(0.1)
+		waited += 0.1
+	await _seconds(0.2)
+	print("[DevCapture] walk: Trash Seeker took %.1f s" % waited)
+	_save("walk_06_seeker.png")
+	var gap: float = 0.0
+	if boat.autopilot.target != Vector2.INF:
+		var seg: Vector4 = HullShape.hull_segment(boat.boat_def, boat.global_position, boat.heading)
+		gap = HullShape.distance_to_segment(boat.autopilot.target, seg) - boat.boat_def.waterline_half_width
+	print("[DevCapture] walk: Trash Seeker moved the boat %.1f m, speed now %.2f, trash %.2f m from the hull" % [
+			boat.global_position.distance_to(start), boat.forward_speed(), gap])
+	await _tap(&"tiller")
+
+
+## --plough: full sail into the trash for this long (s), with a few photos.
+const PLOUGH_SECONDS: float = 9.0
+
+
+func _run_plough() -> void:
+	var w: World = _world
+	var boat: Boat = w.player_control.boat
+	boat.read_input = false
+	_view(Vector3(0.0, 22.0, 9.0 + boat.boat_def.waterline_half_length * 1.5))
+	var start: Vector3 = boat.global_position
+	var bumps0: int = boat.bumps
+	boat.throttle = 1.0
+	var frames: int = 0
+	var worst: float = 0.0
+	var t0: int = Time.get_ticks_usec()
+	var last: int = t0
+	var shot: int = 0
+	while Time.get_ticks_usec() - t0 < int(PLOUGH_SECONDS * 1e6):
+		await get_tree().process_frame
+		var now: int = Time.get_ticks_usec()
+		worst = maxf(worst, float(now - last) / 1000.0)
+		last = now
+		frames += 1
+		var u: float = float(now - t0) / (PLOUGH_SECONDS * 1e6)
+		if shot == 0 and u > 0.45:
+			_save("plough_00_chase.png")
+			shot += 1
+		elif shot == 1 and u > 0.7:
+			_world.view.snap_to(30.0, -14.0)
+			w.set_first_person(true)
+			shot += 1
+		elif shot == 2 and u > 0.75:
+			_save("plough_01_first_person.png")
+			w.set_first_person(false)
+			_view(Vector3(160.0, 55.0, 14.0 + boat.boat_def.waterline_half_length * 2.0))
+			shot += 1
+		elif shot == 3 and u > 0.95:
+			_save("plough_02_lane.png")
+			shot += 1
+	boat.throttle = 0.0
+	var secs: float = float(Time.get_ticks_usec() - t0) / 1e6
+	print("[DevCapture] plough: %s sailed %.1f m in %.0f s, shoved %d pieces, %d bumps, %.1f fps avg, worst frame %.1f ms, %d%% cleaned" % [
+			boat.boat_def.display_name, boat.global_position.distance_to(start), PLOUGH_SECONDS, boat.ploughed,
+			boat.bumps - bumps0, float(frames) / secs, worst, int(w.field.percent_cleaned())])
+	boat.read_input = true
+
+
+## --charges: how long to watch (s).
+const CHARGES_SECONDS: float = 16.0
+
+
+## --win-dance: a big clean bay, every animal, then the 100% show: the whole
+## win dance, photographed at its big moments (dance_NN_*.png).
+func _run_win_dance() -> void:
+	var w: World = _world
+	var boat: Boat = w.player_control.boat
+	w.field.clear_nearest(Vector2(boat.global_position.x, boat.global_position.z), 1 << 30, WIN_DANCE_BAY)
+	w.hud.refresh_progress()
+	await _frames(3)
+	w.milestone_show.skip_all()
+	for r: StringName in [&"fish", &"gulls", &"turtles", &"dolphins", &"orcas", &"whale", &"glow", &"rainbow"]:
+		w.wildlife.preview(r)
+	await _seconds(0.5)
+	var was_first_person: bool = w.view.is_active()
+	var started: int = Time.get_ticks_msec()
+	w.preview_milestone(GameState.milestones.count() - 1)
+	var shots: Array[float] = [2.6, 6.5, 9.0, 15.0, 17.6, 24.5, 25.0, 30.0, 30.9]
+	var names: PackedStringArray = ["rise", "bounce", "dolphins", "conga", "conga_wave", "spin_hop",
+			"corkscrew", "everyone_jumps", "whale"]
+	for i: int in shots.size():
+		var guard: float = 0.0
+		while (not w.wildlife.is_dancing() or w.wildlife.dance_beat() < shots[i]) and guard < 30.0:
+			await _seconds(0.005)
+			guard += 0.005
+		_save("dance_%02d_%s.png" % [i, names[i]])
+	var guard2: float = 0.0
+	while w.wildlife.is_dancing() and guard2 < 20.0:
+		await _seconds(0.05)
+		guard2 += 0.05
+	await _seconds(1.0)
+	_save("dance_%02d_after.png" % shots.size())
+	print("[DevCapture] win dance: %.1f s (expected %.1f), %d bpm, first person before %s / after %s, deckhand %s" % [
+			float(Time.get_ticks_msec() - started) * 0.001, w.wildlife.dance_seconds(), int(w.wildlife_def.dance_bpm),
+			was_first_person, w.view.is_active(), Deckhand.Move.keys()[w.deckhand.move]])
+
+
+const WIN_DANCE_BAY: float = 48.0
+
+
+func _run_charges() -> void:
+	var w: World = _world
+	var dc: DepthCharges = w.charges
+	if not dc.is_working():
+		push_warning("[DevCapture] --charges: no racks (buy depth_charges and a Trawler or bigger)")
+		return
+	var boat: Boat = w.player_control.boat
+	var dist: float = 10.0 + boat.boat_def.waterline_half_length * 2.0
+	_view(Vector3(20.0, 30.0, dist))
+	await _seconds(0.3)
+	_save("charge_00_racks.png")
+	var cleaned0: float = w.field.percent_cleaned()
+	var t0: int = Time.get_ticks_usec()
+	var frames: int = 0
+	var shots: int = 0
+	var booms_seen: int = dc.booms
+	var boom_at: int = -1
+	while Time.get_ticks_usec() - t0 < int(CHARGES_SECONDS * 1e6):
+		await get_tree().process_frame
+		frames += 1
+		var now: int = Time.get_ticks_usec()
+		if shots == 0 and _charge_flying(dc):
+			await _seconds(0.35)
+			_save("charge_01_lob.png")
+			shots += 1
+		elif dc.booms > booms_seen and boom_at < 0:
+			boom_at = now
+			booms_seen = dc.booms
+		elif boom_at >= 0 and shots == 1 and now - boom_at > 120000:
+			_save("charge_02_boom.png")
+			shots += 1
+		elif boom_at >= 0 and shots == 2 and now - boom_at > 450000:
+			_save("charge_03_geyser.png")
+			shots += 1
+		elif shots == 3 and now - t0 > int(CHARGES_SECONDS * 0.6 * 1e6):
+			w.set_first_person(true)
+			_world.view.snap_to(-70.0, -12.0)
+			shots += 1
+		elif shots == 4 and dc.booms > booms_seen:
+			booms_seen = dc.booms
+			await _seconds(0.2)
+			_save("charge_04_first_person.png")
+			shots += 1
+	w.set_first_person(false)
+	_view(Vector3(0.0, 70.0, dist * 1.6))
+	await _seconds(0.5)
+	_save("charge_05_holes.png")
+	var secs: float = float(Time.get_ticks_usec() - t0) / 1e6
+	print("[DevCapture] charges: %d booms, %d pieces blasted in %.0f s (%.1f/s), %.4f%% cleaned, %.0f fps, blast %.1f m, %d barrels a side" % [
+			dc.booms, dc.blasted, secs, float(dc.blasted) / secs, w.field.percent_cleaned() - cleaned0,
+			float(frames) / secs, dc.blast_radius(), dc.barrels_per_side()])
+
+
+func _charge_flying(dc: DepthCharges) -> bool:
+	for b: Node in dc.get_children():
+		if b is MeshInstance3D and b.name.begins_with("Barrel") and (b as MeshInstance3D).visible:
+			return true
+	return false
+
+
+## --walk: radius (m) of the bay cleared for the Autopilot test.
+
+
+const WALK_BAY: float = 16.0
+
+
+## Hold a button down for `seconds` (real time), then let go.
+func _hold(action: StringName, seconds: float) -> void:
+	Input.action_press(action)
+	await _seconds(seconds)
+	Input.action_release(action)
+	await _frames(2)
+
+
 func _grant_quietly(id: StringName, levels: int = 1) -> void:
+
 	var u: UpgradeDef = _world.shop.find(id)
 	if u == null:
 		push_warning("[DevCapture] no upgrade '%s'" % id)

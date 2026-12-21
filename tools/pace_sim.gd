@@ -23,6 +23,15 @@ extends SceneTree
 ##   time while the booms clear a V in front of the bow;
 ## - big hauls wait in the Recycler's backlog and are paid as it crunches.
 ##
+## Phase 5.5 adds:
+## - walking: the bot walks the deck to the rail nearest each grab (hand
+##   tools reach from where you stand), to the Recycler to drop trash in and
+##   to the tiller before it sails (unless the Trash Seeker Autopilot sails);
+## - ploughing: on the way to trash it pushes through cells thin enough for
+##   its hull (BoatDef plough_max_cell), slowed to plough_speed_keep;
+## - Depth Charge Racks fire both sides every reload (ChargeAim);
+## - Extra Cranes share the Claw Crane's work.
+##
 ## Uses only autoload-free classes (TrashField, Progress, Combo, CleanupTool,
 ## HullShape, Economy, ClearJob), so it runs as a plain script.
 
@@ -86,6 +95,8 @@ var bulk_value: float = 0.0
 var crunch_timer: float = 0.0
 var belt_timer: float = 0.0
 var drone_timer: float = 0.0
+## Seconds the drones' next round trip takes (set after each round).
+var drone_trip: float = 0.0
 ## When each big tool (whirlpool, laser) is ready again (seconds).
 var big_ready: Dictionary[StringName, float] = {}
 var pos := Vector2.ZERO
@@ -101,6 +112,18 @@ var boom_pieces: int = 0
 ## Seconds spent ploughing with the booms, and metres sailed while doing it.
 var plough_time: float = 0.0
 var plough_dist: float = 0.0
+# Phase 5.5: walking the deck, depth charges.
+var deck_def: DeckDef
+var deck_map: DeckMap
+var on_deck := Vector2.ZERO  # where the player stands, boat space (x, z)
+var walked: float = 0.0
+var walk_seconds: float = 0.0
+var charge_timer: float = 0.0
+var charge_booms: int = 0
+var charge_pieces: int = 0
+var ploughed_sails: int = 0
+var _chosen := PackedVector2Array()
+var _stat_spent: float = 0.0
 var tool_in_hand: StringName = &""
 ## Milestone id -> minute it happened.
 var happened: Dictionary[StringName, float] = {}
@@ -134,7 +157,9 @@ func _initialize() -> void:
 	shop = load("res://data/shop.tres") as ShopDef
 	pace_def = load("res://data/pace.tres") as PaceDef
 	late = load("res://data/late_game.tres") as LateGameDef
-	if balance == null or shop == null or pace_def == null or late == null or shop.starting_recycler == null:
+	deck_def = load("res://data/deck.tres") as DeckDef
+	if balance == null or shop == null or pace_def == null or late == null or shop.starting_recycler == null \
+			or deck_def == null:
 		push_error("pace_sim: data files missing (run tools/make_default_data.gd).")
 		quit(1)
 		return
@@ -145,6 +170,7 @@ func _initialize() -> void:
 	field.generate(balance)
 	progress = Progress.new(shop)
 	combo = Combo.new(balance)
+	_board(progress.boat)
 	_play(minutes * 60.0)
 	_report(as_json, Time.get_ticks_msec() - started)
 	quit()
@@ -200,6 +226,7 @@ func _shop() -> void:
 			bought_any = true
 			continue
 		var goal_price: float = Progress.price(goal, progress.level(goal.id), 1, global_pace) if goal != null else INF
+		var budget: float = _coins_earned * pace_def.stat_budget_share - _stat_spent
 		var cheapest: UpgradeDef = null
 		var cheapest_price: float = INF
 		for u: UpgradeDef in shop.upgrades:
@@ -215,10 +242,12 @@ func _shop() -> void:
 				cheapest = u
 		if cheapest == null or cheapest_price > coins:
 			break
-		if goal != null and cheapest_price > goal_price * pace_def.spend_share:
+		if goal != null and (cheapest_price > goal_price * pace_def.spend_share or cheapest_price > budget):
 			break
+		var before: float = coins
 		if not _try_buy(cheapest):
 			break
+		_stat_spent += before - coins
 		bought_any = true
 	if bought_any:
 		_advance(pace_def.shop_time)
@@ -226,8 +255,11 @@ func _shop() -> void:
 
 func _current_goal() -> UpgradeDef:
 	while goal_index < pace_def.goal_ids.size():
-		var u: UpgradeDef = shop.find(pace_def.goal_ids[goal_index])
-		if u != null and progress.level(u.id) == 0:
+		# "autopilot:2" = level 2 of the Autopilot.
+		var parts: PackedStringArray = str(pace_def.goal_ids[goal_index]).split(":")
+		var want: int = int(parts[1]) if parts.size() > 1 else 1
+		var u: UpgradeDef = shop.find(StringName(parts[0]))
+		if u != null and progress.level(u.id) < want:
 			return u
 		goal_index += 1
 	return null
@@ -244,6 +276,7 @@ func _try_buy(u: UpgradeDef) -> bool:
 	progress.apply(u, int(plan.x))
 	if progress.boat != boat_before:
 		_park_new_boat()
+		_board(progress.boat)
 	if not happened.has(u.id):
 		happened[u.id] = t / 60.0
 	if verbose:
@@ -308,15 +341,19 @@ func _use(tool: CleanupTool, room: int) -> int:
 	var def: ToolDef = tool.def
 	var mask: int = tool.type_mask(field)
 	_out.clear()
-	match def.area:
-		ToolDef.Area.SINGLE:
-			field.gather_capsule(seg, radius, 1, mask, _out)
-		ToolDef.Area.CIRCLE:
-			_best_circle(tool, seg, radius, mini(room, tool.max_pieces()), mask)
-		ToolDef.Area.CONE:
-			_best_cone(tool, mini(room, 24), mask)
+	# Hand tools reach from where you stand: grab what's in reach right here
+	# first; only walk (to the rail nearest the trash) when nothing is.
+	var walks: bool = not tool.reaches_from_boat() and def.area != ToolDef.Area.CONE
+	if walks:
+		var me: Vector2 = HullShape.to_world(on_deck, pos.x, pos.y, heading)
+		_gather_with(tool, Vector4(me.x, me.y, me.x, me.y), tool.reach() + deck_def.body_radius, room, mask)
+		walks = _out.is_empty()
+	if _out.is_empty():
+		_gather_with(tool, seg, radius, room, mask)
 	if _out.is_empty():
 		return 0
+	if walks:
+		_walk_to(_deck_spot_near(field.slot_position(_out[0].x, _out[0].y)))
 	var switch_time: float = 0.0
 	if def.id != tool_in_hand:
 		tool_in_hand = def.id
@@ -340,9 +377,26 @@ func _use(tool: CleanupTool, room: int) -> int:
 		time += tool.cooldown() * float(taken)
 	else:
 		var anim: float = (def.strike_time + def.recover_time) * _stat(Progress.COOLDOWN_MULT, 1.0)
-		time += maxf(tool.cooldown(), anim)
+		var busy: float = maxf(tool.cooldown(), anim)
+		if def.kind == &"crane":
+			# Extra Cranes: the next click sends the next idle crane.
+			var cranes: int = clampi(1 + int(_stat(Progress.EXTRA_CRANES, 0.0)), 1,
+					maxi(progress.boat.crane_mounts.size(), 1))
+			busy /= float(cranes)
+		time += busy
 	_advance(time)
 	return taken
+
+
+## Fills _out with what `tool` would take inside the capsule `seg` / `radius`.
+func _gather_with(tool: CleanupTool, seg: Vector4, radius: float, room: int, mask: int) -> void:
+	match tool.def.area:
+		ToolDef.Area.SINGLE:
+			field.gather_capsule(seg, radius, 1, mask, _out)
+		ToolDef.Area.CIRCLE:
+			_best_circle(tool, seg, radius, mini(room, tool.max_pieces()), mask)
+		ToolDef.Area.CONE:
+			_best_cone(tool, mini(room, 24), mask)
 
 
 ## The densest circle the tool can land in (the bot aims well).
@@ -613,14 +667,12 @@ func _drones(dt: float) -> void:
 	if def == null:
 		return
 	var tool := CleanupTool.create(def, progress)
-	var reach: float = tool.reach() + progress.boat.hull_half_length
+	var reach: float = (tool.reach() + progress.boat.hull_half_length) * _stat(Progress.DRONE_RANGE, 1.0)
 	var speed: float = late.drone_speed * _stat(Progress.DRONE_SPEED, 1.0)
-	var trip: float = 2.0 * reach * DRONE_TRIP_SHARE / maxf(speed, 0.1) + late.drone_dip_seconds \
-			+ late.drone_drop_seconds + late.drone_rest_seconds + DRONE_PAD_SECONDS
 	drone_timer += dt
-	if drone_timer < trip:
+	if drone_timer < drone_trip:
 		return
-	drone_timer -= trip
+	drone_timer -= drone_trip
 	var count: int = clampi(roundi(_stat(Progress.DRONE_COUNT, float(late.drone_count))), 0, late.max_drones)
 	var each: int = tool.max_pieces()
 	field.cells_in_circle(pos, reach, _cells)
@@ -633,12 +685,88 @@ func _drones(dt: float) -> void:
 			if field.count[_cells[next]] == 0:
 				next += 1
 	drone_pieces += _types.size()
+	# Like the real drones, they go to the nearest trash first: the next
+	# round takes as long as flying out to where this one ended up and back.
+	var far: float = reach * DRONE_TRIP_SHARE
+	if next < _cells.size():
+		far = minf(pos.distance_to(field.cell_center(field.cell_of_index(_cells[next]))), reach)
+	drone_trip = 2.0 * far / maxf(speed, 0.1) + late.drone_dip_seconds + late.drone_drop_seconds + DRONE_PAD_SECONDS
 	_haul(_types, def.combo_weight)
 
 
-## Empty the hold into the Recycler by hand.
+## Depth Charge Racks: every reload, each side lobs its barrels at the
+## thickest trash on that side (ChargeAim); the blasts go to the Recycler.
+## Called from _advance.
+func _charges(dt: float) -> void:
+	var def: ToolDef = progress.tool_of_kind(&"charges")
+	var boat: BoatDef = progress.boat
+	if def == null or boat.charge_mounts.is_empty():
+		return
+	charge_timer += dt
+	var reload: float = late.charge_reload * maxf(_stat(Progress.CHARGE_RELOAD, 1.0), 0.05)
+	if charge_timer < reload:
+		return
+	charge_timer -= reload
+	var tool := CleanupTool.create(def, progress)
+	var radius: float = tool.area_radius()
+	var near: float = boat.waterline_half_width + late.charge_range_min + radius * 0.5
+	var far: float = maxf(tool.reach(), near + 1.0)
+	var barrels: int = clampi(1 + int(_stat(Progress.CHARGE_RACKS, 0.0)), 1, boat.charge_mounts.size())
+	_chosen.clear()
+	_types.clear()
+	for s: float in [1.0, -1.0]:
+		for _b: int in barrels:
+			var at: Vector2 = ChargeAim.find_target(field, late, pos, heading, s, near, far, radius, _chosen)
+			if at == Vector2.INF:
+				break
+			_chosen.append(at)
+			var job := ClearJob.new(field, at, radius, tool.max_pieces(), def.kind)
+			while not job.is_done():
+				if job.step(field, 1 << 20, _types) == 0:
+					break
+			charge_booms += 1
+	charge_pieces += _types.size()
+	_haul(_types, def.combo_weight)
+
+
+## Walk the deck to `spot` (boat space x, z).
+func _walk_to(spot: Vector2) -> void:
+	var d: float = on_deck.distance_to(spot)
+	on_deck = spot
+	if d < 0.01:
+		return
+	var seconds: float = d / maxf(deck_def.walk_speed * pace_def.walk_speed_share, 0.1)
+	walked += d
+	walk_seconds += seconds
+	_advance(seconds)
+
+
+## The spot on deck nearest a world point (where you'd stand to reach it).
+func _deck_spot_near(world: Vector2) -> Vector2:
+	var dx: float = world.x - pos.x
+	var dz: float = world.y - pos.y
+	var c: float = cos(heading)
+	var s: float = sin(heading)
+	var local := Vector2(c * dx - s * dz, s * dx + c * dz)
+	var r: float = deck_def.body_radius
+	var zr: Vector2 = deck_map.deck_z_range()
+	var z: float = clampf(local.y, zr.x + r, zr.y - r)
+	var hw: float = maxf(deck_map.deck_half_width(z) - r, 0.0)
+	return Vector2(clampf(local.x, -hw, hw), z)
+
+
+## A new boat: its deck map, and you start at its tiller.
+func _board(boat: BoatDef) -> void:
+	deck_map = BoatModels.deck_map(boat.model_builder)
+	on_deck = Vector2(boat.stand_position.x, boat.stand_position.z)
+
+
+## Empty the hold into the Recycler by hand (walk over, drop it in).
 func _deposit() -> void:
-	_advance(pace_def.deposit_trip_time)
+	var r: Vector3 = progress.boat.recycler_mount
+	var spot := Vector2(r.x, r.z)
+	_walk_to(spot + (Vector2.ZERO - spot).limit_length(pace_def.recycler_stand_off))
+	_advance(pace_def.deposit_time)
 	queue.append_array(hold)
 	hold.clear()
 	trips += 1
@@ -650,6 +778,9 @@ func _sail() -> bool:
 	var foot: PackedVector2Array = HullShape.footprint(boat)
 	var start_cell: Vector2i = field.world_to_cell(pos.x, pos.y)
 	var seen: Dictionary[Vector2i, int] = {start_cell: 0}
+	# Did the way here push through trash? (The hull shoves thin trash aside.)
+	var trashy: Dictionary[Vector2i, bool] = {start_cell: false}
+	var thin: int = maxi(field.navigable_threshold, boat.plough_max_cell)
 	var frontier: Array[Vector2i] = [start_cell]
 	var best_reach: float = 0.0
 	for s: ToolDef in progress.slots:
@@ -662,6 +793,7 @@ func _sail() -> bool:
 	var best_spot := Vector2.ZERO
 	var best_heading: float = 0.0
 	var best_steps: int = 0
+	var best_trashy: bool = false
 	var steps: int = 0
 	while not frontier.is_empty() and steps < SAIL_SEARCH:
 		var next: Array[Vector2i] = []
@@ -669,9 +801,10 @@ func _sail() -> bool:
 		for c: Vector2i in frontier:
 			for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 				var n: Vector2i = c + d
-				if seen.has(n) or not field.in_bounds(n) or not field.is_navigable(n):
+				if seen.has(n) or not field.in_bounds(n) or field.count[field.index_of(n)] > thin:
 					continue
 				seen[n] = steps
+				trashy[n] = trashy[c] or not field.is_navigable(n)
 				next.append(n)
 				var spot: Vector2 = field.cell_center(n)
 				for h: int in PARK_HEADINGS:
@@ -687,12 +820,13 @@ func _sail() -> bool:
 						best_spot = spot
 						best_heading = hd
 						best_steps = steps
+						best_trashy = trashy[n]
 					if got >= want:
-						_move_to(spot, hd, float(steps) * field.cell_size)
+						_move_to(spot, hd, float(steps) * field.cell_size, trashy[n])
 						return true
 		frontier = next
 	if best_count > 0:
-		_move_to(best_spot, best_heading, float(best_steps) * field.cell_size)
+		_move_to(best_spot, best_heading, float(best_steps) * field.cell_size, best_trashy)
 		return true
 	return false
 
@@ -732,8 +866,15 @@ func _fits(foot: PackedVector2Array, spot: Vector2, hd: float) -> bool:
 	return true
 
 
-func _move_to(spot: Vector2, hd: float, distance: float) -> void:
+func _move_to(spot: Vector2, hd: float, distance: float, through_trash: bool = false) -> void:
+	# Walk to the tiller first (the Trash Seeker Autopilot sails by itself).
+	if _stat(Progress.AUTOPILOT, 0.0) < 2.0:
+		var tiller: Vector3 = progress.boat.stand_position
+		_walk_to(Vector2(tiller.x, tiller.z))
 	var speed: float = progress.boat.max_speed * _stat(Progress.SAIL_SPEED, 1.0) * pace_def.sail_speed_share
+	if through_trash:
+		speed *= progress.boat.plough_speed_keep
+		ploughed_sails += 1
 	_advance(pace_def.sail_think_time + distance / maxf(speed, 0.1))
 	pos = spot
 	heading = hd
@@ -773,6 +914,7 @@ func _advance(seconds: float) -> void:
 		if combo.is_active():
 			combo.tick(dt)
 		_drones(dt)
+		_charges(dt)
 		# The belt: deck pile -> Recycler while there's room.
 		if _has_conveyor() and not hold.is_empty():
 			belt_timer += dt * _stat(Progress.BELT_SPEED, 1.0)
@@ -864,6 +1006,11 @@ func _report(as_json: bool, ms: int) -> void:
 			big_shots, drone_pieces, boom_pieces, field.remaining])
 	print("  booms: ploughed %.0f s, average %.2f m/s, %.0f pieces/s" % [plough_time,
 			plough_dist / maxf(plough_time, 0.001), float(boom_pieces) / maxf(plough_time, 0.001)])
+	print("  walking: %.0f m in %.0f s (%.1f%% of the game); %d sails pushed through trash" % [walked, walk_seconds,
+			walk_seconds / maxf(t, 1.0) * 100.0, ploughed_sails])
+	print("  depth charges: %d blasts took %d pieces" % [charge_booms, charge_pieces])
+	print("  coins: earned %s, %s of it on levelled stats" % [Economy.format_big(_coins_earned),
+			Economy.format_big(_stat_spent)])
 
 
 func _other_buys() -> PackedStringArray:

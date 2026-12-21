@@ -13,6 +13,8 @@ const KEY_BINDINGS: Dictionary = {
 	&"sail_left": [KEY_A, KEY_LEFT],
 	&"sail_right": [KEY_D, KEY_RIGHT],
 	&"deposit": [KEY_E],
+	&"tiller": [KEY_F],
+	&"jump": [KEY_SPACE],
 	&"toggle_view": [KEY_V],
 	&"dash": [KEY_SHIFT],
 	&"tool_1": [KEY_1],

@@ -113,6 +113,14 @@ func setup(recycler_def: RecyclerDef, game_feel: FeelDef, trash_types: Array[Tra
 
 ## Swaps in a different machine (a bigger model you bought). It pops into
 ## place with a springy bounce; anything waiting inside stays inside.
+## The space the Recycler takes up on deck (boat space), so you walk around it.
+func deck_box() -> AABB:
+	var box := AABB(Vector3(-0.25, 0.0, -0.2), Vector3(0.5, 0.45, 0.4))
+	if _body != null and _body.mesh != null:
+		box = _body.transform * _body.mesh.get_aabb()
+	return Transform3D(transform.basis.orthonormalized(), position) * box
+
+
 func set_model(next: RecyclerDef) -> void:
 	if next == null or next == def:
 		return

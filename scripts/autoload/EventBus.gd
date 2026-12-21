@@ -24,6 +24,9 @@ signal toast_requested(text: String, kind: StringName)
 signal boat_changed(boat: BoatDef)
 @warning_ignore("unused_signal")
 signal boat_bumped(world_position: Vector3, strength: float)
+## The hull shoved `pieces` of trash aside near `world_position` (Phase 5.5).
+@warning_ignore("unused_signal")
+signal boat_ploughed(world_position: Vector3, pieces: int)
 ## You pressed V: true = now in first person, false = the camera behind the boat.
 @warning_ignore("unused_signal")
 signal view_toggled(first_person: bool)

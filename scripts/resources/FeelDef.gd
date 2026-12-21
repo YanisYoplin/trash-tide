@@ -64,6 +64,29 @@ extends Resource
 @export var popup_time: float = 0.9
 ## How far number popups rise (pixels at 1080p).
 @export var popup_rise: float = 70.0
+## Most small popups on screen at once; more are skipped (busy late game).
+@export var max_small_popups: int = 5
+## Seconds the rolling coin counter waits for the next payout to add on.
+@export var coin_tally_hold: float = 0.7
+## Where the counter parks while it counts (share of its rise and life).
+@export_range(0.1, 0.6) var coin_tally_park: float = 0.4
+## The next announcement waits until the current one is this far through.
+@export_range(0.1, 1.0) var announce_overlap: float = 0.55
+## When the next one shows, the old one jumps to this point of its life
+## (0.93 = nearly faded, gone a moment later).
+@export_range(0.5, 1.0) var announce_cut: float = 0.93
+## Most announcements waiting in line (extra ones are dropped).
+@export var announce_queue: int = 4
+
+@export_group("Ploughing (Phase 5.5)")
+## A shoved piece hops aside over the water in this long (s)...
+@export var plough_hop_time: float = 0.3
+## ...this high (m).
+@export var plough_hop_arc: float = 0.3
+## Most hops per second (the rest just move; it's a lot of trash).
+@export var plough_hops_per_second: float = 30.0
+## Hops never take the last few flights (grabs and tools need them).
+@export var plough_hop_reserve: int = 8
 ## Counter "bump" size when it changes.
 @export var counter_bump_scale: float = 1.16
 

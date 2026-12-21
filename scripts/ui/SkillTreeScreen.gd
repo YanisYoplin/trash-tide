@@ -59,6 +59,7 @@ func is_open() -> bool:
 
 
 func open() -> void:
+	GameState.tips_seen[&"sea_chart"] = true
 	if _open:
 		return
 	_open = true

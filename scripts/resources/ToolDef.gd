@@ -23,7 +23,7 @@ enum Area { SINGLE, CIRCLE, CONE }
 ## Which little picture the shop and hotbar draw (see scripts/ui/ShopIcons.gd).
 @export var icon: StringName = &"hands"
 ## The smallest boat that can carry it (the crane needs a deck to stand on).
-@export_range(1, 6) var min_boat_tier: int = 1
+@export_range(1, 8) var min_boat_tier: int = 1
 
 @export_group("Reach and speed")
 ## How far from the edge of your boat you can grab (m). Your stretchy cartoon

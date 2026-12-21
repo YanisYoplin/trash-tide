@@ -104,6 +104,8 @@ static func paint(ci: CanvasItem, id: StringName, rect: Rect2, fade: float = 0.0
 			_duck(p)
 		&"booms":
 			_booms(p)
+		&"charges":
+			_charges(p)
 		&"laser":
 			_laser(p)
 		&"shredder":
@@ -115,11 +117,15 @@ static func paint(ci: CanvasItem, id: StringName, rect: Rect2, fade: float = 0.0
 		&"black_hole":
 			_black_hole(p)
 		&"barge":
-			_big_boat(p, Color("2a7d8c"), Color("ffcf3f"), 1)
-		&"galleon":
-			_big_boat(p, Color("2e6b4f"), Color("f1c84c"), 3)
+			_ship(p, Color("2a7d8c"), Color("ffcf3f"), 1, 1, 0)
+		&"clipper":
+			_ship(p, Color("2e6b4f"), Color("f1c84c"), 2, 1, 0)
 		&"mothership":
-			_big_boat(p, Color("f6f7f2"), Color("2fb5a8"), 2)
+			_ship(p, Color("f6f7f2"), Color("2fb5a8"), 2, 2, 1)
+		&"tidebreaker":
+			_ship(p, Color("d9472f"), Color("2b2a33"), 2, 2, 0)
+		&"ark":
+			_ship(p, Color("24527a"), Color("f1c84c"), 3, 3, 2)
 		&"sonar":
 			_sonar(p)
 		_:
@@ -582,6 +588,19 @@ static func _duck(p: Pen) -> void:
 # =============================================================================
 
 ## Sweeper Booms: a boat nose with two orange float chains in a V.
+## Depth Charges: a yellow barrel with hazard bands over a white splash.
+static func _charges(p: Pen) -> void:
+	p.circle(Vector2(0.5, 0.56), 0.44, WATER)
+	for k: int in 7:
+		var a: float = TAU * float(k) / 7.0
+		p.circle(Vector2(0.5 + cos(a) * 0.3, 0.74 + sin(a) * 0.12), 0.1, CREAM)
+	p.box(Vector2(0.5, 0.46), Vector2(0.36, 0.46), GOLD)
+	p.box(Vector2(0.5, 0.34), Vector2(0.38, 0.06), Color("2b3340"))
+	p.box(Vector2(0.5, 0.58), Vector2(0.38, 0.06), Color("2b3340"))
+	p.box(Vector2(0.5, 0.2), Vector2(0.1, 0.08), RED)
+	p.line(Vector2(0.5, 0.16), Vector2(0.62, 0.06), 0.03, ORANGE)
+
+
 static func _booms(p: Pen) -> void:
 	p.circle(Vector2(0.5, 0.55), 0.44, WATER)
 	for s: float in [-1.0, 1.0]:
@@ -628,18 +647,34 @@ static func _black_hole(p: Pen) -> void:
 	p.box(Vector2(0.5, 0.92), Vector2(0.34, 0.1), Color("3a2d4f"))
 
 
-## A big boat: hull color, trim color, and `masts` masts with sails.
-static func _big_boat(p: Pen, hull: Color, trim: Color, masts: int) -> void:
-	p.poly(PackedVector2Array([Vector2(0.02, 0.58), Vector2(0.98, 0.52), Vector2(0.84, 0.86),
-			Vector2(0.14, 0.86)]), hull)
-	p.poly(PackedVector2Array([Vector2(0.02, 0.58), Vector2(0.98, 0.52), Vector2(0.96, 0.6),
-			Vector2(0.04, 0.66)]), trim)
-	for i: int in masts:
-		var x: float = 0.3 + float(i) * (0.4 / maxf(float(masts - 1), 1.0)) if masts > 1 else 0.5
-		p.line(Vector2(x, 0.56), Vector2(x, 0.1), 0.035, WOOD_DARK)
-		p.poly(PackedVector2Array([Vector2(x - 0.11, 0.16), Vector2(x + 0.11, 0.16), Vector2(x + 0.13, 0.46),
-				Vector2(x - 0.13, 0.46)]), SAIL)
-	p.box(Vector2(0.78, 0.46), Vector2(0.14, 0.12), CREAM)
+## A modern ship (Phase 5.5), side on: a raked bow on the left, the white
+## deckhouse (`levels` high) and wheelhouse at the stern, `domes` greenhouse
+## domes and `wings` rigid wing sails on the working deck.
+static func _ship(p: Pen, hull: Color, band: Color, wings: int, levels: int, domes: int) -> void:
+	var deck: float = 0.6
+	var top: float = deck - 0.085 * float(levels)
+	p.box(Vector2(0.81, (deck + top) * 0.5), Vector2(0.3, deck - top), CREAM)
+	for lv: int in levels:
+		p.box(Vector2(0.81, top + 0.085 * (float(lv) + 0.5)), Vector2(0.22, 0.03), Color("35557d"))
+	p.box(Vector2(0.86, top - 0.045), Vector2(0.15, 0.09), CREAM)
+	p.box(Vector2(0.86, top - 0.05), Vector2(0.11, 0.03), Color("35557d"))
+	for d: int in domes:
+		var cx: float = 0.3 + 0.22 * float(d)
+		var dome := PackedVector2Array()
+		for k: int in 9:
+			var a: float = PI * float(k) / 8.0
+			dome.append(Vector2(cx + cos(a) * 0.1, deck - sin(a) * 0.1))
+		p.poly(dome, Color("9fe3e6"))
+	for w: int in wings:
+		var x: float = 0.14 + float(w) * (0.5 / maxf(float(wings), 1.0)) + (0.1 if domes > 0 else 0.14)
+		p.line(Vector2(x, deck), Vector2(x, 0.06), 0.02, CREAM)
+		p.poly(PackedVector2Array([Vector2(x - 0.035, 0.1), Vector2(x + 0.08, 0.1), Vector2(x + 0.07, 0.44),
+				Vector2(x - 0.05, 0.44)]), SAIL)
+		p.box(Vector2(x + 0.015, 0.2), Vector2(0.12, 0.035), band)
+	p.poly(PackedVector2Array([Vector2(0.02, 0.54), Vector2(0.98, 0.6), Vector2(0.95, 0.86),
+			Vector2(0.17, 0.86)]), hull)
+	p.poly(PackedVector2Array([Vector2(0.02, 0.54), Vector2(0.98, 0.6), Vector2(0.98, 0.65),
+			Vector2(0.05, 0.6)]), band)
 	p.line(Vector2(0.0, 0.94), Vector2(1.0, 0.94), 0.04, WATER)
 
 

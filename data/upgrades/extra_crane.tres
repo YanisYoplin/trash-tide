@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_0ihr8"]
+
+[resource]
+script = ExtResource("1_0ihr8")
+id = &"extra_crane"
+display_name = "Extra Crane"
+description = "Bolt another Claw Crane to a free crane spot. Clicking sends the nearest free crane; Crane Autopilot runs them all. Bigger ships have more spots."
+icon = &"crane"
+category = 0
+base_cost = 60000.0
+growth = 3.5
+max_level = 3
+stat = &"extra_cranes"
+values = PackedFloat32Array()
+stat_label = "Extra cranes"
+requires = &"claw_crane"
+requires_boat_tier = 4

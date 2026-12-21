@@ -39,6 +39,11 @@ const SAIL_SPEED := &"sail_speed"
 const DUCK_CHANCE := &"duck_chance"
 const DRONE_COUNT := &"drone_count"
 const DRONE_SPEED := &"drone_speed"
+const DRONE_RANGE := &"drone_range" ## x how far the drones fly for trash
+const AUTOPILOT := &"autopilot" ## 0 off, 1 Cruise Control, 2 Trash Seeker
+const CHARGE_RELOAD := &"charge_reload" ## x seconds between depth charge volleys
+const CHARGE_RACKS := &"charge_racks" ## + barrels per side per volley
+const EXTRA_CRANES := &"extra_cranes" ## + deck cranes (up to the boat's mounts)
 # Skill tree stats (Phase 4).
 const AREA_MULT := &"area_mult" ## x radius of nets, claws, magnets, hoses
 const PIECES_MULT := &"pieces_mult" ## x pieces one area swing can take

@@ -100,6 +100,23 @@ func glide_from(head: Transform3D) -> void:
 	_place_camera()
 
 
+## A slow cinematic orbit (the win dance): call it every frame with the
+## look (radians round the boat, 0 = behind), pitch (degrees) and distance.
+func show_orbit(yaw: float, pitch_deg: float, distance: float) -> void:
+	_look_yaw = yaw
+	_since_look = 0.0
+	_pitch_goal = deg_to_rad(pitch_deg)
+	_distance_goal = maxf(distance, rig_def.distance_min)
+
+
+## The show is over: glide back to the usual spot behind the boat.
+func end_show() -> void:
+	_look_yaw = 0.0
+	_since_look = 100.0
+	_pitch_goal = deg_to_rad(clampf(rig_def.chase_pitch, rig_def.pitch_min, rig_def.pitch_max))
+	_distance_goal = _clamp_distance(rig_def.chase_distance * zoom_scale)
+
+
 ## A bigger (or smaller) boat: everything moves out (or in) to match.
 func set_zoom_scale(s: float) -> void:
 	var next: float = maxf(s, 0.1)

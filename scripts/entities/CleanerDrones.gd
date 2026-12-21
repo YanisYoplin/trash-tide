@@ -34,6 +34,8 @@ class Drone:
 	var load_keys := PackedInt32Array()
 	var spin: float = 0.0
 	var bob_phase: float = 0.0
+	## Seconds it waits on its pad before looking for trash again.
+	var rest: float = 0.0
 
 var late: LateGameDef
 var field: TrashField
@@ -53,6 +55,8 @@ var _bag_mesh: ArrayMesh
 var _mat: ShaderMaterial
 var _cells := PackedInt32Array()
 var _launch_gap: float = 0.0
+## Spots other drones are heading for near the chunk being searched.
+var _near_spots := PackedVector2Array()
 
 
 func setup(late_def: LateGameDef, trash_field: TrashField, the_boat: Boat, the_recycler: Recycler,
@@ -129,12 +133,17 @@ func _process(delta: float) -> void:
 			State.PARKED:
 				d.pos = _pad_world(i)
 				d.vel = Vector3.ZERO
-				if d.timer >= late.drone_rest_seconds and _launch_gap <= 0.0:
+				# A drone that found nothing rests a moment before looking again;
+				# otherwise every free drone takes off, a short stagger apart.
+				if d.timer >= d.rest and _launch_gap <= 0.0:
 					d.spot = _find_spot(i)
 					d.timer = 0.0
 					if d.spot != Vector2.INF:
 						_launch_gap = late.drone_launch_gap
+						d.rest = 0.0
 						_go(d, State.CLIMB)
+					else:
+						d.rest = late.drone_rest_seconds
 			State.CLIMB:
 				var up: Vector3 = _pad_world(i) + Vector3.UP * late.drone_cruise_height
 				if _fly(d, up, speed * 0.6 + catch_up, delta):
@@ -261,28 +270,106 @@ func _place(d: Drone, delta: float) -> void:
 # Finding trash
 # =============================================================================
 
-## The thickest trash within reach of the boat that no other drone is going
-## for. Vector2.INF = nothing worth the trip.
+## How far from the boat the drones fly for trash (m): the tool's reach,
+## plus half the hull, times the Drone Range upgrade.
+func range_m() -> float:
+	if _tool == null:
+		return 0.0
+	return (_tool.reach() + boat.boat_def.hull_half_length) * GameState.progress.stat(Progress.DRONE_RANGE, 1.0)
+
+
+## Where drone `me` should scoop next: close to the boat, thick, and not
+## already covered by another drone. Vector2.INF = nothing within range.
+##
+## It looks in two steps, so it is cheap AND never misses trash that is
+## really there (the old way tried random spots and could miss it):
+##   1. every 16 m chunk of sea inside the range that still has trash gets a
+##      score: more trash and closer to the boat = better; trash other drones
+##      are already flying to doesn't count twice;
+##   2. inside the best chunk, the best single 1 m spot wins the same way.
 func _find_spot(me: int) -> Vector2:
+	if _tool == null:
+		return Vector2.INF
 	var center := Vector2(boat.global_position.x, boat.global_position.z)
-	var reach: float = _tool.reach() + boat.boat_def.hull_half_length
-	var best := Vector2.INF
+	var reach: float = range_m()
+	var bag: int = maxi(_tool.max_pieces(), 1)
+	var cps: int = field.chunks_per_side
+	var cz: float = float(field.chunk_size)
+	var lo: Vector2i = field.world_to_cell(center.x - reach, center.y - reach)
+	var hi: Vector2i = field.world_to_cell(center.x + reach, center.y + reach)
+	var c0 := Vector2i(clampi(floori(float(lo.x) / cz), 0, cps - 1), clampi(floori(float(lo.y) / cz), 0, cps - 1))
+	var c1 := Vector2i(clampi(floori(float(hi.x) / cz), 0, cps - 1), clampi(floori(float(hi.y) / cz), 0, cps - 1))
+	var half := Vector2.ONE * field.cell_size * 0.5
+	var best_chunk: int = -1
 	var best_score: float = 0.0
-	for k: int in late.drone_search_spots:
-		var ang: float = _rng.randf() * TAU
-		var dist: float = sqrt(_rng.randf()) * reach
-		var spot: Vector2 = center + Vector2(cos(ang), sin(ang)) * dist
-		var cell: Vector2i = field.world_to_cell(spot.x, spot.y)
-		if not field.in_bounds(cell):
-			continue
-		var n: int = _pieces_near(cell)
-		if n == 0 or _claimed(spot, me):
-			continue
-		var score: float = float(n) / (1.0 + dist * 0.03)
-		if score > best_score:
-			best_score = score
-			best = field.cell_center(cell)
+	for z: int in range(c0.y, c1.y + 1):
+		for x: int in range(c0.x, c1.x + 1):
+			var chunk: int = z * cps + x
+			var n: int = field.chunk_counts[chunk]
+			if n == 0:
+				continue
+			var cells: Rect2i = field.chunk_rect(chunk)
+			var a: Vector2 = field.cell_center(cells.position) - half
+			var b: Vector2 = field.cell_center(cells.end - Vector2i.ONE) + half
+			var dist: float = center.clamp(a, b).distance_to(center)
+			if dist > reach:
+				continue
+			var free: int = n - _claims_in(a, b, me) * bag
+			if free <= 0:
+				continue
+			# Capped, so a small clump next door beats a huge one far away.
+			var score: float = float(mini(free, bag * 4)) / (1.0 + dist * late.drone_distance_cost)
+			if score > best_score:
+				best_score = score
+				best_chunk = chunk
+	if best_chunk < 0:
+		return Vector2.INF
+	# Step 2: the best spot inside that chunk. First list the few drones
+	# heading somewhere near it, so each spot only checks those.
+	var rect: Rect2i = field.chunk_rect(best_chunk)
+	var pad := Vector2.ONE * late.drone_spacing
+	var box := Rect2(field.cell_center(rect.position) - half - pad,
+			Vector2(rect.size) * field.cell_size + pad * 2.0)
+	_near_spots.clear()
+	for i: int in _drones.size():
+		var o: Drone = _drones[i]
+		if i != me and o.spot != Vector2.INF and o.state != State.PARKED and box.has_point(o.spot):
+			_near_spots.append(o.spot)
+	var best := Vector2.INF
+	best_score = 0.0
+	for z: int in range(rect.position.y, rect.end.y):
+		for x: int in range(rect.position.x, rect.end.x):
+			var n: int = field.count[z * field.size + x]
+			if n == 0:
+				continue
+			var p: Vector2 = field.cell_center(Vector2i(x, z))
+			var dist: float = p.distance_to(center)
+			if dist > reach:
+				continue
+			var claims: int = 0
+			for s: Vector2 in _near_spots:
+				if s.distance_to(p) < late.drone_spacing:
+					claims += 1
+			# A spot someone is already scooping only gets another drone if
+			# there's more there than their bags hold.
+			if claims > 0 and _pieces_near(Vector2i(x, z)) <= claims * bag:
+				continue
+			var score: float = float(n) / (1.0 + dist * late.drone_distance_cost) / float(1 + claims)
+			if score > best_score:
+				best_score = score
+				best = p
 	return best
+
+
+## How many other flying drones are heading inside the box a..b.
+func _claims_in(a: Vector2, b: Vector2, me: int) -> int:
+	var n: int = 0
+	for i: int in _drones.size():
+		var o: Drone = _drones[i]
+		if i != me and o.spot != Vector2.INF and o.state != State.PARKED \
+				and o.spot.x >= a.x and o.spot.x <= b.x and o.spot.y >= a.y and o.spot.y <= b.y:
+			n += 1
+	return n
 
 
 func _pieces_near(cell: Vector2i) -> int:
@@ -300,14 +387,6 @@ func _spot_has_trash(spot: Vector2) -> bool:
 		return false
 	var cell: Vector2i = field.world_to_cell(spot.x, spot.y)
 	return field.in_bounds(cell) and _pieces_near(cell) > 0
-
-
-func _claimed(spot: Vector2, me: int) -> bool:
-	for i: int in _drones.size():
-		if i != me and _drones[i].spot != Vector2.INF and _drones[i].state != State.PARKED \
-				and _drones[i].spot.distance_to(spot) < late.drone_spacing:
-			return true
-	return false
 
 
 # =============================================================================

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_twoys"]
+
+[resource]
+script = ExtResource("1_twoys")
+id = &"autopilot"
+display_name = "Autopilot"
+description = "Walk away from the tiller and the boat keeps sailing. Level 1, Cruise Control: holds your speed and heading. Level 2, Trash Seeker: sails to the nearest trash and stops right beside it."
+icon = &"boat"
+category = 3
+base_cost = 2500.0
+growth = 6.0
+max_level = 2
+stat = &"autopilot"
+values = PackedFloat32Array()
+stat_label = "Autopilot level"

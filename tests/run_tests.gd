@@ -48,6 +48,12 @@ func _run() -> void:
 	_test_late_game_data()
 	_test_late_game_progress()
 	_test_recycler_bulk()
+	_test_deck_walking()
+	_test_ploughing()
+	_test_autopilot()
+	_test_level_caps()
+	_test_charges_and_cranes()
+	_test_win_dance()
 	print("\n%d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -859,10 +865,10 @@ const KNOWN_ICONS: Array[StringName] = [&"hands", &"stick", &"net", &"crane", &"
 	&"pockets", &"arms", &"quick", &"gears", &"coins", &"hopper", &"sail", &"boat", &"belt", &"lock",
 	&"eco", &"captain", &"reach", &"crit", &"whirlpool", &"combo", &"grinder", &"helm", &"ram", &"wind",
 	&"drone", &"sticky", &"moon", &"chat", &"shield", &"heart", &"star", &"duck",
-	&"booms", &"laser", &"shredder", &"steam", &"plasma", &"black_hole", &"barge", &"galleon",
-	&"mothership", &"sonar"]
+	&"booms", &"laser", &"shredder", &"steam", &"plasma", &"black_hole", &"barge", &"clipper",
+	&"mothership", &"sonar", &"charges", &"tidebreaker", &"ark"]
 const KNOWN_KINDS: Array[StringName] = [&"hands", &"stick", &"net", &"crane", &"magnet", &"vacuum",
-	&"drones", &"booms", &"whirlpool", &"laser"]
+	&"drones", &"booms", &"whirlpool", &"laser", &"charges"]
 
 
 func _test_shop_data() -> void:
@@ -905,7 +911,7 @@ func _test_shop_data() -> void:
 	var dinghy: BoatDef = shop.starting_boat
 	_check(skiff.tier == 2 and trawler.tier == 3, "the skiff is tier 2, the trawler tier 3")
 	_check(dinghy.tool_slots == 1 and skiff.tool_slots == 2 and trawler.tool_slots == 3, "tool slots 1 / 2 / 3")
-	_check(skiff.has_crane_mount and trawler.has_crane_mount and not dinghy.has_crane_mount, "bigger boats have a crane mount")
+	_check(skiff.crane_mounts.size() > 0 and trawler.crane_mounts.size() > 0 and dinghy.crane_mounts.is_empty(), "bigger boats have a crane mount")
 	_check(dinghy.max_speed < skiff.max_speed and skiff.max_speed < trawler.max_speed, "each boat is faster")
 	_check(dinghy.camera_zoom < skiff.camera_zoom and skiff.camera_zoom < trawler.camera_zoom, "the camera pulls back for bigger boats")
 	_check(dinghy.waterline_half_width < skiff.waterline_half_width and skiff.waterline_half_width < trawler.waterline_half_width,
@@ -994,7 +1000,7 @@ func _test_tools() -> void:
 		&"magnet": "MagnetPulse", &"vacuum": "VacuumHose",
 		# Phase 5: the base rules are enough (the drones, booms and BigTools do the work).
 		&"drones": "CleanupTool", &"booms": "CleanupTool", &"whirlpool": "CleanupTool",
-		&"laser": "CleanupTool",
+		&"laser": "CleanupTool", &"charges": "CleanupTool",
 	}
 	var made_ok: bool = true
 	var defs: Dictionary[StringName, ToolDef] = {&"hands": shop.starting_tool}
@@ -1096,7 +1102,8 @@ func _test_buy_flow() -> void:
 func _test_boat_models() -> void:
 	print("\n[boat models]")
 	for path: String in ["res://data/boats/leaky_dinghy.tres", "res://data/boats/fishing_skiff.tres", "res://data/boats/trawler.tres",
-			"res://data/boats/cleanup_barge.tres", "res://data/boats/eco_galleon.tres", "res://data/boats/mothership.tres"]:
+			"res://data/boats/cleanup_barge.tres", "res://data/boats/eco_clipper.tres", "res://data/boats/mothership.tres",
+			"res://data/boats/tidebreaker.tres", "res://data/boats/ocean_ark.tres"]:
 		var d := load(path) as BoatDef
 		var parts: BoatModels.Parts = BoatModels.build(d.model_builder)
 		var ok: bool = parts.hull != null and parts.hull.get_surface_count() > 0 and parts.boom != null \
@@ -1508,7 +1515,7 @@ func _test_big_clears() -> void:
 func _test_late_game_data() -> void:
 	print("\n[late game data]")
 	var boats: Array[BoatDef] = []
-	for id: String in ["trawler", "cleanup_barge", "eco_galleon", "mothership"]:
+	for id: String in ["trawler", "cleanup_barge", "eco_clipper", "mothership", "tidebreaker", "ocean_ark"]:
 		boats.append(load("res://data/boats/%s.tres" % id) as BoatDef)
 	var ladder: bool = true
 	for i: int in range(1, boats.size()):
@@ -1516,11 +1523,14 @@ func _test_late_game_data() -> void:
 		var c: BoatDef = boats[i]
 		ladder = ladder and c.tier == a.tier + 1 and c.tool_slots == a.tool_slots + 1 and c.max_speed > a.max_speed \
 				and c.camera_zoom > a.camera_zoom and c.waterline_half_width >= a.waterline_half_width
-	_check(ladder, "boats 4-6: tiers 4/5/6, slots 4/5/6, each faster and bigger, the camera pulls back")
-	_check(boats[1].drone_pads.size() >= 3 and boats[2].drone_pads.size() >= 3 and boats[3].drone_pads.size() >= 4,
-			"the late boats have drone pads")
-	_check(not boats[1].has_boom_mounts and boats[2].has_boom_mounts and boats[3].has_boom_mounts and boats[3].has_uplink,
-			"the galleon and the Mothership have boom mounts; the Mothership has the laser uplink")
+	_check(ladder, "ships 4-8: tiers 4 to 8, slots 4 to 8, each faster and bigger, the camera pulls back")
+	var pads_ok: bool = true
+	for k: int in range(1, boats.size()):
+		pads_ok = pads_ok and boats[k].drone_pads.size() >= 3 and boats[k].drone_pads.size() >= boats[k - 1].drone_pads.size()
+	_check(pads_ok and boats[5].drone_pads.size() >= 8, "the ships have drone pads, more on bigger ones (the Ark: %d)" % boats[5].drone_pads.size())
+	_check(not boats[1].has_boom_mounts and boats[2].has_boom_mounts and boats[3].has_boom_mounts and boats[3].has_uplink
+			and boats[4].has_uplink and boats[5].has_uplink and boats[5].has_boom_mounts,
+			"the Clipper and bigger have boom mounts; the Mothership and bigger have the laser uplink")
 	var recyclers: Array[RecyclerDef] = []
 	for id: String in ["rusty_compactor", "shredder", "steam_recycler", "plasma_recycler", "black_hole_recycler"]:
 		recyclers.append(load("res://data/recyclers/%s.tres" % id) as RecyclerDef)
@@ -1547,7 +1557,7 @@ func _test_late_game_data() -> void:
 				passive.append(u.grants_tool.kind)
 	_check(kinds.has(&"drones") and kinds.has(&"booms") and kinds.has(&"whirlpool") and kinds.has(&"laser"),
 			"tools 6-9 are for sale (drones, booms, whirlpool, laser)")
-	_check(passive == [&"drones", &"booms"], "drones and booms work on their own (passive)")
+	_check(passive == [&"drones", &"charges", &"booms"], "drones, depth charges and booms work on their own (passive)")
 
 
 func _test_late_game_progress() -> void:
@@ -1627,3 +1637,476 @@ func _test_recycler_bulk() -> void:
 	bus.disconnect(&"bulk_recycled", on_bulk)
 	r.free()
 	gs.call(&"reset_progress", b)
+
+
+# -----------------------------------------------------------------------------
+# Phase 5.5: walking the deck, the Autopilot, the bigger level caps.
+
+const BOAT_IDS: Array[StringName] = [&"leaky_dinghy", &"fishing_skiff", &"trawler",
+		&"cleanup_barge", &"eco_clipper", &"mothership", &"tidebreaker", &"ocean_ark"]
+
+
+## Runs the walker for `seconds` with the same wish (and jumps when asked).
+func _walk(walker: Node, seconds: float, wish: Vector2, jump: bool = false) -> void:
+	var dt: float = 1.0 / 60.0
+	var t: float = 0.0
+	while t < seconds:
+		walker.call(&"step", dt, wish, jump)
+		t += dt
+
+
+func _test_deck_walking() -> void:
+	print("\n[deck walking]")
+	var deck := load("res://data/deck.tres") as DeckDef
+	_check(deck != null, "deck walking data loads")
+	if deck == null:
+		return
+	var boat_script := load("res://scripts/entities/Boat.gd") as GDScript
+	var walker_script := load("res://scripts/systems/DeckWalker.gd") as GDScript
+	for id: StringName in BOAT_IDS:
+		var d := load("res://data/boats/%s.tres" % id) as BoatDef
+		if d == null:
+			_check(false, "%s data loads" % id)
+			continue
+		var boat := boat_script.new() as Node3D
+		boat.set(&"boat_def", d)
+		get_root().add_child(boat)
+		boat.set(&"read_input", false)
+		boat.call(&"place", 0.0, 0.0, 0.0)
+		var map: DeckMap = BoatModels.deck_map(d.model_builder)
+		var walker := walker_script.new() as Node
+		walker.set(&"read_input", false)
+		get_root().add_child(walker)
+		walker.call(&"setup", deck, boat, map)
+		var t: Vector3 = d.stand_position
+		var feet: Vector3 = walker.get(&"pos")
+		_check(feet.distance_to(t) < 0.01 and bool(walker.get(&"at_tiller")), "%s: you start at the tiller" % id)
+		var floor_at_tiller: float = map.surface_at(t.x, t.z, deck.body_radius)
+		_check(absf(floor_at_tiller - t.y) < 0.03, "%s: you can stand at the tiller (floor %.2f, feet %.2f)" % [id, floor_at_tiller, t.y])
+		var c: Vector3 = map.center
+		_check(absf(map.surface_at(c.x, c.z, deck.body_radius) - c.y) < 0.03, "%s: the deck centre is open floor" % id)
+		_check(map.surface_at(map.deck_half_width(0.0) + 3.0, 0.0, 0.0) == -INF, "%s: beside the boat is open sea" % id)
+		# Let go of the tiller and wander: forward, then into the side rail.
+		walker.call(&"toggle_tiller")
+		_check(not bool(walker.get(&"at_tiller")) and not bool(boat.get(&"at_helm")), "%s: F lets go of the tiller" % id)
+		var splashes: Array[int] = [0]
+		var on_splash := func(_where: Vector3) -> void: splashes[0] += 1
+		walker.connect(&"fell_overboard", on_splash)
+		_walk(walker, 4.0, Vector2(0.0, -1.0))
+		var p: Vector3 = walker.get(&"pos")
+		_check(p.z < t.z - 0.5 and map.over_boat(p.x, p.z), "%s: you walk toward the bow and stay aboard (z %.2f)" % [id, p.z])
+		walker.call(&"_back_on_deck")
+		_walk(walker, 3.0, Vector2(1.0, 0.0))
+		p = walker.get(&"pos")
+		_check(splashes[0] == 0 and absf(p.x) <= map.deck_half_width(p.z) + 0.01,
+				"%s: the rail stops you walking off (x %.2f, deck edge %.2f)" % [id, p.x, map.deck_half_width(p.z)])
+		# Jump over it: splash, then back at the deck centre.
+		var tries: int = 0
+		while splashes[0] == 0 and tries < 6:
+			walker.call(&"step", 1.0 / 60.0, Vector2(1.0, 0.0), true)
+			# (Stop pushing the moment you splash: from a big ship's high
+			# deck the fall can take longer than one try.)
+			var frames: int = 0
+			while splashes[0] == 0 and frames < 54:
+				walker.call(&"step", 1.0 / 60.0, Vector2(1.0, 0.0), false)
+				frames += 1
+			tries += 1
+		_check(splashes[0] == 1, "%s: jumping over the rail drops you in the sea (rail top %.2f, floor %.2f)" % [
+				id, map.rail_top(p.z), p.y])
+		_walk(walker, deck.overboard_seconds, Vector2.ZERO)
+		p = walker.get(&"pos")
+		_check(p.distance_to(c) < 0.01 and not bool(walker.call(&"is_overboard")), "%s: after the splash you're back at the deck centre" % id)
+		# Land right on top of the rail: you can still step off into the sea.
+		var rz: float = c.z
+		var rx: float = map.deck_half_width(rz) + map.wall * 0.5 + deck.body_radius
+		walker.set(&"pos", Vector3(rx, map.rail_top(rz), rz))
+		walker.set(&"on_ground", true)
+		_walk(walker, 1.5, Vector2(1.0, 0.0))
+		_check(splashes[0] == 2, "%s: standing on the rail top, you can step off into the sea" % id)
+		_walk(walker, deck.overboard_seconds, Vector2.ZERO)
+		# Walk back to the tiller (up the stair on the ships) and take it.
+		var guard: int = 0
+		var route: PackedVector3Array = map.waypoints.duplicate()
+		route.append(t)
+		var leg: int = 0
+		while not bool(walker.call(&"near_tiller")) and guard < 1500:
+			var here: Vector3 = walker.get(&"pos")
+			var goal: Vector3 = route[leg]
+			if leg < route.size() - 1 and Vector2(goal.x - here.x, goal.z - here.z).length() < 0.15:
+				leg += 1
+				goal = route[leg]
+			walker.call(&"step", 1.0 / 60.0, Vector2(goal.x - here.x, goal.z - here.z).normalized(), false)
+			guard += 1
+		walker.call(&"toggle_tiller")
+		_walk(walker, deck.tiller_glide + 0.1, Vector2.ZERO)
+		_check(bool(walker.get(&"at_tiller")) and (walker.get(&"pos") as Vector3).distance_to(t) < 0.01,
+				"%s: walk back and F takes the tiller again (%.1f s)" % [id, guard / 60.0])
+		walker.disconnect(&"fell_overboard", on_splash)
+		walker.free()
+		boat.free()
+
+
+func _test_autopilot() -> void:
+	print("\n[autopilot]")
+	var deck := load("res://data/deck.tres") as DeckDef
+	var b := load("res://data/balance.tres") as BalanceDef
+	var d := load("res://data/boats/fishing_skiff.tres") as BoatDef
+	if deck == null or b == null or d == null:
+		_check(false, "autopilot data available")
+		return
+	var boat_script := load("res://scripts/entities/Boat.gd") as GDScript
+	var boat := boat_script.new() as Node3D
+	boat.set(&"boat_def", d)
+	get_root().add_child(boat)
+	boat.set(&"read_input", false)
+	boat.call(&"place", 0.0, 0.0, 0.0)
+	var pilot := Autopilot.new(deck, null)
+	var bn := boat as Node3D
+	_check(pilot.command(bn.global_position, 0.0, d, 0.016) == Vector2.ZERO, "no Autopilot: letting go coasts (no throttle)")
+	pilot.level = 1
+	pilot.engage(0.8, 0.3)
+	var cmd: Vector2 = pilot.command(bn.global_position, 0.0, d, 0.016)
+	_check(is_equal_approx(cmd.x, 0.8), "Cruise Control keeps your sail setting")
+	# Heading grows to the left; steer + turns right. Wanted 0.3 = a bit left.
+	_check(cmd.y < 0.0, "Cruise Control steers back to the heading you left it on (steers %+.2f)" % cmd.y)
+	# Trash Seeker: a cleared bay, trash all around it. The skiff, then the
+	# Ocean Ark (fast and heavy: it has to start braking much earlier).
+	var f := TrashField.new()
+	f.generate(b)
+	pilot.field = f
+	pilot.level = 2
+	boat.set(&"field", f)
+	var dt: float = 1.0 / 60.0
+	for boat_path: String in ["res://data/boats/fishing_skiff.tres", "res://data/boats/ocean_ark.tres"]:
+		var sd := load(boat_path) as BoatDef
+		boat.call(&"change_def", sd)
+		boat.call(&"place", 0.0, 0.0, 0.0)
+		f.clear_nearest(Vector2.ZERO, 1 << 30, 12.0 + sd.hull_half_length * 2.0)
+		pilot.engage(0.0, 0.0)
+		var t: float = 0.0
+		var start: Vector3 = bn.global_position
+		while t < 30.0:
+			var c: Vector2 = pilot.command(bn.global_position, float(boat.get(&"heading")), sd, dt,
+					float(boat.call(&"forward_speed")))
+			boat.set(&"throttle", c.x)
+			boat.set(&"steer", c.y)
+			boat.call(&"_sail", dt)
+			t += dt
+		var moved: float = bn.global_position.distance_to(start)
+		_check(pilot.target != Vector2.INF, "%s: Trash Seeker finds trash past a cleared bay" % sd.display_name)
+		var seg: Vector4 = HullShape.hull_segment(sd, bn.global_position, float(boat.get(&"heading")))
+		var gap: float = HullShape.distance_to_segment(pilot.target, seg) - sd.waterline_half_width
+		_check(moved > 5.0 and gap >= -0.2 and gap <= deck.seek_stop_gap + 0.6,
+				"%s: Trash Seeker sails to it and stops beside it (moved %.1f m, %.2f m from the hull)" % [
+				sd.display_name, moved, gap])
+		_check(absf(float(boat.call(&"forward_speed"))) < 0.4, "...and waits there (speed %.2f)" %
+				float(boat.call(&"forward_speed")))
+	boat.call(&"change_def", d)
+	# Cruise Control holds your SPEED: let go while still speeding up and the
+	# boat neither keeps speeding up nor slows down.
+	f.clear_nearest(Vector2.ZERO, 1 << 30, 40.0)
+	boat.call(&"place", 0.0, 0.0, 0.0)
+	boat.set(&"steer", 0.0)
+	boat.set(&"throttle", 1.0)
+	for _i: int in 50:
+		boat.call(&"_sail", dt)
+	var v0: float = boat.call(&"forward_speed")
+	boat.set(&"throttle", float(boat.call(&"cruise_throttle")))
+	for _i: int in 150:
+		boat.call(&"_sail", dt)
+	var v1: float = boat.call(&"forward_speed")
+	_check(v0 > 0.5 and v0 < d.max_speed * 0.9 and absf(v1 - v0) < v0 * 0.1,
+			"Cruise Control keeps the speed you let go at (%.2f -> %.2f m/s, top %.1f)" % [v0, v1, d.max_speed])
+	boat.free()
+
+
+func _test_level_caps() -> void:
+	print("\n[level caps]")
+	var shop := load("res://data/shop.tres") as ShopDef
+	if shop == null:
+		_check(false, "shop data available")
+		return
+	var at_25: int = 0
+	for u: UpgradeDef in shop.upgrades:
+		if u.max_level >= 25:
+			at_25 += 1
+		if u.stat == &"" or u.max_level < 2:
+			continue
+		# Every level moves the same way (up, or down for cooldowns).
+		var ups: int = 0
+		var downs: int = 0
+		for lv: int in range(1, u.max_level + 1):
+			var change: float = u.value_at(lv) - u.value_at(lv - 1)
+			if change > 1e-6:
+				ups += 1
+			elif change < -1e-6:
+				downs += 1
+		if ups > 0 and downs > 0:
+			_check(false, "%s: every level moves the same way" % u.id)
+	_check(at_25 >= 15, "most upgrades now go to level 25 (%d do)" % at_25)
+	var arms: UpgradeDef = shop.find(&"longer_arms")
+	if arms != null:
+		var top: float = arms.value_at(arms.max_level)
+		_check(top < 5.0, "tapering keeps Longer Arms sensible at level %d (+%.1f m)" % [arms.max_level, top])
+	var range_up: UpgradeDef = shop.find(&"drone_range")
+	_check(range_up != null and range_up.requires == &"cleaner_drones", "Drone Range needs the drones first")
+	var pilot: UpgradeDef = shop.find(&"autopilot")
+	_check(pilot != null and pilot.max_level == 2 and is_equal_approx(pilot.value_at(2), 2.0), "Autopilot has two levels")
+
+
+## Fills cell `j` up to `n` pieces by moving them in from far-off cells.
+func _fill_cell(f: TrashField, j: int, n: int, source: Vector2i) -> void:
+	var src: Vector2i = source
+	while f.count[j] < n:
+		var i: int = f.index_of(src)
+		if f.alive[i] == 0:
+			src.x += 1
+			continue
+		for slot: int in TrashField.SLOTS:
+			if f.is_slot_alive(i, slot):
+				f.move_piece(i, slot, j)
+				break
+
+
+# -----------------------------------------------------------------------------
+# Phase 5.5: Depth Charge Racks and extra cranes
+# -----------------------------------------------------------------------------
+
+## The 100% win dance (Phase 5.5): everyone in step, nobody through a hull.
+func _test_win_dance() -> void:
+	print("\n[win dance]")
+	var d := load("res://data/wildlife.tres") as WildlifeDef
+	if d == null:
+		_check(false, "wildlife data available")
+		return
+	_check(is_equal_approx(WinDance.length_seconds(d), WinDance.FINALE_END * 60.0 / d.dance_bpm),
+			"the dance is 8 bars of 4 beats (%.1f s at %d bpm)" % [WinDance.length_seconds(d), int(d.dance_bpm)])
+	_check(WinDance.beat_at(d.dance_lead_in, d) == 0.0 and WinDance.beat_at(0.0, d) < 0.0,
+			"the first beat comes after the lead-in")
+	var pose := WinDance.Pose.new()
+	var hull := Vector2(1.0, 2.0)
+	var fish: int = d.fish_schools * d.fish_per_school
+	# In step: every fish at the same height at the same moment.
+	for b: float in [6.5, 7.25, 24.5, 30.0]:
+		var lo: float = INF
+		var hi: float = -INF
+		for i: int in fish:
+			WinDance.pose_into(pose, WinDance.Kind.FISH, i, fish, b, hull, d)
+			lo = minf(lo, pose.pos.y)
+			hi = maxf(hi, pose.pos.y)
+		_check(hi - lo < 0.001 and hi > 0.05, "beat %.2f: every fish hops together (%.2f m up)" % [b, hi])
+	# The conga: a wave rolls round the ring (some up, some down).
+	var up: int = 0
+	for i: int in fish:
+		WinDance.pose_into(pose, WinDance.Kind.FISH, i, fish, 15.5, hull, d)
+		up += 1 if pose.pos.y > 0.05 else 0
+	var fifth: int = floori(float(fish) * 0.2)
+	_check(up > fifth and up < fish - fifth, "the conga: a wave rolls through the fish (%d of %d up)" % [up, fish])
+	# Dolphins take turns in the bounce, all leap together in the spin.
+	var air: Array[bool] = []
+	for k: int in 4:
+		WinDance.pose_into(pose, WinDance.Kind.DOLPHIN, k, 4, 9.0, hull, d)
+		air.append(pose.pos.y > 0.5)
+	_check(air[0] and air[2] and not air[1] and not air[3], "the bounce: every other dolphin leaps")
+	var all_up: bool = true
+	for k: int in 4:
+		WinDance.pose_into(pose, WinDance.Kind.DOLPHIN, k, 4, 25.0, hull, d)
+		all_up = all_up and pose.pos.y > 1.0
+	_check(all_up, "the spin: the dolphins leap together")
+	# The finale: everybody jumps at once, the humpback only now.
+	var jumping: bool = true
+	for kind: WinDance.Kind in [WinDance.Kind.FISH, WinDance.Kind.TURTLE, WinDance.Kind.DOLPHIN, WinDance.Kind.ORCA]:
+		for k: int in 3:
+			WinDance.pose_into(pose, kind, k, 3, 30.0, hull, d)
+			jumping = jumping and pose.pos.y > 0.2
+	_check(jumping, "the finale: everyone jumps at once")
+	WinDance.pose_into(pose, WinDance.Kind.WHALE, 0, 1, 12.0, hull, d)
+	var hidden: bool = not pose.shown
+	WinDance.pose_into(pose, WinDance.Kind.WHALE, 0, 1, 29.5, hull, d)
+	_check(hidden and pose.shown and pose.pos.y > 0.0 and pose.pos.z < -hull.y - 5.0,
+			"the humpback waits for the finale, then breaches past the bow")
+	WinDance.pose_into(pose, WinDance.Kind.FISH, 0, fish, WinDance.FINALE_END - 0.01, hull, d)
+	_check(pose.pos.y < -1.5, "at the end everyone dives away")
+	# Nobody swims through a hull, on any boat, at any beat.
+	var worst: float = INF
+	var worst_where: String = ""
+	var kinds: Array[WinDance.Kind] = [WinDance.Kind.FISH, WinDance.Kind.TURTLE, WinDance.Kind.DOLPHIN,
+			WinDance.Kind.ORCA, WinDance.Kind.GULL]
+	var counts: Array[int] = [fish, d.turtles, d.dolphins, d.orcas, d.gulls]
+	for id: String in BOAT_IDS:
+		var bd := load("res://data/boats/%s.tres" % id) as BoatDef
+		var h := Vector2(bd.hull_half_width, bd.hull_half_length)
+		var seg: Vector4 = HullShape.hull_segment(bd, Vector3.ZERO, 0.0)
+		var b: float = -2.0
+		while b < WinDance.FINALE_END:
+			for j: int in kinds.size():
+				for k: int in counts[j]:
+					WinDance.pose_into(pose, kinds[j], k, counts[j], b, h, d)
+					var gap: float = HullShape.distance_to_segment(Vector2(pose.pos.x, pose.pos.z), seg) - bd.hull_half_width
+					if gap < worst:
+						worst = gap
+						worst_where = "%s, %s at beat %.2f" % [id, WinDance.Kind.keys()[kinds[j]], b]
+			b += 0.25
+	_check(worst > 0.8, "every dancer stays clear of every hull (closest %.2f m: %s)" % [worst, worst_where])
+
+
+func _test_charges_and_cranes() -> void:
+	print("\n[depth charges and cranes]")
+	var shop := load("res://data/shop.tres") as ShopDef
+	var late := load("res://data/late_game.tres") as LateGameDef
+	var b := load("res://data/balance.tres") as BalanceDef
+	if shop == null or late == null or b == null:
+		_check(false, "depth charge data available")
+		return
+	var charges: UpgradeDef = shop.find(&"depth_charges")
+	_check(charges != null and charges.grants_tool != null and charges.grants_tool.kind == &"charges"
+			and charges.grants_tool.passive and charges.requires_boat_tier == 3,
+			"Depth Charge Racks: an automatic tool that needs a Trawler")
+	var needs: bool = true
+	for id: StringName in [&"charge_radius", &"charge_reload", &"charge_racks"]:
+		var u: UpgradeDef = shop.find(id)
+		needs = needs and u != null and u.requires == &"depth_charges"
+	_check(needs, "Blast Radius, Reload Speed and Extra Racks need the racks first")
+	var reload: UpgradeDef = shop.find(&"charge_reload")
+	_check(reload.value_at(25) < reload.value_at(0) and reload.value_at(25) > 0.1,
+			"Reload Speed shortens the wait (x%.2f at level 25), never to nothing" % reload.value_at(25))
+	# Racks and crane spots grow with the boats.
+	var racks: Array[int] = []
+	var crane_spots: Array[int] = []
+	for id: String in BOAT_IDS:
+		var d := load("res://data/boats/%s.tres" % id) as BoatDef
+		racks.append(d.charge_mounts.size())
+		crane_spots.append(d.crane_mounts.size())
+	var grows: bool = racks[0] == 0 and racks[1] == 0 and racks[2] >= 1
+	var cranes_grow: bool = crane_spots[0] == 0 and crane_spots[1] == 1
+	for k: int in range(1, racks.size()):
+		grows = grows and racks[k] >= racks[k - 1]
+		cranes_grow = cranes_grow and crane_spots[k] >= crane_spots[k - 1]
+	_check(grows, "no racks on the dinghy or skiff; bigger boats carry as many or more (%s)" % str(racks))
+	_check(cranes_grow and crane_spots[crane_spots.size() - 1] >= 2,
+			"crane spots: none on the dinghy, one on the skiff, more on big ships (%s)" % str(crane_spots))
+	var extra: UpgradeDef = shop.find(&"extra_crane")
+	_check(extra != null and extra.requires == &"claw_crane" and extra.stat == &"extra_cranes",
+			"Extra Crane needs the Claw Crane")
+	var p := Progress.new(shop)
+	p.apply(extra, 2)
+	_check(p.stat(Progress.EXTRA_CRANES, 0.0) == 2.0, "Extra Crane x2 = two more cranes")
+	# Aiming: each side picks the thickest trash on its own side.
+	var f := TrashField.new()
+	f.generate(b)
+	f.clear_nearest(Vector2.ZERO, 200000, 22.0)
+	f.clear_dirty()
+	var aim := load("res://scripts/entities/DepthCharges.gd") as GDScript
+	var none: Vector2 = aim.call(&"find_target", f, late, Vector2.ZERO, 0.0, 1.0, 4.0, 14.0, 3.0, PackedVector2Array())
+	_check(none == Vector2.INF, "an empty sea: the racks hold their fire")
+	# Heading 0 = the bow points at -Z, so starboard (right) is +X.
+	var right: int = f.index_of(f.world_to_cell(8.0, 0.0))
+	var left: int = f.index_of(f.world_to_cell(-9.0, 1.0))
+	_fill_cell(f, right, 30, Vector2i(10, 10))
+	_fill_cell(f, left, 20, Vector2i(10, 40))
+	var star: Vector2 = aim.call(&"find_target", f, late, Vector2.ZERO, 0.0, 1.0, 4.0, 14.0, 3.0, PackedVector2Array())
+	var port: Vector2 = aim.call(&"find_target", f, late, Vector2.ZERO, 0.0, -1.0, 4.0, 14.0, 3.0, PackedVector2Array())
+	_check(star != Vector2.INF and star.x > 0.0 and star.distance_to(Vector2(8.0, 0.0)) <= 3.0,
+			"starboard aims at the clump on the right (%s)" % str(star))
+	_check(port != Vector2.INF and port.x < 0.0 and port.distance_to(Vector2(-9.0, 1.0)) <= 3.0,
+			"port aims at the clump on the left (%s)" % str(port))
+	var turned: Vector2 = aim.call(&"find_target", f, late, Vector2.ZERO, PI, -1.0, 4.0, 14.0, 3.0, PackedVector2Array())
+	_check(turned != Vector2.INF and turned.x > 0.0, "turn the boat round and port faces the right-hand clump")
+	var again: Vector2 = aim.call(&"find_target", f, late, Vector2.ZERO, 0.0, 1.0, 4.0, 14.0, 3.0, PackedVector2Array([star]))
+	_check(again == Vector2.INF or again.distance_to(star) >= 4.5, "a second barrel never lands on the first one's spot")
+
+
+## A wall of trash `n` pieces thick per cell across x -5..5 at row z.
+
+func _trash_wall(f: TrashField, z: float, n: int) -> void:
+	for x: int in range(-5, 6):
+		for dz: int in 2:
+			var cell: Vector2i = f.world_to_cell(float(x) + 0.5, z - float(dz))
+			_fill_cell(f, f.index_of(cell), n, f.world_to_cell(60.0, 60.0))
+
+
+func _test_ploughing() -> void:
+	print("\n[ploughing]")
+	var b := load("res://data/balance.tres") as BalanceDef
+	if b == null:
+		_check(false, "ploughing data available")
+		return
+	var f := TrashField.new()
+	f.generate(b)
+	var nt: int = f.types.size()
+	var before := PackedInt32Array()
+	for ty: int in nt:
+		before.append(f.count_type(ty))
+	var remaining: int = f.remaining
+	var removed: int = f.removed
+	# Shove a busy cell sideways.
+	var half: int = floori(float(f.size) * 0.5)
+	var cell := Vector2i(half + 20, half + 20)
+	var i: int = f.index_of(cell)
+	_fill_cell(f, i, 12, cell + Vector2i(30, 0))
+	var n: int = f.count[i]
+	var types_in := PackedInt32Array()
+	for slot: int in TrashField.SLOTS:
+		if f.is_slot_alive(i, slot):
+			types_in.append(f.slot_type(i, slot))
+	var c: Vector2 = f.cell_center(cell)
+	var hull := Vector4(c.x, c.y - 1.0, c.x, c.y + 1.0)
+	f.clear_dirty()
+	var moved: int = f.shove_cell(i, Vector2.RIGHT, hull, 1.2, 8)
+	_check(moved == n and f.count[i] == 0, "shoving moves every piece out of the cell (%d of %d)" % [moved, n])
+	_check(f.remaining == remaining and f.removed == removed, "...and cleans nothing: the totals stay the same")
+	var same: bool = true
+	for ty: int in nt:
+		if f.count_type(ty) != before[ty]:
+			same = false
+	_check(same, "every piece keeps its type when it moves")
+	var landed_ok: bool = true
+	for k: int in f.pending_added.size():
+		var to: int = f.cell_index_of_key(f.pending_moves[k * 2 + 1])
+		if HullShape.distance_to_segment(f.cell_center(f.cell_of_index(to)), hull) < 1.2:
+			landed_ok = false
+	_check(landed_ok, "shoved trash lands outside the hull's keep-out")
+	_check(f.pending_removed.size() == f.pending_added.size() and f.pending_moves.size() == 2 * f.pending_added.size(),
+			"the renderer hears about every move")
+	f.clear_dirty()
+	# The Lucky Duck stays lucky when shoved.
+	var duck: Vector2i = f.lucky_duck()
+	if duck.x >= 0:
+		var duck_type: int = f.slot_type(duck.x, duck.y)
+		var dest: int = f.index_of(f.cell_of_index(duck.x) + Vector2i(3, 0))
+		var tries: int = 0
+		while f.count[dest] >= TrashField.SLOTS and tries < 10:
+			dest += 1
+			tries += 1
+		var to_slot: int = f.move_piece(duck.x, duck.y, dest)
+		_check(to_slot >= 0 and f.lucky_duck() == Vector2i(dest, to_slot) and f.slot_type(dest, to_slot) == duck_type,
+				"the Lucky Duck is still the Lucky Duck after a shove")
+	# Boats plough: thin trash for the dinghy, thick trash for the big ones.
+	var boat_script := load("res://scripts/entities/Boat.gd") as GDScript
+	var cases: Array = [
+		[&"leaky_dinghy", 5, true], [&"leaky_dinghy", 14, false],
+		[&"trawler", 16, true], [&"trawler", 24, false], [&"mothership", 28, true],
+	]
+	for case: Array in cases:
+		var d := load("res://data/boats/%s.tres" % case[0]) as BoatDef
+		var field := TrashField.new()
+		field.generate(b)
+		field.clear_nearest(Vector2.ZERO, 1 << 30, 30.0)
+		_trash_wall(field, -9.0, int(case[1]))
+		field.clear_dirty()
+		var left: int = field.remaining
+		var boat := boat_script.new() as Node3D
+		boat.set(&"boat_def", d)
+		get_root().add_child(boat)
+		boat.set(&"read_input", false)
+		boat.set(&"field", field)
+		boat.call(&"place", 0.0, 0.0, 0.0)
+		boat.set(&"throttle", 1.0)
+		_sail(boat, 12.0, 1.0 / 60.0)
+		var z: float = boat.global_position.z
+		var through: bool = z < -13.0
+		var stuck: int = boat.call(&"_blocked_points", boat.global_position.x, z, float(boat.get(&"heading")))
+		_check(through == bool(case[2]) and field.remaining == left and stuck == 0,
+				"%s vs a wall %d thick: %s (z %.1f, shoved %d, nothing lost)" % [case[0], case[1],
+				"ploughs through" if through else "stops", z, int(boat.get(&"ploughed"))])
+		boat.free()

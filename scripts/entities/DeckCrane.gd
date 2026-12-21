@@ -124,6 +124,11 @@ func load_pieces(pieces: Array[Vector4], combo: float) -> void:
 		mi.visible = true
 
 
+## Where it's working (world), while busy.
+func work_spot() -> Vector3:
+	return _goal_world
+
+
 func is_busy() -> bool:
 	return _mode != Mode.PARKED and _mode != Mode.STOW
 
@@ -216,7 +221,8 @@ func _drop_load() -> void:
 ## The crane pose (yaw, luff, extend, cable) that puts the claw over `local`
 ## (a point in boat space; the claw's fingertips reach its height).
 func _aim_for(local: Vector3) -> Vector4:
-	var rel: Vector3 = local - position
+	# The crane may be built bigger on big ships: work in its own (unscaled) size.
+	var rel: Vector3 = (local - position) / maxf(scale.y, 0.01)
 	var yaw: float = atan2(-rel.x, -rel.z)
 	var r: float = Vector2(rel.x, rel.z).length()
 	var base_len: float = JIB_ROOT + ToolModels.CRANE_JIB_INNER
@@ -231,7 +237,7 @@ func _aim_for(local: Vector3) -> Vector4:
 		extend = 0.0
 	var length: float = base_len + extend
 	var tip_y: float = ToolModels.CRANE_MAST_HEIGHT + JIB_RISE + sin(luff) * length
-	var cable: float = maxf(tip_y - (local.y - position.y) - ToolModels.CRANE_FINGER, CABLE_MIN)
+	var cable: float = maxf(tip_y - rel.y - ToolModels.CRANE_FINGER, CABLE_MIN)
 	return Vector4(yaw, luff, extend, cable)
 
 
@@ -293,12 +299,14 @@ func _build() -> void:
 	_inner.name = "InnerJib"
 	_luff_node.add_child(_inner)
 	_inner.add_child(_mesh("Model", ToolModels.crane_jib_inner(), mat))
-	_cable_mi = _mesh("Cable", ToolModels.cable(), mat)
+	# The thin, small parts cast no shadow: barely visible, and with up to
+	# four cranes on a ship every shadow pass is many extra draws.
+	_cable_mi = _mesh("Cable", ToolModels.cable(), mat, false)
 	_turret.add_child(_cable_mi)
 	_hub = Node3D.new()
 	_hub.name = "Claw"
 	_turret.add_child(_hub)
-	_hub.add_child(_mesh("Hub", ToolModels.crane_hub(), mat))
+	_hub.add_child(_mesh("Hub", ToolModels.crane_hub(), mat, false))
 	for i: int in FINGERS:
 		var f := Node3D.new()
 		f.name = "Finger%d" % i
@@ -306,7 +314,7 @@ func _build() -> void:
 		f.position = Vector3(sin(ang) * 0.1, -0.15, cos(ang) * 0.1)
 		f.rotation = Vector3(0.0, ang + PI, 0.0)
 		_hub.add_child(f)
-		f.add_child(_mesh("Finger", ToolModels.crane_finger(), mat))
+		f.add_child(_mesh("Finger", ToolModels.crane_finger(), mat, false))
 		_fingers.append(f)
 	for i: int in SHOWN_PIECES:
 		var mi: MeshInstance3D = renderer.make_loose_piece(0)
@@ -316,9 +324,11 @@ func _build() -> void:
 		_held.append(mi)
 
 
-func _mesh(node_name: String, mesh: ArrayMesh, mat: Material) -> MeshInstance3D:
+func _mesh(node_name: String, mesh: ArrayMesh, mat: Material, shadow: bool = true) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = node_name
 	mi.mesh = mesh
 	mi.material_override = mat
+	if not shadow:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi

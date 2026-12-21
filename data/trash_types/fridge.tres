@@ -4,7 +4,6 @@
 
 [resource]
 script = ExtResource("1_xfdre")
-is_metal = true
 id = &"fridge"
 display_name = "Fridge"
 value = 50.0
@@ -21,5 +20,6 @@ pick_height = 0.1
 crust_color = Color(0.62352943, 0.84705883, 0.7764706, 1)
 is_small = false
 casts_shadow = true
+is_metal = true
 can_dominate = false
 cache_weight = 0.5

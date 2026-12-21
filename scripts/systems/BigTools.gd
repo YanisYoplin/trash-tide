@@ -207,6 +207,10 @@ func _update_whirlpool(delta: float, budget: int) -> void:
 		haul(_types, where, &"whirlpool", late.vortex_combo_weight)
 		_whirl_spout(delta, n)
 	if u >= 1.0 and _whirl_job.is_done():
+		# The last gulp: a big splash and a foam ring where it closes.
+		var mid := Vector3(_whirl_job.center.x, 0.0, _whirl_job.center.y)
+		juice.splash(mid, 3.0)
+		juice.pulse_ring(mid, r * 0.6, true)
 		_whirl_t = -1.0
 		_whirl_mesh.visible = false
 		RenderingServer.global_shader_parameter_set(&"vortex", Vector4.ZERO)
@@ -288,8 +292,7 @@ func _impact(where: Vector3, radius: float) -> void:
 	juice.splash(where, 3.0)
 	juice.pulse_ring(where, radius * 1.6, true)
 	ocean.add_ripple(where, 3.0)
-	if Settings.number_popups:
-		juice.popup("ZAP!", where + Vector3.UP * 2.0, Color("7df9ff"), true)
+	juice.flavor_popup("ZAP!", where + Vector3.UP * 2.0, Color("7df9ff"), true)
 	_shake(late.laser_shake)
 	for i: int in PUFFS:
 		var ang: float = TAU * (float(i) + _rng.randf() * 0.5) / float(PUFFS)
@@ -318,6 +321,11 @@ func _update_puffs(delta: float) -> void:
 		# Swell, then shrink away (toon smoke never fades).
 		var s: float = sin(PI * minf(u * 1.3, 1.0)) * (1.0 + u)
 		_puffs[i].scale = Vector3.ONE * maxf(s, 0.01) * 1.4
+
+
+## Shakes whichever camera you're looking through (depth charges use it too).
+func shake(amount: float) -> void:
+	_shake(amount)
 
 
 func _shake(amount: float) -> void:

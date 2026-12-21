@@ -4,7 +4,6 @@
 
 [resource]
 script = ExtResource("1_ll826")
-is_metal = true
 id = &"shopping_cart"
 display_name = "Shopping Cart"
 value = 25.0
@@ -20,5 +19,6 @@ pick_height = 0.12
 crust_color = Color(0.7647059, 0.8, 0.8392157, 1)
 is_small = false
 casts_shadow = true
+is_metal = true
 can_dominate = false
 cache_weight = 1.0

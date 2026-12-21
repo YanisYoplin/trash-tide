@@ -1,7 +1,7 @@
 class_name SweeperBooms
 extends Node3D
 ## The Sweeper Booms (Phase 5, spec section 7, tool 7): two long chains of
-## orange floats spread in a V ahead of the bow (an Eco Galleon or bigger has
+## orange floats spread in a V ahead of the bow (an Eco Clipper or bigger has
 ## the mounts). Sail through the trash and they funnel everything in front of
 ## you up into the Recycler: mowing the lawn, but the lawn is the sea.
 ##

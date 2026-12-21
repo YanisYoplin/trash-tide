@@ -74,6 +74,20 @@ var dirty_rect := Rect2i()
 ## Cells that became clean water since the last clear_dirty() (cell indices).
 var newly_cleaned := PackedInt32Array()
 
+## Ploughing (Phase 5.5): a boat shoves trash aside instead of stopping.
+## A moved piece keeps its type: type_override remembers it per slot
+## (cell index * 32 + slot); NO_OVERRIDE = the slot's own hashed type.
+const NO_OVERRIDE: int = 255
+var type_override := PackedByteArray()
+## Pieces put into new slots since the last clear_dirty() (keys and types).
+var pending_added := PackedInt32Array()
+var pending_added_types := PackedByteArray()
+## Moves since the last clear_dirty(): pairs of (from key, to key).
+var pending_moves := PackedInt32Array()
+## Cells emptied by ploughing: they fade to clean blue, but get no sparkles
+## (nothing was cleaned up, the trash only moved).
+var quietly_emptied := PackedInt32Array()
+
 var _mix_cdf := PackedFloat32Array()
 var _dominant_cdf := PackedFloat32Array()
 var _cache_cdf := PackedFloat32Array()
@@ -110,6 +124,12 @@ func generate(b: BalanceDef) -> void:
 	clean_age.fill(0)
 	alive.resize(n)
 	alive.fill(0)
+	type_override.resize(n * SLOTS)
+	type_override.fill(NO_OVERRIDE)
+	pending_added.clear()
+	pending_added_types.clear()
+	pending_moves.clear()
+	quietly_emptied.clear()
 	pending_removed.clear()
 	pending_removed_types.clear()
 	newly_cleaned.clear()
@@ -463,6 +483,9 @@ func slot_look(cell_index: int, slot: int) -> Vector4:
 func slot_type(cell_index: int, slot: int) -> int:
 	if cell_index == _lucky_cell and slot == _lucky_slot:
 		return _jackpot_type()
+	var o: int = type_override[cell_index * SLOTS + slot]
+	if o != NO_OVERRIDE:
+		return o # a piece that was shoved here keeps its own type
 	var mix: int = type_mix[cell_index]
 	var u: float = _unit(_hash(cell_index, slot, SALT_TYPE))
 	var share: float = _cache_share if (mix & CACHE_FLAG) != 0 else _dominant_share
@@ -794,6 +817,12 @@ func list_chunk_pieces(chunk: int, out: PackedInt32Array, limit: int) -> void:
 
 
 ## World position (rest X/Z, water line Y = 0) of a slot's piece, for effects.
+## The cell a slot key (cell index * 32 + slot) belongs to.
+func cell_index_of_key(key: int) -> int:
+	@warning_ignore("integer_division")
+	return key / SLOTS
+
+
 func slot_world_position(cell_index: int, slot: int) -> Vector3:
 	var p: Vector2 = slot_position(cell_index, slot)
 	return Vector3(p.x, 0.0, p.y)
@@ -812,6 +841,7 @@ func remove_piece(cell_index: int, slot: int) -> int:
 		return -1
 	var ty: int = slot_type(cell_index, slot)
 	alive[cell_index] = _clear_bit(alive[cell_index], slot)
+	type_override[cell_index * SLOTS + slot] = NO_OVERRIDE
 	var c: int = count[cell_index] - 1
 	count[cell_index] = c
 	remaining -= 1
@@ -861,10 +891,88 @@ func clear_nearest(center: Vector2, max_pieces: int, max_radius: float) -> int:
 	return removed_now
 
 
+## Moves one piece from cell `i` (slot `slot`) into a free slot of cell `j`.
+## It keeps its type (and stays the Lucky Duck if it was). Nothing is cleaned:
+## the totals and % cleaned don't change. Returns the new slot, or -1.
+func move_piece(i: int, slot: int, j: int) -> int:
+	if i == j or not is_slot_alive(i, slot) or count[j] >= SLOTS:
+		return -1
+	var to: int = _lowest_zero(alive[j])
+	if to < 0:
+		return -1
+	var ty: int = slot_type(i, slot)
+	var lucky: bool = i == _lucky_cell and slot == _lucky_slot
+	# Out of cell i...
+	alive[i] = _clear_bit(alive[i], slot)
+	type_override[i * SLOTS + slot] = NO_OVERRIDE
+	var ci: int = count[i] - 1
+	count[i] = ci
+	chunk_counts[chunk_of_index(i)] -= 1
+	if ci == 0:
+		trash_cells -= 1
+		clean_age[i] = 0
+		quietly_emptied.append(i)
+	# ...into cell j, as the same piece.
+	alive[j] = _set_bit(alive[j], to)
+	if lucky:
+		_lucky_cell = j
+		_lucky_slot = to
+		type_override[j * SLOTS + to] = NO_OVERRIDE
+	else:
+		type_override[j * SLOTS + to] = ty
+	if count[j] == 0:
+		trash_cells += 1
+	count[j] += 1
+	chunk_counts[chunk_of_index(j)] += 1
+	pending_removed.append(i * SLOTS + slot)
+	pending_removed_types.append(ty)
+	pending_added.append(j * SLOTS + to)
+	pending_added_types.append(ty)
+	pending_moves.append(i * SLOTS + slot)
+	pending_moves.append(j * SLOTS + to)
+	_mark_dirty(i % size, i / size)
+	_mark_dirty(j % size, j / size)
+	return to
+
+
+## Ploughing: moves every piece of cell `i` out along `side` (a unit direction
+## on the water) into the first cells with room whose centre is at least
+## `keep_out` from the line `hull` (x0, z0, x1, z1), looking up to `max_cells`
+## cells away. Pieces that find no room stay. Returns how many moved.
+func shove_cell(i: int, side: Vector2, hull: Vector4, keep_out: float, max_cells: int) -> int:
+	if alive[i] == 0:
+		return 0
+	var from: Vector2 = cell_center(cell_of_index(i))
+	var moved: int = 0
+	var last: int = -1
+	for step: int in range(1, max_cells + 1):
+		var spot: Vector2 = from + side * (float(step) * cell_size)
+		var cell: Vector2i = world_to_cell(spot.x, spot.y)
+		if not in_bounds(cell):
+			break
+		var j: int = index_of(cell)
+		if j == i or j == last or count[j] >= SLOTS:
+			continue
+		last = j
+		if HullShape.distance_to_segment(cell_center(cell), hull) < keep_out:
+			continue
+		while alive[i] != 0 and count[j] < SLOTS:
+			if move_piece(i, _lowest_one(alive[i]), j) < 0:
+				break
+			moved += 1
+		if alive[i] == 0:
+			break
+	return moved
+
+
 ## Called by the renderer once it has caught up with all changes.
 func clear_dirty() -> void:
 	pending_removed.clear()
 	pending_removed_types.clear()
+	pending_added.clear()
+	pending_added_types.clear()
+	pending_moves.clear()
+	quietly_emptied.clear()
 	newly_cleaned.clear()
 	dirty_rect = Rect2i()
 
@@ -932,7 +1040,31 @@ static func _low_bits(n: int) -> int:
 	return (1 << n) - 1
 
 
+static func _set_bit(bits: int, slot: int) -> int:
+	var v: int = (bits & MASK32) | (1 << slot)
+	return v - 0x100000000 if v >= 0x80000000 else v
+
+
+## The lowest set bit (a living slot), or -1.
+static func _lowest_one(bits: int) -> int:
+	var v: int = bits & MASK32
+	for s: int in 32:
+		if (v >> s) & 1 == 1:
+			return s
+	return -1
+
+
+## The lowest clear bit (a free slot), or -1.
+static func _lowest_zero(bits: int) -> int:
+	var v: int = bits & MASK32
+	for s: int in 32:
+		if (v >> s) & 1 == 0:
+			return s
+	return -1
+
+
 static func _clear_bit(bits: int, slot: int) -> int:
+
 	var v: int = (bits & MASK32) & ~(1 << slot)
 	return v - 0x100000000 if v >= 0x80000000 else v
 

@@ -49,13 +49,16 @@ var juice: Juice
 var ocean: Ocean
 var camera_rig: CameraRig
 var view: FirstPersonCamera
+## You on deck (Phase 5.5): hand tools reach from where you stand.
+var walker: DeckWalker
 var hands: DeckhandHands
 var tool_hands: ToolHands
 var feel: FeelDef
 ## The numbers behind CRITs and Magnetic Mesh.
 var perks: PerksDef
-## The deck crane (only once you own the Claw Crane and your boat has a mount).
-var crane: DeckCrane
+## The deck cranes (once you own the Claw Crane and your boat has mounts;
+## Extra Crane adds more).
+var cranes: Array[DeckCrane] = []
 ## The whirlpool and the laser (Phase 5).
 var big_tools: BigTools
 var tool: CleanupTool
@@ -81,8 +84,8 @@ var _apex := Vector2.ZERO
 var _facing := Vector2(0.0, -1.0)
 var _targets: Array[Vector2i] = []
 var _pending: Array[Vector2i] = []
-var _crane_targets: Array[Vector2i] = []
-var _crane_weight: float = 1.0
+## What each crane was sent for (same order as `cranes`).
+var _crane_jobs: Array[CraneJob] = []
 var _pending_tool: ToolDef
 var _hand_combo: float = 1.0
 var _full_warned: bool = false
@@ -121,20 +124,53 @@ func setup(trash_field: TrashField, trash_renderer: TrashRenderer, the_boat: Boa
 	_apply_tool(GameState.progress.active_tool())
 
 
-## The deck crane arrived (or left: null).
-func set_crane(deck_crane: DeckCrane) -> void:
-	if crane != null and crane.clamped.is_connected(_on_crane_clamped):
-		crane.clamped.disconnect(_on_crane_clamped)
-	crane = deck_crane
-	if crane != null:
-		crane.clamped.connect(_on_crane_clamped)
+## One crane's job: the pieces it was sent for and their combo weight.
+class CraneJob:
+	var targets: Array[Vector2i] = []
+	var weight: float = 1.0
+
+
+## The deck cranes changed (bought one more, new boat, or none).
+func set_cranes(list: Array[DeckCrane]) -> void:
+	for k: int in cranes.size():
+		var old: DeckCrane = cranes[k]
+		if is_instance_valid(old):
+			for c: Dictionary in old.clamped.get_connections():
+				old.clamped.disconnect(c["callable"])
+	cranes = list.duplicate()
+	_crane_jobs.clear()
+	for k: int in cranes.size():
+		_crane_jobs.append(CraneJob.new())
+		cranes[k].clamped.connect(_on_crane_clamped.bind(k))
+
+
+## The free crane closest to `where` (world), or -1 if they're all working.
+func idle_crane_near(where: Vector3) -> int:
+	var best: int = -1
+	var best_d: float = INF
+	for k: int in cranes.size():
+		if cranes[k].is_busy():
+			continue
+		var d: float = cranes[k].global_position.distance_squared_to(where)
+		if d < best_d:
+			best_d = d
+			best = k
+	return best
+
+
+## Where the busy cranes are working (so Crane Autopilot picks other spots).
+func crane_goals(out: PackedVector2Array) -> void:
+	out.clear()
+	for c: DeckCrane in cranes:
+		if c.is_busy():
+			out.append(Vector2(c.work_spot().x, c.work_spot().z))
 
 
 ## 0..1: how ready the tool in your hands is (the hotbar's recharge sweep).
 func tool_charge() -> float:
 	if tool == null:
 		return 1.0
-	if tool.def.kind == &"crane" and crane != null and crane.is_busy():
+	if tool.def.kind == &"crane" and not cranes.is_empty() and idle_crane_near(Vector3.ZERO) < 0:
 		return 0.0
 	if is_big_tool(tool.def.kind) and big_tools != null and big_tools.is_busy(tool.def.kind):
 		return 0.0
@@ -162,15 +198,28 @@ func area_ready() -> bool:
 	return _area_ok
 
 
-## The middle line of your reach zone around the hull, on the sea (from x, y to z, w).
+## The middle line of your reach zone, on the sea (from x, y to z, w).
+## Hand tools reach from where you stand on deck (a circle: both ends are
+## your feet); the deck crane reaches from the whole hull (a capsule).
 func reach_segment() -> Vector4:
+	if _reach_from_you():
+		var f: Vector3 = walker.feet_world()
+		return Vector4(f.x, f.z, f.x, f.z)
 	var bt: Transform3D = boat.get_global_transform_interpolated()
 	return HullShape.reach_segment(boat.boat_def, bt.origin, LookMath.heading_of(bt.basis))
 
 
 ## How far from that line you can grab (m).
 func reach_radius() -> float:
+	if _reach_from_you():
+		return tool.reach() + walker.def.arm_bonus
 	return HullShape.reach_radius(boat.boat_def, tool.reach())
+
+
+## In first person your hands reach from where you stand. From the camera
+## behind the boat (you can't walk there) they reach all around the hull.
+func _reach_from_you() -> bool:
+	return walker != null and first_person and not tool.reaches_from_boat()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -358,11 +407,12 @@ func _use_area() -> bool:
 		tool.start_cooldown()
 		return true
 	if tool.def.kind == &"crane":
-		if crane == null or crane.is_busy():
+		var k: int = idle_crane_near(where)
+		if k < 0:
 			return false
-		tool.targets(field, Vector2i(-1, -1), _area_center, _apex, _facing, room, _crane_targets)
-		_crane_weight = tool.def.combo_weight
-		crane.grab_at(where)
+		tool.targets(field, Vector2i(-1, -1), _area_center, _apex, _facing, room, _crane_jobs[k].targets)
+		_crane_jobs[k].weight = tool.def.combo_weight
+		cranes[k].grab_at(where)
 		if first_person:
 			tool_hands.strike(where)
 		tool.start_cooldown()
@@ -573,26 +623,32 @@ func _on_tool_struck(where: Vector3) -> void:
 	_take_pending(where)
 
 
-## Crane Autopilot (sea chart): sends the deck crane to a spot on its own.
-## `claw` = the crane tool with your upgrades. False if it's busy or the spot
-## is empty.
+## Crane Autopilot (sea chart): sends the free crane nearest `center` there on
+## its own. `claw` = the crane tool with your upgrades. False if they're all
+## busy or the spot is empty.
 func auto_crane(claw: CleanupTool, center: Vector2) -> bool:
-	if crane == null or crane.is_busy():
+	var at := Vector3(center.x, WaveMath.height_at(center.x, center.y, WaveMath.shader_time), center.y)
+	var k: int = idle_crane_near(at)
+	if k < 0:
 		return false
-	if claw.targets(field, Vector2i(-1, -1), center, center, _facing, claw.max_pieces(), _crane_targets) == 0:
+	var job: CraneJob = _crane_jobs[k]
+	if claw.targets(field, Vector2i(-1, -1), center, center, _facing, claw.max_pieces(), job.targets) == 0:
 		return false
-	_crane_weight = claw.def.combo_weight
-	crane.grab_at(Vector3(center.x, WaveMath.height_at(center.x, center.y, WaveMath.shader_time), center.y))
+	job.weight = claw.def.combo_weight
+	cranes[k].grab_at(at)
 	return true
 
 
-## The crane's claw closed: the clump it was sent for leaves the water.
-func _on_crane_clamped(where: Vector3) -> void:
+## A crane's claw closed: the clump it was sent for leaves the water.
+func _on_crane_clamped(where: Vector3, k: int) -> void:
+	if k >= cranes.size():
+		return
+	var job: CraneJob = _crane_jobs[k]
 	var caught: Array[Vector4] = []
 	var combo: float = 1.0
-	if not _crane_targets.is_empty():
-		combo = _add_combo(_crane_weight * float(_crane_targets.size()), where)
-	for t: Vector2i in _crane_targets:
+	if not job.targets.is_empty():
+		combo = _add_combo(job.weight * float(job.targets.size()), where)
+	for t: Vector2i in job.targets:
 		var ty: int = field.slot_type(t.x, t.y)
 		var paint: Vector2 = renderer.slot_paint(t.x, t.y, ty)
 		var piece_scale: float = renderer.slot_scale(t.x, t.y, ty)
@@ -602,12 +658,11 @@ func _on_crane_clamped(where: Vector3) -> void:
 		caught.append(Vector4(float(ty), paint.x, paint.y, piece_scale))
 		_check_jackpot(ty, from)
 		EventBus.trash_collected.emit(field.cell_of_index(t.x), ty, 1)
-	_crane_targets.clear()
+	job.targets.clear()
 	GameState.count_collected(caught.size())
 	juice.splash(where, 1.6)
 	ocean.add_ripple(where)
-	if crane != null:
-		crane.load_pieces(caught, combo)
+	cranes[k].load_pieces(caught, combo)
 
 
 # =============================================================================

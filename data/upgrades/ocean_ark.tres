@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Resource" path="res://data/boats/ocean_ark.tres" id="1_n0iv0"]
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="2_d1efk"]
+
+[resource]
+script = ExtResource("2_d1efk")
+id = &"ocean_ark"
+display_name = "Ocean Ark"
+description = "The biggest ship on the sea: two forest domes, three wing sails, eight tool slots and eight drone pads."
+icon = &"ark"
+category = 3
+base_cost = 4500000.0
+max_level = 1
+values = PackedFloat32Array()
+grants_boat = ExtResource("1_n0iv0")
+requires_boat_tier = 7

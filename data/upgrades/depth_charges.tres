@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Resource" path="res://data/tools/depth_charges.tres" id="1_nxmd2"]
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="2_lhxg3"]
+
+[resource]
+script = ExtResource("2_lhxg3")
+id = &"depth_charges"
+display_name = "Depth Charge Racks"
+description = "Automatic depth charges off both rails: every few seconds each side blows up the thickest trash nearby. Needs a Trawler."
+icon = &"charges"
+category = 4
+base_cost = 40000.0
+max_level = 1
+values = PackedFloat32Array()
+grants_tool = ExtResource("1_nxmd2")
+requires_boat_tier = 3

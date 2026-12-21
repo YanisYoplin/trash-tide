@@ -24,6 +24,8 @@ extends Node3D
 
 ## A cell just became clean water (center of the cell, at the water line).
 signal water_cleaned(where: Vector3)
+## Ploughing: a piece was shoved from `from` to `to` (for the little hop).
+signal piece_shoved(from: Vector3, to: Vector3, type_index: int, paint: float, seed_value: float, piece_scale: float)
 
 # Whole-number division that rounds down is used on purpose in this file.
 @warning_ignore_start("integer_division")
@@ -52,6 +54,9 @@ class ChunkData:
 	var offsets := PackedInt32Array()
 	## Which band (and so which MultiMesh per type) this chunk is drawn in.
 	var band: int = 0
+	## Per type: how many of this chunk's pieces the MultiMesh has right now.
+	## Pieces shoved in after that (ploughing) wait for the next re-upload.
+	var shown := PackedInt32Array()
 
 
 var field: TrashField
@@ -127,6 +132,12 @@ var _last_pollution: float = -1.0
 var _fresh := PackedInt32Array()
 var _fresh_timer: float = 0.0
 var _upload: bool = false
+## Ploughing (Phase 5.5): MultiMeshes (band * types + type) that got shoved-in
+## pieces and need re-uploading, a few times a second at most.
+var _reupload := PackedByteArray()
+var _reupload_any: bool = false
+var _reupload_timer: float = 0.0
+var _bounds := AABB()
 
 
 # =============================================================================
@@ -173,6 +184,8 @@ func setup(trash_field: TrashField, trash_look: TrashLookDef, game_feel: FeelDef
 			_mmi.append(mmi)
 			_mm_bufs.append(PackedFloat32Array())
 	_mm_is_dirty.resize(_mm.size())
+	_reupload.resize(_mm.size())
+	_reupload.fill(0)
 	_mm_is_dirty.fill(0)
 	_setup_sparkles()
 	_dirty_flags.resize(field.chunks_per_side * field.chunks_per_side)
@@ -272,6 +285,7 @@ func _process(delta: float) -> void:
 		return
 	stat_dirty_chunks = 0
 	_apply_field_changes()
+	_apply_field_additions(delta)
 	_collect_cleaned()
 	_age_fresh(delta)
 	_update_density_texture()
@@ -336,7 +350,7 @@ func _apply_field_changes() -> void:
 		for j: int in 12:
 			buf[local * STRIDE + j] = 0.0
 		data.buffers[ty] = buf
-		if _included.has(chunk):
+		if _included.has(chunk) and local < _shown(data, ty):
 			_zero_instance(data.band * types.size() + ty, data.offsets[ty] + local)
 	stat_dirty_chunks = _touched.size()
 	stat_dirty_peak = maxi(stat_dirty_peak, stat_dirty_chunks)
@@ -351,17 +365,78 @@ func _apply_field_changes() -> void:
 		_rebuild_sparkles()
 
 
+## Ploughing: pieces shoved into chunks we've already built are added to
+## them; their MultiMeshes are re-uploaded a few times a second (never a full
+## rebuild). Chunks not built yet read the pieces straight from the field.
+func _apply_field_additions(delta: float) -> void:
+	var n: int = field.pending_added.size()
+	var moves: PackedInt32Array = field.pending_moves
+	for k: int in n:
+		var key: int = field.pending_added[k]
+		var ty: int = field.pending_added_types[k]
+		if k * 2 + 1 < moves.size() and piece_shoved.has_connections():
+			var from_key: int = moves[k * 2]
+			var a: Vector2 = field.slot_position(from_key / TrashField.SLOTS, from_key % TrashField.SLOTS)
+			var b: Vector2 = field.slot_position(key / TrashField.SLOTS, key % TrashField.SLOTS)
+			var lk: Vector4 = field.slot_look(key / TrashField.SLOTS, key % TrashField.SLOTS)
+			var t: TrashType = types[ty]
+			piece_shoved.emit(Vector3(a.x, t.waterline_offset, a.y), Vector3(b.x, t.waterline_offset, b.y), ty,
+					float(paint_index(ty, lk.w)), lk.w, lerpf(t.scale_range.x, t.scale_range.y, lk.y))
+		var chunk: int = field.chunk_of_index(key / TrashField.SLOTS)
+		if not _chunks.has(chunk):
+			continue
+		var data: ChunkData = _chunks[chunk]
+		var keys: PackedInt32Array = data.keys[ty]
+		data.keys[ty] = PackedInt32Array()
+		keys.append(key)
+		data.keys[ty] = keys
+		var buf: PackedFloat32Array = data.buffers[ty]
+		data.buffers[ty] = PackedFloat32Array()
+		var at: int = buf.size()
+		buf.resize(at + STRIDE)
+		_write_piece(buf, at, key, ty)
+		data.buffers[ty] = buf
+		if _included.has(chunk):
+			_reupload[data.band * types.size() + ty] = 1
+			_reupload_any = true
+		if _jackpot_types.has(ty):
+			_rebuild_sparkles()
+	_reupload_timer -= delta
+	if not _reupload_any or _reupload_timer > 0.0 or _has_pending:
+		return
+	_reupload_timer = look.plough_upload_seconds
+	_reupload_any = false
+	for band: int in BANDS:
+		for ty: int in types.size():
+			var mi: int = band * types.size() + ty
+			if _reupload[mi] == 1:
+				_reupload[mi] = 0
+				stat_instances -= _mm[mi].instance_count
+				_upload_one(band, ty, _bounds)
+	_reapply_hover()
+
+
+## How many of a chunk's pieces of one type the MultiMesh holds right now.
+static func _shown(data: ChunkData, ty: int) -> int:
+	return data.shown[ty] if ty < data.shown.size() else data.keys[ty].size()
+
+
 ## Rewrites the density pixels of cells that changed, then uploads the texture.
+
 func _update_density_texture() -> void:
 	var r: Rect2i = field.dirty_rect
 	if r.size != Vector2i.ZERO:
 		var changed: int = field.pending_removed.size()
-		if r.get_area() > changed * 2 + 256:
+		var added: int = field.pending_added.size()
+		if r.get_area() > (changed + added) * 2 + 256:
 			# Changes far apart (a laser blast out there while the booms work
 			# here): only redraw the cells that changed, not the whole box
 			# between them.
 			for k: int in changed:
 				var i: int = field.pending_removed[k] / TrashField.SLOTS
+				density_image.set_pixel(i % field.size, i / field.size, _density_color(i))
+			for k: int in added:
+				var i: int = field.pending_added[k] / TrashField.SLOTS
 				density_image.set_pixel(i % field.size, i / field.size, _density_color(i))
 		else:
 			for z: int in range(r.position.y, r.end.y):
@@ -375,6 +450,8 @@ func _update_density_texture() -> void:
 
 ## New clean water: start fading it to blue and send the sparkles.
 func _collect_cleaned() -> void:
+	# Ploughed lanes fade to blue too, but without the cleaning sparkles.
+	_fresh.append_array(field.quietly_emptied)
 	var cleaned: PackedInt32Array = field.newly_cleaned
 	for k: int in cleaned.size():
 		var i: int = cleaned[k]
@@ -546,6 +623,9 @@ func _upload_all() -> void:
 			Vector3(hi.x - lo.x + 2.0, BOUNDS_HEIGHT, hi.y - lo.y + 2.0))
 	if _included.is_empty():
 		bounds = AABB(Vector3.ZERO, Vector3.ONE)
+	_bounds = bounds
+	_reupload.fill(0)
+	_reupload_any = false
 	stat_instances = 0
 	for chunk: int in _included:
 		_chunks[chunk].band = 0 if _detail_chunks.has(chunk) else 1
@@ -567,6 +647,11 @@ func _upload_one(band: int, ty: int, bounds: AABB) -> void:
 		var offs: PackedInt32Array = data.offsets
 		offs[ty] = n
 		data.offsets = offs
+		var sh: PackedInt32Array = data.shown
+		if sh.size() != types.size():
+			sh.resize(types.size())
+		sh[ty] = data.keys[ty].size()
+		data.shown = sh
 		buf.append_array(data.buffers[ty])
 		n += data.keys[ty].size()
 	var mm: MultiMesh = _mm[band * types.size() + ty]
@@ -622,39 +707,44 @@ func _build_chunk(chunk: int) -> ChunkData:
 		var pos: int = cursor[ty]
 		cursor[ty] = pos + 1
 		sorted_keys[pos] = key
-		var ci: int = key / TrashField.SLOTS
-		var slot: int = key % TrashField.SLOTS
-		var t: TrashType = types[ty]
-		var p: Vector2 = field.slot_position(ci, slot)
-		var lk: Vector4 = field.slot_look(ci, slot)
-		var sc: float = lerpf(t.scale_range.x, t.scale_range.y, lk.y)
-		var c: float = cos(lk.x) * sc
-		var s: float = sin(lk.x) * sc
-		var o: int = pos * STRIDE
-		# Transform rows (a spin around Y, uniform size) then position.
-		flat[o] = c
-		flat[o + 1] = 0.0
-		flat[o + 2] = s
-		flat[o + 3] = p.x
-		flat[o + 4] = 0.0
-		flat[o + 5] = sc
-		flat[o + 6] = 0.0
-		flat[o + 7] = t.waterline_offset
-		flat[o + 8] = -s
-		flat[o + 9] = 0.0
-		flat[o + 10] = c
-		flat[o + 11] = p.y
-		# Custom: bob phase, hover (0), paint job, random seed.
-		flat[o + 12] = lk.z
-		flat[o + 13] = 0.0
-		flat[o + 14] = float(paint_index(ty, lk.w))
-		flat[o + 15] = lk.w
+		_write_piece(flat, pos * STRIDE, key, ty)
 	for ty: int in nt:
 		var a: int = starts[ty]
 		var b: int = a + per_type[ty]
 		data.buffers.append(flat.slice(a * STRIDE, b * STRIDE))
 		data.keys.append(sorted_keys.slice(a, b))
 	return data
+
+
+## One piece's STRIDE floats, written into `flat` at float `o`: its
+## transform (a spin around Y, a size, its resting spot) and custom numbers.
+func _write_piece(flat: PackedFloat32Array, o: int, key: int, ty: int) -> void:
+	var ci: int = key / TrashField.SLOTS
+	var slot: int = key % TrashField.SLOTS
+	var t: TrashType = types[ty]
+	var p: Vector2 = field.slot_position(ci, slot)
+	var lk: Vector4 = field.slot_look(ci, slot)
+	var sc: float = lerpf(t.scale_range.x, t.scale_range.y, lk.y)
+	var c: float = cos(lk.x) * sc
+	var s: float = sin(lk.x) * sc
+	# Transform rows (a spin around Y, uniform size) then position.
+	flat[o] = c
+	flat[o + 1] = 0.0
+	flat[o + 2] = s
+	flat[o + 3] = p.x
+	flat[o + 4] = 0.0
+	flat[o + 5] = sc
+	flat[o + 6] = 0.0
+	flat[o + 7] = t.waterline_offset
+	flat[o + 8] = -s
+	flat[o + 9] = 0.0
+	flat[o + 10] = c
+	flat[o + 11] = p.y
+	# Custom: bob phase, hover (0), paint job, random seed.
+	flat[o + 12] = lk.z
+	flat[o + 13] = 0.0
+	flat[o + 14] = float(paint_index(ty, lk.w))
+	flat[o + 15] = lk.w
 
 
 ## Which paint job a piece wears (from its random number).
@@ -740,7 +830,7 @@ func _write_hover(key: int, ty: int, amount: float) -> void:
 		return
 	var data: ChunkData = _chunks[chunk]
 	var local: int = data.keys[ty].find(key)
-	if local < 0:
+	if local < 0 or local >= _shown(data, ty):
 		return
 	# Custom number 2 (float 13 of the piece) = how lit its outline is.
 	_set_instance_float(data.band * types.size() + ty, data.offsets[ty] + local, 13, amount)

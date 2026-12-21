@@ -36,7 +36,7 @@ static func create(tool_def: ToolDef, bought: Progress) -> CleanupTool:
 			return MagnetPulse.new(tool_def, bought)
 		&"vacuum":
 			return VacuumHose.new(tool_def, bought)
-		&"whirlpool", &"laser", &"drones", &"booms":
+		&"whirlpool", &"laser", &"drones", &"booms", &"charges":
 			# Phase 5: the base rules are all they need (BigTools, the drones
 			# and the booms do the work).
 			return CleanupTool.new(tool_def, bought)
@@ -79,6 +79,13 @@ func max_pieces() -> int:
 
 func is_area() -> bool:
 	return def.area != ToolDef.Area.SINGLE
+
+
+## True if it reaches from the boat (the deck crane swings out from its
+## mount; the whirlpool and laser are fired from the ship) rather than from
+## where you stand on deck (hands, stick, net, magnet, vacuum).
+func reaches_from_boat() -> bool:
+	return def.kind == &"crane" or def.kind == &"whirlpool" or def.kind == &"laser"
 
 
 ## Hold the button down to keep it going (the vacuum).

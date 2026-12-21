@@ -19,6 +19,8 @@ const TAB_NAMES: PackedStringArray = ["Tools", "Hold", "Recycler", "Boat", "Auto
 const BUY_AMOUNTS: Array[int] = [1, 10, Progress.BUY_MAX]
 const BUY_LABELS: PackedStringArray = ["x1", "x10", "MAX"]
 const CARD_SIZE := Vector2(372, 250)
+## The little numbered hotbar buttons on an owned tool's card.
+const EQUIP_BUTTON_SIZE := Vector2(38, 38)
 const CARD_GAP: int = 16
 const POP_SECONDS: float = 0.22
 const REFRESH_EVERY: float = 0.2
@@ -44,7 +46,7 @@ class Card:
 	var note: Label
 	var buy: Button
 	var price: Label
-	var equip_row: HBoxContainer
+	var equip_row: HFlowContainer
 	var affordable: bool = false
 
 
@@ -241,15 +243,18 @@ func _refresh_equip(c: Card, tool: ToolDef) -> void:
 	while c.equip_row.get_child_count() < slots + 1:
 		var b := Button.new()
 		b.add_theme_font_size_override(&"font_size", 18)
-		b.custom_minimum_size = Vector2(0, 40)
+		b.custom_minimum_size = EQUIP_BUTTON_SIZE
+		b.toggle_mode = true
 		var i: int = c.equip_row.get_child_count() - 1
 		b.pressed.connect(_on_equip.bind(tool, i))
 		c.equip_row.add_child(b)
 	for i: int in c.equip_row.get_child_count() - 1:
 		var b: Button = c.equip_row.get_child(i + 1) as Button
 		b.visible = i < slots
-		b.text = ("In %d" % (i + 1)) if i == at else ("Slot %d" % (i + 1))
+		b.text = str(i + 1)
+		b.set_pressed_no_signal(i == at)
 		b.disabled = i == at
+		b.tooltip_text = ("On hotbar key %d" % (i + 1)) if i == at else ("Put it on hotbar key %d" % (i + 1))
 
 
 func _refresh_tab_badges() -> void:
@@ -536,8 +541,11 @@ func _make_card(u: UpgradeDef) -> Card:
 	c.about.add_theme_font_size_override(&"font_size", 16)
 	c.about.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(c.about)
-	c.equip_row = HBoxContainer.new()
-	c.equip_row.add_theme_constant_override(&"separation", 6)
+	# Small numbered buttons that wrap onto a new line if there are many slots,
+	# so a big boat's hotbar never stretches the card (and hides the others).
+	c.equip_row = HFlowContainer.new()
+	c.equip_row.add_theme_constant_override(&"h_separation", 5)
+	c.equip_row.add_theme_constant_override(&"v_separation", 4)
 	c.equip_row.visible = false
 	col.add_child(c.equip_row)
 	var equip_label := Label.new()

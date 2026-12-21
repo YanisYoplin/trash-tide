@@ -4,3 +4,6 @@
 
 [resource]
 script = ExtResource("1_0ky3i")
+crane_mounts = PackedVector3Array()
+drone_pads = PackedVector3Array()
+charge_mounts = PackedVector3Array()

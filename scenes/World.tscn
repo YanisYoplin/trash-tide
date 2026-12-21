@@ -24,6 +24,7 @@
 [ext_resource type="Resource" path="res://data/wildlife.tres" id="22_wildlife"]
 [ext_resource type="Resource" path="res://data/deckhand.tres" id="23_deckhand"]
 [ext_resource type="Resource" path="res://data/late_game.tres" id="24_late"]
+[ext_resource type="Resource" path="res://data/deck.tres" id="25_deck"]
 
 [node name="World" type="Node3D"]
 script = ExtResource("1_world")
@@ -45,6 +46,7 @@ perks_def = ExtResource("21_perks")
 wildlife_def = ExtResource("22_wildlife")
 deckhand_def = ExtResource("23_deckhand")
 late_game = ExtResource("24_late")
+deck_def = ExtResource("25_deck")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 

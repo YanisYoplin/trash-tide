@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_kcpu3"]
+
+[resource]
+script = ExtResource("1_kcpu3")
+id = &"charge_radius"
+display_name = "Blast Radius"
+description = "Bigger charges: a wider blast that takes more trash."
+icon = &"charges"
+category = 4
+base_cost = 30000.0
+growth = 1.38
+max_level = 25
+stat = &"charge_radius"
+values = PackedFloat32Array()
+value_start = 1.0
+value_step = 0.05
+taper_from = 6
+taper = 0.85
+stat_label = "Blast"
+value_decimals = 2
+as_multiplier = true
+requires = &"depth_charges"

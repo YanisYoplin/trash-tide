@@ -26,7 +26,7 @@ extends Node3D
 ## (the vacuum nozzle; the piece then shows up on deck, sent down the hose).
 ## SHOW flies into the hopper too but hands nothing over (the piece stands
 ## for a big haul the Recycler already took).
-enum Goal { DECK, HOPPER, INTO, SHOW }
+enum Goal { DECK, HOPPER, INTO, SHOW, WATER }
 
 const CROWN_POOL: int = 8
 const DROPLET_POOL: int = 64
@@ -78,6 +78,8 @@ class Flight:
 	var swirl_radius: float = 0.0
 	## Goal.INTO: the node it flies into (and where on it).
 	var end_node: Node3D = null
+	## Goal WATER: where on the sea the piece lands (ploughing hops).
+	var end_world := Vector3.ZERO
 	var end_local := Vector3.ZERO
 
 
@@ -95,6 +97,13 @@ class TextPopup:
 	var anchor := Vector3.ZERO
 	var rise: float = 70.0
 	var big: bool = false
+	## Seconds it stays parked at its hold height (the rolling coin counter
+	## parks while new payouts keep adding to it).
+	var hold: float = 0.0
+	## Extra scale kick that fades out (1 = just bumped).
+	var bump: float = 0.0
+	## True while this popup is the rolling coin counter.
+	var is_tally: bool = false
 
 
 class Coin:
@@ -116,6 +125,13 @@ var hud: HUD
 var _flights: Array[Flight] = []
 var _crowns: Array[Crown] = []
 var _popups: Array[TextPopup] = []
+## The rolling "+12,345" coin counter (one of _popups) and what it shows.
+var _tally: TextPopup
+var _tally_coins: float = 0.0
+## Announcements waiting for their turn (big popups never overlap).
+var _queue_text := PackedStringArray()
+var _queue_anchor := PackedVector3Array()
+var _queue_color := PackedColorArray()
 var _coins: Array[Coin] = []
 var _droplets: MultiMeshInstance3D
 var _drop_pos := PackedVector3Array()
@@ -281,6 +297,27 @@ func launch_show(type_index: int, paint: float, seed_value: float, piece_scale: 
 	_place_flight(f, 0.0)
 
 
+## A piece the hull shoved aside hops over the water from `from` to `to`
+## (ploughing, Phase 5.5). Just for show: the trash field already has it at
+## `to`. Nothing happens when the pool is busy.
+func launch_hop(type_index: int, paint: float, seed_value: float, piece_scale: float,
+		from: Vector3, to: Vector3) -> void:
+	var f: Flight = _free_flight()
+	if f == null:
+		return
+	_prepare(f, type_index, paint, seed_value, piece_scale)
+	f.goal = Goal.WATER
+	f.start_world = from
+	f.start_node = null
+	f.end_world = to
+	f.delay = 0.0
+	f.duration = feel.plough_hop_time
+	f.arc = feel.plough_hop_arc
+	f.end_scale = piece_scale
+	f.spin_turns *= 0.5
+	_place_flight(f, 0.0)
+
+
 ## How many flights are free right now (big tools send fewer when busy).
 func free_flights() -> int:
 	var n: int = 0
@@ -388,6 +425,8 @@ func _flight_start(f: Flight) -> Vector3:
 
 
 func _flight_end(f: Flight) -> Vector3:
+	if f.goal == Goal.WATER:
+		return f.end_world
 	if f.goal == Goal.DECK:
 		return pile.slot_world(f.deck_index)
 	if f.goal == Goal.INTO and is_instance_valid(f.end_node):
@@ -484,7 +523,35 @@ func _place_crown(c: Crown, u: float) -> void:
 # =============================================================================
 
 ## Floating text that rises from a point in the world.
-func popup(text: String, anchor: Vector3, color: Color, big: bool = false) -> void:
+##   big  = an announcement ("NEW RECYCLER!"): they wait their turn in one
+##          queue, so two never sit on top of each other.
+##   must_show = a message the player needs ("Too far!"): small popups are
+##          otherwise skipped when the screen is already busy.
+func popup(text: String, anchor: Vector3, color: Color, big: bool = false, must_show: bool = false) -> void:
+	if big:
+		if _announcing() or not _queue_text.is_empty():
+			_queue_announcement(text, anchor, color)
+			return
+	elif not must_show and _small_popups_alive() >= feel.max_small_popups:
+		return
+	_show_popup(text, anchor, color, big)
+
+
+## A "fun" popup (CRIT!, ZAP!, LUCKY!): obeys the Pop-up text setting.
+func flavor_popup(text: String, anchor: Vector3, color: Color, big: bool = false) -> void:
+	if Settings.popups == Settings.Popups.OFF or (Settings.popups == Settings.Popups.BIG_ONLY and not big):
+		return
+	popup(text, anchor, color, big)
+
+
+func _show_popup(text: String, anchor: Vector3, color: Color, big: bool) -> TextPopup:
+	if big:
+		# A new announcement takes the stage: the one before it (already read
+		# for a moment, see announce_overlap) bows out at once instead of
+		# fading on top of it.
+		for q: TextPopup in _popups:
+			if q.time >= 0.0 and q.big and not q.is_tally:
+				q.time = maxf(q.time, q.duration * feel.announce_cut)
 	var p: TextPopup = _popups[0]
 	for q: TextPopup in _popups:
 		if q.time < 0.0:
@@ -494,14 +561,72 @@ func popup(text: String, anchor: Vector3, color: Color, big: bool = false) -> vo
 			p = q
 	p.time = 0.0
 	p.anchor = anchor
-	p.big = big
+	p.hold = 0.0
+	p.bump = 0.0
+	p.is_tally = false
 	p.duration = feel.popup_time * (1.8 if big else 1.0)
 	p.rise = feel.popup_rise * (1.4 if big else 1.0)
 	p.label.text = text
+	_style_popup(p, color, big)
+	p.label.visible = false
+	return p
+
+
+func _style_popup(p: TextPopup, color: Color, big: bool) -> void:
+	p.big = big
 	p.label.add_theme_color_override(&"font_color", color)
 	p.label.add_theme_font_size_override(&"font_size", 64 if big else 34)
-	p.label.visible = false
 	p.label.reset_size()
+
+
+## True while a big popup is still in its first part (the next one waits).
+func _announcing() -> bool:
+	for p: TextPopup in _popups:
+		if p.time >= 0.0 and p.big and not p.is_tally and p.time < p.duration * feel.announce_overlap:
+			return true
+	return false
+
+
+func _small_popups_alive() -> int:
+	var n: int = 0
+	for p: TextPopup in _popups:
+		if p.time >= 0.0 and not p.big:
+			n += 1
+	return n
+
+
+func _queue_announcement(text: String, anchor: Vector3, color: Color) -> void:
+	# The same words already waiting (or showing) are not repeated.
+	if _queue_text.has(text) or _queue_text.size() >= feel.announce_queue:
+		return
+	for p: TextPopup in _popups:
+		if p.time >= 0.0 and p.big and p.label.text == text:
+			return
+	_queue_text.append(text)
+	_queue_anchor.append(anchor)
+	_queue_color.append(color)
+
+
+## Every Recycler payout adds to one rolling "+12,345" above the Recycler
+## instead of stacking up a column of numbers.
+func _coin_popup(coins: float, where: Vector3, big: bool) -> void:
+	if Settings.popups == Settings.Popups.OFF or (Settings.popups == Settings.Popups.BIG_ONLY and not big):
+		return
+	var color: Color = POPUP_JACKPOT_COLOR if big else POPUP_COIN_COLOR
+	if _tally != null and _tally.is_tally and _tally.time >= 0.0 and _tally.hold > 0.0:
+		_tally_coins += coins
+		_tally.hold = feel.coin_tally_hold
+		_tally.bump = 1.0
+		_tally.label.text = "+%s" % Economy.format_big(_tally_coins)
+		if big and not _tally.big:
+			_style_popup(_tally, color, true)
+		else:
+			_tally.label.reset_size()
+		return
+	_tally_coins = coins
+	_tally = _show_popup("+%s" % Economy.format_big(coins), where, color, big)
+	_tally.is_tally = true
+	_tally.hold = feel.coin_tally_hold
 
 
 ## Throws `count` coins from a point in the world to the HUD counter,
@@ -545,29 +670,34 @@ func _on_piece_recycled(type_index: int, coins: float, where: Vector3, combo: fl
 	if renderer.types[type_index].is_jackpot:
 		count = feel.jackpot_coins
 	throw_coins(where, coins, count)
-	if Settings.number_popups:
-		# Combo pieces get a bigger, golder popup.
-		var big: bool = combo >= BIG_COMBO
-		popup("+%s" % Economy.format_big(coins), where + Vector3.UP * 0.25,
-				POPUP_JACKPOT_COLOR if big else POPUP_COIN_COLOR, big)
+	# Combo pieces make the coin counter bigger and golder.
+	_coin_popup(coins, where + Vector3.UP * 0.25, combo >= BIG_COMBO)
 
 
 ## A lump payout from a fast Recycler: one coin shower and one popup.
 func _on_bulk_recycled(pieces: int, coins: float, where: Vector3) -> void:
 	hud.expect_coins(coins)
 	throw_coins(where, coins, clampi(pieces, 1, feel.max_coins_per_payout))
-	if Settings.number_popups:
-		popup("+%s" % Economy.format_big(coins), where + Vector3.UP * 0.3,
-				POPUP_COIN_COLOR, pieces >= feel.max_coins_per_payout * 4)
+	_coin_popup(coins, where + Vector3.UP * 0.3, pieces >= feel.max_coins_per_payout * 4)
 
 
 func _on_action_refused(reason: StringName, where: Vector3) -> void:
 	match reason:
 		&"hold_full":
 			var text: String = "Hands full!" if GameState.hold_capacity <= 1 else "Hold full!"
-			popup(text, where + Vector3.UP * 0.3, POPUP_WARN_COLOR)
+			popup(text, where + Vector3.UP * 0.3, POPUP_WARN_COLOR, false, true)
 		&"too_far":
-			popup("Too far!", where + Vector3.UP * 0.3, POPUP_WARN_COLOR)
+			popup("Too far!", where + Vector3.UP * 0.3, POPUP_WARN_COLOR, false, true)
+
+
+## A split second of slow motion (`seconds` of real time at `time_scale`),
+## so a big moment lands. Through TimeScale, like everything slow.
+func hitstop(seconds: float, time_scale: float) -> void:
+	if seconds <= 0.0 or _hitstop_left > 0.0:
+		return
+	TimeScale.slow(&"jackpot", time_scale)
+	_hitstop_left = seconds
+	_hitstop_start_usec = Time.get_ticks_usec()
 
 
 func _on_jackpot(_type_index: int, where: Vector3) -> void:
@@ -659,10 +789,22 @@ func _update_popups(delta: float) -> void:
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	if cam == null:
 		return
+	# The next announcement steps up once the current one is on its way out.
+	if not _queue_text.is_empty() and not _announcing():
+		_show_popup(_queue_text[0], _queue_anchor[0], _queue_color[0], true)
+		_queue_text.remove_at(0)
+		_queue_anchor.remove_at(0)
+		_queue_color.remove_at(0)
 	for p: TextPopup in _popups:
 		if p.time < 0.0:
 			continue
-		p.time += delta
+		if p.hold > 0.0:
+			# Parked at its hold height while it is still counting up.
+			p.hold -= delta
+			p.time = minf(p.time + delta, p.duration * feel.coin_tally_park)
+		else:
+			p.time += delta
+		p.bump = maxf(p.bump - delta * 5.0, 0.0)
 		var u: float = p.time / p.duration
 		if u >= 1.0 or cam.is_position_behind(p.anchor):
 			p.time = -1.0
@@ -675,7 +817,7 @@ func _update_popups(delta: float) -> void:
 		p.label.position = screen - p.label.size * 0.5 - Vector2(0.0, p.rise * ease_up)
 		# Pop in with an overshoot, fade out at the end.
 		var pop: float = minf(u * 6.0, 1.0)
-		var s: float = (1.0 + sin(pop * PI) * (0.5 if p.big else 0.3)) * pop
+		var s: float = (1.0 + sin(pop * PI) * (0.5 if p.big else 0.3)) * pop + p.bump * 0.18
 		p.label.scale = Vector2(s, s)
 		p.label.modulate.a = 1.0 - smoothstep(0.65, 1.0, u)
 

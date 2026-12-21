@@ -32,6 +32,18 @@ The full design spec is `docs/GAME_SPEC.md`. Follow it exactly.
   is no longer a circle around your feet: stretchy cartoon arms grab anything within
   `ToolDef.reach` (1.5 m) of the boat's edge, shown as a dashed line hugging the hull
   (a capsule). V switches to a camera behind the boat (mouse pointer aims there).
+- **Phase 5.5 revisions (approved 2026-12-20).** The user's 14 notes after playing Phase 5:
+  walk the deck in first person (W A S D, Space jumps, F takes/leaves the tiller; hand
+  tools reach ~1.5 m **from where you stand**, a circle that follows you; jump the rail =
+  "Man overboard!", back at the deck centre); a two-level **Autopilot** upgrade (Cruise
+  Control, Trash Seeker); every hull **ploughs** through trash (bigger = thicker, faster);
+  automatic **Depth Charge Racks** firing port and starboard; **Extra Cranes** (up to 4);
+  the Eco Galleon is now the modern **Eco Clipper**; tiers 4-6 remodelled as big modern ships
+  with walkable decks plus new tier 7 **Tidebreaker** and tier 8 **Ocean Ark** (7/8 hotbar
+  slots); most upgrades go to level 25 (later levels add less); calmer late-game text (coin
+  tally, popup cap, one announcement at a time, hints retire, popups All/Big only/Off);
+  whirlpool really sucks trash in; no water through decks; drones search ~45 m (+ Drone
+  Range) and all take off; at 100% every animal dances in sync around the boat.
 
 ## Commands (run from the project folder)
 Godot: `C:\Users\Wmcag\Godot\Godot_v4.8-stable_win64_console.exe` (call it `godot` below).
@@ -52,6 +64,8 @@ Godot: `C:\Users\Wmcag\Godot\Godot_v4.8-stable_win64_console.exe` (call it `godo
 | Scripted sailing | `godot --path . -- --capture=<dir> --sail` (clears a lane, sails it in first person, V-glide to the camera behind, turn, bump the lane end, flapping sail into the wind; saves `sail_NN_*.png`, prints speed and bump) |
 | Phase 5 captures | `godot --path . -- --capture=<dir> --late` (boats 4-6, every Recycler close up, Black Hole spaghetti, drones, whirlpool + laser fired through the hotbar, booms while sailing, Sonar Ping at 98.5%, big map, light pillars; saves `late_*.png`, prints what each took) |
 | Late-game benchmark | `godot --path . -- --shots=20:-17 --bench=10 --bench-sailing --buy=cleaner_drones,drone_count:7,sweeper_booms,mothership,black_hole_recycler` |
+| Full-kit benchmark (5.5) | `... --bench=10 --bench-sailing --buy=claw_crane,cleaner_drones,drone_count:7,sweeper_booms,ocean_ark,black_hole_recycler,depth_charges,charge_racks:3,extra_crane:3` |
+| Phase 5.5 captures | `--walk` (tiller, walk, rail reach, overboard, stairs on ships, Cruise Control, Trash Seeker; `walk_*.png`; don't also `--buy=autopilot`, it grants the levels itself), `--plough` (full sail into the trash, `plough_*.png`), `--bench-plough` (benchmark while shoving), `--charges` (watch the racks; buy `depth_charges` + a Trawler or bigger), `--win-dance` (the 100% show, `dance_*.png`), `--rough=0.35` (rough seas, for deck-water checks) |
 | Scripted tool use | `godot --path . -- --capture=<dir> --buy=... --tools` (uses every owned tool for real in first person, then lets the conveyor work; saves `tool_NN_*.png`, prints what each tool took) |
 | Pace simulation | `godot --headless --path . --script res://tools/pace_sim.gd` (a bot plays the whole game to 100% and prints when it reached each spec section 12 target, plus how the late-game tools did; `-- --verbose --minutes=N`) |
 | Change a price | edit `base_cost` in `data/upgrades/<id>.tres` AND the matching line in `tools/make_default_data.gd`, then rerun the pace simulation |
@@ -134,7 +148,7 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
   (`data/upgrades/`): one-time tools/boats (`grants_tool` / `grants_boat`) or levelled stats
   (`stat` + `value_at(level)`), locked by `requires`, `requires_boat_tier`, `requires_percent`.
   `Progress` (pure, lives in `GameState.progress`) owns levels, owned tools, the hotbar
-  (`slots` = `BoatDef.tool_slots`: 1/2/3; a new tool fills an empty slot, else replaces the
+  (`slots` = `BoatDef.tool_slots`: 1-8; a new tool fills an empty slot, else replaces the
   lowest-tier one), stat values, prices (`plan` = x1/x10/MAX) and plain-English lock reasons.
   `GameState.buy` pays then `_apply_purchase` (milestone time, `upgrade_purchased`,
   `hotbar_changed`, `tool_changed`); `GameState.grant` is free (cheats, dev flags).
@@ -145,11 +159,11 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
   cooldown and area (plus upgrades) and pick `targets()` with `TrashField.gather_capsule`
   (`metal_mask()` for the magnet, a cone for the vacuum). `ToolHands` (camera child, meshes
   from `ToolModels`) animates held tools; bare hands still use `DeckhandHands`. The
-  `DeckCrane` (tier 2+ boats, `BoatDef.crane_mount`) swings out, drops the claw, grabs a
+  `DeckCrane` (one per `BoatDef.crane_mounts` spot in use, tier 3+) swings out, drops the claw, grabs a
   circle, swings over the hopper, then stows over the side. The `Conveyor` moves the oldest
   deck-pile piece into the hopper whenever `Recycler.has_room()`.
 - **Shop UI**: `ShopScreen` (Tab; state SHOP, the world keeps running), `ShopIcons`
-  (procedurally drawn icons), `IconView`, `Hotbar` (keys 1-3, recharge pie), `ComboMeter`
+  (procedurally drawn icons), `IconView`, `Hotbar` (keys 1-8, recharge pie), `ComboMeter`
   (appears from the 2nd quick grab).
 - **Boats**: tiers 1-3 (`leaky_dinghy`, `fishing_skiff`, `trawler`). Buying one plays
   `BoatShowcase` (state CINEMATIC: its own orbiting camera, smoke puffs, confetti, banner;
@@ -201,13 +215,13 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
     `CleanerDrones` (one MultiMesh; pads from `BoatDef.drone_pads`; they need a Trawler and
     perch on the Recycler until a Barge brings the drone bay: our way to match the spec's
     pace table (drones at ~60 min) with its boat table (Barge = drone bay)).
-    `SweeperBooms` (Galleon and up, `BoatDef.boom_mount`): `boom_rate` pieces/s from the V
+    `SweeperBooms` (Eco Clipper and up, `BoatDef.boom_mount`): `boom_rate` pieces/s from the V
     ahead, nearest first; the boat only advances as fast as they clear (any trash in a cell
     blocks it). Whirlpool and laser are hotbar tools: `PlayerControl` -> `BigTools.fire`
     (`vortex` / `laser_burn` globals in `trash_motion`, `laser_beam.gdshader`), Mothership only
     (`min_boat_tier` 6; the laser comes from `BoatDef.uplink_mount`).
-  - **Boats 4-6**: `BoatModels._cleanup_barge / _eco_galleon / _mothership` (radar, turbines
-    and the uplink dish are `Parts` spinners turned by `Boat`).
+  - **Boats 4-8** (Phase 5.5): `ShipModels` (see below); radar, turbines and the uplink dish
+    are `Parts` spinners turned by `Boat`.
   - **Last 1%**: `Sonar` (R) unlocks under `sonar_unlock_share` of the trash left: an
     expanding ring, then beacons on the biggest clumps. Under `pillar_threshold` pieces
     every piece gets a light pillar. `MiniMap` (M, top-right, `minimap.gdshader` reads the
@@ -215,6 +229,52 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
   - F3 adds Late-game kit, Next Recycler, Leave 2% (Sonar), Leave 1,000 pieces.
   - Pacing: the sim has the bot use every tool (big-shot spot search, ploughing, drone trips);
     booms take ~half the ocean. Change late prices -> rerun it.
+- **Phase 5.5** (the user's revisions):
+  - **Walking**: `DeckWalker` (`data/deck.tres` = `DeckDef`) keeps your feet in boat space
+    and rides the waves; `FirstPersonCamera` follows it (head-bob). `DeckMap` (from
+    `BoatModels.deck_map` / `ShipModels.deck_map`) = floor areas with heights (stairs are
+    ramps), blocks (Recycler, cabin, mast...), rails, `center`, `waypoints` (stair foot/top
+    on ships). Rail rule (`_try_move`): on the ground a rail stops you unless you're on top
+    of it; mid-jump you clear it if it's within `vault_height` of where you jumped from.
+    Over the side -> `fell_overboard`, fade, back at `center`. F = tiller
+    (`toggle_tiller`); V always puts you at the tiller. Hand tools reach from your feet
+    (zero-length reach segment), the crane/drones/booms/charges/whirlpool/laser from the boat
+    (`CleanupTool.reaches_from_boat`).
+  - **Autopilot** (`Autopilot`, pure; upgrade `autopilot`, 2 levels): Cruise Control holds
+    the sail setting for the speed you let go at (`Boat.cruise_throttle()`), Trash Seeker
+    sails to the nearest trash and brakes so it could always stop in the room left
+    (v = sqrt(2 x brake x share x gap)), stopping `seek_stop_gap` from the hull. The boat
+    passes its speed into `command()`.
+  - **Ploughing**: `BoatDef.plough_*` (max pieces per cell, pieces/s, speed kept...).
+    `Boat._plough` -> `TrashField.shove_cell` / `move_piece` move pieces just outside the hull
+    (away from the bow); `type_override` keeps a moved piece's look; `pending_added` /
+    `pending_moves` tell `TrashRenderer`. % cleaned never changes (trash only moved).
+  - **Depth Charge Racks** (`DepthCharges`, numbers in `LateGameDef` charge group, mounts in
+    `BoatDef.charge_mounts`): each reload both sides lob barrels at the thickest spot
+    (`ChargeAim.find_target`, pure, also used by `pace_sim`); blasts are `ClearJob`s hauled to
+    the Recycler (`BigTools.haul`). Upgrades `charge_radius`, `charge_reload`, `charge_racks`.
+  - **Extra Cranes**: `BoatDef.crane_mounts` (+ `crane_scale`), `World.cranes`, a click sends
+    the nearest idle crane (`PlayerControl.CraneJob`); Crane Autopilot staggers them all.
+  - **Ships** (`ShipModels`, pure): `IDS` = barge, clipper, mothership, tidebreaker, ark. A
+    `Plan` per ship drives `build()` (wing sails = boom + `Parts.extra_booms`),
+    `layout()` (the BoatDef numbers `make_default_data` merges in: mounts, pads, racks,
+    stand position) and `deck_map()` / `perches()`.
+  - **Win dance** (`WinDance`, pure beat math; numbers in `WildlifeDef` "Win dance"):
+    `Wildlife.start_dance()` poses every MultiMesh animal on one beat (rings, conga, leaps,
+    spy-hops, whale breach) while `CameraRig.show_orbit` circles; World starts it from the
+    last milestone show and returns to first person after `dance_finished`.
+  - **Popup director** (`Juice`): Recycler coins roll into one tally; at most
+    `max_small_popups`; big announcements queue (`announce_overlap`) and a new one cuts the
+    old one (`announce_cut`); `Settings.popups` All / Big only / Off. The HUD redraws
+    % cleaned whenever `field.removed` changes (any way trash leaves).
+  - **Drones**: scan cells near the boat (`_find_spot`), each claims its own target
+    (`_claims_in`), all free drones launch with a short stagger; `drone_range` upgrade.
+  - **Level caps**: `UpgradeDef.taper_from` / `taper`: full steps up to `taper_from`, then
+    each step shrinks (geometric), so level 25 stays sensible.
+  - **Pacing bot**: walks (deck spots, Recycler, tiller unless Trash Seeker), ploughs thin
+    trash on the way, fires depth charges, shares crane work. `PaceDef.stat_budget_share`:
+    stats may take only that share of all coins earned (with 25 levels there's always a
+    cheap level). `goal_ids` accepts "id:N" (save for level N).
 - **Trash MultiMesh edits** (`TrashRenderer`): hiding a piece or lighting its outline edits
   our CPU copy (`_mm_bufs`) and `_flush_instances` re-uploads each changed MultiMesh once a
   frame. Never call `MultiMesh.set_instance_*` on a MultiMesh filled with `.buffer`: after
@@ -258,6 +318,8 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
 - [x] Phase 3: Economy, Shop & Tools
 - [x] Phase 4: Skill Tree & Milestones
 - [x] Phase 5: Late-Game Power Fantasy
+- [x] Phase 5.5: Revisions (user-approved: walking, Autopilot, ploughing, depth charges,
+      extra cranes, modern ships + tiers 7-8, level caps, calmer text, win dance)
 - [ ] Phase 6: Full Art & Juice Pass
 - [ ] Phase 7: Audio
 - [ ] Phase 8: Streamer Integration

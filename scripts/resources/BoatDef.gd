@@ -4,7 +4,7 @@ extends Resource
 
 @export var boat_id: StringName = &"leaky_dinghy"
 @export var display_name: String = "Leaky Dinghy"
-@export_range(1, 6) var tier: int = 1
+@export_range(1, 8) var tier: int = 1
 ## Which procedural model builder to use (see scripts/entities/BoatModels.gd).
 @export var model_builder: StringName = &"leaky_dinghy"
 
@@ -50,9 +50,11 @@ extends Resource
 @export var hold_pile_radius: float = 0.2
 ## Where the deckhand stands (first person), next to the tiller.
 @export var stand_position: Vector3 = Vector3(-0.2, 0.07, 1.42)
-## Where the Claw Crane is bolted on (Phase 3; only boats with a crane mount).
-@export var crane_mount: Vector3 = Vector3(0.0, 0.0, 0.0)
-@export var has_crane_mount: bool = false
+## Where Claw Cranes can be bolted on (boat space). The first gets the Claw
+## Crane; Extra Crane fills the rest (Phase 5.5). Empty = no crane (dinghy).
+@export var crane_mounts := PackedVector3Array()
+## Cranes on big ships are built bigger (longer jib, bigger claw).
+@export var crane_scale: float = 1.0
 ## The Auto-Deposit Conveyor runs from the deck pile to the Recycler.
 @export var conveyor_start: Vector3 = Vector3(-0.1, 0.09, 0.42)
 @export var conveyor_end: Vector3 = Vector3(0.0, 0.09, 0.72)
@@ -61,6 +63,9 @@ extends Resource
 ## Where the Sweeper Booms are hinged (the starboard one; port is mirrored).
 @export var boom_mount: Vector3 = Vector3.ZERO
 @export var has_boom_mounts: bool = false
+## Phase 5.5: Depth Charge Rack spots on the starboard (right, +X) side, boat
+## space; the port side mirrors them. Empty = no racks (tiers 1-2).
+@export var charge_mounts := PackedVector3Array()
 ## The Mothership's satellite dish (the Orbital Laser's uplink).
 @export var uplink_mount: Vector3 = Vector3.ZERO
 @export var has_uplink: bool = false
@@ -111,3 +116,20 @@ extends Resource
 @export_range(0.0, 1.0, 0.01) var bump_bounce: float = 0.3
 ## Bumps slower than this (m/s) just stop the boat, without the big fuss.
 @export_range(0.0, 5.0, 0.01) var bump_min_speed: float = 0.35
+
+@export_group("Ploughing (Phase 5.5)")
+## The hull shoves trash aside instead of stopping, if a 1 m cell holds at
+## most this many pieces (32 = any trash at all; 0 = never ploughs).
+@export_range(0, 32) var plough_max_cell: int = 6
+## Most pieces it can shove aside per second.
+@export_range(0.0, 3000.0, 1.0) var plough_rate: float = 20.0
+## Share of top speed kept while shoving trash.
+@export_range(0.05, 1.0, 0.01) var plough_speed_keep: float = 0.3
+## After shoving, the boat stays slowed down this long (s).
+@export_range(0.0, 2.0, 0.01) var plough_slow_seconds: float = 0.4
+## Shoved trash lands at least this far (m) out from the hull's side.
+@export_range(0.0, 3.0, 0.05) var plough_clearance: float = 0.5
+## How far out (cells) it looks for room to put the trash.
+@export_range(1, 16) var plough_reach_cells: int = 5
+## How far ahead of the hull (m) trash starts moving out of the way.
+@export_range(0.0, 2.0, 0.05) var plough_lookahead: float = 0.3

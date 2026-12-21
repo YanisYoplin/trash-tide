@@ -35,6 +35,8 @@ var rig: CameraRig
 ## Seconds since the game started (only runs while playing). The wake and
 ## the stars are timed with it.
 var _clock: float = 0.0
+## Ploughing hops we may still play this moment (refills plough_hops_per_second).
+var _hops: float = 0.0
 
 # Wake
 var _wake: MeshInstance3D
@@ -85,10 +87,12 @@ func setup(sailing_def: SailingDef, the_boat: Boat, the_juice: Juice, renderer: 
 			Vector4(def.wobble_radius, def.wobble_time, def.pass_radius, def.pass_bob))
 	EventBus.boat_bumped.connect(_on_boat_bumped)
 	renderer.water_cleaned.connect(_on_water_cleaned)
+	renderer.piece_shoved.connect(_on_piece_shoved)
 
 
 func _process(delta: float) -> void:
 	_clock += delta
+	_hops = minf(_hops + juice.feel.plough_hops_per_second * delta, juice.feel.plough_hops_per_second * 0.2)
 	var bt: Transform3D = boat.get_global_transform_interpolated()
 	var heading: float = LookMath.heading_of(bt.basis)
 	_update_wake(bt.origin, heading)
@@ -254,6 +258,14 @@ func _update_spray(delta: float, origin: Vector3, heading: float) -> void:
 # Bumps
 # =============================================================================
 
+## A ring of bobbing spreads out through the trash from `where` (bumps,
+## depth charges). `height` = how high the trash bobs (m).
+func push_ring(where: Vector3, height: float) -> void:
+	_push_at = Vector2(where.x, where.z)
+	_push_height = height
+	_push_age = 0.0
+
+
 func _on_boat_bumped(where: Vector3, strength: float) -> void:
 	if _bump_cooldown > 0.0:
 		return
@@ -310,6 +322,15 @@ func _build_stars() -> void:
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mmi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(mmi)
+
+
+## Ploughing: some of the shoved pieces visibly hop aside.
+func _on_piece_shoved(from: Vector3, to: Vector3, type_index: int, paint: float, seed_value: float,
+		piece_scale: float) -> void:
+	if _hops < 1.0 or juice.free_flights() <= juice.feel.plough_hop_reserve:
+		return
+	_hops -= 1.0
+	juice.launch_hop(type_index, paint, seed_value, piece_scale, from, to)
 
 
 func _on_water_cleaned(where: Vector3) -> void:

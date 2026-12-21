@@ -37,6 +37,9 @@ const CLOUD_PATTERN_PERIOD: float = 256.0
 @export var deckhand_def: DeckhandDef
 @export_group("Phase 5")
 @export var late_game: LateGameDef
+@export_group("Phase 5.5")
+## Walking the deck, the tiller, the Autopilot.
+@export var deck_def: DeckDef
 
 @onready var _world_env: WorldEnvironment = $WorldEnvironment
 @onready var _sun: DirectionalLight3D = $Sun
@@ -55,6 +58,8 @@ var juice: Juice
 var player_control: PlayerControl
 ## Your eyes on deck (first person) and the hands you see in front of you.
 var view: FirstPersonCamera
+## You walking around the deck (Phase 5.5).
+var walker: DeckWalker
 var hands: DeckhandHands
 ## The one breeze for the whole ocean.
 var wind: Wind
@@ -66,7 +71,7 @@ var tool_hands: ToolHands
 var shop_screen: ShopScreen
 var showcase: BoatShowcase
 var conveyor: Conveyor
-var crane: DeckCrane
+var cranes: Array[DeckCrane] = []
 ## Phase 4: the sea chart (K), its tricks, the milestone banner, the animals
 ## and the Deckhand (seen from the camera behind the boat).
 var skill_screen: SkillTreeScreen
@@ -79,10 +84,14 @@ var deckhand: Deckhand
 var big_tools: BigTools
 var drones: CleanerDrones
 var booms: SweeperBooms
+## The Depth Charge Racks (Phase 5.5).
+var charges: DepthCharges
 var sonar: Sonar
 var minimap: MiniMap
 var _recycler_confetti: ConfettiBurst
 var _wildlife_amount: float = -1.0
+## The win dance moved the camera out of first person: go back after it.
+var _dance_from_first_person: bool = false
 var _counted_removed: int = -1
 ## Where the boat started (the "first sail" milestone counts from here).
 var _start_xz := Vector2.ZERO
@@ -298,6 +307,16 @@ func _setup_cleanup() -> void:
 	view.camera.add_child(hands)
 	hands.setup(hands_def, trash_renderer)
 	view.hands = hands
+	# You on deck: walk around (W A S D), jump (Space), take the tiller (F).
+	if deck_def == null:
+		deck_def = DeckDef.new()
+	walker = DeckWalker.new()
+	walker.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(walker)
+	walker.setup(deck_def, _boat, BoatModels.deck_map(_boat.boat_def.model_builder))
+	walker.fell_overboard.connect(_on_fell_overboard)
+	view.walker = walker
+	_boat.autopilot = Autopilot.new(deck_def, field)
 	# Tools bigger than your bare hands (grabber stick, net, magnet, hose).
 	tool_hands = ToolHands.new()
 	tool_hands.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -308,6 +327,7 @@ func _setup_cleanup() -> void:
 	add_child(player_control)
 	player_control.setup(field, trash_renderer, _boat, recycler, hold_pile, juice, _ocean,
 			_camera_rig, view, hands, tool_hands, feel, perks_def)
+	player_control.walker = walker
 	# Sailing looks and feels: wake, spray, bumps, clean-water stars.
 	sailing_fx = SailingFx.new()
 	sailing_fx.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -315,6 +335,7 @@ func _setup_cleanup() -> void:
 	sailing_fx.setup(sailing_def, _boat, juice, trash_renderer, view, _camera_rig)
 	hud.track_recycler(recycler)
 	hud.track_player(player_control)
+	hud.track_walker(walker)
 	# The shop (Tab) and the NEW BOAT! show.
 	shop_screen = ShopScreen.new()
 	add_child(shop_screen)
@@ -378,6 +399,10 @@ func _setup_phase_5() -> void:
 	booms.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(booms)
 	booms.setup(late_game, field, _boat, big_tools, juice, _ocean)
+	charges = DepthCharges.new()
+	charges.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(charges)
+	charges.setup(late_game, field, _boat, big_tools, juice, _ocean, sailing_fx)
 	sonar = Sonar.new()
 	sonar.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(sonar)
@@ -400,13 +425,16 @@ func _refresh_late_gear() -> void:
 		drones.refresh()
 	if booms != null:
 		booms.refresh()
+	if charges != null:
+		charges.refresh()
 
 
 ## A new Recycler model! It pops in with smoke, confetti and a big popup.
 func _on_recycler_changed(next: RecyclerDef) -> void:
 	recycler.set_model(next)
-	if crane != null:
-		crane.hopper_local = recycler.hopper_local()
+	for c: DeckCrane in cranes:
+		c.hopper_local = recycler.hopper_local()
+	_refresh_walk_gear()
 	var top: Vector3 = recycler.hopper_world_position()
 	juice.splash(top + Vector3.DOWN * 0.4, 1.5)
 	juice.popup("NEW RECYCLER!", top + Vector3.UP * 0.8, Juice.POPUP_JACKPOT_COLOR, true)
@@ -429,6 +457,7 @@ func _add_wildlife() -> void:
 	wildlife.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(wildlife)
 	wildlife.setup(wildlife_def, field, _boat, juice, _camera_rig, view, amount)
+	wildlife.dance_finished.connect(_on_dance_finished)
 
 
 ## Sails, rudder, keel and wind tricks from the shop and the sea chart.
@@ -455,9 +484,30 @@ func _on_milestone_show(index: int, started: bool) -> void:
 	var m: MilestoneDef = GameState.milestones.get_milestone(index)
 	if not started or m == null:
 		return
+	if index == GameState.milestones.count() - 1:
+		_start_win_dance()
+		return
 	if view.is_active():
 		hands.cheer(milestones_def.banner_seconds * 0.6 if milestones_def != null else 2.0)
 	wildlife.welcome(m.reward)
+
+
+## 100%! Every animal comes to dance round the boat (Wildlife + WinDance) and
+## the Deckhand dances with them. The camera pulls out to watch.
+func _start_win_dance() -> void:
+	if wildlife.is_dancing():
+		return
+	_dance_from_first_person = view.is_active()
+	if _dance_from_first_person:
+		set_first_person(false, true)
+	wildlife.start_dance()
+	deckhand.dance(wildlife.dance_seconds(), wildlife_def.dance_bpm, wildlife_def.dance_lead_in)
+
+
+func _on_dance_finished() -> void:
+	if _dance_from_first_person and GameState.is_playing():
+		_dance_from_first_person = false
+		set_first_person(true)
 
 
 ## Switches between first person (standing at the tiller, hands out) and the
@@ -468,6 +518,11 @@ func set_first_person(on: bool, glide: bool = false) -> void:
 		_camera_rig.glide_from(view.camera.global_transform)
 	view.set_active(on)
 	_camera_rig.set_active(not on)
+	# The camera behind the boat is for sailing: it puts you at the tiller
+	# (and F / Space do nothing there).
+	if not on:
+		walker.take_tiller(true)
+	walker.read_input = on
 	hands.visible = on
 	tool_hands.visible = on
 	player_control.first_person = on
@@ -514,6 +569,7 @@ func _on_new_boat_show(_boat_def: BoatDef, started: bool) -> void:
 func swap_boat(next: BoatDef) -> void:
 	_scoop_hull_area(next)
 	_boat.change_def(next)
+	walker.set_map(BoatModels.deck_map(next.model_builder))
 	recycler.position = next.recycler_mount
 	hold_pile.set_boat(next)
 	_camera_rig.set_zoom_scale(next.camera_zoom)
@@ -557,19 +613,53 @@ func _refresh_deck_gear() -> void:
 	for t: ToolDef in p.owned_tools:
 		if t.kind == &"crane":
 			claw = t
-	var wants_crane: bool = claw != null and d.has_crane_mount
-	if crane != null and (not wants_crane or _crane_boat != d):
-		_boat.remove_child(crane)
-		crane.queue_free()
-		crane = null
-	if wants_crane and crane == null:
-		crane = DeckCrane.new()
-		crane.process_mode = Node.PROCESS_MODE_PAUSABLE
-		_boat.add_child(crane)
-		crane.position = d.crane_mount
-		crane.setup(claw, juice, trash_renderer, feel, recycler.hopper_local())
+	# One crane with the Claw Crane, plus one per Extra Crane, up to the mounts.
+	var want: int = 0
+	if claw != null:
+		want = mini(1 + int(p.stat(Progress.EXTRA_CRANES, 0.0)), d.crane_mounts.size())
+	if _crane_boat != d:
+		# A new boat: its cranes go on its own mounts.
+		while not cranes.is_empty():
+			var old: DeckCrane = cranes.pop_back()
+			_boat.remove_child(old)
+			old.queue_free()
 		_crane_boat = d
-	player_control.set_crane(crane)
+	while cranes.size() > want:
+		var extra: DeckCrane = cranes.pop_back()
+		_boat.remove_child(extra)
+		extra.queue_free()
+	while cranes.size() < want:
+		var c := DeckCrane.new()
+		c.process_mode = Node.PROCESS_MODE_PAUSABLE
+		_boat.add_child(c)
+		c.position = d.crane_mounts[cranes.size()]
+		c.scale = Vector3.ONE * d.crane_scale
+		c.setup(claw, juice, trash_renderer, feel, recycler.hopper_local())
+		cranes.append(c)
+	player_control.set_cranes(cranes)
+	_refresh_walk_gear()
+	_boat.autopilot.level = int(p.stat(Progress.AUTOPILOT, 0.0))
+
+
+## Things on deck you can't walk through that come and go with upgrades:
+## the Recycler (it grows with each model) and the deck cranes' bases.
+func _refresh_walk_gear() -> void:
+	var map: DeckMap = walker.map
+	map.clear_gear()
+	var r: AABB = recycler.deck_box()
+	# Tall blocks: you walk around the Recycler, you don't climb on it.
+	# (Most of its outline: handles, pipes and the hopper's lip stick out over you.)
+	map.add_block(Vector2(r.get_center().x, r.get_center().z), Vector2(r.size.x, r.size.z) * deck_def.gear_footprint, r.end.y + 1.5)
+	for c: DeckCrane in cranes:
+		var base: float = 0.5 * c.scale.y
+		map.add_block(Vector2(c.position.x, c.position.z), Vector2(base, base), c.position.y + 1.2 * c.scale.y)
+
+
+## Splash! You fell in. The walker puts you back on deck after a moment.
+func _on_fell_overboard(where: Vector3) -> void:
+	juice.splash(where, 2.2)
+	_ocean.add_ripple(where, 1.5)
+	hud.overboard_flash(deck_def.overboard_seconds)
 
 
 ## True while you look through your own eyes (not the camera behind the boat).

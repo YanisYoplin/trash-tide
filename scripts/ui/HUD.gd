@@ -54,6 +54,14 @@ var _hint_label: Label
 var _crosshair: Crosshair
 var _look_box: PanelContainer
 var _arrow: EdgeArrow
+## Phase 5.5: you on deck, the tiller prompt, the overboard flash.
+var _walker: DeckWalker
+var _tiller_box: PanelContainer
+var _tiller_label: Label
+var _overboard_fade: ColorRect
+var _overboard_label: Label
+var _overboard_t: float = -1.0
+var _overboard_time: float = 1.0
 var _hotbar: Hotbar
 var _combo: ComboMeter
 var _recycler: Recycler
@@ -125,6 +133,20 @@ func track_player(player: PlayerControl) -> void:
 	_hotbar.charge_source = player.tool_charge
 
 
+## Shows the "F" tiller prompt for you walking the deck (Phase 5.5).
+func track_walker(the_walker: DeckWalker) -> void:
+	_walker = the_walker
+
+
+## Splash! A sea-blue flash and "MAN OVERBOARD!" while you're put back on deck.
+func overboard_flash(seconds: float) -> void:
+	_overboard_time = maxf(seconds, 0.1)
+	_overboard_t = 0.0
+	_overboard_label.visible = true
+	_overboard_fade.visible = true
+	_bump(_overboard_label, 1.2)
+
+
 ## The Nitro Gust button shows how recharged it is (Phase 4).
 func track_perks(perks: Perks) -> void:
 	_gust.charge_source = perks.nitro_charge
@@ -163,6 +185,10 @@ func coin_arrived(amount: float) -> void:
 
 func _process(delta: float) -> void:
 	_refresh_coins(false)
+	# Catches every way trash leaves (a new hull, cheats...), not just grabs:
+	# one number compare a frame, redrawn only when it changed.
+	_refresh_percent(false)
+	_update_walk_prompts(delta)
 	# Hold: warning flash + shake, gentle pulse while full.
 	_hold_warn = move_toward(_hold_warn, 0.0, delta * 2.5)
 	_hold_shake = move_toward(_hold_shake, 0.0, delta * 3.0)
@@ -197,6 +223,8 @@ func _process(delta: float) -> void:
 		_hint_alpha = move_toward(_hint_alpha, want, delta * 3.0)
 		_hint_box.modulate.a = _hint_alpha
 	_update_arrow()
+	if _eco_nudge.visible and GameState.tips_seen.has(&"sea_chart"):
+		_eco_nudge.visible = false
 	if _eco_nudge.visible:
 		_eco_nudge.position.x = _eco_box.size.x + 12.0 + absf(sin(Time.get_ticks_msec() * 0.005)) * 8.0
 
@@ -238,7 +266,8 @@ func _on_eco_points_changed(_total: int, delta_points: int) -> void:
 func _refresh_eco() -> void:
 	_eco_box.visible = GameState.lifetime_eco_points > 0
 	_eco_label.text = str(GameState.eco_points)
-	_eco_nudge.visible = GameState.affordable_skills() > 0
+	# The "Press K" nudge retires once you've found the Sea Chart.
+	_eco_nudge.visible = GameState.affordable_skills() > 0 and not GameState.tips_seen.has(&"sea_chart")
 
 
 func _on_trash_collected(_cell: Vector2i, _type_index: int, _count: int) -> void:
@@ -328,7 +357,7 @@ func _apply_hint_text() -> void:
 	match _hint:
 		Hint.START:
 			if first_person:
-				_hint_label.text = "Look at floating trash inside the dashed line and click to grab it!"
+				_hint_label.text = "Look at floating trash inside the dashed circle around you and click to grab it!"
 			else:
 				_hint_label.text = "Click floating trash inside the dashed line to grab it!"
 		Hint.CARRY:
@@ -343,7 +372,7 @@ func _apply_hint_text() -> void:
 		Hint.LOOK_RECYCLER:
 			_hint_label.text = "Look at the Recycler (follow the green arrow) to drop your trash in."
 		Hint.TOO_FAR:
-			_hint_label.text = "Too far! You can only reach trash inside the dashed line around your boat."
+			_hint_label.text = "Too far! Walk closer (W A S D, F lets go of the tiller) or sail nearer." if first_person else "Too far! You can only reach trash inside the dashed line."
 		Hint.NICE:
 			_hint_label.text = "Ka-ching! Every piece counts. Keep cleaning!"
 		Hint.EMPTY:
@@ -569,6 +598,32 @@ func _build() -> void:
 	_arrow = EdgeArrow.new()
 	_arrow.visible = false
 	root.add_child(_arrow)
+	# The tiller prompt, just above the hint line (Phase 5.5).
+	var tiller_area := CenterContainer.new()
+	tiller_area.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tiller_area.offset_top = 330.0
+	tiller_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(tiller_area)
+	_tiller_box = _pill()
+	_tiller_box.visible = false
+	tiller_area.add_child(_tiller_box)
+	_tiller_label = _label(UiTheme.body_font(900), 20, INK, 0)
+	_tiller_box.add_child(_tiller_label)
+	# Man overboard: a sea-blue flash over everything, and the shout.
+	_overboard_fade = ColorRect.new()
+	_overboard_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_overboard_fade.color = Color(0.12, 0.42, 0.78, 0.0)
+	_overboard_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overboard_fade.visible = false
+	root.add_child(_overboard_fade)
+	var shout_area := CenterContainer.new()
+	shout_area.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shout_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(shout_area)
+	_overboard_label = _label(UiTheme.display_font(), 78, CREAM, 14)
+	_overboard_label.text = "MAN OVERBOARD!"
+	_overboard_label.visible = false
+	shout_area.add_child(_overboard_label)
 
 	# --- Bottom center: the tool hotbar; under the coins: the combo meter -----
 	var hotbar_area := CenterContainer.new()
@@ -593,6 +648,36 @@ func _build() -> void:
 	_gust = GustBadge.new()
 	_gust.position = Vector2(-GustBadge.SIZE - 30.0, -GustBadge.SIZE - 46.0)
 	gust_area.add_child(_gust)
+
+
+## The tiller prompt and the overboard flash (Phase 5.5).
+func _update_walk_prompts(delta: float) -> void:
+	var text: String = ""
+	if _walker != null and first_person and GameState.is_playing() and not _walker.is_overboard():
+		if _walker.at_tiller:
+			text = "F  Let go of the tiller and walk the deck"
+		elif _walker.near_tiller():
+			text = "F  Take the tiller"
+	if text != _tiller_label.text:
+		_tiller_label.text = text
+		if not text.is_empty():
+			_bump(_tiller_box, 1.06)
+	_tiller_box.visible = not text.is_empty()
+	# Quiet once you know it: the "let go" line fades after a while at the tiller.
+	var quiet: bool = _walker != null and _walker.at_tiller and GameState.tips_seen.has(&"walked")
+	_tiller_box.modulate.a = move_toward(_tiller_box.modulate.a, 0.35 if quiet else 1.0, delta * 2.0)
+	if _walker != null and not _walker.at_tiller:
+		GameState.tips_seen[&"walked"] = true
+	if _overboard_t >= 0.0:
+		_overboard_t += delta
+		var u: float = _overboard_t / _overboard_time
+		# Up fast, hold while you're moved, then clear.
+		_overboard_fade.color.a = 0.85 * (smoothstep(0.0, 0.25, u) - smoothstep(0.55, 1.0, u))
+		_overboard_label.modulate.a = 1.0 - smoothstep(0.75, 1.0, u)
+		if u >= 1.0:
+			_overboard_t = -1.0
+			_overboard_label.visible = false
+			_overboard_fade.visible = false
 
 
 func _place_hold_box() -> void:

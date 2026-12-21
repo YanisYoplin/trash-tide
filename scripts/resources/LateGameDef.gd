@@ -34,14 +34,15 @@ extends Resource
 ## Seconds spent dipping (claw down, grab, up again) and dropping into the hopper.
 @export var drone_dip_seconds: float = 0.55
 @export var drone_drop_seconds: float = 0.35
-## Seconds between two drones taking off.
-@export var drone_launch_gap: float = 0.35
-## Spots a drone compares to find the thickest trash (more = smarter, slower).
-@export var drone_search_spots: int = 14
+## Seconds between two drones taking off (they all go, a short stagger apart).
+@export var drone_launch_gap: float = 0.15
+## How much distance counts against a spot when drones pick where to go:
+## score = pieces / (1 + metres x this). Bigger = they stick closer to the boat.
+@export var drone_distance_cost: float = 0.08
 ## Two drones never pick spots closer than this (m).
 @export var drone_spacing: float = 3.0
 ## Seconds a drone with nothing to do waits on its pad before looking again.
-@export var drone_rest_seconds: float = 1.5
+@export var drone_rest_seconds: float = 0.8
 ## How much one grabbed piece adds to the combo.
 @export_range(0.0, 1.0, 0.005) var drone_combo_weight: float = 0.05
 
@@ -60,7 +61,48 @@ extends Resource
 @export_range(0.0, 1.0, 0.01) var boom_wave_follow: float = 0.85
 @export_range(0.0, 1.0, 0.005) var boom_combo_weight: float = 0.01
 
+@export_group("Depth Charge Racks (Phase 5.5)")
+## Seconds between volleys on each side (before Reload Speed).
+@export var charge_reload: float = 12.0
+## Nothing worth a charge out there? Look again after this long (s).
+@export var charge_retry_seconds: float = 1.0
+## Targets sit at least this far (m) out from the hull's side.
+@export var charge_range_min: float = 3.0
+## Where each side looks for the thickest trash: a fan of spots this wide
+## (degrees either side of straight out), in this many directions and rings.
+@export_range(0.0, 89.0, 1.0) var charge_search_spread_deg: float = 60.0
+@export_range(2, 16) var charge_search_angles: int = 7
+@export_range(1, 8) var charge_search_rings: int = 4
+## A volley only fires at spots with at least this many pieces in the blast.
+@export var charge_min_pieces: int = 12
+## The barrel's lob: seconds in the air, and how high (share of the distance
+## plus a minimum, m).
+@export var charge_flight_seconds: float = 0.9
+@export var charge_arc_share: float = 0.3
+@export var charge_arc_min: float = 1.2
+## Barrels are drawn this much bigger than life, so you can follow them.
+@export var charge_barrel_scale: float = 1.7
+## It sinks this long (s) and this deep (m) before it goes off.
+@export var charge_sink_seconds: float = 0.7
+@export var charge_sink_depth: float = 1.4
+## Blasted pieces leave the sea this many per frame (keeps it smooth).
+@export_range(10, 200) var charge_pieces_per_frame: int = 60
+## Pieces per blast that visibly arc into the hopper (the rest go straight in).
+@export var charge_flights: int = 14
+@export_range(0.0, 1.0, 0.005) var charge_combo_weight: float = 0.01
+## The BOOM: splash size, ripple size, camera shake, the white geyser.
+@export var charge_splash: float = 3.5
+@export var charge_ripple: float = 3.0
+@export var charge_shake: float = 0.45
+@export var charge_geyser_height: float = 5.5
+@export var charge_geyser_seconds: float = 1.3
+## A split second of slow motion (s, and how slow), at most once per gap (s).
+@export var charge_hitstop: float = 0.06
+@export_range(0.05, 1.0, 0.01) var charge_hitstop_scale: float = 0.2
+@export var charge_hitstop_gap: float = 2.5
+
 @export_group("Whirlpool Generator")
+
 ## Seconds the giant whirlpool spins (it swallows from the middle out).
 @export var vortex_seconds: float = 3.4
 ## Pieces shown spiralling in (the rest just sink).

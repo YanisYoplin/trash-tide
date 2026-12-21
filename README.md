@@ -2,14 +2,15 @@
 
 A cel-shaded, cartoon ocean-cleanup game. You start on a leaky little dinghy in a sea of
 a million pieces of floating trash, picking up bottles one by one with your own hands.
-Upgrade your way to nets, cranes, magnets, vacuum hoses, drones, sweeper booms, a
-whirlpool generator, an orbital laser and a giant Mothership, until the whole ocean
-sparkles blue again and the wildlife comes back.
+Walk your deck, then upgrade your way to nets, cranes, magnets, vacuum hoses, drones,
+sweeper booms, depth charges, a whirlpool generator, an orbital laser and ever bigger
+ships, all the way up to the Ocean Ark, ploughing through the trash until the whole ocean
+sparkles blue again and the wildlife comes back (and dances).
 
 Made with [Godot 4.8](https://godotengine.org). All art is made in code; no outside art
 or models. Fonts: Lilita One and Nunito (SIL Open Font License, see `fonts/`).
 
-**Work in progress:** the gameplay (Phases 0-5 of 9) is in. Still to come: the final art
+**Work in progress:** the gameplay (Phases 0-5 of 9, plus a round of revisions) is in. Still to come: the final art
 polish, sound and music, streamer features, and saving. **Progress isn't saved yet**, so
 closing the game starts you over.
 
@@ -29,10 +30,12 @@ slowly, press **Esc**, then pick a lower graphics preset.
 |---|---|
 | Mouse | Look around (click the game first) |
 | Left click | Grab trash / drop it into the Recycler / use your tool |
-| W A S D | Sail the boat |
+| W A S D | Walk around the deck (at the tiller: sail the boat) |
+| Space | Jump (over the rail = man overboard!) |
+| F | Take or let go of the tiller (with Autopilot the boat keeps sailing) |
 | V | Switch between first person and the camera behind the boat |
 | Right drag, mouse wheel | Turn and zoom the camera behind the boat |
-| 1 - 9 | Pick a tool |
+| 1 - 8 | Pick a tool |
 | E | Drop what you're holding into the Recycler (in first person, look at it first) |
 | Shift | Nitro Gust (once you've unlocked it) |
 | Tab | Shop |

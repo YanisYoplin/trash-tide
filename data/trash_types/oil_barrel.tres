@@ -4,7 +4,6 @@
 
 [resource]
 script = ExtResource("1_0hqgj")
-is_metal = true
 id = &"oil_barrel"
 display_name = "Oil Barrel"
 value = 10.0
@@ -21,4 +20,5 @@ pick_height = 0.06
 crust_color = Color(0.84705883, 0.2627451, 0.22745098, 1)
 is_small = false
 casts_shadow = true
+is_metal = true
 cache_weight = 3.0

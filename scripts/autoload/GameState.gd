@@ -53,6 +53,9 @@ var milestones: Milestones
 ## Parts of the game that later phases switch on (&"saves", &"streamer").
 ## Skill stops that need them stay closed until then.
 var features: Dictionary[StringName, bool] = {}
+## Tutorial tips the player no longer needs ("sea_chart" = has opened the
+## Sea Chart). Their nudges stop showing once a tip is here. Saved in Phase 9.
+var tips_seen: Dictionary[StringName, bool] = {}
 var _skill_add: Dictionary[StringName, float] = {}
 var _skill_mul: Dictionary[StringName, float] = {}
 var _new_milestones := PackedInt32Array()

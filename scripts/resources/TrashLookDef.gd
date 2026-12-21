@@ -15,6 +15,9 @@ extends Resource
 @export var chunk_build_budget_ms: float = 2.0
 ## More pieces than this vanishing in one frame rebuilds whole chunks instead.
 @export var mass_removal_threshold: int = 256
+## Ploughing: trash shoved aside shows up in its new spot within this long
+## (s). Shorter = snappier, longer = fewer uploads while you plough.
+@export var plough_upload_seconds: float = 0.2
 
 @export_group("Outlines")
 ## Ink outline thickness for small pieces (1 = same as boats).

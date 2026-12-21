@@ -64,3 +64,34 @@ extends Resource
 @export var rainbow_strength: float = 0.85
 ## Seconds the glow and rainbow take to fade in.
 @export var fade_in_seconds: float = 6.0
+
+@export_group("Win dance (100%, Phase 5.5)")
+## The beat everyone dances to (beats a minute; 8 bars of 4 beats). The
+## music (Phase 7) will play at this tempo.
+@export var dance_bpm: float = 120.0
+## Seconds after the 100% banner slams down before the first beat.
+@export var dance_lead_in: float = 1.8
+## How far out from the hull each ring dances (m).
+@export var dance_fish_gap: float = 1.8
+## The second row of fish, this much further out (m).
+@export var dance_row_spacing: float = 0.8
+@export var dance_turtle_gap: float = 3.2
+@export var dance_dolphin_gap: float = 5.2
+@export var dance_orca_gap: float = 8.5
+@export var dance_gull_gap: float = 2.5
+@export var dance_whale_gap: float = 16.0
+## How high the gulls circle (m).
+@export var dance_gull_height: float = 7.0
+## How high the fish hop and the dolphins leap, and how far a leap goes (m).
+@export var dance_hop_height: float = 0.55
+@export var dance_leap_height: float = 2.2
+@export var dance_leap_length: float = 3.0
+## How far the rings sail round the boat in the conga (laps).
+@export var dance_conga_turns: float = 0.5
+## The camera during the dance: how far out (x the outer ring's size), how
+## steeply it looks down (degrees) and how far it circles round (laps).
+@export var dance_camera_distance: float = 1.3
+## Where the camera starts (degrees round the boat, 0 = behind it).
+@export var dance_camera_start: float = -120.0
+@export var dance_camera_pitch: float = 30.0
+@export var dance_camera_turns: float = 0.3

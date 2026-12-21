@@ -17,12 +17,14 @@ enum WindowMode { WINDOWED, BORDERLESS, EXCLUSIVE }
 enum VSyncMode { OFF, ON, ADAPTIVE, MAILBOX }
 enum Upscaler { BILINEAR, FSR1, FSR2 }
 enum ScreenAA { OFF, FXAA, SMAA }
+enum Popups { ALL, BIG_ONLY, OFF }
 
 const WINDOW_MODE_NAMES: PackedStringArray = ["Windowed", "Borderless Fullscreen", "Exclusive Fullscreen"]
 const VSYNC_NAMES: PackedStringArray = ["Off", "On", "Adaptive", "Mailbox"]
 const UPSCALER_NAMES: PackedStringArray = ["Bilinear", "AMD FSR 1", "AMD FSR 2"]
 const MSAA_NAMES: PackedStringArray = ["Off", "2x", "4x", "8x"]
 const SCREEN_AA_NAMES: PackedStringArray = ["Off", "FXAA", "SMAA"]
+const POPUPS_NAMES: PackedStringArray = ["All", "Big moments only", "Off"]
 ## 0 = unlimited.
 const FPS_CAP_CHOICES: Array[int] = [60, 120, 144, 165, 240, 0]
 const RESOLUTION_CHOICES: Array[Vector2i] = [
@@ -37,7 +39,7 @@ const SAVED_KEYS: Dictionary = {
 	&"graphics": [&"preset_id", &"preset_modified", &"msaa", &"screen_space_aa",
 			&"shadows", &"glow", &"vignette"],
 	&"audio": [&"volume_master", &"volume_music", &"volume_sfx", &"volume_ambient"],
-	&"gameplay": [&"screen_shake", &"number_popups", &"colorblind_palette", &"pause_on_focus_loss",
+	&"gameplay": [&"screen_shake", &"popups", &"colorblind_palette", &"pause_on_focus_loss",
 			&"mouse_sensitivity", &"invert_mouse_y", &"field_of_view", &"camera_sway"],
 }
 
@@ -70,7 +72,9 @@ var volume_ambient: float = 0.7
 
 # --- Gameplay -------------------------------------------------------------------
 var screen_shake: float = 1.0
-var number_popups: bool = true
+## Pop-up text: ALL, BIG_ONLY (no per-piece coin numbers or small extras)
+## or OFF (only messages you need, like "Too far!").
+var popups: int = Popups.ALL
 var colorblind_palette: bool = false
 var pause_on_focus_loss: bool = true
 ## First-person view: mouse speed (1 = normal), flip up/down, how wide you see
@@ -252,6 +256,7 @@ func _vsync_mode() -> DisplayServer.VSyncMode:
 ## Clamps every value into its valid range (protects against hand-edited files).
 func _sanitize() -> void:
 	window_mode = clampi(window_mode, 0, WindowMode.size() - 1)
+	popups = clampi(popups, 0, Popups.size() - 1)
 	vsync = clampi(vsync, 0, VSyncMode.size() - 1)
 	upscaler = clampi(upscaler, 0, Upscaler.size() - 1)
 	screen_space_aa = clampi(screen_space_aa, 0, ScreenAA.size() - 1)

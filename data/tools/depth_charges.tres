@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="ToolDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ToolDef.gd" id="1_qlqy0"]
+
+[resource]
+script = ExtResource("1_qlqy0")
+id = &"depth_charges"
+display_name = "Depth Charge Racks"
+description = "Launchers on both rails lob barrels at the thickest trash on each side. It sinks... BOOM! Everything in the blast flies into the Recycler."
+tier = 7
+kind = &"charges"
+icon = &"charges"
+min_boat_tier = 3
+reach = 22.0
+pieces_per_action = 35
+cooldown = 0.0
+auto_deposit = true
+passive = true
+area = 1
+area_radius = 2.5
+size_stat = &"charge_radius"
+combo_weight = 0.01
+strike_time = 0.0
+recover_time = 0.0

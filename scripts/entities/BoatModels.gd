@@ -30,6 +30,9 @@ class Parts:
 	var spinner_pivots := PackedVector3Array()
 	var spinner_axes := PackedVector3Array()
 	var spinner_speeds := PackedFloat32Array()
+	## More rigid wing sails (Phase 5.5 ships): they turn with the boom.
+	var extra_booms: Array[ArrayMesh] = []
+	var extra_boom_pivots := PackedVector3Array()
 
 	func add_spinner(mesh: ArrayMesh, pivot: Vector3, axis: Vector3, turns_per_second: float) -> void:
 		spinners.append(mesh)
@@ -94,14 +97,65 @@ static func build(model_id: StringName) -> Parts:
 			return _fishing_skiff()
 		&"trawler":
 			return _trawler()
-		&"cleanup_barge":
-			return _cleanup_barge()
-		&"eco_galleon":
-			return _eco_galleon()
-		&"mothership":
-			return _mothership()
+	if ShipModels.is_ship(model_id):
+		return ShipModels.build(model_id)
 	push_warning("BoatModels: unknown model '%s', using the Leaky Dinghy." % model_id)
 	return _leaky_dinghy()
+
+
+# =============================================================================
+# Deck maps (Phase 5.5): where you can walk on each boat
+# =============================================================================
+
+## Where you can walk on a boat (see DeckMap): the deck inside the hull, the
+## rail around it, raised decks and stairs, and the solid things on deck.
+## Built from the same numbers as the model, so the map matches the art.
+## (The Recycler, crane and other gear that change with upgrades are added
+## by the DeckWalker from the real nodes.)
+static func deck_map(model_id: StringName) -> DeckMap:
+	if ShipModels.is_ship(model_id):
+		return ShipModels.deck_map(model_id)
+	var m := DeckMap.new()
+	m.wall = WALL
+	match model_id:
+		&"fishing_skiff":
+			m.stations = SKIFF_STATIONS
+			m.floor_y = SKIFF_DECK_Y
+			m.bow_trim = 0.5
+			m.stern_trim = 0.06
+			var d: float = SKIFF_DECK_Y
+			m.add_block(Vector2(0.0, -1.8), Vector2(0.96, 0.72), d + 0.52) # bow locker
+			m.add_block(Vector2(-0.55, -0.4), Vector2(0.38, 0.3), d + 0.295) # cool box
+			m.add_block(Vector2(0.0, SKIFF_MAST_Z), Vector2(0.16, 0.16), SKIFF_MAST_HEIGHT)
+			m.center = Vector3(0.0, d, 0.25)
+		&"trawler":
+			m.stations = TRAWLER_STATIONS
+			m.floor_y = TRAWLER_DECK_Y
+			m.rail_extra = 0.38
+			m.bow_trim = 0.6
+			m.stern_trim = 0.06
+			var d: float = TRAWLER_DECK_Y
+			m.add_block(Vector2(0.0, (HOUSE_FRONT + HOUSE_BACK) * 0.5),
+					Vector2(HOUSE_HALF_WIDTH * 2.0 + 0.18, HOUSE_BACK - HOUSE_FRONT + 0.22), HOUSE_ROOF + 0.05)
+			# The helm platform at the stern and its step.
+			m.add_area(-0.95, 2.12, 0.35, 3.1, HELM_TOP, HELM_TOP)
+			m.add_area(-0.6, 1.93, 0.0, 2.13, d + 0.16, d + 0.16)
+			m.add_block(Vector2(0.65, 2.45), Vector2(0.5, 0.44), d + 0.46) # trawl winch
+			m.add_block(Vector2(0.0, -2.9), Vector2(0.5, 0.3), d + 0.27) # anchor winch
+			m.add_block(Vector2(-0.78, 0.75), Vector2(0.5, 0.8), d + 0.44) # fish crates
+			m.center = Vector3(0.1, d, 0.4)
+		_:
+			m.stations = DINGHY_STATIONS
+			m.floor_y = DECK_Y
+			m.bow_trim = 0.3
+			m.stern_trim = 0.05
+			# The two seats are low enough to step onto.
+			for seat_z: float in [-0.3, 1.05]:
+				m.add_block(Vector2(0.0, seat_z), Vector2(1.6, 0.24), 0.285)
+			m.add_block(Vector2(0.0, MAST_Z), Vector2(0.16, 0.16), DECK_Y + 2.5)
+			m.center = Vector3(0.0, DECK_Y, 0.35)
+	m.seal()
+	return m
 
 
 # =============================================================================
@@ -361,6 +415,8 @@ static func _half_width_at(stations: Array[Vector4], z: float) -> float:
 ## Spots where seagulls like to sit (boat space): the bow tip, both rails,
 ## the stern, and the cabin roof on the Trawler (Phase 4 wildlife).
 static func perches(model_id: StringName) -> PackedVector3Array:
+	if ShipModels.is_ship(model_id):
+		return ShipModels.perches(model_id)
 	var stations: Array[Vector4] = DINGHY_STATIONS
 	var rail_extra: float = 0.0
 	match model_id:
@@ -369,14 +425,6 @@ static func perches(model_id: StringName) -> PackedVector3Array:
 		&"trawler":
 			stations = TRAWLER_STATIONS
 			rail_extra = 0.38 # they sit on the yellow railing
-		&"cleanup_barge":
-			stations = BARGE_STATIONS
-			rail_extra = 0.36
-		&"eco_galleon":
-			stations = GALLEON_STATIONS
-		&"mothership":
-			stations = MOTHER_STATIONS
-			rail_extra = 0.4
 	var out := PackedVector3Array()
 	var bow: Vector4 = stations[0]
 	out.append(Vector3(0.0, bow.z + RIM_H, bow.x + 0.1))
@@ -388,14 +436,6 @@ static func perches(model_id: StringName) -> PackedVector3Array:
 	match model_id:
 		&"trawler":
 			out.append(Vector3(0.0, HOUSE_ROOF, (HOUSE_FRONT + HOUSE_BACK) * 0.5))
-		&"cleanup_barge":
-			out.append(Vector3(-0.6, BARGE_HOUSE_ROOF + 0.06, -2.9))
-		&"eco_galleon":
-			out.append(Vector3(0.0, GALLEON_DECK_Y + 7.6 + 0.1, GALLEON_MAINMAST_Z))
-			out.append(Vector3(1.3, GALLEON_DECK_Y + 6.3, GALLEON_FOREMAST_Z - 0.12))
-		&"mothership":
-			out.append(MOTHER_DOME_CENTER + Vector3(0.0, 0.35 + MOTHER_DOME_RADIUS * 0.85 + 0.1, 0.0))
-			out.append(MOTHER_UPLINK + Vector3(0.0, -0.95, 0.0))
 	return out
 
 
@@ -872,563 +912,9 @@ static func _platform(kit: MeshKit, stations: Array[Vector4], deck_y: float, z0:
 	kit.box(Vector3(0.0, top + 0.02, z0), Vector3(w0 * 2.0, 0.04, 0.08), WOOD_DARK)
 
 
-# =============================================================================
-# Tier 4: the Cleanup Barge. A wide, flat working barge: hazard stripes,
-# steel deck plates, a pilothouse up front with a spinning radar, drone pads.
-# =============================================================================
-const BARGE_TEAL := Color("2a7d8c")
-const BARGE_TEAL_DARK := Color("1d5a66")
-const HAZARD := Color("ffcf3f")
-const HAZARD_INK := Color("2b2a33")
-const STEEL_DECK_A := Color("9fb0bd")
-const STEEL_DECK_B := Color("8a9caa")
+# Drone pad paint (the pads themselves are drawn by _drone_pad above).
 const PAD_GREY := Color("5b6874")
 const PAD_YELLOW := Color("ffd23f")
 const PAD_LIGHT := Color("7dff6a")
-const BARGE_SAIL := Color("f4f1e6")
-const BARGE_SAIL_BAND := Color("2fb5a8")
 
-const BARGE_STATIONS: Array[Vector4] = [
-	Vector4(-4.6, 1.45, 0.98, 0.35),
-	Vector4(-4.25, 1.82, 0.86, -0.12),
-	Vector4(-3.4, 2.0, 0.78, -0.4),
-	Vector4(-1.6, 2.05, 0.72, -0.5),
-	Vector4(1.2, 2.05, 0.72, -0.5),
-	Vector4(3.3, 2.0, 0.74, -0.44),
-	Vector4(4.45, 1.86, 0.8, -0.3),
-]
-const BARGE_DECK_Y: float = 0.16
-const BARGE_HOUSE_FRONT: float = -3.2
-const BARGE_HOUSE_BACK: float = -1.75
-const BARGE_HOUSE_HALF_WIDTH: float = 0.95
-const BARGE_HOUSE_ROOF: float = 1.95
-const BARGE_MAST_Z: float = -0.7
-const BARGE_BOOM_HEIGHT: float = 2.3
-const BARGE_BOOM_LENGTH: float = 2.3
-const BARGE_PENNANT_HEIGHT: float = 4.6
-const BARGE_HELM_TOP: float = 0.62
-const BARGE_HELM_FRONT: float = 3.2
-const BARGE_RUDDER_Z: float = 4.5
-## Keep in step with data/boats/cleanup_barge.tres.
-const BARGE_CRANE_MOUNT := Vector3(1.3, 0.16, 1.0)
-const BARGE_PADS: Array[Vector3] = [
-	Vector3(0.0, 1.985, -2.47), Vector3(-1.3, 0.16, -0.7), Vector3(1.3, 0.16, -0.7),
-]
-
-
-static func _cleanup_barge() -> Parts:
-	var parts := Parts.new()
-	var kit := MeshKit.new()
-	_hull(kit, BARGE_STATIONS, _barge_paint, HAZARD)
-	_interior(kit, BARGE_STATIONS, BARGE_DECK_Y, 12, BARGE_TEAL_DARK, STEEL_DECK_A, STEEL_DECK_B)
-	_railing(kit, BARGE_STATIONS, -3.9, 4.2, 13, 0.36, HAZARD)
-	_barge_house(kit)
-	_mast(kit, BARGE_MAST_Z, BARGE_DECK_Y, 4.4, 0.08, BARGE_BOOM_HEIGHT)
-	_barge_props(kit)
-	parts.hull = kit.commit()
-	parts.boom_pivot = Vector3(0.0, 0.0, BARGE_MAST_Z)
-	var sail := func(_s: float, t: float) -> Color:
-		if absf(t - 0.35) < 0.05 or absf(t - 0.7) < 0.05:
-			return BARGE_SAIL_BAND
-		return BARGE_SAIL
-	parts.boom = _boom_and_sail(BARGE_BOOM_HEIGHT, BARGE_BOOM_LENGTH, 4.45, 0.055, sail)
-	parts.pennant_pivot = Vector3(0.0, BARGE_PENNANT_HEIGHT, BARGE_MAST_Z)
-	parts.pennant = _pennant(1.0, 0.14, HAZARD, BARGE_TEAL)
-	parts.rudder_pivot = Vector3(0.0, 0.0, BARGE_RUDDER_Z)
-	parts.tiller_handle = Vector3(0.0, BARGE_HELM_TOP + 0.6, -0.86)
-	parts.rudder = _rudder(Vector3(0.08, 1.0, 0.5), -0.1, BARGE_HELM_TOP + 0.6, 0.9)
-	parts.add_spinner(_radar(), Vector3(0.55, BARGE_HOUSE_ROOF + 0.05, -2.05), Vector3.UP, 0.4)
-	return parts
-
-
-static func _barge_paint(_station: int, segment: int) -> Color:
-	match segment:
-		0, 5:
-			return BARGE_TEAL
-		1, 4:
-			return HAZARD
-	return HULL_BOTTOM
-
-
-static func _barge_house(kit: MeshKit) -> void:
-	var deck: float = BARGE_DECK_Y
-	var h: float = BARGE_HOUSE_ROOF - deck
-	var zc: float = (BARGE_HOUSE_FRONT + BARGE_HOUSE_BACK) * 0.5
-	var length: float = BARGE_HOUSE_BACK - BARGE_HOUSE_FRONT
-	var w: float = BARGE_HOUSE_HALF_WIDTH
-	kit.box(Vector3(0.0, deck + h * 0.5, zc), Vector3(w * 2.0, h, length), HOUSE_WHITE)
-	# Hazard skirt, roof with a lip, and wrap-around windows.
-	kit.box(Vector3(0.0, deck + 0.12, zc), Vector3(w * 2.0 + 0.02, 0.24, length + 0.02), HAZARD)
-	for i: int in 6:
-		kit.box(Vector3(-w + 0.18 + float(i) * 0.33, deck + 0.12, BARGE_HOUSE_FRONT - 0.012),
-				Vector3(0.1, 0.26, 0.004), HAZARD_INK, Basis(Vector3.BACK, 0.6))
-	kit.box(Vector3(0.0, BARGE_HOUSE_ROOF + 0.03, zc), Vector3(w * 2.0 + 0.2, 0.06, length + 0.2), BARGE_TEAL)
-	var wy: float = BARGE_HOUSE_ROOF - 0.42
-	for i: int in 3:
-		kit.box(Vector3((float(i) - 1.0) * 0.6, wy, BARGE_HOUSE_FRONT - 0.005), Vector3(0.5, 0.42, 0.02), GLASS)
-	for sx: float in [-1.0, 1.0]:
-		kit.box(Vector3(sx * (w + 0.005), wy, zc), Vector3(0.02, 0.4, 1.0), GLASS)
-		_life_ring(kit, Vector3(sx * (w + 0.03), deck + 0.75, zc + 0.45), Vector3(sx, 0.0, 0.0), 0.18)
-	# Back door and a ladder up to the roof pad.
-	kit.box(Vector3(-0.35, deck + 0.55, BARGE_HOUSE_BACK + 0.008), Vector3(0.5, 1.0, 0.03), BARGE_TEAL_DARK)
-	_porthole(kit, Vector3(-0.35, deck + 0.82, BARGE_HOUSE_BACK + 0.026), Vector3.BACK, 0.1)
-	for k: int in 6:
-		kit.box(Vector3(0.45, deck + 0.2 + float(k) * 0.3, BARGE_HOUSE_BACK + 0.06), Vector3(0.36, 0.03, 0.03), DRUM_STEEL)
-	for sx: float in [0.27, 0.63]:
-		kit.box(Vector3(sx, (deck + BARGE_HOUSE_ROOF) * 0.5 + 0.1, BARGE_HOUSE_BACK + 0.06),
-				Vector3(0.03, h + 0.2, 0.03), DRUM_STEEL)
-	# The drone pad on the roof, a horn and a searchlight.
-	_drone_pad(kit, BARGE_PADS[0], 0.62)
-	kit.shininess = 0.85
-	kit.frustum(Vector3(-0.7, BARGE_HOUSE_ROOF + 0.16, -2.9), Vector3.FORWARD, 0.3, 0.035, 0.1, 8, KNOB)
-	kit.shininess = 0.0
-
-
-## A little radar bar on a post (spins on the pilothouse roof).
-static func _radar() -> ArrayMesh:
-	var kit := MeshKit.new()
-	kit.frustum(Vector3.ZERO, Vector3.UP, 0.25, 0.04, 0.03, 6, DRUM_STEEL)
-	kit.box(Vector3(0.0, 0.3, 0.0), Vector3(0.7, 0.1, 0.09), HOUSE_WHITE)
-	kit.box(Vector3(0.0, 0.3, -0.05), Vector3(0.66, 0.06, 0.01), BARGE_TEAL)
-	kit.ellipsoid(Vector3(0.0, 0.3, 0.0), Vector3(0.06, 0.06, 0.06), 3, 6, HAZARD)
-	return kit.commit()
-
-
-static func _barge_props(kit: MeshKit) -> void:
-	var deck: float = BARGE_DECK_Y
-	# Deck pads beside the mast.
-	_drone_pad(kit, BARGE_PADS[1], 0.55)
-	_drone_pad(kit, BARGE_PADS[2], 0.55)
-	# The trash hatch (the deck pile sits on it), the Recycler's plinth.
-	kit.box(Vector3(-0.6, deck + 0.03, 1.4), Vector3(1.4, 0.06, 1.2), HAZARD_INK)
-	kit.box(Vector3(-0.6, deck + 0.065, 1.4), Vector3(1.26, 0.02, 1.06), HATCH)
-	kit.box(Vector3(0.55, deck + 0.1, 2.85), Vector3(1.0, 0.2, 1.0), DRUM_STEEL)
-	kit.box(Vector3(0.55, deck + 0.205, 2.85), Vector3(1.04, 0.02, 1.04), HAZARD)
-	# Raised helm deck at the stern, with a step.
-	_platform(kit, BARGE_STATIONS, deck, BARGE_HELM_FRONT, 4.35, BARGE_HELM_TOP, BARGE_TEAL_DARK, DECK_A, DECK_B)
-	kit.box(Vector3(-0.6, deck + 0.12, BARGE_HELM_FRONT - 0.16), Vector3(0.7, 0.24, 0.3), DECK_B)
-	# Bollards at the corners, a coil of hose, oil drums, the crane's plate.
-	for p: Vector3 in [Vector3(-1.6, deck, -3.6), Vector3(1.6, deck, -3.6), Vector3(-1.65, deck, 3.0)]:
-		kit.frustum(p, Vector3.UP, 0.22, 0.1, 0.08, 8, HAZARD_INK)
-		kit.frustum(p + Vector3(0.0, 0.22, 0.0), Vector3.UP, 0.05, 0.12, 0.12, 8, HAZARD_INK)
-	kit.torus(Vector3(-1.3, deck + 0.04, 2.2), Vector3.UP, 0.22, 0.05, 12, 5, BUOY_ORANGE)
-	kit.torus(Vector3(-1.3, deck + 0.13, 2.2), Vector3.UP, 0.18, 0.045, 12, 5, BUOY_ORANGE)
-	for p2: Vector3 in [Vector3(1.55, deck, 2.1), Vector3(1.55, deck, 1.7)]:
-		kit.frustum(p2, Vector3.UP, 0.5, 0.16, 0.16, 10, BARGE_TEAL)
-		kit.torus(p2 + Vector3(0.0, 0.17, 0.0), Vector3.UP, 0.165, 0.02, 10, 3, HAZARD)
-		kit.disc(p2 + Vector3(0.0, 0.501, 0.0), Vector3.UP, 0.15, 10, DRUM_STEEL)
-	_crane_plate(kit, BARGE_CRANE_MOUNT)
-	for z: float in [-2.4, 0.2, 2.6]:
-		_fender(kit, BARGE_STATIONS, z, 1.0, 0.36)
-		_fender(kit, BARGE_STATIONS, z + 0.6, -1.0, 0.36)
-
-
-# =============================================================================
-# Tier 5: the Eco Galleon. A proud old-style sailing ship, kelp green and
-# gold: square sails with a leaf on them, a quarterdeck at the stern where
-# you steer, and a cheerful sea turtle as its figurehead.
-# =============================================================================
-const GALLEON_GREEN := Color("2e6b4f")
-const GALLEON_GREEN_DARK := Color("1f4a37")
-const GALLEON_GOLD := Color("f1c84c")
-const GALLEON_CREAM := Color("f7ead0")
-const GALLEON_SAIL := Color("fbf1dc")
-const GALLEON_SAIL_SHADE := Color("efe0c2")
-const LEAF_GREEN := Color("5cbf5a")
-const TURTLE_SHELL := Color("5a9a52")
-const TURTLE_SKIN := Color("9ed37a")
-const TURTLE_SPOT := Color("3e7a3a")
-
-const GALLEON_STATIONS: Array[Vector4] = [
-	Vector4(-6.2, 0.1, 1.9, 0.9),
-	Vector4(-5.6, 1.0, 1.55, 0.0),
-	Vector4(-4.6, 1.7, 1.3, -0.5),
-	Vector4(-2.6, 2.05, 1.15, -0.75),
-	Vector4(0.0, 2.1, 1.1, -0.8),
-	Vector4(2.6, 2.05, 1.2, -0.72),
-	Vector4(4.6, 1.85, 1.5, -0.5),
-	Vector4(5.9, 1.55, 1.9, -0.2),
-]
-const GALLEON_DECK_Y: float = 0.3
-const GALLEON_QUARTER_FRONT: float = 3.45
-const GALLEON_QUARTER_TOP: float = 1.25
-const GALLEON_FORE_BACK: float = -4.1
-const GALLEON_FORE_TOP: float = 0.95
-const GALLEON_FOREMAST_Z: float = -3.4
-const GALLEON_MAINMAST_Z: float = -0.6
-const GALLEON_MIZZEN_Z: float = 5.5
-const GALLEON_BOOM_HEIGHT: float = 3.4
-const GALLEON_BOOM_LENGTH: float = 3.0
-const GALLEON_PENNANT_HEIGHT: float = 8.0
-const GALLEON_RUDDER_Z: float = 5.95
-## Keep in step with data/boats/eco_galleon.tres.
-const GALLEON_CRANE_MOUNT := Vector3(1.25, 1.25, 5.25)
-const GALLEON_BOOM_MOUNT_Z: float = -4.4
-const GALLEON_PADS: Array[Vector3] = [
-	Vector3(0.0, 0.95, -4.85), Vector3(-1.2, 0.3, -1.9), Vector3(1.2, 0.3, -1.9),
-]
-
-
-static func _eco_galleon() -> Parts:
-	var parts := Parts.new()
-	var kit := MeshKit.new()
-	_hull(kit, GALLEON_STATIONS, _galleon_paint, GALLEON_GOLD)
-	_interior(kit, GALLEON_STATIONS, GALLEON_DECK_Y, 12, GALLEON_GREEN_DARK, DECK_A, DECK_B)
-	_galleon_decks(kit)
-	_mast(kit, GALLEON_FOREMAST_Z, GALLEON_DECK_Y, 6.4, 0.11, 2.0)
-	_mast(kit, GALLEON_MAINMAST_Z, GALLEON_DECK_Y, 7.6, 0.13, GALLEON_BOOM_HEIGHT)
-	_mast(kit, GALLEON_MIZZEN_Z, GALLEON_QUARTER_TOP, 4.6, 0.09, 3.2)
-	_square_sail(kit, GALLEON_FOREMAST_Z, 2.0, 4.1, 1.7, 1.45, true)
-	_square_sail(kit, GALLEON_FOREMAST_Z, 4.5, 6.2, 1.3, 1.1, false)
-	_square_sail(kit, GALLEON_MAINMAST_Z, 5.6, 7.4, 1.35, 1.15, false)
-	_square_sail(kit, GALLEON_MIZZEN_Z, GALLEON_QUARTER_TOP + 2.5, GALLEON_QUARTER_TOP + 4.3, 1.1, 0.95, false)
-	_turtle_figurehead(kit)
-	_galleon_props(kit)
-	parts.hull = kit.commit()
-	parts.boom_pivot = Vector3(0.0, 0.0, GALLEON_MAINMAST_Z)
-	var sail := func(s: float, t: float) -> Color:
-		if Vector2(s - 0.45, t - 0.45).length() < 0.11:
-			return LEAF_GREEN
-		if absf(s - 0.3) < 0.02 or absf(s - 0.65) < 0.02:
-			return GALLEON_SAIL_SHADE
-		return GALLEON_SAIL
-	parts.boom = _boom_and_sail(GALLEON_BOOM_HEIGHT, GALLEON_BOOM_LENGTH, 5.3, 0.07, sail)
-	parts.pennant_pivot = Vector3(0.0, GALLEON_PENNANT_HEIGHT, GALLEON_MAINMAST_Z)
-	parts.pennant = _pennant(1.6, 0.18, LEAF_GREEN, GALLEON_GOLD)
-	parts.rudder_pivot = Vector3(0.0, 0.0, GALLEON_RUDDER_Z)
-	parts.tiller_handle = Vector3(0.0, GALLEON_QUARTER_TOP + 0.6, -1.1)
-	parts.rudder = _rudder(Vector3(0.1, 1.6, 0.7), -0.1, GALLEON_QUARTER_TOP + 0.6, 1.1)
-	return parts
-
-
-static func _galleon_paint(station: int, segment: int) -> Color:
-	match segment:
-		0, 5:
-			return GALLEON_GREEN if station != 6 else GALLEON_GOLD
-		1, 4:
-			return GALLEON_CREAM
-	return HULL_BOTTOM
-
-
-## A square sail hanging from a yard (cross spar) on a mast: billows forward
-## in the wind. `wide`/`narrow` = half widths at the bottom/top; `leaf` paints
-## the big green leaf on it.
-static func _square_sail(kit: MeshKit, mast_z: float, bottom_y: float, top_y: float, wide: float,
-		narrow: float, leaf: bool) -> void:
-	kit.bar(Vector3(-narrow - 0.15, top_y + 0.05, mast_z - 0.12), Vector3(narrow + 0.15, top_y + 0.05, mast_z - 0.12),
-			0.07, WOOD_DARK)
-	kit.bar(Vector3(-wide - 0.1, bottom_y - 0.02, mast_z - 0.12), Vector3(wide + 0.1, bottom_y - 0.02, mast_z - 0.12),
-			0.055, WOOD_DARK)
-	var point := func(s: float, t: float) -> Vector3:
-		var half: float = lerpf(wide, narrow, t)
-		return Vector3(lerpf(-half, half, s), lerpf(bottom_y, top_y, t), mast_z - 0.16)
-	var paint := func(s: float, t: float) -> Color:
-		if leaf and Vector2((s - 0.5) * 1.6, t - 0.5).length() < 0.2:
-			return LEAF_GREEN if absf(s - 0.5) > 0.02 else GALLEON_GREEN_DARK
-		if absf(t - 0.5) < 0.04:
-			return GALLEON_SAIL_SHADE
-		return GALLEON_SAIL
-	var flex := func(s: float, t: float) -> Vector2:
-		return Vector2(sin(PI * s) * sin(PI * t) * 1.2, 0.0)
-	kit.cloth(point, paint, flex, 10, 8, Vector3.FORWARD)
-
-
-static func _galleon_decks(kit: MeshKit) -> void:
-	var deck: float = GALLEON_DECK_Y
-	# Quarterdeck (stern): you steer from up here.
-	_platform(kit, GALLEON_STATIONS, deck, GALLEON_QUARTER_FRONT, 5.85, GALLEON_QUARTER_TOP,
-			GALLEON_GREEN_DARK, DECK_A, DECK_B)
-	# Forecastle (bow): a raised deck with the forward drone pad.
-	var steps: int = 4
-	for i: int in steps:
-		var za: float = lerpf(-5.5, GALLEON_FORE_BACK, float(i) / float(steps))
-		var zb: float = lerpf(-5.5, GALLEON_FORE_BACK, float(i + 1) / float(steps))
-		var wa: float = _half_width_at(GALLEON_STATIONS, za) * 0.93 - WALL
-		var wb: float = _half_width_at(GALLEON_STATIONS, zb) * 0.93 - WALL
-		kit.quad(Vector3(-wa, GALLEON_FORE_TOP, za), Vector3(wa, GALLEON_FORE_TOP, za),
-				Vector3(wb, GALLEON_FORE_TOP, zb), Vector3(-wb, GALLEON_FORE_TOP, zb),
-				DECK_A if i % 2 == 0 else DECK_B, Vector3.UP)
-	var wf: float = _half_width_at(GALLEON_STATIONS, GALLEON_FORE_BACK) * 0.93 - WALL
-	kit.quad(Vector3(wf, GALLEON_FORE_TOP, GALLEON_FORE_BACK), Vector3(-wf, GALLEON_FORE_TOP, GALLEON_FORE_BACK),
-			Vector3(-wf, deck, GALLEON_FORE_BACK), Vector3(wf, deck, GALLEON_FORE_BACK), GALLEON_GREEN_DARK, Vector3.BACK)
-	# Gold rails on the quarterdeck front and stairs up to it.
-	var wq: float = _half_width_at(GALLEON_STATIONS, GALLEON_QUARTER_FRONT) * 0.93 - WALL
-	for k: int in 9:
-		var x: float = lerpf(-wq + 0.1, wq - 0.1, float(k) / 8.0)
-		if absf(x) < 0.45:
-			continue
-		kit.frustum(Vector3(x, GALLEON_QUARTER_TOP, GALLEON_QUARTER_FRONT + 0.05), Vector3.UP, 0.42, 0.035, 0.03, 6, GALLEON_GOLD)
-	for sx: float in [-1.0, 1.0]:
-		kit.bar(Vector3(sx * (wq - 0.1), GALLEON_QUARTER_TOP + 0.44, GALLEON_QUARTER_FRONT + 0.05),
-				Vector3(sx * 0.45, GALLEON_QUARTER_TOP + 0.44, GALLEON_QUARTER_FRONT + 0.05), 0.05, GALLEON_GOLD)
-	for k2: int in 4:
-		var y: float = lerpf(deck, GALLEON_QUARTER_TOP, float(k2 + 1) / 5.0)
-		kit.box(Vector3(0.0, y - 0.04, GALLEON_QUARTER_FRONT - 0.85 + float(k2) * 0.2), Vector3(0.85, 0.08, 0.22), DECK_B)
-	# Stern windows and a gold lantern.
-	for sx2: float in [-0.9, -0.3, 0.3, 0.9]:
-		kit.box(Vector3(sx2, 1.45, 5.92), Vector3(0.36, 0.42, 0.02), GLASS)
-		kit.box(Vector3(sx2, 1.45, 5.93), Vector3(0.4, 0.04, 0.02), GALLEON_GOLD)
-	kit.shininess = 0.8
-	kit.frustum(Vector3(0.0, 1.95, 5.75), Vector3.UP, 0.32, 0.12, 0.09, 8, GALLEON_GOLD)
-	kit.ellipsoid(Vector3(0.0, 2.33, 5.75), Vector3(0.07, 0.07, 0.07), 3, 6, GALLEON_GOLD)
-	kit.shininess = 0.0
-
-
-## The figurehead: a big friendly sea turtle swimming out from the bow.
-static func _turtle_figurehead(kit: MeshKit) -> void:
-	var base := Vector3(0.0, 1.55, -6.25)
-	var tilt := Basis(Vector3.RIGHT, deg_to_rad(-25.0))
-	kit.ellipsoid(base, Vector3(0.42, 0.22, 0.55), 5, 10, TURTLE_SHELL, tilt)
-	kit.ellipsoid(base + tilt * Vector3(0.0, 0.12, 0.0), Vector3(0.3, 0.14, 0.4), 4, 8, TURTLE_SPOT, tilt)
-	# Head with big happy eyes.
-	var head: Vector3 = base + tilt * Vector3(0.0, 0.02, -0.68)
-	kit.ellipsoid(head, Vector3(0.17, 0.15, 0.2), 4, 8, TURTLE_SKIN)
-	for sx: float in [-1.0, 1.0]:
-		kit.ellipsoid(head + Vector3(sx * 0.1, 0.07, -0.1), Vector3(0.055, 0.065, 0.04), 3, 6, Color.WHITE)
-		kit.ellipsoid(head + Vector3(sx * 0.1, 0.075, -0.135), Vector3(0.028, 0.035, 0.02), 3, 6, HAZARD_INK)
-		# Front flippers, spread wide like it's swimming.
-		kit.ellipsoid(base + tilt * Vector3(sx * 0.48, -0.02, -0.25), Vector3(0.32, 0.05, 0.12), 3, 8, TURTLE_SKIN,
-				Basis(Vector3.UP, sx * 0.5) * tilt)
-	kit.box(head + Vector3(0.0, -0.05, -0.17), Vector3(0.1, 0.015, 0.02), HAZARD_INK)
-
-
-static func _galleon_props(kit: MeshKit) -> void:
-	var deck: float = GALLEON_DECK_Y
-	_drone_pad(kit, GALLEON_PADS[0], 0.55)
-	_drone_pad(kit, GALLEON_PADS[1], 0.55)
-	_drone_pad(kit, GALLEON_PADS[2], 0.55)
-	# The Recycler's plinth and the trash hatch on the quarterdeck.
-	kit.box(Vector3(0.55, GALLEON_QUARTER_TOP + 0.005, 4.0), Vector3(1.0, 0.01, 1.0), GALLEON_GOLD)
-	kit.box(Vector3(0.75, GALLEON_QUARTER_TOP + 0.02, 5.15), Vector3(0.95, 0.04, 0.8), HATCH)
-	# Cannon-free gun ports: round portholes along both sides.
-	for z: float in [-2.2, -0.8, 0.6, 2.0]:
-		for sx: float in [-1.0, 1.0]:
-			var hw: float = _half_width_at(GALLEON_STATIONS, z)
-			_porthole(kit, Vector3(sx * (hw + 0.01), 0.75, z), Vector3(sx, 0.0, 0.0), 0.14)
-	# Boom mounts at the bow shoulders.
-	_boom_mount(kit, GALLEON_STATIONS, GALLEON_BOOM_MOUNT_Z, -1.0)
-	_boom_mount(kit, GALLEON_STATIONS, GALLEON_BOOM_MOUNT_Z, 1.0)
-	# Barrels, a ship's bell and rope coils on the main deck.
-	for p: Vector3 in [Vector3(-1.45, deck, 1.6), Vector3(-1.45, deck, 2.15), Vector3(-1.0, deck, 2.0)]:
-		kit.lathe(p, Vector3.UP, PackedVector2Array([Vector2(0.2, 0.0), Vector2(0.25, 0.25), Vector2(0.2, 0.5)]), 10,
-				PackedColorArray([DECK_B, DECK_B]))
-		kit.torus(p + Vector3(0.0, 0.12, 0.0), Vector3.UP, 0.23, 0.018, 10, 3, WOOD_DARK)
-		kit.torus(p + Vector3(0.0, 0.38, 0.0), Vector3.UP, 0.23, 0.018, 10, 3, WOOD_DARK)
-	kit.torus(Vector3(1.3, deck + 0.04, 1.0), Vector3.UP, 0.2, 0.05, 12, 5, ROPE)
-	kit.torus(Vector3(1.3, deck + 0.13, 1.0), Vector3.UP, 0.16, 0.045, 12, 5, ROPE)
-	kit.shininess = 0.85
-	kit.frustum(Vector3(0.0, deck + 1.7, GALLEON_MAINMAST_Z + 0.25), Vector3.DOWN, 0.28, 0.06, 0.15, 10, GALLEON_GOLD)
-	kit.shininess = 0.0
-	_crane_plate(kit, GALLEON_CRANE_MOUNT)
-	_railing(kit, GALLEON_STATIONS, GALLEON_QUARTER_FRONT + 0.2, 5.8, 6, 0.4, GALLEON_GOLD)
-	for z2: float in [-2.6, 0.4]:
-		_fender(kit, GALLEON_STATIONS, z2, 1.0, 0.45)
-		_fender(kit, GALLEON_STATIONS, z2 + 0.6, -1.0, 0.45)
-
-
-# =============================================================================
-# Tier 6: The Mothership. A gleaming eco-ship: a glass greenhouse dome full of
-# trees in the middle, two wind turbines and a big uplink dish (for the
-# Orbital Laser) on the bridge deck, tall wing sails, drone pads up front.
-# =============================================================================
-const MOTHER_WHITE := Color("f6f7f2")
-const MOTHER_TEAL := Color("2fb5a8")
-const MOTHER_TEAL_DARK := Color("1f7f78")
-const MOTHER_GOLD := Color("f1c84c")
-const DOME_FRAME := Color("e9eef2")
-const DOME_GLASS := Color("9fe3e6")
-const TREE_GREEN := Color("4cc46a")
-const TREE_DARK := Color("2f8f4a")
-const TRUNK := Color("8f5b35")
-const WING_SAIL := Color("fbf7ee")
-const WING_STRIPE := Color("2fb5a8")
-
-const MOTHER_STATIONS: Array[Vector4] = [
-	Vector4(-8.4, 0.1, 1.6, 0.8),
-	Vector4(-7.6, 1.6, 1.35, -0.1),
-	Vector4(-6.2, 2.7, 1.15, -0.6),
-	Vector4(-3.5, 3.15, 1.0, -0.9),
-	Vector4(0.0, 3.2, 0.95, -0.95),
-	Vector4(3.5, 3.15, 1.0, -0.9),
-	Vector4(6.4, 2.95, 1.1, -0.75),
-	Vector4(8.1, 2.6, 1.2, -0.5),
-]
-const MOTHER_DECK_Y: float = 0.3
-const MOTHER_BRIDGE_FRONT: float = 4.9
-const MOTHER_BRIDGE_TOP: float = 1.6
-const MOTHER_DOME_CENTER := Vector3(0.0, 0.3, -1.5)
-const MOTHER_DOME_RADIUS: float = 2.3
-const MOTHER_MAST_Z: float = 2.3
-const MOTHER_BOOM_HEIGHT: float = 3.5
-const MOTHER_BOOM_LENGTH: float = 2.1
-const MOTHER_PENNANT_HEIGHT: float = 8.6
-const MOTHER_RUDDER_Z: float = 8.1
-## Keep in step with data/boats/mothership.tres.
-const MOTHER_CRANE_MOUNT := Vector3(2.0, 1.6, 5.5)
-const MOTHER_UPLINK := Vector3(0.0, 4.4, 7.4)
-const MOTHER_BOOM_MOUNT_Z: float = -6.0
-const MOTHER_PADS: Array[Vector3] = [
-	Vector3(-1.2, 0.3, -4.6), Vector3(1.2, 0.3, -4.6), Vector3(-0.9, 0.3, -6.1), Vector3(0.9, 0.3, -6.1),
-]
-const MOTHER_TURBINES: Array[Vector3] = [Vector3(-2.35, 5.4, 7.5), Vector3(2.35, 5.4, 7.5)]
-
-
-static func _mothership() -> Parts:
-	var parts := Parts.new()
-	var kit := MeshKit.new()
-	_hull(kit, MOTHER_STATIONS, _mother_paint, MOTHER_GOLD)
-	_interior(kit, MOTHER_STATIONS, MOTHER_DECK_Y, 14, MOTHER_TEAL_DARK, DECK_A, DECK_B)
-	_railing(kit, MOTHER_STATIONS, -7.0, 7.9, 17, 0.4, MOTHER_WHITE)
-	_greenhouse(kit)
-	_mother_bridge(kit)
-	_mast(kit, MOTHER_MAST_Z, MOTHER_DECK_Y, 8.2, 0.12, MOTHER_BOOM_HEIGHT)
-	# A second, fixed wing sail on a short foremast (it billows too).
-	_mast(kit, -5.2, MOTHER_DECK_Y, 5.0, 0.09, 1.6)
-	_wing_sail(kit, -5.2, 1.7, 5.0, 1.6)
-	for p: Vector3 in MOTHER_PADS:
-		_drone_pad(kit, p, 0.55)
-	_boom_mount(kit, MOTHER_STATIONS, MOTHER_BOOM_MOUNT_Z, -1.0)
-	_boom_mount(kit, MOTHER_STATIONS, MOTHER_BOOM_MOUNT_Z, 1.0)
-	for z: float in [-3.0, 0.0, 3.0]:
-		_fender(kit, MOTHER_STATIONS, z, 1.0, 0.5)
-		_fender(kit, MOTHER_STATIONS, z + 0.7, -1.0, 0.5)
-	parts.hull = kit.commit()
-	parts.boom_pivot = Vector3(0.0, 0.0, MOTHER_MAST_Z)
-	var sail := func(_s: float, t: float) -> Color:
-		if absf(t - 0.3) < 0.035 or absf(t - 0.62) < 0.035:
-			return WING_STRIPE
-		return WING_SAIL
-	parts.boom = _boom_and_sail(MOTHER_BOOM_HEIGHT, MOTHER_BOOM_LENGTH, 8.0, 0.07, sail)
-	parts.pennant_pivot = Vector3(0.0, MOTHER_PENNANT_HEIGHT, MOTHER_MAST_Z)
-	parts.pennant = _pennant(1.8, 0.2, MOTHER_TEAL, MOTHER_GOLD)
-	parts.rudder_pivot = Vector3(0.0, 0.0, MOTHER_RUDDER_Z)
-	parts.tiller_handle = Vector3(0.0, MOTHER_BRIDGE_TOP + 0.6, -2.0)
-	parts.rudder = _rudder(Vector3(0.12, 1.8, 0.9), -0.15, MOTHER_BRIDGE_TOP + 0.6, 2.0)
-	for t: Vector3 in MOTHER_TURBINES:
-		parts.add_spinner(_turbine_rotor(), t + Vector3(0.0, 0.0, -0.28), Vector3.BACK, 0.6)
-	parts.add_spinner(_uplink_dish(), MOTHER_UPLINK, Vector3.UP, 0.05)
-	return parts
-
-
-static func _mother_paint(_station: int, segment: int) -> Color:
-	match segment:
-		0:
-			return MOTHER_WHITE
-		5:
-			return MOTHER_WHITE
-		1, 4:
-			return MOTHER_TEAL
-	return HULL_BOTTOM
-
-
-## The greenhouse: a lattice dome (white ribs, a band of glass panes at the
-## bottom) with round toon trees growing inside.
-static func _greenhouse(kit: MeshKit) -> void:
-	var c: Vector3 = MOTHER_DOME_CENTER
-	var r: float = MOTHER_DOME_RADIUS
-	kit.frustum(c, Vector3.UP, 0.35, r + 0.1, r + 0.05, 20, MOTHER_TEAL)
-	var base: Vector3 = c + Vector3(0.0, 0.35, 0.0)
-	# Soil and trees.
-	kit.disc(base + Vector3(0.0, 0.02, 0.0), Vector3.UP, r - 0.05, 20, Color("6b4a2e"))
-	var trees: Array[Vector3] = [Vector3(0.0, 0.0, 0.0), Vector3(1.1, 0.0, 0.6), Vector3(-1.0, 0.0, 0.8),
-			Vector3(0.8, 0.0, -1.0), Vector3(-1.1, 0.0, -0.7), Vector3(0.2, 0.0, 1.5)]
-	for i: int in trees.size():
-		var t: Vector3 = base + trees[i]
-		var tall: float = 1.0 + 0.35 * float(i % 3) - (0.35 if i > 0 else -0.3)
-		kit.frustum(t, Vector3.UP, tall * 0.6, 0.09, 0.07, 6, TRUNK)
-		kit.ellipsoid(t + Vector3(0.0, tall * 0.6 + 0.35, 0.0), Vector3(0.45, 0.42, 0.45) * (0.8 + 0.1 * float(i % 3)),
-				4, 8, TREE_GREEN if i % 2 == 0 else TREE_DARK, Basis.IDENTITY, 0.12, i + 1)
-	# The dome: glass band low down, ribs and rings over the top.
-	var ribs: int = 12
-	var rings: int = 5
-	for k: int in ribs:
-		var a: float = TAU * float(k) / float(ribs)
-		var prev: Vector3 = base + Vector3(cos(a), 0.0, sin(a)) * r
-		for j: int in rings:
-			var phi: float = PI * 0.5 * float(j + 1) / float(rings)
-			var p: Vector3 = base + Vector3(cos(a) * cos(phi) * r, sin(phi) * r * 0.85, sin(a) * cos(phi) * r)
-			kit.bar(prev, p, 0.05, DOME_FRAME)
-			prev = p
-	for j2: int in rings - 1:
-		var phi2: float = PI * 0.5 * float(j2 + 1) / float(rings)
-		kit.torus(base + Vector3(0.0, sin(phi2) * r * 0.85, 0.0), Vector3.UP, cos(phi2) * r, 0.03, 24, 3, DOME_FRAME)
-	kit.shininess = 0.9
-	kit.frustum(base, Vector3.UP, sin(PI * 0.1) * r * 0.85, r, cos(PI * 0.1) * r, 24, DOME_GLASS, false, false)
-	kit.shininess = 0.0
-	kit.ellipsoid(base + Vector3(0.0, r * 0.85, 0.0), Vector3(0.14, 0.1, 0.14), 3, 8, MOTHER_GOLD)
-
-
-static func _mother_bridge(kit: MeshKit) -> void:
-	var deck: float = MOTHER_DECK_Y
-	_platform(kit, MOTHER_STATIONS, deck, MOTHER_BRIDGE_FRONT, 7.95, MOTHER_BRIDGE_TOP, MOTHER_TEAL_DARK, DECK_A, DECK_B)
-	var wq: float = _half_width_at(MOTHER_STATIONS, MOTHER_BRIDGE_FRONT) * 0.93 - WALL
-	# A white rail along the bridge front (gap for the stairs).
-	for sx: float in [-1.0, 1.0]:
-		kit.bar(Vector3(sx * (wq - 0.1), MOTHER_BRIDGE_TOP + 0.45, MOTHER_BRIDGE_FRONT + 0.05),
-				Vector3(sx * 0.55, MOTHER_BRIDGE_TOP + 0.45, MOTHER_BRIDGE_FRONT + 0.05), 0.05, MOTHER_WHITE)
-		for k: int in 5:
-			var x: float = sx * lerpf(0.55, wq - 0.1, float(k) / 4.0)
-			kit.bar(Vector3(x, MOTHER_BRIDGE_TOP, MOTHER_BRIDGE_FRONT + 0.05),
-					Vector3(x, MOTHER_BRIDGE_TOP + 0.45, MOTHER_BRIDGE_FRONT + 0.05), 0.035, MOTHER_WHITE)
-	for k2: int in 6:
-		var y: float = lerpf(deck, MOTHER_BRIDGE_TOP, float(k2 + 1) / 7.0)
-		kit.box(Vector3(0.0, y - 0.04, MOTHER_BRIDGE_FRONT - 1.2 + float(k2) * 0.2), Vector3(1.0, 0.08, 0.22), DECK_B)
-	# The Recycler's plate, the trash hatch.
-	kit.disc(Vector3(0.45, MOTHER_BRIDGE_TOP + 0.006, 5.4), Vector3.UP, 0.55, 16, MOTHER_GOLD)
-	kit.box(Vector3(0.95, MOTHER_BRIDGE_TOP + 0.02, 6.75), Vector3(1.0, 0.04, 0.95), HATCH)
-	_crane_plate(kit, MOTHER_CRANE_MOUNT)
-	# Two wind turbine towers and the uplink tower behind you.
-	for t: Vector3 in MOTHER_TURBINES:
-		kit.frustum(Vector3(t.x, MOTHER_BRIDGE_TOP, t.z), Vector3.UP, t.y - MOTHER_BRIDGE_TOP, 0.14, 0.08, 8, MOTHER_WHITE)
-		kit.ellipsoid(t + Vector3(0.0, 0.0, 0.05), Vector3(0.18, 0.18, 0.4), 4, 8, MOTHER_WHITE)
-	kit.frustum(Vector3(0.0, MOTHER_BRIDGE_TOP, MOTHER_UPLINK.z), Vector3.UP, MOTHER_UPLINK.y - MOTHER_BRIDGE_TOP,
-			0.3, 0.16, 8, MOTHER_TEAL)
-	kit.torus(Vector3(0.0, MOTHER_BRIDGE_TOP + 1.2, MOTHER_UPLINK.z), Vector3.UP, 0.26, 0.04, 10, 3, MOTHER_GOLD)
-	# A sleek console at the helm with glowing screens.
-	kit.box(Vector3(-0.6, MOTHER_BRIDGE_TOP + 0.45, 5.25), Vector3(0.9, 0.9, 0.35), MOTHER_WHITE)
-	kit.box(Vector3(-0.6, MOTHER_BRIDGE_TOP + 0.85, 5.4), Vector3(0.8, 0.3, 0.04), GLASS, Basis(Vector3.RIGHT, -0.5))
-	kit.box(Vector3(-0.6, MOTHER_BRIDGE_TOP + 0.86, 5.42), Vector3(0.3, 0.16, 0.005), PAD_LIGHT, Basis(Vector3.RIGHT, -0.5))
-
-
-## A tall cloth wing sail with stripes, fixed to a mast (it billows in place).
-static func _wing_sail(kit: MeshKit, mast_z: float, bottom_y: float, top_y: float, length: float) -> void:
-	var point := func(s: float, t: float) -> Vector3:
-		return Vector3(0.0, lerpf(bottom_y, top_y, t), mast_z + 0.08 + s * length * (1.0 - t * 0.55))
-	var paint := func(_s: float, t: float) -> Color:
-		return WING_STRIPE if absf(t - 0.33) < 0.04 or absf(t - 0.66) < 0.04 else WING_SAIL
-	var flex := func(s: float, t: float) -> Vector2:
-		return Vector2((1.0 - (1.0 - s) * (1.0 - s)) * sin(PI * t), 0.0)
-	kit.cloth(point, paint, flex, 8, 10, Vector3.RIGHT)
-
-
-## Three white blades round a gold hub (turns around Z).
-static func _turbine_rotor() -> ArrayMesh:
-	var kit := MeshKit.new()
-	kit.shininess = 0.8
-	kit.ellipsoid(Vector3.ZERO, Vector3(0.14, 0.14, 0.2), 4, 8, MOTHER_GOLD)
-	kit.shininess = 0.2
-	for k: int in 3:
-		var a: float = TAU * float(k) / 3.0
-		var dir := Vector3(cos(a), sin(a), 0.0)
-		var side := Vector3(-sin(a), cos(a), 0.0)
-		kit.quad(dir * 0.1 + side * 0.09, dir * 1.4 + side * 0.04, dir * 1.4 - side * 0.03, dir * 0.1 - side * 0.07,
-				MOTHER_WHITE, Vector3.FORWARD)
-		kit.quad(dir * 0.1 - side * 0.07, dir * 1.4 - side * 0.03, dir * 1.4 + side * 0.04, dir * 0.1 + side * 0.09,
-				MOTHER_WHITE, Vector3.BACK)
-		kit.box(dir * 1.3, Vector3(0.1, 0.1, 0.03), FLAG_RED, Basis(Vector3.BACK, a))
-	return kit.commit()
-
-
-## The big uplink dish that talks to the laser satellite (turns slowly).
-static func _uplink_dish() -> ArrayMesh:
-	var kit := MeshKit.new()
-	var tilt := Basis(Vector3.RIGHT, deg_to_rad(50.0))
-	kit.shininess = 0.5
-	var profile := PackedVector2Array([Vector2(0.05, 0.0), Vector2(0.55, 0.12), Vector2(0.95, 0.34), Vector2(1.05, 0.42)])
-	kit.xform = Transform3D(tilt, Vector3(0.0, 0.25, 0.0))
-	kit.lathe(Vector3.ZERO, Vector3.UP, profile, 18, PackedColorArray([MOTHER_WHITE, MOTHER_WHITE, MOTHER_TEAL]), true, false)
-	kit.bar(Vector3(0.0, 0.0, 0.0), Vector3(0.0, 0.9, 0.0), 0.04, MOTHER_GOLD)
-	kit.ellipsoid(Vector3(0.0, 0.92, 0.0), Vector3(0.08, 0.08, 0.08), 3, 6, FLAG_RED)
-	kit.xform = Transform3D.IDENTITY
-	kit.frustum(Vector3(0.0, -0.1, 0.0), Vector3.UP, 0.35, 0.14, 0.1, 8, MOTHER_TEAL_DARK)
-	return kit.commit()
+# Tiers 4-8 (the modern ships) live in ShipModels.

@@ -38,6 +38,18 @@ var wind: Wind
 ## Read W/A/S/D every tick. Dev tools and tests switch this off and set
 ## `throttle` and `steer` themselves.
 var read_input: bool = true
+## True while you hold the tiller (the keys steer). When you walk away
+## (DeckWalker), the Autopilot steers if you own it, or the boat lets go of
+## the sail and coasts to a stop.
+var at_helm: bool = true:
+	set(value):
+		if value == at_helm:
+			return
+		at_helm = value
+		if not value and autopilot != null:
+			autopilot.engage(cruise_throttle(), heading)
+## Steers while you're away from the tiller (null or level 0 = nobody does).
+var autopilot: Autopilot
 ## Sail: -1 = back up, 0 = let go, 1 = full ahead.
 var throttle: float = 0.0
 ## Tiller: -1 = turn left, 1 = turn right.
@@ -59,6 +71,8 @@ var _boom: MeshInstance3D
 var _pennant: MeshInstance3D
 var _rudder: MeshInstance3D
 var _spinners: Array[MeshInstance3D] = []
+## The other wing sails on the big ships (they turn with the boom).
+var _extra_booms: Array[MeshInstance3D] = []
 var _spin_angle: float = 0.0
 var _footprint := PackedVector2Array()
 
@@ -70,6 +84,14 @@ var _roll: float = 0.0
 var _roll_vel: float = 0.0
 
 var _forward_speed: float = 0.0
+## Ploughing (Phase 5.5): pieces we may still shove this moment, and how long
+## we stay slowed down after shoving some.
+var _plough_budget: float = 0.0
+var _plough_time: float = 0.0
+## True while trash we CAN shove is waiting for the push to recharge.
+var _plough_waiting: bool = false
+## Pieces shoved aside so far (the F1 overlay and the tests read it).
+var ploughed: int = 0
 var _accel: float = 0.0
 var _touch := Vector3.ZERO
 var _boom_angle: float = 0.0
@@ -109,10 +131,11 @@ func change_def(next: BoatDef) -> void:
 	for mi: MeshInstance3D in [_hull, _boom, _pennant, _rudder]:
 		_model_root.remove_child(mi)
 		mi.queue_free()
-	for mi: MeshInstance3D in _spinners:
+	for mi: MeshInstance3D in _spinners + _extra_booms:
 		_model_root.remove_child(mi)
 		mi.queue_free()
 	_spinners.clear()
+	_extra_booms.clear()
 	_build_model()
 	_heave = WaveMath.height_at(global_position.x, global_position.z, WaveMath.sim_time) + boat_def.waterline_offset
 	_apply_transform()
@@ -171,6 +194,8 @@ func _build_model() -> void:
 	_rudder = _part("Rudder", _parts.rudder, _parts.rudder_pivot, mat)
 	for k: int in _parts.spinners.size():
 		_spinners.append(_part("Spinner%d" % k, _parts.spinners[k], _parts.spinner_pivots[k], mat))
+	for k: int in _parts.extra_booms.size():
+		_extra_booms.append(_part("Wing%d" % (k + 2), _parts.extra_booms[k], _parts.extra_boom_pivots[k], mat))
 	_footprint = HullShape.footprint(boat_def, _hull_scale)
 	RenderingServer.global_shader_parameter_set(&"boat_hull",
 			Vector4(boat_def.waterline_half_width, boat_def.waterline_half_length,
@@ -214,6 +239,22 @@ func place(x: float, z: float, new_heading: float) -> void:
 ## Speed along the bow (m/s, negative = backing up).
 func forward_speed() -> float:
 	return _forward_speed
+
+
+## The sail setting that keeps the speed you have right now (Cruise
+## Control holds it when you let go of the tiller: the boat neither speeds
+## up nor slows down).
+func cruise_throttle() -> float:
+	if _forward_speed < 0.0:
+		return clampf(_forward_speed / maxf(boat_def.reverse_speed, 0.01), -1.0, 0.0)
+	var top: float = boat_def.max_speed * _speed_multiplier * _wind_push()
+	return clampf(_forward_speed / maxf(top, 0.01), 0.0, 1.0)
+
+
+## How much the wind helps (1 = full speed) on the current heading.
+func _wind_push() -> float:
+	var push: float = wind.speed_factor(heading, WaveMath.sim_time) if wind != null else 1.0
+	return lerpf(push, maxf(push, 1.0), _wind_assist) # Trade Winds: no slow directions
 
 
 ## A knock from outside (bumping into trash): the boat rocks away from where
@@ -282,17 +323,27 @@ func sail_step(delta: float) -> void:
 func _sail(delta: float) -> void:
 	var d: BoatDef = boat_def
 	if read_input:
-		throttle = Input.get_axis(&"sail_back", &"sail_forward")
-		steer = Input.get_axis(&"sail_left", &"sail_right")
+		if at_helm:
+			throttle = Input.get_axis(&"sail_back", &"sail_forward")
+			steer = Input.get_axis(&"sail_left", &"sail_right")
+		else:
+			var cmd: Vector2 = Vector2.ZERO
+			if autopilot != null:
+				cmd = autopilot.command(global_position, heading, boat_def, delta, _forward_speed)
+			throttle = cmd.x
+			steer = cmd.y
 	var fwd := Vector2(-sin(heading), -cos(heading))
 	var right := Vector2(cos(heading), -sin(heading))
 	var vf: float = velocity.dot(fwd)
 	var vr: float = velocity.dot(right)
 
 	# 1. The sail sets the speed along the hull.
-	var push: float = wind.speed_factor(heading, WaveMath.sim_time) if wind != null else 1.0
-	push = lerpf(push, maxf(push, 1.0), _wind_assist) # Trade Winds: no slow directions
+	var push: float = _wind_push()
 	var top: float = d.max_speed * _speed_multiplier * push
+	# Shoving trash aside slows you down.
+	var ploughing: float = clampf(_plough_time / maxf(d.plough_slow_seconds, 0.01), 0.0, 1.0)
+	_plough_time = maxf(_plough_time - delta, 0.0)
+	top *= lerpf(1.0, d.plough_speed_keep, ploughing)
 	var goal: float = 0.0
 	var rate: float = d.coast_drag
 	if _boost_left > 0.0:
@@ -302,7 +353,7 @@ func _sail(delta: float) -> void:
 		rate = d.acceleration * _boost_punch if vf < goal else d.coast_drag
 	elif throttle > 0.01:
 		goal = throttle * top
-		rate = d.acceleration if vf < goal else d.coast_drag
+		rate = d.acceleration if vf < goal else (d.brake if ploughing > 0.0 else d.coast_drag)
 	elif throttle < -0.01:
 		goal = throttle * d.reverse_speed
 		rate = d.brake if vf > 0.0 else d.acceleration
@@ -334,6 +385,15 @@ func _sail(delta: float) -> void:
 	var step: Vector2 = velocity * delta
 	if step.length_squared() < 1e-12:
 		return
+	# Sailing ahead into trash: shove it out of the way first (if we can).
+	_plough_waiting = false
+	if _forward_speed > 0.0:
+		var bow := Vector2(-sin(heading), -cos(heading)) * d.plough_lookahead
+		var moved: int = _plough(x + step.x + bow.x, z + step.y + bow.y, delta)
+		if moved > 0:
+			_plough_time = d.plough_slow_seconds
+			ploughed += moved
+			EventBus.boat_ploughed.emit(Vector3(x, 0.0, z) + Vector3(bow.x, 0.0, bow.y) * 4.0, moved)
 	if _blocked_points(x + step.x, z + step.y, heading) <= stuck:
 		global_position = Vector3(x + step.x, global_position.y, z + step.y)
 		return
@@ -342,7 +402,11 @@ func _sail(delta: float) -> void:
 	if slide.length_squared() > 1e-12 and _blocked_points(x + slide.x, z + slide.y, heading) <= stuck:
 		global_position = Vector3(x + slide.x, global_position.y, z + slide.y)
 	var into: float = velocity.dot(normal) # negative = pushing into the trash
-	if into < 0.0:
+	if into < 0.0 and _plough_waiting:
+		# Leaning on trash we're about to shove: just wait, no bounce, no bonk.
+		velocity -= normal * into
+		_forward_speed = velocity.dot(Vector2(-sin(heading), -cos(heading)))
+	elif into < 0.0:
 		velocity -= normal * into * (1.0 + d.bump_bounce)
 		_forward_speed = velocity.dot(Vector2(-sin(heading), -cos(heading)))
 		if -into >= d.bump_min_speed:
@@ -350,7 +414,52 @@ func _sail(delta: float) -> void:
 			EventBus.boat_bumped.emit(_touch, clampf(-into / maxf(d.max_speed, 0.01), 0.0, 1.0))
 
 
+## Ploughing: every trash cell under the hull at (x, z) that's thin enough
+## for this boat gets shoved out to the side it's on (and a little back,
+## like a bow wave). Limited to plough_rate pieces a second. Returns how many
+## pieces moved.
+func _plough(x: float, z: float, delta: float) -> int:
+	var d: BoatDef = boat_def
+	if field == null or d.plough_max_cell <= 0 or d.plough_rate <= 0.0:
+		return 0
+	# The budget refills every tick, and saves up for a moment at most.
+	_plough_budget = minf(_plough_budget + d.plough_rate * delta,
+			maxf(d.plough_rate * delta * 4.0, float(d.plough_max_cell)))
+	var c: float = cos(heading)
+	var s: float = sin(heading)
+	var bow := Vector2(-sin(heading), -cos(heading))
+	var right := Vector2(cos(heading), -sin(heading))
+	# Keep out of the hull AND the lane ahead of it (a hull length on), so
+	# the trash never lands where the boat is about to go.
+	var hull: Vector4 = HullShape.hull_segment(d, Vector3(x, 0.0, z), heading)
+	var ahead: Vector2 = bow * d.waterline_half_length
+	hull = Vector4(hull.x + ahead.x, hull.y + ahead.y, hull.z, hull.w)
+	var keep: float = d.waterline_half_width * _hull_scale + d.plough_clearance
+	var moved: int = 0
+	_plough_waiting = false
+	for p: Vector2 in _footprint:
+		var wx: float = x + c * p.x + s * p.y
+		var wz: float = z - s * p.x + c * p.y
+		var cell: Vector2i = field.world_to_cell(wx, wz)
+		if field.is_navigable(cell):
+			continue
+		var i: int = field.index_of(cell)
+		var n: int = field.count[i]
+		if n > d.plough_max_cell:
+			continue
+		if float(n) > _plough_budget:
+			_plough_waiting = true
+			continue
+		var off: float = (field.cell_center(cell) - Vector2(x, z)).dot(right)
+		var out: Vector2 = right if off >= 0.0 else -right
+		var m: int = field.shove_cell(i, (out - bow * 0.35).normalized(), hull, keep, d.plough_reach_cells)
+		_plough_budget -= float(m)
+		moved += m
+	return moved
+
+
 ## How many footprint points would sit on trash (0 = the hull fits).
+
 func _blocked_points(x: float, z: float, at_heading: float) -> int:
 	if field == null:
 		return 0
@@ -474,6 +583,8 @@ func _update_rig(delta: float) -> void:
 	_boom_angle = sp.x
 	_boom_vel = sp.y
 	_boom.rotation = Vector3(0.0, _boom_angle, 0.0)
+	for wing: MeshInstance3D in _extra_booms:
+		wing.rotation = _boom.rotation
 	# Pointing into the wind: the sail can't fill, so it flaps.
 	sail_luff = 1.0 - smoothstep(w.luff_angle_deg * 0.5, w.luff_angle_deg, off)
 	# The pennant streams downwind.

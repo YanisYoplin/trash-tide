@@ -98,8 +98,12 @@ uniform float glint_max_distance = 75.0;
 
 group_uniforms hull_foam;
 uniform float hull_foam_width = 0.22;
-// How far the water sinks under the middle of the hull (m).
-uniform float hull_dent = 0.6;
+// How far the water sinks under the hull (m). It starts right at the hull's
+// edge, so a wave can't rise over a low deck next to the hull walls.
+uniform float hull_dent = 1.6;
+// Water this far (m) inside the hull outline is never drawn at all: the deck
+// and the hull sides cover that spot, so nothing can poke through the floor.
+uniform float hull_cut_margin = 0.05;
 uniform float hull_ripple_speed = 0.4;
 uniform float hull_ripple_reach = 1.8;
 uniform float bow_wave_width = 0.3;
@@ -191,7 +195,7 @@ void vertex() {
 	if (boat_pose.w > 0.5) {
 		vec2 local;
 		float sd = hull_distance(v_rest, local);
-		wp.y -= hull_dent * smoothstep(-0.25, -0.6, sd);
+		wp.y -= hull_dent * smoothstep(-0.02, -0.3, sd);
 	}
 	n = normalize(mix(vec3(0.0, 1.0, 0.0), n, fade));
 	VERTEX = wp;
@@ -600,6 +604,14 @@ void fragment() {
 	ALBEDO = col;
 	EMISSION = glint_color * glint * 1.35 + foam_lift * foam + reach_col * reach * 0.35 + tool_color * tool_line * 0.4
 			+ glow;
+	// 8. Inside the hull there is no water to see: cut it out (done last, after
+	//    every fwidth() above, so the screen-space slopes stay valid).
+	if (boat_pose.w > 0.5) {
+		vec2 hull_local;
+		if (hull_distance(wp.xz, hull_local) < -hull_cut_margin) {
+			discard;
+		}
+	}
 }
 
 void light() {

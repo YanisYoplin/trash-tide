@@ -17,6 +17,8 @@ var boat: Boat
 var camera: Camera3D
 ## The view-model hands (they sway when you turn quickly).
 var hands: DeckhandHands
+## You, walking the deck (Phase 5.5). Without one you stand at the tiller.
+var walker: DeckWalker
 ## Where you're looking, relative to the boat (radians). Yaw 0 = the bow,
 ## positive yaw = turned left. Pitch positive = up.
 var yaw: float = 0.0
@@ -98,7 +100,12 @@ func look_at_point(world: Vector3) -> void:
 
 ## Your feet on the deck, in the world. Also the center of your reach.
 func feet_position() -> Vector3:
-	return boat.get_global_transform_interpolated() * boat.boat_def.stand_position
+	return boat.get_global_transform_interpolated() * _feet_local()
+
+
+## Your feet in the boat's own space: where the walker has you, or the tiller.
+func _feet_local() -> Vector3:
+	return walker.feet_local() if walker != null else boat.boat_def.stand_position
 
 
 ## Lean toward a point while reaching for it (amount 0 = stand up straight).
@@ -205,8 +212,11 @@ func _place(delta: float) -> void:
 	_last_yaw = yaw
 	_last_pitch = pitch
 	_level = Basis(Vector3.UP, LookMath.heading_of(bt.basis)) * Basis(_tilt)
-	var feet: Vector3 = bt * boat.boat_def.stand_position
+	var feet: Vector3 = bt * _feet_local()
 	var head_up: float = def.eye_height + sin(_breathe * TAU) * def.breathe_amount
+	if walker != null:
+		head_up += walker.head_bob()
+		walker.look_yaw = yaw
 	var eye: Vector3 = feet + _level * Vector3(0.0, head_up, 0.0) + _lean
 	var b: Basis = _level * Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch - _kick)
 	camera.global_transform = Transform3D(b, eye)

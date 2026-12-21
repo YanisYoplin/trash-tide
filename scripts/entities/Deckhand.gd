@@ -31,6 +31,11 @@ var field: TrashField
 
 var move: Move = Move.IDLE
 var _t: float = 0.0
+## The win dance (Phase 5.5): how long it lasts and its beat, so the
+## Deckhand dances in step with the animals. 0 = the usual short dance.
+var _dance_seconds: float = 0.0
+var _dance_bpm: float = 0.0
+var _dance_lead_in: float = 0.0
 var _life: float = 0.0
 var _reach_target := Vector3.ZERO
 var _toss_from := Vector3.ZERO
@@ -93,6 +98,15 @@ func play(m: Move) -> void:
 	move = m
 	_t = 0.0
 	_face_camera = m == Move.CHEER or m == Move.PANIC or m == Move.DANCE
+
+
+## The 100% win dance: dance for `seconds`, stepping on a beat of `bpm`
+## that starts `lead_in` seconds from now (the animals' beat).
+func dance(seconds: float, bpm: float, lead_in: float) -> void:
+	_dance_seconds = seconds
+	_dance_bpm = bpm
+	_dance_lead_in = lead_in
+	play(Move.DANCE)
 
 
 ## Reaches for a spot in the world, then tosses what it grabbed aboard.
@@ -171,7 +185,11 @@ func _on_milestone_show(index: int, started: bool) -> void:
 		return
 	var m: Milestones = GameState.milestones
 	var last: bool = m != null and index == m.count() - 1 # 100%: the victory dance
-	play(Move.DANCE if last else Move.CHEER)
+	if last:
+		if move != Move.DANCE:
+			play(Move.DANCE) # (World starts the long win dance, in step with the animals)
+	else:
+		play(Move.CHEER)
 
 
 func _on_new_boat_show(_boat_def: BoatDef, started: bool) -> void:
@@ -211,7 +229,7 @@ func _duration(m: Move) -> float:
 		Move.PANIC:
 			return def.panic_time
 		Move.DANCE:
-			return def.dance_time
+			return _dance_seconds if _dance_seconds > 0.0 else def.dance_time
 	return INF
 
 
@@ -337,7 +355,10 @@ func _pose(g: _Goal) -> void:
 
 ## The victory dance at 100%: hip sway, disco points, a spin, a big finish.
 func _pose_dance(g: _Goal, u: float) -> void:
+	# One sway every two beats: on the animals' beat in the win dance.
 	var beat: float = _t * TAU * 1.1
+	if _dance_bpm > 0.0:
+		beat = (_t - _dance_lead_in) * TAU * _dance_bpm / 120.0
 	g.holds_tiller = false
 	g.eyes = &"eyes_happy"
 	g.mouth = &"mouth_grin"
@@ -419,7 +440,7 @@ func _glide(g: _Goal, delta: float) -> void:
 			var p: Vector3 = get_parent_node_3d().global_transform.affine_inverse() * cam.global_position - position
 			want = atan2(-p.x, -p.z)
 	if move == Move.DANCE:
-		var u: float = _t / maxf(def.dance_time, 0.001)
+		var u: float = _t / maxf(_duration(Move.DANCE), 0.001)
 		if u > 0.4 and u <= 0.6:
 			want += (u - 0.4) / 0.2 * TAU
 	_turn = lerp_angle(_turn, want, ks) if move != Move.DANCE else lerpf(_turn, want, ks * 2.0)

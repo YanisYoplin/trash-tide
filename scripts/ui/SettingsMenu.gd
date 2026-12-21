@@ -244,8 +244,8 @@ func _build_controls_rows() -> void:
 			_on_value.bind(&"gameplay", &"field_of_view"))
 	_add_slider(g, "Camera sway with the waves", 0.0, 100.0, 5.0, Settings.camera_sway * 100.0, "%d%%",
 			_on_percent.bind(&"gameplay", &"camera_sway"))
-	_add_check(g, "Coin number pop-ups", Settings.number_popups,
-			_on_check.bind(&"gameplay", &"number_popups"))
+	_add_option(g, "Pop-up text", Settings.POPUPS_NAMES, Settings.popups,
+			_on_option.bind(&"gameplay", &"popups"))
 	var note := Label.new()
 	note.theme_type_variation = &"SmallLabel"
 	note.text = "Feeling seasick? Turn camera sway down to keep the horizon steady."

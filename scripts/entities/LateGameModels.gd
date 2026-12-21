@@ -115,7 +115,64 @@ static func boom_tip() -> ArrayMesh:
 	return kit.commit()
 
 
+## A depth charge: a fat yellow barrel (along Y, 0.44 m tall, centred) with
+## dark hazard bands and a red fuse cap.
+static func depth_charge() -> ArrayMesh:
+	var kit := MeshKit.new()
+	kit.shininess = 0.35
+	var profile := PackedVector2Array([Vector2(0.08, -0.22), Vector2(0.17, -0.2), Vector2(0.18, -0.12),
+			Vector2(0.18, -0.07), Vector2(0.18, 0.07), Vector2(0.18, 0.12), Vector2(0.17, 0.2), Vector2(0.08, 0.22)])
+	var cols := PackedColorArray()
+	for k: int in profile.size():
+		cols.append(DRONE_DARK if k == 2 or k == 5 else FLOAT_YELLOW)
+	kit.lathe(Vector3.ZERO, Vector3.UP, profile, 12, cols)
+	kit.torus(Vector3(0.0, -0.21, 0.0), Vector3.UP, 0.17, 0.018, 12, 3, DRONE_DARK)
+	kit.torus(Vector3(0.0, 0.21, 0.0), Vector3.UP, 0.17, 0.018, 12, 3, DRONE_DARK)
+	kit.frustum(Vector3(0.0, 0.21, 0.0), Vector3.UP, 0.07, 0.06, 0.04, 8, BEACON_RED)
+	kit.shininess = 0.0
+	return kit.commit()
+
+
+## A Depth Charge Rack for the starboard rail (mirror it for port): a steel
+## base, a stubby launcher tube tipped out over the side (+X) and two spare
+## barrels lying in a cradle behind it.
+static func charge_rack() -> ArrayMesh:
+	var kit := MeshKit.new()
+	kit.shininess = 0.2
+	kit.box(Vector3(0.0, 0.03, 0.0), Vector3(0.5, 0.06, 0.62), STEEL)
+	var tilt := Vector3(0.62, 0.78, 0.0).normalized()
+	kit.bar(Vector3(-0.1, 0.06, 0.0), Vector3(0.02, 0.3, 0.0), 0.05, DRONE_DARK)
+	kit.frustum(Vector3(-0.02, 0.18, 0.0), tilt, 0.5, 0.15, 0.13, 10, DRONE_DARK, true, false)
+	kit.torus(Vector3(-0.02, 0.18, 0.0) + tilt * 0.48, tilt, 0.135, 0.025, 10, 3, FLOAT_ORANGE)
+	for k: int in 2:
+		var c := Vector3(-0.2 + 0.26 * float(k), 0.2, 0.18)
+		kit.frustum(c - Vector3(0.0, 0.0, 0.18), Vector3.BACK, 0.36, 0.13, 0.13, 10, FLOAT_YELLOW)
+		kit.torus(c, Vector3.BACK, 0.13, 0.015, 10, 3, DRONE_DARK)
+	kit.bar(Vector3(-0.22, 0.06, 0.08), Vector3(-0.22, 0.14, 0.28), 0.03, STEEL)
+	kit.bar(Vector3(0.18, 0.06, 0.08), Vector3(0.18, 0.14, 0.28), 0.03, STEEL)
+	kit.shininess = 0.0
+	return kit.commit()
+
+
+## The white water column a depth charge throws up: unit height (y 0..1),
+## unit radius at the base, bulging into a frothy crown at the top.
+static func geyser() -> ArrayMesh:
+	var kit := MeshKit.new()
+	var foam := Color("f4fbff")
+	var shade := Color("cfe9f7")
+	var profile := PackedVector2Array([Vector2(1.0, 0.0), Vector2(0.62, 0.12), Vector2(0.42, 0.35),
+			Vector2(0.34, 0.6), Vector2(0.46, 0.8), Vector2(0.52, 0.9), Vector2(0.3, 1.0), Vector2(0.0, 1.04)])
+	kit.lathe(Vector3.ZERO, Vector3.UP, profile, 14,
+			PackedColorArray([shade, foam, foam, foam, foam, foam, foam, foam]), false, false)
+	for k: int in 7:
+		var ang: float = TAU * float(k) / 7.0
+		var out := Vector3(cos(ang), 0.0, sin(ang))
+		kit.ellipsoid(out * 0.42 + Vector3.UP * 0.86, Vector3(0.16, 0.14, 0.16), 3, 6, foam)
+	return kit.commit()
+
+
 ## A Sonar beacon: a red-and-white striped buoy with a lamp on top
+
 ## (the light beam above it is a separate glow mesh).
 static func beacon() -> ArrayMesh:
 	var kit := MeshKit.new()

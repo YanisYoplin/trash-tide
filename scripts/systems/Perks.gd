@@ -62,6 +62,7 @@ var _clock: float = 0.0
 var _ram_wait: float = 0.0
 var _sticky_wait: float = 0.0
 var _crane_idle: float = 0.0
+var _busy_goals := PackedVector2Array()
 var _claw: CleanupTool
 var _found: Array[Vector2i] = []
 var _duck_type: int = -1
@@ -90,6 +91,8 @@ func setup(perks_def: PerksDef, the_field: TrashField, the_boat: Boat, the_juice
 	_build_speed_lines()
 	EventBus.trash_collected.connect(_on_trash_collected)
 	EventBus.boat_bumped.connect(_on_boat_bumped)
+	# Ploughing through trash counts as ramming it.
+	EventBus.boat_ploughed.connect(func(where: Vector3, _pieces: int) -> void: _on_boat_bumped(where, 1.0))
 	EventBus.perk_triggered.connect(_on_perk_triggered)
 
 
@@ -188,7 +191,8 @@ func _swallow(t: Vector2i, delay: float, duration: float, arc: float, swirl: flo
 
 ## The thickest trash within `far` meters of the hull's middle line: tries
 ## `spots` random places and keeps the fullest. Vector2.INF = nothing there.
-func _thickest_spot(far: float, radius: float, spots: int) -> Vector2:
+func _thickest_spot(far: float, radius: float, spots: int,
+		avoid: PackedVector2Array = PackedVector2Array()) -> Vector2:
 	var d: BoatDef = boat.boat_def
 	var seg: Vector4 = HullShape.reach_segment(d, boat.global_position, boat.heading)
 	var near: float = d.waterline_half_width + radius * 0.5
@@ -200,11 +204,20 @@ func _thickest_spot(far: float, radius: float, spots: int) -> Vector2:
 		var dist: float = lerpf(minf(near, far), far, sqrt(_rng.randf()))
 		var p := Vector2(lerpf(seg.x, seg.z, along), lerpf(seg.y, seg.w, along)) + Vector2(cos(ang), sin(ang)) * dist
 		p = HullShape.clamp_to_reach(p, seg, far)
+		if _near_any(p, avoid, radius * 2.0):
+			continue
 		var n: int = field.count_near(p.x, p.y, radius)
 		if n > most:
 			most = n
 			best = p
 	return best
+
+
+func _near_any(p: Vector2, spots: PackedVector2Array, gap: float) -> bool:
+	for s: Vector2 in spots:
+		if s.distance_to(p) < gap:
+			return true
+	return false
 
 
 # =============================================================================
@@ -311,25 +324,27 @@ func _update_sticky(delta: float) -> void:
 		_swallow(_found[0], 0.0, 0.5, 0.5)
 
 
-## When you leave the crane alone for a few seconds it picks the thickest
-## clump in reach by itself.
+## When you leave a crane alone for a few seconds it picks the thickest
+## clump in reach by itself (with several cranes, each free one follows a
+## moment after the last, to its own clump).
 func _update_autopilot(delta: float) -> void:
-	if player.crane == null or not GameState.progress.perk(Progress.PERK_AUTOCRANE):
+	if player.cranes.is_empty() or not GameState.progress.perk(Progress.PERK_AUTOCRANE):
 		return
-	if player.crane.is_busy() or GameState.state == GameState.State.CINEMATIC:
+	if player.idle_crane_near(boat.global_position) < 0 or GameState.state == GameState.State.CINEMATIC:
 		_crane_idle = 0.0
 		return
 	_crane_idle += delta
 	if _crane_idle < def.autocrane_seconds:
 		return
-	_crane_idle = 0.0
+	_crane_idle = def.autocrane_seconds - def.autocrane_stagger
 	var claw_def: ToolDef = GameState.progress.tool_of_kind(&"crane")
 	if claw_def == null:
 		return
 	if _claw == null or _claw.def != claw_def:
 		_claw = CleanupTool.create(claw_def, GameState.progress)
 	var far: float = HullShape.reach_radius(boat.boat_def, _claw.reach())
-	var at: Vector2 = _thickest_spot(far, _claw.area_radius(), def.autocrane_spots)
+	player.crane_goals(_busy_goals)
+	var at: Vector2 = _thickest_spot(far, _claw.area_radius(), def.autocrane_spots, _busy_goals)
 	if at != Vector2.INF:
 		player.auto_crane(_claw, at)
 
@@ -342,19 +357,18 @@ func _on_perk_triggered(perk: StringName, where: Vector3) -> void:
 	var up: Vector3 = where + Vector3.UP * 0.55
 	match perk:
 		&"crit":
-			if _crit_popup_wait <= 0.0 and Settings.number_popups:
+			if _crit_popup_wait <= 0.0:
 				_crit_popup_wait = def.crit_popup_gap
 				var m: float = def.crit_multiplier + GameState.progress.stat(Progress.CRIT_BONUS, 0.0)
-				juice.popup("CRIT! x%s" % SkillNodeDef.number_text(m), up, CRIT_RED, true)
+				juice.flavor_popup("CRIT! x%s" % SkillNodeDef.number_text(m), up, CRIT_RED, true)
 		&"bonus_coins":
-			if Settings.number_popups:
-				juice.popup("LUCKY! x%s" % SkillNodeDef.number_text(def.bonus_coin_multiplier), up, GOLD)
+			juice.flavor_popup("LUCKY! x%s" % SkillNodeDef.number_text(def.bonus_coin_multiplier), up, GOLD)
 		&"grinder":
-			juice.popup("GOLDEN GRINDER! x%s" % SkillNodeDef.number_text(def.grinder_multiplier), up, GOLD, true)
+			juice.flavor_popup("GOLDEN GRINDER! x%s" % SkillNodeDef.number_text(def.grinder_multiplier), up, GOLD, true)
 		&"whirlpool":
-			juice.popup("MAELSTROM!", up + Vector3.UP * 0.4, SEA, true)
+			juice.flavor_popup("MAELSTROM!", up + Vector3.UP * 0.4, SEA, true)
 		&"ram":
-			juice.popup("SCOOP!", up, LIME)
+			juice.flavor_popup("SCOOP!", up, LIME)
 		&"lucky_duck":
 			juice.popup("LUCKY DUCK!", up + Vector3.UP * 0.5, GOLD, true)
 

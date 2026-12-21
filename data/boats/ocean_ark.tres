@@ -1,0 +1,54 @@
+[gd_resource type="Resource" script_class="BoatDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/BoatDef.gd" id="1_it83i"]
+
+[resource]
+script = ExtResource("1_it83i")
+boat_id = &"ocean_ark"
+display_name = "Ocean Ark"
+tier = 8
+model_builder = &"ocean_ark"
+hull_half_length = 14.0
+hull_half_width = 4.9
+waterline_half_width = 4.508000000000001
+waterline_half_length = 13.44
+waterline_bow_pinch = 0.5
+waterline_center_offset = -0.12
+heave_frequency = 0.85
+tilt_frequency = 0.7
+pitch_scale = 0.4
+roll_scale = 0.45
+max_tilt_deg = 3.0
+idle_rock_deg = 0.25
+recycler_mount = Vector3(1.4, 4.0800004, 6.6)
+hold_pile_center = Vector3(-1.4, 4.11, 6.5)
+hold_pile_radius = 0.6
+stand_position = Vector3(-0.35, 4.07, 7.6)
+crane_mounts = PackedVector3Array(3.4, 0.62, 3, -3.4, 0.62, 3, 3, 0.62, -10, -3, 0.62, -10)
+crane_scale = 1.6
+conveyor_start = Vector3(-0.9203058, 4.1200004, 6.517132)
+conveyor_end = Vector3(0.8503504, 4.12, 6.5803695)
+drone_pads = PackedVector3Array(-1.6, 0.62, -12.4, 1.6, 0.62, -12.4, -3, 0.62, -4.9, 3, 0.62, -4.9, -1.6, 0.62, 2.4, 1.6, 0.62, 2.4, -0.9, 5.47, 11.4, 0.9, 5.47, 11.4)
+boom_mount = Vector3(4.244833, 0, -10.4)
+has_boom_mounts = true
+charge_mounts = PackedVector3Array(3.9185348, 0.62, -8, 4.12143, 0.62, -6.3, 4.1525335, 0.62, -2, 4.1670003, 0.62, 1)
+uplink_mount = Vector3(0, 7.57, 12.8)
+has_uplink = true
+camera_zoom = 5.2
+tool_slots = 8
+max_speed = 10.5
+reverse_speed = 2.2
+acceleration = 2.4
+coast_drag = 0.8
+brake = 3.7
+turn_rate_deg = 20.0
+turn_rate_still_deg = 9.0
+turn_full_speed = 2.6
+turn_response = 2.2
+keel_grip = 8.0
+footprint_inset = 0.22
+plough_max_cell = 32
+plough_rate = 900.0
+plough_speed_keep = 0.75
+plough_clearance = 1.1
+plough_reach_cells = 16

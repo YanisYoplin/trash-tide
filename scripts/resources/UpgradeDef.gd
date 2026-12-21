@@ -34,6 +34,12 @@ enum Category { TOOLS, HOLD, RECYCLER, BOAT, AUTOMATION }
 @export var values: PackedFloat32Array = PackedFloat32Array()
 @export var value_start: float = 0.0
 @export var value_step: float = 1.0
+## After this level each new level adds a bit less than the one before
+## (0 = every level adds the same). Keeps high levels sensible: no 40 m arms.
+@export var taper_from: int = 0
+## How much of the previous step the next level after `taper_from` adds
+## (0.9 = each one adds 90% of the one before).
+@export_range(0.5, 1.0, 0.01) var taper: float = 1.0
 ## How the card shows the effect: "<label> <now><suffix> -> <next><suffix>".
 @export var stat_label: String = ""
 @export var value_suffix: String = ""
@@ -57,7 +63,7 @@ enum Category { TOOLS, HOLD, RECYCLER, BOAT, AUTOMATION }
 @export var requires: StringName = &""
 @export var requires_level: int = 1
 ## Needs at least this boat tier.
-@export_range(1, 6) var requires_boat_tier: int = 1
+@export_range(1, 8) var requires_boat_tier: int = 1
 ## Needs this much of the ocean cleaned (0..100).
 @export var requires_percent: float = 0.0
 
@@ -65,7 +71,13 @@ enum Category { TOOLS, HOLD, RECYCLER, BOAT, AUTOMATION }
 ## The stat's value at `level` (level 0 = not bought yet).
 func value_at(level: int) -> float:
 	if values.is_empty():
-		return value_start + value_step * float(level)
+		if taper_from <= 0 or level <= taper_from or taper >= 1.0:
+			return value_start + value_step * float(level)
+		# Full steps up to taper_from, then each step shrinks by `taper`:
+		# step x (taper + taper^2 + ... + taper^extra), a geometric series.
+		var extra: int = level - taper_from
+		var shrunk: float = taper * (1.0 - pow(taper, float(extra))) / (1.0 - taper)
+		return value_start + value_step * (float(taper_from) + shrunk)
 	var n: int = values.size()
 	if level < n:
 		return values[level]
