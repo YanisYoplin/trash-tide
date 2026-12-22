@@ -28,6 +28,14 @@ const IDS: Array[StringName] = [&"cleanup_barge", &"eco_clipper", &"mothership",
 ## each metre it climbs.
 const STAIR_HALF_WIDTH: float = 0.45
 const STAIR_RUN: float = 1.2
+## Shared by the visible planks/railings and the walking map.
+const HOUSE_SECTIONS: int = 8
+const STAIR_RAIL_X: float = STAIR_HALF_WIDTH + 0.04
+const STAIR_RAIL_HEIGHT: float = 0.9
+const BRIDGE_RAIL_HEIGHT: float = 0.5
+const BRIDGE_RAIL_INSET: float = 0.05
+const BRIDGE_RAIL_SIDE: float = 0.07
+const BRIDGE_OPENING: float = STAIR_HALF_WIDTH + 0.05
 ## The helm lever's knob, seen from its pivot (the deckhand holds it), and
 ## where you stand beside it.
 const HELM_KNOB := Vector3(0.0, 0.86, -0.4)
@@ -211,10 +219,20 @@ static func deck_map(model_id: StringName) -> DeckMap:
 	m.bow_trim = p.half_length * 0.1
 	m.stern_trim = 0.06
 	var b: float = p.bridge_y()
-	# The bridge deck on the house roof, and the stair up to it.
-	var hw: float = minf(BoatModels._half_width_at(p.stations, p.house_front),
-			BoatModels._half_width_at(p.stations, p.stern_z())) * 0.93 - BoatModels.WALL
-	m.add_area(-hw, p.house_front, hw, p.stern_z() - 0.04, b, b)
+	# Sample the same cross-sections as _house. The roof is wider than
+	# the lower working deck and tapers towards the stern.
+	m.bridge_front = p.house_front
+	m.bridge_back = p.stern_z()
+	m.bridge_y = b
+	m.stair_half_width = STAIR_HALF_WIDTH
+	for i: int in HOUSE_SECTIONS + 1:
+		var z: float = lerpf(p.house_front, p.stern_z(), float(i) / float(HOUSE_SECTIONS))
+		m.bridge_widths.append(_house_width(p, z))
+	var posts: PackedVector3Array = _bridge_posts(p)
+	for i: int in posts.size() - 1:
+		m.add_guard(posts[i], posts[i + 1])
+	m.add_guard(Vector3(STAIR_RAIL_X, p.deck_y + STAIR_RAIL_HEIGHT, p.stair_bottom()),
+			Vector3(STAIR_RAIL_X, b + STAIR_RAIL_HEIGHT, p.house_front))
 	m.add_area(-STAIR_HALF_WIDTH, p.stair_bottom(), STAIR_HALF_WIDTH, p.house_front, p.deck_y, b)
 	# Solid things: the wheelhouse, the helm console, the wing masts, domes,
 	# funnels, turbine towers, the uplink tower, containers.
@@ -736,6 +754,10 @@ static func _deck_lines(kit: MeshKit, p: Plan) -> void:
 # The deckhouse, the bridge deck, the stair, the wheelhouse, the helm
 # =============================================================================
 
+static func _house_width(p: Plan, z: float) -> float:
+	return BoatModels._half_width_at(p.stations, z) - BoatModels.WALL * 0.5
+
+
 ## The house rises flush with the hull from the gunwale to the bridge deck;
 ## its front wall stands on the working deck. Window bands on every level.
 static func _house(kit: MeshKit, p: Plan) -> void:
@@ -744,12 +766,11 @@ static func _house(kit: MeshKit, p: Plan) -> void:
 	var top: float = p.bridge_y()
 	var wall: float = BoatModels.WALL
 	var rim_h: float = BoatModels.RIM_H
-	var steps: int = 8
-	for i: int in steps:
-		var za: float = lerpf(z0, z1, float(i) / float(steps))
-		var zb: float = lerpf(z0, z1, float(i + 1) / float(steps))
-		var wa: float = BoatModels._half_width_at(p.stations, za) - wall * 0.5
-		var wb: float = BoatModels._half_width_at(p.stations, zb) - wall * 0.5
+	for i: int in HOUSE_SECTIONS:
+		var za: float = lerpf(z0, z1, float(i) / float(HOUSE_SECTIONS))
+		var zb: float = lerpf(z0, z1, float(i + 1) / float(HOUSE_SECTIONS))
+		var wa: float = _house_width(p, za)
+		var wb: float = _house_width(p, zb)
 		var ga: float = BoatModels._gunwale_at(p.stations, za) + rim_h
 		var gb: float = BoatModels._gunwale_at(p.stations, zb) + rim_h
 		for s: float in [-1.0, 1.0]:
@@ -800,31 +821,33 @@ static func _house(kit: MeshKit, p: Plan) -> void:
 		BoatModels._life_ring(kit, Vector3(s4 * (wf - 0.32), p.deck_y + 0.75, z0 - 0.04), Vector3.FORWARD, 0.2)
 
 
-## A railing round the bridge deck (open at the top of the stair).
+## One continuous line from the stair opening around to the stern centre.
+## Both the mesh and the walking map mirror it for the port side.
+static func _bridge_posts(p: Plan) -> PackedVector3Array:
+	var y: float = p.bridge_y() + BRIDGE_RAIL_HEIGHT
+	var z0: float = p.house_front + BRIDGE_RAIL_INSET
+	var z1: float = p.stern_z() - BRIDGE_RAIL_INSET
+	var spans: int = maxi(ceili((z1 - z0) / 0.9), 2)
+	var posts := PackedVector3Array([Vector3(BRIDGE_OPENING, y, z0)])
+	for i: int in spans + 1:
+		var z: float = lerpf(z0, z1, float(i) / float(spans))
+		posts.append(Vector3(BoatModels._half_width_at(p.stations, z) - BRIDGE_RAIL_SIDE, y, z))
+	posts.append(Vector3(0.0, y, z1))
+	return posts
+
+
 static func _bridge_rail(kit: MeshKit, p: Plan) -> void:
-	var y: float = p.bridge_y()
-	var h: float = 0.5
-	var z0: float = p.house_front + 0.05
-	var z1: float = p.stern_z() - 0.05
-	var posts: int = maxi(ceili((z1 - z0) / 0.9), 2)
+	var posts: PackedVector3Array = _bridge_posts(p)
+	var down: Vector3 = Vector3.DOWN * BRIDGE_RAIL_HEIGHT
 	for s: float in [-1.0, 1.0]:
-		var prev := Vector3.ZERO
-		for i: int in posts + 1:
-			var z: float = lerpf(z0, z1, float(i) / float(posts))
-			var x: float = s * (BoatModels._half_width_at(p.stations, z) - 0.07)
-			var post_top := Vector3(x, y + h, z)
-			kit.bar(Vector3(x, y, z), post_top, 0.03, p.rail_color)
-			if i > 0:
-				kit.bar(prev, post_top, 0.035, p.rail_color)
-				kit.bar(prev + Vector3(0.0, -h * 0.5, 0.0), post_top + Vector3(0.0, -h * 0.5, 0.0), 0.025, p.rail_color)
-			prev = post_top
-		# Across the front, from the side to the stair opening; across the back.
-		var wf: float = BoatModels._half_width_at(p.stations, z0) - 0.07
-		var wb: float = BoatModels._half_width_at(p.stations, z1) - 0.07
-		kit.bar(Vector3(s * wf, y + h, z0), Vector3(s * (STAIR_HALF_WIDTH + 0.05), y + h, z0), 0.035, p.rail_color)
-		kit.bar(Vector3(s * (STAIR_HALF_WIDTH + 0.05), y, z0), Vector3(s * (STAIR_HALF_WIDTH + 0.05), y + h, z0), 0.03,
-				p.rail_color)
-		kit.bar(Vector3(s * wb, y + h, z1), Vector3(0.0, y + h, z1), 0.035, p.rail_color)
+		var mirror := Vector3(s, 1.0, 1.0)
+		for i: int in posts.size() - 1:
+			var a: Vector3 = posts[i] * mirror
+			var b: Vector3 = posts[i + 1] * mirror
+			kit.bar(a + down, a, 0.03, p.rail_color)
+			kit.bar(a, b, 0.035, p.rail_color)
+			if i > 0 and i < posts.size() - 2:
+				kit.bar(a + down * 0.5, b + down * 0.5, 0.025, p.rail_color)
 
 
 ## The stair from the working deck up the front of the house.
@@ -841,10 +864,10 @@ static func _stair(kit: MeshKit, p: Plan) -> void:
 		kit.box(Vector3(0.0, y - 0.04, z), Vector3(STAIR_HALF_WIDTH * 2.0, 0.08, tread + 0.03), p.deck_b)
 		kit.box(Vector3(0.0, y - 0.006, z - tread * 0.5 + 0.03), Vector3(STAIR_HALF_WIDTH * 2.0, 0.014, 0.05), GOLD)
 	for s: float in [-1.0, 1.0]:
-		var x: float = s * (STAIR_HALF_WIDTH + 0.04)
+		var x: float = s * STAIR_RAIL_X
 		kit.bar(Vector3(x, y0, z0), Vector3(x, y1, z1), 0.08, p.trim)
-		kit.bar(Vector3(x, y0 + 0.9, z0), Vector3(x, y1 + 0.9, z1), 0.04, p.rail_color)
-		kit.bar(Vector3(x, y0, z0), Vector3(x, y0 + 0.9, z0), 0.035, p.rail_color)
+		kit.bar(Vector3(x, y0 + STAIR_RAIL_HEIGHT, z0), Vector3(x, y1 + STAIR_RAIL_HEIGHT, z1), 0.04, p.rail_color)
+		kit.bar(Vector3(x, y0, z0), Vector3(x, y0 + STAIR_RAIL_HEIGHT, z0), 0.035, p.rail_color)
 
 
 ## The wheelhouse at the back of the bridge deck: wrap-around windows, a

@@ -10,7 +10,9 @@ extends RefCounted
 ##   * the rail            = a thin band around the hull's edge as high as the
 ##                           gunwale (plus any railing): you can't walk through
 ##                           it, but you CAN jump over it (and fall in the sea)
-##   * raised floors       = rectangles with a height at each end, so a stair
+##   * bridge deck         = the solid roof of the tapered deckhouse, with
+##                           guard rails open at the stair landing
+##   * other raised floors = rectangles with a height at each end, so a stair
 ##                           is just a ramp
 ##   * things on deck      = solid boxes with a top (the Recycler, the mast,
 ##                           a cabin): walk around them, or jump on a low one
@@ -42,6 +44,17 @@ var stern_trim: float = 0.0
 ## Raised floors: (x0, z0, x1, z1) and the floor height at z0 and at z1.
 var areas := PackedVector4Array()
 var area_y := PackedVector2Array()
+## The bridge follows the hull, not a rectangle. Each sample is the
+## half-width of the deckhouse wall at an evenly spaced roof section.
+var bridge_widths := PackedFloat32Array()
+var bridge_front: float = 0.0
+var bridge_back: float = 0.0
+var bridge_y: float = 0.0
+var stair_half_width: float = 0.0
+## Top bars on the bridge and stair. Both sides mirror each other, so
+## we keep only the starboard half and test against the absolute x.
+var guard_starts := PackedVector3Array()
+var guard_ends := PackedVector3Array()
 ## Solid things: (x0, z0, x1, z1) and how high their top is.
 var blocks := PackedVector4Array()
 var block_top := PackedFloat32Array()
@@ -101,28 +114,67 @@ func rail_top(z: float) -> float:
 	return _gunwale(z) + 0.035 + rail_extra
 
 
+## A top bar slopes on the stairs, so keep the height at both ends.
+func add_guard(a: Vector3, b: Vector3) -> void:
+	guard_starts.append(a)
+	guard_ends.append(b)
+
+
+## Find the nearest point along each bar in plan view. At a corner we
+## need to clear BOTH bars, including where the stair meets the bridge.
+func _guard_at(x: float, z: float, radius: float) -> float:
+	var h: float = -INF
+	var point := Vector2(absf(x), z)
+	for i: int in guard_starts.size():
+		var a: Vector3 = guard_starts[i]
+		var b: Vector3 = guard_ends[i]
+		if z < minf(a.z, b.z) - radius or z > maxf(a.z, b.z) + radius:
+			continue
+		var offset: Vector2 = point - Vector2(a.x, a.z)
+		var span := Vector2(b.x - a.x, b.z - a.z)
+		var u: float = clampf(offset.dot(span) / span.length_squared(), 0.0, 1.0)
+		if offset.distance_squared_to(span * u) <= radius * radius:
+			h = maxf(h, lerpf(a.y, b.y, u))
+	return h
+
+
+## The whole house is solid up to its roof. Leave the last step of
+## the stairs clear so your body can approach the landing from below.
+func _on_house(x: float, z: float, radius: float) -> bool:
+	if bridge_widths.is_empty() or z < bridge_front - radius or z > bridge_back + radius:
+		return false
+	if z < bridge_front and absf(x) <= stair_half_width:
+		return false
+	var last: int = bridge_widths.size() - 1
+	var u: float = clampf((z - bridge_front) / (bridge_back - bridge_front), 0.0, 1.0) * last
+	var i: int = mini(floori(u), last - 1)
+	return absf(x) <= lerpf(bridge_widths[i], bridge_widths[i + 1], u - i) + radius
+
+
 ## How high the solid stuff is at (x, z), for something `radius` wide:
 ##   a height       = the floor or the top of something there
 ##   -INF           = open sea
 ## Blocks count when you'd touch them (they're widened by `radius`), the
 ## deck's edge is pulled in by `radius`.
 func surface_at(x: float, z: float, radius: float = 0.0) -> float:
-	var h: float = -INF
+	return maxf(solid_at(x, z, radius), rail_at(x, z, radius))
+
+
+## Check walls and floors separately: vaulting a rail must never let
+## you through a wall or a piece of equipment behind it.
+func solid_at(x: float, z: float, radius: float) -> float:
+	var h: float = bridge_y if _on_house(x, z, radius) else -INF
 	var zr: Vector2 = deck_z_range()
 	var dhw: float = deck_half_width(z)
 	var on_deck: bool = dhw > radius and absf(x) <= dhw - radius \
 			and z >= zr.x + radius and z <= zr.y - radius
-	var in_area: bool = false
 	for i: int in areas.size():
 		var r: Vector4 = areas[i]
 		if x >= r.x and x <= r.z and z >= r.y and z <= r.w:
 			var u: float = 0.0 if r.w - r.y < 1e-4 else (z - r.y) / (r.w - r.y)
 			h = maxf(h, lerpf(area_y[i].x, area_y[i].y, u))
-			in_area = true
 	if on_deck:
 		h = maxf(h, floor_y)
-	elif not in_area and _in_rail_band(x, z, radius):
-		h = rail_top(clampf(z, stations[0].x, stations[stations.size() - 1].x))
 	for i: int in blocks.size():
 		var b: Vector4 = blocks[i]
 		if x >= b.x - radius and x <= b.z + radius and z >= b.y - radius and z <= b.w + radius:
@@ -130,10 +182,13 @@ func surface_at(x: float, z: float, radius: float = 0.0) -> float:
 	return h
 
 
-## The rail's top if (x, z) is on the rail band and nothing else is there to
-## stand on; -INF otherwise. You never just step onto the rail: you have to
-## jump over it.
+## The raised rails take priority. The lower gunwale ends at the house,
+## so don't leave a phantom ledge below the bridge after jumping off.
 func rail_at(x: float, z: float, radius: float = 0.0) -> float:
+	if not guard_starts.is_empty():
+		var guard: float = _guard_at(x, z, radius)
+		if guard > -INF or z >= bridge_front:
+			return guard
 	var zr: Vector2 = deck_z_range()
 	var dhw: float = deck_half_width(z)
 	if dhw > radius and absf(x) <= dhw - radius and z >= zr.x + radius and z <= zr.y - radius:

@@ -48,7 +48,7 @@ var _glide: float = 0.0
 var _glide_from := Vector3.ZERO
 var _overboard: float = -1.0
 ## Height you last jumped from (boat space), for vaulting the rail.
-var _jumped_from: float = 0.0
+var _jumped_from: float = -INF
 var _jump_wanted: bool = false
 
 
@@ -216,7 +216,8 @@ func step(delta: float, wish: Vector2, jump: bool) -> void:
 		_jumped_from = pos.y
 	if on_ground:
 		if ground < pos.y - 0.05:
-			on_ground = false # walked off a ledge
+			on_ground = false # walked off a ledge, not a jump that can vault
+			_jumped_from = -INF
 		elif ground <= pos.y + def.step_height:
 			pos.y = move_toward(pos.y, ground, def.step_smoothing * delta) if ground > pos.y else ground
 		# (Higher than a step: you're inside something; stay put until you walk out.)
@@ -251,10 +252,14 @@ func step(delta: float, wish: Vector2, jump: bool) -> void:
 func _try_move(d: Vector2) -> bool:
 	var nx: float = pos.x + d.x
 	var nz: float = pos.z + d.y
-	# The rail: you never just walk onto it. Jump at it and you vault up onto
-	# it (a cartoon hop: any rail up to vault_height above where you jumped).
-	# Landed on top of the rail? Then you can walk along it or step off
-	# either side (into the sea!): it only stops you from below.
+	var h: float = map.solid_at(nx, nz, def.body_radius)
+	var feet: float = pos.y + (def.step_height if on_ground else 0.02)
+	# Stuck inside something (a new Recycler grew around you)? You can
+	# always walk out toward lower ground. Check this before any vault.
+	if h > feet and h >= map.solid_at(pos.x, pos.z, def.body_radius):
+		return false
+	# Walk into a rail and it stops you. Jump at it to vault, or walk
+	# along it if you've already landed on top.
 	var rail: float = map.rail_at(nx, nz, def.body_radius)
 	if rail > -INF:
 		var on_top: bool = pos.y >= rail - def.rail_clearance
@@ -265,14 +270,6 @@ func _try_move(d: Vector2) -> bool:
 				pos.y = maxf(pos.y, rail)
 			elif not on_top:
 				return false
-	else:
-		var h: float = map.surface_at(nx, nz, def.body_radius)
-		var feet: float = pos.y + (def.step_height if on_ground else 0.02)
-		# Stuck inside something (a new Recycler grew around you)? You can
-		# always walk out: any step toward lower ground is allowed.
-		var here: float = map.surface_at(pos.x, pos.z, def.body_radius)
-		if h > feet and not (here > feet and h < here):
-			return false
 	pos.x = nx
 	pos.z = nz
 	return true

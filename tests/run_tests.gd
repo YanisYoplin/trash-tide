@@ -1800,9 +1800,80 @@ func _test_deck_walking() -> void:
 		_walk(walker, deck.tiller_glide + 0.1, Vector2.ZERO)
 		_check(bool(walker.get(&"at_tiller")) and (walker.get(&"pos") as Vector3).distance_to(t) < 0.01,
 				"%s: walk back and F takes the tiller again (%.1f s)" % [id, guard / 60.0])
+		if ShipModels.is_ship(d.model_builder):
+			walker.call(&"toggle_tiller")
+			_test_bridge_edges(walker, map, deck, ShipModels.plan(d.model_builder))
 		walker.disconnect(&"fell_overboard", on_splash)
 		walker.free()
 		boat.free()
+
+
+## Reproduce the Ark fall on both sides, then try the same route on
+## every ship that has a raised bridge. These use real walking ticks.
+func _test_bridge_edges(walker: Node, map: DeckMap, deck: DeckDef, p: ShipModels.Plan) -> void:
+	var top: float = p.bridge_y()
+	var front: float = p.house_front
+	var mid: float = (front + p.stair_bottom()) * 0.5
+	var rear: float = p.stern_z()
+	var side_z: float = front + 0.8
+	var radius: float = deck.body_radius
+	for side: float in [-1.0, 1.0]:
+		var label: String = "%s %s" % [p.id, "port" if side < 0.0 else "starboard"]
+		if p.id == &"ocean_ark":
+			_check(is_equal_approx(map.surface_at(side * 4.25, 6.0, radius), top),
+					"%s: visible planks at the recorded fall support your feet" % label)
+		var x: float = side * (p.half_width - 0.8)
+		var pos: Vector3 = _walk_from(walker, Vector3(x, top, side_z), Vector2(side, 0.0))
+		_check(is_equal_approx(pos.y, top) and absf(pos.x) > p.half_width - 0.35
+				and absf(pos.x) < p.half_width - radius, "%s: walk to the upper side rail without dropping" % label)
+		var edge: Vector3 = pos
+		pos = _walk_from(walker, Vector3(x, top, side_z), Vector2.UP)
+		_check(is_equal_approx(pos.y, top) and pos.z > front and pos.z < front + 0.3,
+				"%s: front rail beside the stair stops you" % label)
+		pos = _walk_from(walker, Vector3(x, top, side_z), Vector2(side, -1.0).normalized())
+		_check(is_equal_approx(pos.y, top) and pos.z > front and absf(pos.x) < p.half_width,
+				"%s: no seam through the front corner" % label)
+		var stern_x: float = side * (p.stations[-1].y - 0.4)
+		pos = _walk_from(walker, Vector3(stern_x, top, rear - 0.7), Vector2.DOWN)
+		_check(is_equal_approx(pos.y, top) and pos.z < rear and pos.z > rear - 0.3,
+				"%s: stern rail stops you" % label)
+		pos = _walk_from(walker, Vector3(x, p.deck_y, front - 0.5), Vector2.DOWN)
+		_check(is_equal_approx(pos.y, p.deck_y) and pos.z <= front - radius,
+				"%s: cannot walk through the deckhouse wall from below" % label)
+		# Jumping against the house from below must not use the upper
+		# rail to teleport onto the roof, even on the shortest ship.
+		walker.call(&"step", 1.0 / 60.0, Vector2.DOWN, true)
+		_walk(walker, 1.0, Vector2.DOWN)
+		pos = walker.get(&"pos")
+		_check(is_equal_approx(pos.y, p.deck_y) and pos.z <= front - radius,
+				"%s: no vault through the deckhouse wall" % label)
+		var half_y: float = (p.deck_y + top) * 0.5
+		pos = _walk_from(walker, Vector3(0.0, half_y, mid), Vector2(side, 0.0))
+		_check(is_equal_approx(pos.y, half_y) and absf(pos.x) < ShipModels.STAIR_HALF_WIDTH,
+				"%s: handrail keeps you on the stairs" % label)
+		walker.set(&"pos", edge)
+		walker.set(&"velocity", Vector2.ZERO)
+		var outward := Vector2(side, 0.0)
+		walker.call(&"step", 1.0 / 60.0, outward, true)
+		for tick: int in 120:
+			if bool(walker.call(&"is_overboard")):
+				break
+			walker.call(&"step", 1.0 / 60.0, outward, false)
+		_check(bool(walker.call(&"is_overboard")), "%s: an intentional jump still clears the upper rail" % label)
+		_walk(walker, deck.overboard_seconds, Vector2.ZERO)
+		_check((walker.get(&"pos") as Vector3).is_equal_approx(map.center), "%s: recover on the working deck" % label)
+	var down: Vector3 = _walk_from(walker, Vector3(0.0, top, front + 0.3), Vector2.UP,
+			(front - p.stair_bottom() + 0.75) / deck.walk_speed)
+	_check(is_equal_approx(down.y, p.deck_y) and down.z < p.stair_bottom(), "%s: walk down the open stair" % p.id)
+
+
+func _walk_from(walker: Node, start: Vector3, wish: Vector2, seconds: float = 0.75) -> Vector3:
+	walker.set(&"pos", start)
+	walker.set(&"velocity", Vector2.ZERO)
+	walker.set(&"vy", 0.0)
+	walker.set(&"on_ground", true)
+	_walk(walker, seconds, wish)
+	return walker.get(&"pos")
 
 
 func _test_autopilot() -> void:

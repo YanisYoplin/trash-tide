@@ -1310,7 +1310,6 @@ func _run_late() -> void:
 		w.hud.visible = true
 
 
-## Grants an upgrade for free; a new boat swaps straight in (no show).
 # =============================================================================
 # Walking the deck (--walk, Phase 5.5): real key presses all the way.
 # =============================================================================
@@ -1324,6 +1323,20 @@ func _run_walk() -> void:
 	var rb: AABB = w.recycler.deck_box()
 	print("[DevCapture] walk: Recycler box %s .. %s, tiller %s, surface there %.2f" % [rb.position, rb.end,
 			wk.tiller_spot(), wk.map.surface_at(wk.tiller_spot().x, wk.tiller_spot().z, wk.def.body_radius)])
+	# Try the upper side rails and both front corners before taking the
+	# stairs. Reset between sides just as switching to chase view would.
+	if ShipModels.is_ship(wk.boat.boat_def.model_builder):
+		for side: float in [-1.0, 1.0]:
+			var label: String = "port" if side < 0.0 else "starboard"
+			await _tap(&"tiller")
+			_world.view.snap_to(-90.0 * side, -48.0)
+			await _hold(&"sail_forward", (wk.map.bridge_widths[0] + 1.0) / wk.def.walk_speed)
+			var edge: Vector3 = wk.pos
+			_world.view.snap_to(0.0, -44.0)
+			await _hold(&"sail_forward", (edge.z - wk.map.bridge_front + 1.0) / wk.def.walk_speed)
+			_save("walk_00_bridge_%s.png" % label)
+			print("[DevCapture] bridge %s: edge %s, corner %s, deck %.2f" % [label, edge, wk.pos, wk.map.bridge_y])
+			wk.take_tiller(true)
 	# Let go of the tiller and walk toward the bow.
 	await _tap(&"tiller")
 	_world.view.snap_to(0.0, -24.0)
