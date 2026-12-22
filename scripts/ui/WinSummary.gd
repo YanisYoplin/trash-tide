@@ -1,31 +1,32 @@
 class_name WinSummary
-extends CanvasLayer
-## The captain's log at the end of the dance (spec section 18). World owns
-## the pause and the voyage change. This screen only reports the result and
-## sends back one choice, so it can never start the next ocean twice.
-
-signal keep_sailing
-signal new_ocean
+extends Control
+## The captain's log at the end of the dance (spec section 18). One page
+## per visit, so it can show your latest lifetime and session records.
 
 const PAGE_WIDTH: float = 1120.0
 const POP_SECONDS: float = 0.28 # Same bounce as the shop and Sea Chart.
+const FIRST_ROW_AT: float = 0.55
+const ROW_EVERY: float = 0.2
+const COUNT_SECONDS: float = 0.7
 const SEA := Color("10515d")
 const GOLD := Color("ffda60")
 
+var credits: Button
+var stay: Button
+var sail: Button
+
+var _card_index: int = 0
 var _dim: ColorRect
 var _page: PanelContainer
 
 
-func setup(world: World) -> void:
+func setup(world: World, next_ocean: BalanceDef) -> void:
 	name = "WinSummary"
-	layer = 110
-	process_mode = Node.PROCESS_MODE_ALWAYS
-	world.view.release_mouse()
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	_dim = ColorRect.new()
 	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_dim.color = Color(0.02, 0.09, 0.18, 0.6)
+	_dim.color = Color(0.02, 0.09, 0.18, 0.25)
 	_dim.theme = UiTheme.get_theme()
 	add_child(_dim)
 	_page = PanelContainer.new()
@@ -38,8 +39,7 @@ func setup(world: World) -> void:
 	_header(logbook)
 	_results(logbook)
 	_chat(logbook, world.stream.stats, world.stream.def)
-	_choices(logbook, world.field.size)
-	AudioBus.play(&"page_turn")
+	_choices(logbook, next_ocean.grid_size > world.field.size)
 
 	# Let the paper grow to fit a full leaderboard or shrink for a solo voyage.
 	_dim.resized.connect(_place)
@@ -52,7 +52,7 @@ func setup(world: World) -> void:
 	tw.tween_method(_place, 0.9, 1.0, POP_SECONDS).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-## The whole log stays on screen, including both choices, even at high UI
+## The whole log stays on screen, including all actions, even at high UI
 ## scale. In Streamer Mode, leave the webcam side of the screen free.
 func _place(pop: float = 1.0) -> void:
 	var room := Rect2(Vector2.ZERO, _dim.size)
@@ -82,10 +82,18 @@ func _header(book: VBoxContainer) -> void:
 	var title: Label = _text(titles, "THE OCEAN IS CLEAN!", 56, UiTheme.CREAM)
 	title.add_theme_color_override(&"font_outline_color", UiTheme.INK)
 	title.add_theme_constant_override(&"outline_size", 10)
+	# Slam the title down as the book opens. Keep the other text still.
+	var slam := create_tween().set_ignore_time_scale(true)
+	slam.tween_method(_size_title.bind(title), 1.4, 1.0, POP_SECONDS).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var voyage: String = "Ocean %d   ·   100.0000%% clean   ·   %.2fx Recycler earnings" % [
 		GameState.ocean_number, GameState.ocean_multiplier()]
 	_text(titles, voyage, 23, GOLD, true)
 	_icon(banner, &"star", 78)
+
+
+func _size_title(factor: float, title: Label) -> void:
+	title.pivot_offset = title.size * 0.5
+	title.scale = Vector2.ONE * factor
 
 
 func _results(book: VBoxContainer) -> void:
@@ -94,17 +102,23 @@ func _results(book: VBoxContainer) -> void:
 	var pieces: int = GameState.pieces_collected - GameState.ocean_start_pieces
 	var earned: float = GameState.lifetime_coins - GameState.ocean_start_coins
 	var voyage: HBoxContainer = _row(book)
-	_stat(voyage, &"quick", "Cleanup time", _duration(GameState.ocean_time_seconds), _duration(GameState.play_time_seconds))
-	_stat(voyage, &"net", "Pieces collected", Economy.group_digits(pieces), Economy.group_digits(GameState.pieces_collected))
-	_stat(voyage, &"coins", "Coins earned", Economy.format_big(earned), Economy.format_big(GameState.lifetime_coins))
+	var count: Callable = func(v: float) -> String: return Economy.group_digits(int(v))
+	_stat(voyage, &"quick", "Cleanup time", GameState.ocean_time_seconds, _duration, _duration(GameState.play_time_seconds))
+	_stat(voyage, &"net", "Pieces collected", float(pieces), count, Economy.group_digits(GameState.pieces_collected))
+	_stat(voyage, &"coins", "Coins earned", earned, Economy.format_big, Economy.format_big(GameState.lifetime_coins))
 	var records: HBoxContainer = _row(book)
 	var boat: BoatDef = GameState.progress.boat
-	_stat(records, &"boat", "Boat tier %d" % boat.tier, boat.display_name)
-	_stat(records, &"duck", "Golden ducks · lifetime", Economy.group_digits(GameState.golden_ducks))
-	_stat(records, &"combo", "Best combo · lifetime", "x%.2f" % GameState.best_combo)
+	_stat(records, &"boat", "Boat tier %d" % boat.tier, 0.0, func(_v: float) -> String: return boat.display_name)
+	_stat(records, &"duck", "Golden ducks · lifetime", float(GameState.golden_ducks), count)
+	_stat(records, &"combo", "Best combo · lifetime", GameState.best_combo,
+			func(v: float) -> String: return "x%.2f" % maxf(1.0, v))
+	_text(book, "Lifetime Eco Points earned: %s   ·   Oceans cleaned: %s" % [
+			Economy.group_digits(GameState.lifetime_eco_points), Economy.group_digits(GameState.oceans_cleaned)],
+			20, UiTheme.WOOD_DARK, true)
 
 
-func _stat(parent: HBoxContainer, icon_id: StringName, caption: String, value: String, total: String = "") -> void:
+func _stat(parent: HBoxContainer, icon_id: StringName, caption: String, number: float,
+		words: Callable, total: String = "") -> void:
 	var card: HBoxContainer = _row(_inset(parent, UiTheme.CREAM, UiTheme.PARCHMENT_DARK))
 	card.alignment = BoxContainer.ALIGNMENT_CENTER
 	_icon(card, icon_id, 60)
@@ -112,7 +126,19 @@ func _stat(parent: HBoxContainer, icon_id: StringName, caption: String, value: S
 	col.add_theme_constant_override(&"separation", 0)
 	card.add_child(col)
 	_text(col, caption, 20, UiTheme.WOOD_DARK, true)
-	_text(col, value, 34, SEA)
+	# Reserve the final width before counting up. A short tween does the work
+	# once, rather than reformatting every number forever under the credits.
+	var value: Label = _text(col, words.call(number), 34, SEA)
+	value.custom_minimum_size = value.get_minimum_size()
+	card.modulate.a = 0.0
+	var tw := create_tween().set_ignore_time_scale(true)
+	tw.tween_interval(FIRST_ROW_AT + float(_card_index) * ROW_EVERY)
+	tw.tween_callback(AudioBus.play.bind(&"plip", float(_card_index)))
+	tw.tween_property(card, "modulate:a", 1.0, POP_SECONDS)
+	if number > 0.0:
+		var update: Callable = func(v: float) -> void: value.text = words.call(v)
+		tw.parallel().tween_method(update, 0.0, number, COUNT_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_card_index += 1
 	# On the first clear, the voyage and lifetime numbers are identical.
 	if not total.is_empty() and (GameState.ocean_number > 1 or GameState.play_time_seconds > GameState.ocean_time_seconds):
 		_text(col, "Lifetime: " + total, 18, UiTheme.WOOD_DARK, true)
@@ -173,37 +199,42 @@ func _viewer(board: VBoxContainer, stream_def: StreamDef, rank: int, entry: Arra
 
 # --- Decision -----------------------------------------------------------------
 
-func _choices(book: VBoxContainer, side: int) -> void:
-	var copy := VBoxContainer.new()
-	copy.add_theme_constant_override(&"separation", 1)
-	book.add_child(copy)
-	# The bonus keeps growing even once the ocean reaches its size limit.
-	var destination: String = "a larger ocean" if side < GameState.OCEANS.max_side else "a fresh ocean"
-	var preview: String = "New Ocean+: start %s at 0%% clean with permanent %.2fx Recycler earnings."
-	_text(copy, preview % [destination, GameState.next_ocean_multiplier()], 25, SEA)
-	_text(copy, "You keep your boat, gear, skills, coins, Eco Points and lifetime totals.", 22, UiTheme.INK, true)
+func _choices(book: VBoxContainer, larger: bool) -> void:
+	if GameState.won:
+		var copy := VBoxContainer.new()
+		copy.add_theme_constant_override(&"separation", 1)
+		book.add_child(copy)
+		# The bonus keeps growing even once the ocean reaches its size limit.
+		var destination: String = "a larger ocean" if larger else "a fresh ocean"
+		var preview: String = "New Ocean+: start %s at 0%% clean with permanent %.2fx Recycler earnings."
+		_text(copy, preview % [destination, GameState.next_ocean_multiplier()], 25, SEA)
+		_text(copy, "You keep your boat, gear, upgrades, skills, coins, Eco Points and lifetime totals.", 22, UiTheme.INK, true)
 	var actions: HBoxContainer = _row(book)
 	actions.alignment = BoxContainer.ALIGNMENT_CENTER
 	actions.add_theme_constant_override(&"separation", 34)
-	var stay: Button = _button(actions, "Keep Sailing", false)
-	var sail: Button = _button(actions, "New Ocean+", true)
+	credits = _button(actions, "Roll the credits")
+	stay = _button(actions, "Keep Sailing")
+	var options: Array[Button] = [credits, stay]
+	if GameState.won:
+		sail = _button(actions, "New Ocean+", true)
+		options.append(sail)
 	# Don't let Tab or the D-pad move focus onto a menu behind the log.
-	for b: Button in [stay, sail]:
-		var other: NodePath = b.get_path_to(sail if b == stay else stay)
-		b.focus_next = other
-		b.focus_previous = other
-		b.focus_neighbor_left = other
-		b.focus_neighbor_right = other
-		b.focus_neighbor_top = other
-		b.focus_neighbor_bottom = other
+	for i: int in options.size():
+		var b: Button = options[i]
+		b.focus_next = b.get_path_to(options[(i + 1) % options.size()])
+		b.focus_previous = b.get_path_to(options[i - 1])
+		b.focus_neighbor_left = b.focus_previous
+		b.focus_neighbor_right = b.focus_next
+		b.focus_neighbor_top = b.focus_previous
+		b.focus_neighbor_bottom = b.focus_next
 	stay.grab_focus()
 
 
-func _button(parent: HBoxContainer, caption: String, fresh: bool) -> Button:
+func _button(parent: HBoxContainer, caption: String, fresh: bool = false) -> Button:
 	var b := Button.new()
-	b.name = "NewOcean" if fresh else "KeepSailing"
+	b.name = caption.to_pascal_case().trim_suffix("+")
 	b.text = caption
-	b.custom_minimum_size = Vector2(340, 62)
+	b.custom_minimum_size = Vector2(306, 62)
 	b.add_theme_font_size_override(&"font_size", 32)
 	# UiTheme normally hides keyboard focus. Here the gold ring shows exactly
 	# which destination Enter will choose.
@@ -223,28 +254,7 @@ func _button(parent: HBoxContainer, caption: String, fresh: bool) -> Button:
 				&"hover": block.bg_color = UiTheme.TEAL
 				&"pressed": block.bg_color = SEA
 			b.add_theme_stylebox_override(state, block)
-	b.pressed.connect(_choose.bind(fresh))
 	return b
-
-
-func _input(event: InputEvent) -> void:
-	if not visible:
-		return
-	if event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"pause"):
-		get_viewport().set_input_as_handled()
-		_choose(false)
-	elif event.is_action_pressed(&"toggle_cheats") or event.is_action_pressed(&"toggle_stream_sim"):
-		get_viewport().set_input_as_handled()
-
-
-func _choose(fresh: bool) -> void:
-	if not visible:
-		return
-	visible = false
-	if fresh:
-		new_ocean.emit()
-	else:
-		keep_sailing.emit()
 
 
 # --- Shared paper, type and pictures ------------------------------------------

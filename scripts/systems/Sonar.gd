@@ -120,7 +120,7 @@ func _process(delta: float) -> void:
 	_cooldown = maxf(_cooldown - delta, 0.0)
 	var unlocked: bool = is_unlocked()
 	if unlocked and not _was_unlocked:
-		juice.popup("SONAR READY! Press R", boat.global_position + Vector3.UP * 2.5, Color("7df9ff"), true)
+		juice.popup(InputDefaults.words("SONAR READY! Press {key:sonar_ping}"), boat.global_position + Vector3.UP * 2.5, Color("7df9ff"), true)
 	_was_unlocked = unlocked
 	_update_ring(delta)
 	_update_beacons(delta)

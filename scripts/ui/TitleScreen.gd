@@ -1,0 +1,110 @@
+class_name TitleScreen
+extends CanvasLayer
+## The title screen (spec section 5): the logo and a few big buttons over your
+## own ocean, with the camera circling your boat. If there's a saved game the
+## first button carries on with it. The version number is in the corner.
+
+signal continue_wanted
+signal new_game_wanted
+signal settings_wanted
+signal credits_wanted
+signal quit_wanted
+
+const LOGO_SIZE: int = 104
+const SLIDE_SECONDS: float = 0.45
+const BUTTON_SIZE := Vector2(340, 66)
+
+var _root: Control
+var _logo: TitleLogo
+var _items: Array[Control] = []
+var _t: float = 0.0
+
+
+## `summary` = the saved game in one line ("" = there isn't one).
+func setup(summary: String) -> void:
+	name = "TitleScreen"
+	layer = 48
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_root = Control.new()
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.theme = UiTheme.get_theme()
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_root)
+	# A soft shade down the left side, so the buttons stand out from the sea.
+	var shade := TextureRect.new()
+	var ramp := GradientTexture2D.new()
+	ramp.gradient = Gradient.new()
+	ramp.gradient.set_color(0, Color(0.03, 0.09, 0.28, 0.62))
+	ramp.gradient.set_color(1, Color(0.03, 0.09, 0.28, 0.0))
+	shade.texture = ramp
+	shade.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	shade.offset_right = 900.0
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(shade)
+	var col := VBoxContainer.new()
+	col.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	col.offset_left = 64.0
+	col.offset_right = 64.0 + float(LOGO_SIZE) * 5.6
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override(&"separation", 13)
+	_root.add_child(col)
+	_logo = TitleLogo.new()
+	_logo.letter_size = LOGO_SIZE
+	_logo.pop = 0.0
+	col.add_child(_logo)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 14)
+	col.add_child(gap)
+	if summary != "":
+		_button(col, "Continue", continue_wanted)
+		var info: Label = UiTheme.big_label(summary, 21, UiTheme.CREAM, 7)
+		info.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		col.add_child(info)
+		_items.append(info)
+		_button(col, "New Game", new_game_wanted)
+	else:
+		_button(col, "Set Sail!", new_game_wanted)
+	_button(col, "Settings", settings_wanted)
+	_button(col, "Credits", credits_wanted)
+	_button(col, "Quit", quit_wanted)
+	var version: Label = UiTheme.big_label("v%s" % ProjectSettings.get_setting("application/config/version", "?"),
+			20, UiTheme.CREAM, 7)
+	version.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	version.offset_left = -240.0
+	version.offset_top = -48.0
+	version.offset_right = -24.0
+	version.offset_bottom = -16.0
+	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_root.add_child(version)
+
+
+func _button(col: Control, text: String, wanted: Signal) -> void:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = BUTTON_SIZE
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	b.add_theme_font_size_override(&"font_size", 30)
+	b.pressed.connect(func() -> void: wanted.emit())
+	col.add_child(b)
+	_items.append(b)
+
+
+## Hidden while the settings or credits are on top.
+func set_shown(on: bool) -> void:
+	_root.visible = on
+
+
+# Esc on the title does nothing (the pause menu belongs to the game).
+func _input(event: InputEvent) -> void:
+	if _root.visible and event.is_action_pressed(&"pause") \
+			and get_tree().get_first_node_in_group(&"story_dialog") == null:
+		get_viewport().set_input_as_handled()
+
+
+func _process(delta: float) -> void:
+	_t += minf(delta, 0.05)
+	_logo.pop = clampf(_t / 0.9, 0.0, 1.0)
+	# The buttons fade in one after another.
+	for i: int in _items.size():
+		_items[i].modulate.a = clampf((_t - 0.35 - float(i) * 0.09) / SLIDE_SECONDS, 0.0, 1.0)

@@ -1,0 +1,70 @@
+TRASH TIDE
+==========
+
+One ocean. One million pieces of trash. One very leaky boat.
+
+STARTING
+  Unzip the whole folder first, then double-click TrashTide.
+
+  Windows may say "Windows protected your PC". That's because this is a
+  small home-made game without a paid certificate. Click "More info", then
+  "Run anyway". Only do that if you got the game from someone you trust.
+
+  The first start takes a few seconds longer: the game tunes the graphics
+  for your computer.
+
+KEYS (change gameplay keys in Settings > Controls)
+  Mouse         look around          Left click    grab / use tool / drop
+  W A S D       walk, or sail while you're at the tiller
+  F             take or leave the tiller          Space     jump
+  Tab           shop                 K             Sea Chart (skills)
+  1 - 8         pick a tool          E             unload at the Recycler
+  V             first person / behind the boat
+  Right drag    orbit behind boat    Mouse wheel   zoom behind boat
+  Shift         Nitro Gust (once unlocked)
+  R             Sonar Ping           M             compass / full map
+  Esc           menu                 F11           fullscreen
+  F1            performance          F2            chat simulator / commands
+  N             reopen results after choosing Keep Sailing
+
+CONTROLLER (Xbox style)
+  Left stick walks or sails, right stick looks. RT grabs, LT unloads,
+  LB/RB switch tools. A jumps, X takes or leaves the tiller, Y opens the
+  shop, B changes camera, Start opens the menu. In menus, move the pointer
+  with the left stick, press A to click or B to go back.
+
+YOUR FIRST COINS
+  Look at a nearby piece of trash and click. Follow the green arrow to the
+  Recycler, look at its hopper and click again or press E. The hold is what
+  you're carrying. The hopper is the waiting line. Big catches like the
+  vacuum's are processed alongside it. The Recycler speeds up when either
+  line gets busy. Spend coins in the shop and Eco Points on the Sea Chart.
+  Zoom out to find 12 extra skills on the outer routes.
+
+CHAT
+  Press F2 to try all ten events or start Chaos Mode without a stream.
+  To connect real chats, open Esc > Stream. Free commands are off by
+  default. Switch them on there or in F2, which also lists the commands.
+  Paid events and the simulator work either way.
+
+RUNNING SLOWLY?
+  Esc > Graphics > pick a lower Quality preset, or press "Speed test".
+
+YOUR SAVE
+  Pick Continue to resume your voyage. The game saves every 30 seconds,
+  at milestones, when you switch windows and when you quit. It keeps
+  three backups. To find the files: Esc > Game > Open the folder.
+  Existing Phase 8.5 saves work, and Phase 9 saves import automatically.
+
+  Unlock Night Shift on the Sea Chart and equip automatic gear such as
+  drones. While you're away, you earn half your crew's estimated income
+  for up to two hours. The ocean stays just as you left it.
+
+FINISHED THE OCEAN?
+  Watch the fireworks, check your results and roll the credits. Keep
+  sailing, or choose New Ocean+ for a fresh map. You keep your boat,
+  gear, skills, coins and Eco Points. Each clear adds another 25% of
+  the original coin value (1x, 1.25x, 1.5x...), even after the map stops
+  growing. New Game, unlike New Ocean+, starts you over from scratch.
+
+Have fun, and say hi to the fish.

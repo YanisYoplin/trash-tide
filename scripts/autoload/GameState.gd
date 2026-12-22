@@ -22,6 +22,13 @@ var play_time_seconds: float = 0.0
 ## show just this voyage without losing any of the captain's lifetime stats.
 var ocean_number: int = 1
 var ocean_seed: int = 0
+## Phase 9 saves used larger seas on the second and third voyages.
+var ocean_grid_size: int = 0
+## The ending has been seen; free sailing can reopen the logbook.
+var won: bool = false
+var oceans_cleaned: int:
+	get:
+		return ocean_number - 1 + int(won)
 var ocean_time_seconds: float = 0.0
 var ocean_start_pieces: int = 0
 var ocean_start_coins: float = 0.0
@@ -111,6 +118,8 @@ func _process(delta: float) -> void:
 func reset_progress(balance: BalanceDef, shop: ShopDef = null, tree: SkillTreeDef = null,
 		milestone_def: MilestonesDef = null) -> void:
 	ocean_number = 1
+	won = false
+	ocean_grid_size = 0
 	ocean_seed = balance.field_seed
 	ocean_time_seconds = 0.0
 	ocean_start_pieces = 0
@@ -154,8 +163,16 @@ func next_ocean_multiplier() -> float:
 
 
 ## Shared by the map generator and the save reader when checking a grid's size.
-func ocean_balance(base: BalanceDef, number: int, layout_seed: int) -> BalanceDef:
-	return OCEANS.for_ocean(base, number, layout_seed)
+func ocean_balance(base: BalanceDef, number: int, layout_seed: int, grid_override: int = 0) -> BalanceDef:
+	return OCEANS.for_ocean(base, number, layout_seed, grid_override)
+
+
+## Imported voyages can already be ahead of the usual growth schedule.
+## The preview and the next save must agree, and a 512-cell sea never shrinks.
+func next_grid_override() -> int:
+	if ocean_grid_size == 0:
+		return 0
+	return mini(ocean_grid_size + OCEANS.cells_per_clear, OCEANS.max_side)
 
 
 ## Previewing the dance in F3 isn't a win. The final milestone has to be
@@ -171,6 +188,8 @@ func start_new_ocean() -> bool:
 	if not ocean_complete():
 		return false
 	ocean_number += 1
+	won = false
+	ocean_grid_size = next_grid_override()
 	ocean_seed = OCEANS.next_seed(ocean_seed)
 	ocean_time_seconds = 0.0
 	ocean_start_pieces = pieces_collected

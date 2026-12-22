@@ -1,0 +1,52 @@
+[gd_resource type="Resource" script_class="CreditsDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/CreditsDef.gd" id="1_2q5yg"]
+[ext_resource type="Script" path="res://scripts/resources/CreditsSection.gd" id="2_ptgt7"]
+
+[sub_resource type="Resource" id="Resource_nsrer"]
+script = ExtResource("2_ptgt7")
+title = "Business & Executive"
+note = "Meetings were held. Mostly on the couch."
+jobs = PackedStringArray("Executive Producer", "Publisher", "CEO", "President", "COO", "Board Member")
+picture = &"coins"
+
+[sub_resource type="Resource" id="Resource_vhv8o"]
+script = ExtResource("2_ptgt7")
+note = "Asked \"is it done yet?\" about nine hundred times."
+jobs = PackedStringArray("Producer", "Senior Producer", "Associate Producer", "Game Director", "Project Manager", "Production Coordinator")
+picture = &"helm"
+
+[sub_resource type="Resource" id="Resource_btpt5"]
+script = ExtResource("2_ptgt7")
+title = "Design"
+note = "Decided the sea should be blue."
+jobs = PackedStringArray("Game Designer", "Lead Designer", "Art Director", "Localization Producer")
+picture = &"star"
+
+[sub_resource type="Resource" id="Resource_q8wms"]
+script = ExtResource("2_ptgt7")
+title = "Technical"
+note = "It worked on their computer."
+jobs = PackedStringArray("Lead Programmer", "Systems Programmer", "Engineer", "Technical Artist", "QA Lead", "Test Manager")
+picture = &"gears"
+
+[sub_resource type="Resource" id="Resource_p5aey"]
+script = ExtResource("2_ptgt7")
+title = "Other & Specialized"
+note = "Nobody else applied."
+jobs = PackedStringArray("Audio Director", "Sound Designer", "Marketing Director", "Legal", "Finance", "Sales")
+picture = &"magnet"
+
+[sub_resource type="Resource" id="Resource_56av3"]
+script = ExtResource("2_ptgt7")
+title = "Very Important Jobs"
+note = "Somebody had to."
+jobs = PackedStringArray("Seagull Wrangler", "Whale Choreographer", "Golden Duck Hider", "Official Bottle Counter", "Person Who Yells \"Man Overboard!\"", "Head of Snacks", "Assistant to the Head of Snacks")
+picture = &"duck"
+
+[resource]
+script = ExtResource("1_2q5yg")
+people = PackedStringArray("YanisYoplin", "Jaishun")
+opening = PackedStringArray("Once there was an ocean, and on it floated one million pieces of trash.", "Somebody had to clean it all up. Somebody very brave, in a very leaky boat.", "That somebody was you.", "But somebody also had to MAKE all of this. That took a huge team of experts:")
+sections = Array[ExtResource("2_ptgt7")]([SubResource("Resource_nsrer"), SubResource("Resource_vhv8o"), SubResource("Resource_btpt5"), SubResource("Resource_q8wms"), SubResource("Resource_p5aey"), SubResource("Resource_56av3")])
+closing = PackedStringArray("No seagulls were harmed in the making of this game. Several were fed.", "All trash was put back where it belongs: in the Recycler.", "Thank you for cleaning the ocean. The fish say hi.")

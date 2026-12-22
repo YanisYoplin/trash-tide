@@ -49,12 +49,9 @@ var _rates: LiveRates
 var _income_label: Label
 var _hopper_label: Label
 var _queue_label: Label
-var _look_label: Label
 var _aim: StringName = &"none"
 var _rate_started: bool = false
 var _piece_rate: String = "0"
-var _notice: Label
-var _notice_time: float = 0.0
 var _coins_box: PanelContainer
 var _hold_slots: HoldSlots
 var _hold_label: Label
@@ -63,11 +60,18 @@ var _hint_box: PanelContainer
 var _hint_label: Label
 var _crosshair: Crosshair
 var _look_box: PanelContainer
+var _look_label: Label
 var _arrow: EdgeArrow
 ## Phase 5.5: you on deck, the tiller prompt, the overboard flash.
 var _walker: DeckWalker
 var _tiller_box: PanelContainer
 var _tiller_label: Label
+var _tiller_leave: String
+var _tiller_take: String
+var _tiller_cruise: String
+var _tiller_seek: String
+var _tiller_stop_cruise: String
+var _tiller_stop_seek: String
 var _overboard_fade: ColorRect
 var _overboard_label: Label
 var _overboard_t: float = -1.0
@@ -82,6 +86,10 @@ var _eco_label: Label
 var _eco_nudge: Label
 var _gust: GustBadge
 var _in_flight: float = 0.0
+## "+3.4K on the way": what the Recycler still has to pay you.
+var _on_way: Label
+var _on_way_timer: float = 0.0
+var _on_way_hold: float = 0.0
 var _shown_coins: int = -1
 var _shown_removed: int = -1
 var _shown_total: int = -1
@@ -109,6 +117,15 @@ var _hold_box_home := Vector2.ZERO
 var _hint_alpha: float = 0.0
 
 
+## Tips you already know from your saved game don't come back.
+func _recall_tips() -> void:
+	# Earlier voyages also tell us what the player learned through their totals.
+	_taught_grab = GameState.tips_seen.has(&"grab") or GameState.pieces_collected > 0
+	_taught_deposit = GameState.tips_seen.has(&"deposit") or GameState.pieces_recycled > 0
+	_taught_sail = GameState.tips_seen.has(&"sail") or GameState.ocean_number > 1 or GameState.milestone_times.has(&"first_sail")
+	_taught_view = GameState.tips_seen.has(&"view") or (_taught_sail and not GameState.tips_seen.has(&"sail"))
+
+
 func setup(trash_field: TrashField, game_feel: FeelDef) -> void:
 	field = trash_field
 	feel = game_feel
@@ -129,18 +146,16 @@ func setup(trash_field: TrashField, game_feel: FeelDef) -> void:
 	EventBus.skills_changed.connect(_refresh_eco)
 	EventBus.hotbar_changed.connect(_refresh_eco)
 	EventBus.settings_changed.connect(_on_hud_settings_changed)
-	EventBus.toast_requested.connect(_on_notice)
+	EventBus.controls_changed.connect(_name_keys)
+	_name_keys()
 	get_viewport().size_changed.connect(apply_streamer_layout)
 	apply_streamer_layout()
 	_refresh_eco()
 	_refresh_percent(false)
 	_refresh_coins(false)
-	_on_hold_changed(GameState.hold.size(), GameState.hold_capacity)
 	_rates = LiveRates.new(feel)
-	_taught_grab = GameState.pieces_collected > 0
-	_taught_deposit = GameState.pieces_recycled > 0
-	_taught_sail = GameState.ocean_number > 1 or GameState.milestone_times.has(&"first_sail")
-	_taught_view = _taught_sail
+	_recall_tips()
+	_on_hold_changed(GameState.hold.size(), GameState.hold_capacity)
 	_show_hint(_persistent_hint(), 0.0)
 
 
@@ -266,25 +281,18 @@ func coin_arrived(amount: float) -> void:
 	_refresh_coins(true)
 
 
-func _on_notice(text: String, _kind: StringName) -> void:
-	_notice.text = text
-	_notice.visible = true
-	_notice_time = HINT_TIME * 2.0
-
-
 func _process(delta: float) -> void:
-	if _notice.visible and GameState.is_playing():
-		_notice_time -= delta
-		_notice.visible = _notice_time > 0.0
-	_refresh_coins(false)
-	if GameState.state == GameState.State.BOOT:
+	if GameState.state == GameState.State.BOOT or GameState.state == GameState.State.TITLE:
 		_rate_started = false
-	elif not _rate_started:
+		return
+	_refresh_coins(false)
+	if not _rate_started:
 		_rates.reset(GameState.lifetime_coins, field.removed)
 		_rate_started = true
 		_refresh_rates()
 	elif _rates.tick(delta / maxf(Engine.time_scale, 0.001), GameState.lifetime_coins, field.removed):
 		_refresh_rates()
+	_update_on_the_way(delta)
 	# Catches every way trash leaves (a new hull, cheats...), not just grabs:
 	# one number compare a frame, redrawn only when it changed.
 	_refresh_percent(false)
@@ -305,12 +313,14 @@ func _process(delta: float) -> void:
 			or Input.is_action_pressed(&"sail_left") or Input.is_action_pressed(&"sail_right")
 	if sailing and not _taught_sail:
 		_taught_sail = true
+		GameState.tips_seen[&"sail"] = true
 		if _hint == Hint.SAIL:
 			_show_hint(Hint.NONE, 0.0)
 	if _taught_sail and not _taught_view:
 		_sailed_for += delta
 		if _sailed_for > VIEW_TIP_DELAY and _hint_timer <= 0.0:
 			_taught_view = true
+			GameState.tips_seen[&"view"] = true
 			_show_hint(Hint.VIEW, HINT_TIME * 1.6)
 	# Hints fade in and out.
 	if _hint_timer > 0.0:
@@ -318,7 +328,7 @@ func _process(delta: float) -> void:
 		if _hint_timer <= 0.0:
 			_hint = _persistent_hint()
 			_apply_hint_text()
-	var want: float = 1.0 if _hint != Hint.NONE else 0.0
+	var want: float = 1.0 if _hint != Hint.NONE and field.remaining > 0 else 0.0
 	if not is_equal_approx(_hint_alpha, want):
 		_hint_alpha = move_toward(_hint_alpha, want, delta * 3.0)
 		_hint_box.modulate.a = _hint_alpha
@@ -398,6 +408,28 @@ func _refresh_coins(bump: bool) -> void:
 		_bump(_coins_box, feel.counter_bump_scale)
 
 
+## The vacuum and the other big tools pay a few seconds after the catch, at the
+## Recycler behind you: this shows that their coins are coming.
+func _update_on_the_way(delta: float) -> void:
+	_on_way_hold = maxf(_on_way_hold - delta, 0.0)
+	_on_way.modulate.a = move_toward(_on_way.modulate.a, 1.0 if _on_way_hold > 0.0 else 0.0, delta * 4.0)
+	_on_way.visible = _on_way.modulate.a > 0.0
+	_on_way.position = _coins_box.position + Vector2(_coins_box.size.x + 14.0,
+			(_coins_box.size.y - _on_way.size.y) * 0.5)
+	_on_way_timer -= delta
+	if _on_way_timer > 0.0 or _recycler == null:
+		return
+	_on_way_timer = feel.on_the_way_gap
+	if _recycler.waiting() >= feel.on_the_way_pieces:
+		_on_way_hold = feel.on_the_way_hold
+		var amount: String = "+%s" % Economy.format_big(_recycler.waiting_coins())
+		_on_way.text = amount + " on the way"
+		# No room next to the % plaque (Streamer Mode's big HUD)? Just the number.
+		if _on_way.global_position.x + _on_way.get_minimum_size().x > _plaque.global_position.x - 8.0:
+			_on_way.text = amount
+		_on_way.reset_size()
+
+
 ## Eco Points show up under the coins once you've earned your first one. When
 ## you can afford a stop on the sea chart, a "press K" tag bobs next to them.
 func _on_eco_points_changed(_total: int, delta_points: int) -> void:
@@ -417,6 +449,7 @@ func _on_trash_collected(_cell: Vector2i, _type_index: int, _count: int) -> void
 	_refresh_percent(true)
 	if not _taught_grab:
 		_taught_grab = true
+		GameState.tips_seen[&"grab"] = true
 		_show_hint(_persistent_hint(), 0.0)
 
 
@@ -426,6 +459,7 @@ func _on_bulk_collected(_where: Vector3, _pieces: int, source: StringName) -> vo
 	# proof you know how to grab, so the "click to grab" hint can retire.
 	if not _taught_grab and (source == &"vacuum" or source == &"magnet"):
 		_taught_grab = true
+		GameState.tips_seen[&"grab"] = true
 		_show_hint(_persistent_hint(), 0.0)
 
 
@@ -469,6 +503,7 @@ func _on_boat_bumped(_where: Vector3, _strength: float) -> void:
 
 func _on_view_toggled(_first_person: bool) -> void:
 	_taught_view = true
+	GameState.tips_seen[&"view"] = true
 	if _hint == Hint.VIEW:
 		_show_hint(Hint.NONE, 0.0)
 
@@ -476,6 +511,7 @@ func _on_view_toggled(_first_person: bool) -> void:
 func _on_deposited(_count: int, _coins: float) -> void:
 	if not _taught_deposit:
 		_taught_deposit = true
+		GameState.tips_seen[&"deposit"] = true
 		_show_hint(Hint.NICE, HINT_TIME * 1.6)
 
 
@@ -505,32 +541,46 @@ func _apply_hint_text() -> void:
 	match _hint:
 		Hint.START:
 			if first_person:
-				_hint_label.text = "Click floating trash inside your dashed circle to grab it!"
+				_hint_label.text = InputDefaults.words("Look at trash inside your dashed circle. {key:grab} to grab it!")
 			else:
-				_hint_label.text = "Click floating trash inside the dashed line to grab it!"
+				_hint_label.text = InputDefaults.words("Point at trash inside the dashed line. {key:grab} to grab it!")
 		Hint.CARRY:
-			_hint_label.text = "Follow the green arrow. Click the Recycler's hopper to unload."
+			_hint_label.text = InputDefaults.words("Follow the green arrow. Aim at the hopper and use {key:grab} to unload.")
 		Hint.HOLD_FULL:
 			if first_person and hands_only:
 				_hint_label.text = "Your hands are full! Drop it into the Recycler first."
 			elif first_person:
-				_hint_label.text = "Your hold is full! Look at the Recycler and click to turn it into coins."
+				_hint_label.text = InputDefaults.words("Hold full! Look at the Recycler and use {key:deposit} to unload.")
 			else:
-				_hint_label.text = "Your hold is full! Press E or click the Recycler to turn it into coins."
+				_hint_label.text = InputDefaults.words("Hold full! Use {key:deposit} to turn your trash into coins.")
 		Hint.LOOK_RECYCLER:
 			_hint_label.text = "Look at the Recycler (follow the green arrow) to drop your trash in."
 		Hint.TOO_FAR:
-			_hint_label.text = "Too far! Walk closer (W A S D, F lets go of the tiller) or sail nearer." if first_person else "Too far! You can only reach trash inside the dashed line."
+			_hint_label.text = InputDefaults.words("Too far! Walk closer ({key:move}, {key:tiller} lets go of the tiller) or sail nearer.") if first_person else "Too far! You can only reach trash inside the dashed line."
 		Hint.NICE:
 			_hint_label.text = "Watch the hopper empty. Each piece pays as it's recycled!"
 		Hint.EMPTY:
 			_hint_label.text = "Nothing to recycle yet. Grab some trash first!"
 		Hint.SAIL:
-			_hint_label.text = "W A S D to sail! Your boat only fits through clean water, so clear a path."
+			_hint_label.text = InputDefaults.words("{key:move} to sail! Your boat only fits through clean water, so clear a path.")
 		Hint.BLOCKED:
 			_hint_label.text = "Bonk! Trash in the way. Grab it to clear a path."
 		Hint.VIEW:
-			_hint_label.text = "Press V to watch from behind the boat (and V again to come back)."
+			_hint_label.text = InputDefaults.words("Press {key:toggle_view} to watch from behind the boat (and {key:toggle_view} again to come back).")
+
+
+## Every text that names a key (again when keys change).
+func _name_keys() -> void:
+	_eco_nudge.text = InputDefaults.words("Press {key:open_skills} for the Sea Chart!")
+	# Update these once per binding change, not on every frame at the tiller.
+	_tiller_leave = InputDefaults.words("{key:tiller}  Let go of the tiller and walk the deck")
+	_tiller_cruise = InputDefaults.words("{key:tiller}  Start Cruise Control and walk the deck")
+	_tiller_seek = InputDefaults.words("{key:tiller}  Start Trash Seeker and walk the deck")
+	_tiller_take = InputDefaults.words("{key:tiller}  Take the tiller")
+	_tiller_stop_cruise = "Cruise Control on   •   " + _tiller_take
+	_tiller_stop_seek = "Trash Seeker on   •   " + _tiller_take
+	_refresh_look_prompt()
+	_apply_hint_text()
 
 
 func _on_aim_changed(kind: StringName) -> void:
@@ -547,10 +597,11 @@ func _on_look_captured(captured: bool) -> void:
 func _refresh_look_prompt() -> void:
 	var wanted: bool = first_person and look_prompt_enabled and not _captured
 	if wanted:
-		_look_label.text = "Click to look around  ·  Esc for the menu"
+		var look: String = "Right stick" if InputDefaults.using_pad else "Click"
+		_look_label.text = look + InputDefaults.words(" to look around  ·  {key:pause} for the menu")
 	elif _aim == &"drop" or _aim == &"recycler":
 		wanted = true
-		_look_label.text = "Hopper  ·  Click or E to unload your hold" if _aim == &"drop" else \
+		_look_label.text = InputDefaults.words("Hopper  ·  {key:grab} or {key:deposit} to unload your hold") if _aim == &"drop" else \
 				"Hopper  ·  The Recycler turns trash into coins"
 	if wanted and not _look_box.visible:
 		_bump(_look_box, 1.06)
@@ -668,10 +719,6 @@ func _build() -> void:
 	_rope.custom_minimum_size = Vector2(380, 24)
 	_rope.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	col.add_child(_rope)
-	_notice = _label(UiTheme.body_font(900), 20, CREAM, 7)
-	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_notice.visible = false
-	_top_col.add_child(_notice)
 
 	# --- Top left: coins -----------------------------------------------------
 	_coins_box = _pill()
@@ -691,6 +738,10 @@ func _build() -> void:
 	_income_label = _label(UiTheme.body_font(900), 18, Color("205b52"), 0)
 	_income_label.text = "0 coins/s"
 	coins_row.add_child(_income_label)
+
+	_on_way = _label(UiTheme.body_font(900), 22, GOLD, 7)
+	_on_way.modulate.a = 0.0
+	_corners[0].add_child(_on_way)
 
 	# Eco Points (a leaf), under the coins.
 	_eco_box = _pill()
@@ -714,7 +765,6 @@ func _build() -> void:
 	nudge_holder.position = Vector2(24.0, 98.0)
 	_corners[0].add_child(nudge_holder)
 	_eco_nudge = _label(UiTheme.display_font(), 22, Color("c8f5ff"), 8)
-	_eco_nudge.text = "Press K for the Sea Chart!"
 	_eco_nudge.position = Vector2(90.0, 13.0)
 	_eco_nudge.visible = false
 	nudge_holder.add_child(_eco_nudge)
@@ -829,17 +879,17 @@ func _update_walk_prompts(delta: float) -> void:
 	if _walker != null and first_person and GameState.is_playing() and not _walker.is_overboard():
 		var pilot: Autopilot = _walker.boat.autopilot
 		if _walker.at_tiller:
-			text = "F  Let go of the tiller and walk the deck"
+			text = _tiller_leave
 			if pilot != null and pilot.level == 2:
-				text = "F  Start Trash Seeker and walk the deck"
+				text = _tiller_seek
 			elif pilot != null and pilot.level == 1:
-				text = "F  Start Cruise Control and walk the deck"
+				text = _tiller_cruise
 		elif _walker.near_tiller():
-			text = "F  Take the tiller"
+			text = _tiller_take
 			if pilot != null and pilot.level == 2:
-				text = "Trash Seeker on   •   F  Take the tiller"
+				text = _tiller_stop_seek
 			elif pilot != null and pilot.level == 1:
-				text = "Cruise Control on   •   F  Take the tiller"
+				text = _tiller_stop_cruise
 	if text != _tiller_label.text:
 		_tiller_label.text = text
 		if not text.is_empty():

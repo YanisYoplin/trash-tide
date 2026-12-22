@@ -266,6 +266,52 @@ func apply(u: UpgradeDef, count: int) -> void:
 	_recompute()
 
 
+## A saved game: buys back every level, then puts the tools in the slots they
+## were in. Upgrades that no longer exist are skipped, and levels never go
+## above today's limits, so a save from another version still loads.
+func restore(from_levels: Dictionary, slot_ids: PackedStringArray, slot: int) -> void:
+	reset()
+	# Boats and Recyclers in order of size, so the best one ends up in use.
+	for u: UpgradeDef in shop.upgrades:
+		var lv: int = SaveCodec.whole(from_levels, String(u.id), 0)
+		if lv > 0:
+			apply(u, mini(lv, u.max_level))
+	if slot_ids.size() == slots.size():
+		for i: int in slots.size():
+			slots[i] = null
+			for t: ToolDef in owned_tools:
+				if String(t.id) == slot_ids[i] and not t.passive and slot_of(t.id) < 0:
+					slots[i] = t
+		if slot_of(owned_tools[0].id) < 0 and _hotbar_is_empty():
+			slots[0] = owned_tools[0]
+		_fill_empty_slots()
+	active_slot = clampi(slot, 0, slots.size() - 1)
+	if slots[active_slot] == null:
+		active_slot = 0
+
+
+## What restore() needs to bring all this back.
+func saved_levels() -> Dictionary:
+	var out: Dictionary = {}
+	for id: StringName in levels:
+		out[String(id)] = levels[id]
+	return out
+
+
+func saved_slots() -> PackedStringArray:
+	var out := PackedStringArray()
+	for t: ToolDef in slots:
+		out.append(String(t.id) if t != null else "")
+	return out
+
+
+func _hotbar_is_empty() -> bool:
+	for t: ToolDef in slots:
+		if t != null:
+			return false
+	return true
+
+
 ## Changes boat. The hotbar grows (or shrinks) to the new boat's slot count;
 ## new empty slots fill with your best tools that aren't on it yet.
 func set_boat(b: BoatDef) -> void:

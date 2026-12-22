@@ -305,7 +305,7 @@ cost = 5
 requires = Array[StringName]([&"narrow_keel"])
 stat = &"perk_nitro"
 value = 1.0
-effect_text = "Press Shift for a gust: x{nitro_speed} speed for {nitro_seconds} s (ready again after {nitro_recharge} s)"
+effect_text = "Press {key:dash} for a gust: x{nitro_speed} speed for {nitro_seconds} s (ready again after {nitro_recharge} s)"
 
 [sub_resource type="Resource" id="Resource_shvp3"]
 script = ExtResource("1_r03fv")

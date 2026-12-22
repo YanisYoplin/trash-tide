@@ -4,6 +4,8 @@ extends Node
 ## once those nodes exist. No purchase, milestone or win show is replayed.
 
 const Save = preload("res://scripts/resources/VoyageSave.gd")
+const Phase9Import = preload("res://scripts/save/Phase9Import.gd")
+const KEEP_VIEWERS: int = 25
 const RULES: SaveDef = preload("res://data/save.tres")
 const SAVE_VERSION: int = Save.SAVE_VERSION
 const SAVE_PATH: String = "user://savegame.dat"
@@ -13,13 +15,24 @@ const COUNTERS: Array[StringName] = [&"ocean_number", &"ocean_start_pieces", &"p
 const TOTALS: Array[StringName] = [&"coins", &"lifetime_coins", &"play_time_seconds",
 	&"ocean_time_seconds", &"ocean_start_coins", &"best_combo"]
 
+## Building a title background is read-only. World requests this before
+## prepare_run; standalone worlds and New Ocean+ start immediately as before.
+var defer_until_play: bool = false
+var last_saved_msec: int = 0
+var last_save_ok: bool = true
+var _playing: bool = false
+var _loaded_ok: bool = false
+var _archive_needed: bool = false
+var _old_game: String = ""
 var _files := Save.new(SAVE_PATH)
 var _world: World
 var _normal_game: bool = false
 var _pending: Dictionary = {}
 var _task: int = -1
 var _requested: bool = false
-var _rotate: bool = true
+## Until the first successful checkpoint, this is the slot we recovered.
+## Never rotate a damaged primary over our best remaining copy.
+var _recovered_slot: int = 0
 var _protected: bool = false
 var _next_save: int = 0
 var _notice: String = ""
@@ -43,6 +56,8 @@ func _is_normal_game() -> bool:
 	# World is ready before Main's capture script. Never rely on a flag set
 	# by that script to protect the real voyage.
 	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--flow-test=") and OS.get_user_data_dir().contains("flow_test"):
+			continue
 		if arg.begins_with("--"):
 			return false
 	return true
@@ -59,13 +74,24 @@ func has_save() -> bool:
 	return false
 
 
+func has_loaded_game() -> bool:
+	return _loaded_ok and not _protected
+
+
 func backup_path(index: int) -> String:
 	return _files.backup_path(index)
+
+
+func old_game_path() -> String:
+	return _old_game if not _old_game.is_empty() else _files.primary.get_basename() + "_before_new_game.dat"
 
 
 ## After reset_progress, before generating the seeded ocean. Read newest
 ## first. A failed candidate never partially changes GameState.
 func prepare_run() -> bool:
+	_loaded_ok = false
+	_playing = false
+	_archive_needed = false
 	_world = null
 	_pending = {}
 	_requested = false
@@ -75,23 +101,36 @@ func prepare_run() -> bool:
 	_finish_write()
 	_notice = ""
 	_protected = false
-	_rotate = true
+	_recovered_slot = 0
 	var found: bool = false
 	for i: int in range(BACKUP_COUNT + 1):
 		var path: String = _files.primary if i == 0 else backup_path(i)
 		if not FileAccess.file_exists(path):
 			continue
 		found = true
-		var data: Dictionary = Save.read(path)
-		if data.get("save_version") is int and data.save_version > SAVE_VERSION:
+		var data: Dictionary = {}
+		var newer: bool = false
+		var imported: bool = SaveCodec.is_ttide(path)
+		if imported:
+			_archive_needed = true
+			var legacy: SaveCodec.Loaded = SaveCodec.read_file(path)
+			newer = legacy.status == SaveCodec.Status.NEWER
+			if legacy.status == SaveCodec.Status.OK:
+				data = Phase9Import.convert(legacy.data, GameState.OCEANS.max_side, SAVE_VERSION)
+		else:
+			data = Save.read(path)
+			newer = data.get("save_version") is int and data.save_version > SAVE_VERSION
+		if newer:
 			# Never replace a newer game's progress with a blank or older run.
 			_notice = "This voyage needs a newer game. Autosave is off to protect it."
 			_protected = true
 			return false
 		if _restore_progress(data):
 			_pending = data
+			_loaded_ok = true
+			_archive_needed = _archive_needed or data.save_version < SAVE_VERSION
 			if i > 0:
-				_rotate = false
+				_recovered_slot = i
 				_notice = "Your last save was damaged. We restored a backup."
 			return true
 	if found:
@@ -104,7 +143,10 @@ func _restore_progress(data: Dictionary) -> bool:
 	if not data.get("ocean_number") is int or data.ocean_number < 1 or not data.get("ocean_seed") is int:
 		return false
 	var base := load("res://data/balance.tres") as BalanceDef
-	var balance: BalanceDef = GameState.ocean_balance(base, data.ocean_number, data.ocean_seed)
+	var grid: Variant = data.get("grid_override", 0)
+	if not grid is int or (grid != 0 and grid != data.get("size")):
+		return false
+	var balance: BalanceDef = GameState.ocean_balance(base, data.ocean_number, data.ocean_seed, grid)
 	if not _valid_data(data, balance):
 		return false
 	var progress: Progress = Save.unpack_progress(data, GameState.progress.shop)
@@ -130,6 +172,8 @@ func _restore_progress(data: Dictionary) -> bool:
 	for key: StringName in TOTALS:
 		GameState.set(key, data[key])
 	GameState.ocean_seed = data.ocean_seed
+	GameState.ocean_grid_size = grid
+	GameState.won = data.get("won", false)
 	GameState.combo.best = GameState.best_combo
 	GameState.hold = data.hold
 	GameState.tips_seen.clear()
@@ -144,7 +188,9 @@ func _restore_progress(data: Dictionary) -> bool:
 ## Don't trust a save's types, array lengths, indices or floating point
 ## values. Never index the shop, tool list or trash definitions unchecked.
 func _valid_data(data: Dictionary, balance: BalanceDef) -> bool:
-	if not data.get("save_version") is int or data.save_version != SAVE_VERSION:
+	if not data.get("save_version") is int or data.save_version < 1 or data.save_version > SAVE_VERSION:
+		return false
+	if not data.get("won", false) is bool or not data.get("stream", {}) is Dictionary:
 		return false
 	for key: StringName in COUNTERS:
 		if not data.get(key) is int or data[key] < 0:
@@ -214,6 +260,8 @@ func attach_world(world: World) -> void:
 	if not _normal_game or not Settings.persist:
 		return
 	_finish_write()
+	if not is_instance_valid(_world) or _world != world:
+		_playing = false
 	_world = world
 	if _pending.has("alive"):
 		# Missing restore_field hook: never replace the saved grid with a new one.
@@ -221,6 +269,28 @@ func attach_world(world: World) -> void:
 		_notice = "Couldn't restore your ocean. Autosave is off to protect it."
 		_pending = {}
 		return
+	if _pending.has("stream"):
+		# The title's credits also thank the saved top helpers.
+		world.stream.stats.load_state(_pending.stream)
+		EventBus.stream_stats_changed.emit()
+	if not defer_until_play:
+		begin_play()
+
+
+## No offline pay, cargo delivery, migration or autosave until Set Sail or
+## Continue. In particular, closing the game on the title costs no away time.
+func begin_play() -> void:
+	defer_until_play = false
+	if _playing or not enabled() or not is_instance_valid(_world) or _protected:
+		return
+	var world: World = _world
+	if _archive_needed:
+		# Preserve the original file AND its rolling backups before converting.
+		# If we can't protect them, still let the player see their voyage.
+		if _files.archive("_before_migration").is_empty():
+			_protected = true
+			_notice = "Couldn't back up your original voyage. Autosave is off to protect it."
+		_archive_needed = false
 	if not _pending.is_empty():
 		var saved: Dictionary = _pending
 		_pending = {} # consume exactly once, including on scene changes
@@ -232,8 +302,16 @@ func attach_world(world: World) -> void:
 			world.day_cycle.time_of_day = saved.day
 			world.day_cycle.repaint()
 		var away: float = maxf(0.0, Time.get_unix_time_from_system() - float(saved.timestamp))
-		OfflineIncome.resume(world, saved.offline, away)
+		if saved.offline.has("ttide_income"):
+			# TTIDE saved total income, not the crew's share. Convert once,
+			# then apply the normal equipment cap and summary like any voyage.
+			away = OfflinePay.paid_seconds(RULES, away)
+			var income: float = SaveCodec.num(saved.offline, "ttide_income", 0.0)
+			saved.offline = {"coins_per_second": income * GameState.progress.stat(&"offline_rate", 0.0)}
+		if not _protected:
+			OfflineIncome.resume(world, saved.offline, away)
 		world.hud.refresh_progress()
+	_playing = true
 	# Persist a new ocean or consumed offline receipt immediately.
 	if not _protected:
 		_start_write()
@@ -247,6 +325,8 @@ func _snapshot(world: World) -> Dictionary:
 		slots.append(String(tool.id) if tool != null else "")
 	var boat: Boat = world.boat_node()
 	result.merge({"timestamp": Time.get_unix_time_from_system(), "offline": OfflineIncome.snapshot(world),
+		"grid_override": GameState.ocean_grid_size, "won": GameState.won,
+		"stream": world.stream.stats.save_state(KEEP_VIEWERS),
 		"levels": p.levels.duplicate(), "active_slot": p.active_slot, "slots": slots,
 		"skills": GameState.skills.owned.keys(), "times": GameState.milestone_times.duplicate(),
 		"tips": GameState.tips_seen.keys(), "reached": GameState.milestones.reached,
@@ -342,7 +422,7 @@ func is_protected() -> bool:
 
 
 func _can_save() -> bool:
-	return enabled() and not _protected and is_instance_valid(_world) \
+	return _playing and enabled() and not _protected and is_instance_valid(_world) \
 			and _world.is_inside_tree() and not _world.is_queued_for_deletion()
 
 
@@ -365,7 +445,8 @@ func _process(_delta: float) -> void:
 func _notification(what: int) -> void:
 	if not _normal_game:
 		return
-	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+	# Main owns the quit prompt and save when automatic quitting is off.
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and get_tree().auto_accept_quit:
 		save_now()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		_requested = true
@@ -378,7 +459,7 @@ func _exit_tree() -> void:
 func _start_write() -> void:
 	_requested = false
 	_next_save = Time.get_ticks_msec() + roundi(RULES.autosave_seconds * 1000.0)
-	_task = WorkerThreadPool.add_task(_files.write.bind(_snapshot(_world), _rotate))
+	_task = WorkerThreadPool.add_task(_files.write.bind(_snapshot(_world), _recovered_slot == 0))
 
 
 func _finish_write() -> bool:
@@ -386,11 +467,14 @@ func _finish_write() -> bool:
 		return true
 	WorkerThreadPool.wait_for_task_completion(_task)
 	_task = -1
-	if _files.success:
-		_rotate = true
+	last_save_ok = _files.success
+	if last_save_ok:
+		last_saved_msec = Time.get_ticks_msec()
+		_recovered_slot = 0
 	else:
 		_notice = "Couldn't save this voyage. Check disk space and folder permissions."
-	return _files.success
+	EventBus.game_saved.emit(last_save_ok)
+	return last_save_ok
 
 
 ## Quit waits for the latest snapshot, not just a possibly older autosave.
@@ -402,6 +486,21 @@ func save_now() -> bool:
 	return _finish_write()
 
 
+## Main has already confirmed New Game. Don't delete a generation until
+## all existing saves have a verified copy outside the rotating slots.
+## Main will reload the scene only if this returns true.
+func start_new_game() -> bool:
+	if not enabled() or _protected or not _finish_write():
+		return false
+	if has_save():
+		_old_game = _files.archive("_before_new_game")
+		if _old_game.is_empty():
+			return false
+		if _recovered_slot > 0:
+			_old_game = SaveCodec.backup_path(_old_game, _recovered_slot)
+	return reset_save()
+
+
 ## Called only after both confirmations. Stop the writer before deleting,
 ## then detach the old scene so even a close request can't resurrect it.
 func reset_save() -> bool:
@@ -410,6 +509,11 @@ func reset_save() -> bool:
 	_finish_write()
 	if not _files.erase():
 		return false
+	_loaded_ok = false
+	_archive_needed = false
+	_playing = false
+	last_saved_msec = 0
+	last_save_ok = true
 	_world = null
 	_pending = {}
 	_requested = false

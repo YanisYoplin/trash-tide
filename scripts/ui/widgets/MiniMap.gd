@@ -1,6 +1,6 @@
 class_name MiniMap
 extends Control
-## A north-up compass around the boat. M unfolds it into a square chart so
+## A north-up compass around the boat. It unfolds into a square chart so
 ## even a single piece of trash in a far corner has a place on the map.
 ## The sea reads TrashRenderer's density texture. The compass, boat and
 ## navigation marks are inked on top, in the same coordinates as the sea.
@@ -37,6 +37,7 @@ var _beacons := PackedVector3Array()
 var _timer: float = 0.0
 var _clock: float = 0.0
 var _seeking: bool = false
+var _map_hint: String
 
 # Reuse these shapes. The drawing transform turns them to face each bearing.
 var _arrow := PackedVector2Array([Vector2(0, -11), Vector2(8, 8), Vector2(0, 5), Vector2(-8, 8)])
@@ -64,7 +65,20 @@ func setup(trash_field: TrashField, the_boat: Boat, the_sonar: Sonar, late_def: 
 	# Children normally draw LAST. An opaque sea would hide the boat and buoys!
 	_map.show_behind_parent = true
 	add_child(_map)
+	EventBus.controls_changed.connect(_name_keys)
 	_resize()
+
+
+func _name_keys() -> void:
+	# Leave the south compass stud and the Trash Seeker legend clear.
+	_map_hint = InputDefaults.words("{key:toggle_map}: small map")
+	var room: float = size.x * 0.5 - 42.0
+	var font: Font = UiTheme.display_font()
+	if font.get_string_size(_map_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x > room:
+		_map_hint = InputDefaults.words("{key:toggle_map}: map")
+	if font.get_string_size(_map_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x > room:
+		_map_hint = InputDefaults.hint(&"toggle_map")
+	queue_redraw()
 
 
 func toggle() -> void:
@@ -101,7 +115,7 @@ func _resize() -> void:
 	_mat.set_shader_parameter(&"expanded", big)
 	_mat.set_shader_parameter(&"diameter", _map.size.x)
 	_timer = 0.0
-	queue_redraw()
+	_name_keys()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -246,7 +260,7 @@ func _draw_key() -> void:
 	draw_string(font, Vector2(44, 32), "Bow", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, SHINE)
 	_draw_view(Vector2(size.x - 86.0, 34), 0.0, 0.72)
 	draw_string(font, Vector2(size.x - 70.0, 32), "View", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, SHINE)
-	draw_string(font, Vector2(24, size.y - 20.0), "M: small map", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, SHINE)
+	draw_string(font, Vector2(24, size.y - 20.0), _map_hint, HORIZONTAL_ALIGNMENT_LEFT, size.x * 0.5 - 42.0, 16, SHINE)
 	if _seeking and not boat.at_helm:
 		_diamond(Vector2(size.x - 132.0, size.y - 26.0))
 		draw_string(font, size - Vector2(116, 20), "Trash Seeker", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, SHINE)

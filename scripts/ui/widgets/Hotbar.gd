@@ -1,7 +1,7 @@
 class_name Hotbar
 extends Control
 ## The tool hotbar (Phase 3), bottom middle of the screen: one wooden slot per
-## tool slot on your boat, with the tool's picture and its key (1, 2, 3...).
+## tool slot on your boat, with the tool's picture and its current binding.
 ## The tool in your hands sits raised with a gold rim; a shadow sweeps round a
 ## slot while its tool recharges. Switching tools pops the new slot and shows
 ## the tool's name for a moment.
@@ -28,6 +28,9 @@ var _name_label: Label
 var _name_timer: float = 0.0
 var _box := StyleBoxFlat.new()
 var _key_font: Font
+var _keys := PackedStringArray()
+var _key_sizes := PackedInt32Array()
+var _show_bumpers: bool = false
 var _pie := PackedVector2Array()
 var _drawn_charge: float = -1.0
 
@@ -51,6 +54,7 @@ func _init() -> void:
 	add_child(_name_label)
 	EventBus.hotbar_changed.connect(_reload)
 	EventBus.tool_changed.connect(_on_tool_changed)
+	EventBus.controls_changed.connect(_name_keys)
 
 
 func _ready() -> void:
@@ -67,6 +71,27 @@ func _reload() -> void:
 	custom_minimum_size = Vector2(float(n) * (SLOT + GAP) - GAP, SLOT + LIFT)
 	_name_label.size = Vector2(maxf(custom_minimum_size.x, 360.0), 40.0)
 	_name_label.position = Vector2((custom_minimum_size.x - _name_label.size.x) * 0.5, -46.0)
+	_show_bumpers = n - _slots.count(null) > 1
+	if _keys.size() != n:
+		_name_keys()
+	else:
+		queue_redraw()
+
+
+## Measure when the bindings or slot count change, not on each recharge frame.
+func _name_keys() -> void:
+	_keys.resize(_slots.size())
+	_key_sizes.resize(_slots.size())
+	for i: int in _slots.size():
+		var key: String = InputDefaults.hint(PlayerControl.TOOL_ACTIONS[i])
+		key = key.replace("Left click", "LMB").replace("Right click", "RMB").replace("Middle click", "MMB")
+		key = key.replace("Mouse ", "M").replace("Backspace", "Backsp").replace("Keypad ", "KP ")
+		key = key.replace("PageDown", "PgDn").replace("PageUp", "PgUp").replace("PrintScreen", "PrtSc")
+		var font_size: int = 22
+		while font_size > 13 and _key_font.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > SLOT - 16.0:
+			font_size -= 1
+		_keys[i] = key
+		_key_sizes[i] = font_size
 	queue_redraw()
 
 
@@ -113,8 +138,15 @@ func _draw() -> void:
 					var a: float = -PI * 0.5 + TAU * (1.0 - charge) * float(k) / float(PIE_STEPS)
 					_pie[k + 1] = center + Vector2(cos(a), sin(a)) * size_now * 0.42
 				draw_colored_polygon(_pie, RECHARGE)
-		# The key number in the corner.
-		var key_pos: Vector2 = r.position + Vector2(8.0, 24.0)
-		draw_string_outline(_key_font, key_pos, str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 6, INK)
-		draw_string(_key_font, key_pos, str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 22,
-				GOLD if active else Color("fff4d8"))
+		if not InputDefaults.using_pad:
+			_draw_key(r.position + Vector2(8.0, 24.0), _keys[i], _key_sizes[i], active)
+	# The controller cycles through equipped tools instead of picking a slot.
+	if InputDefaults.using_pad and _show_bumpers:
+		_draw_key(Vector2(-44.0, SLOT * 0.5 + LIFT), "LB", 22, false)
+		_draw_key(Vector2(custom_minimum_size.x + 14.0, SLOT * 0.5 + LIFT), "RB", 22, false)
+
+
+func _draw_key(at: Vector2, key: String, font_size: int, active: bool) -> void:
+	draw_string_outline(_key_font, at, key, HORIZONTAL_ALIGNMENT_LEFT, SLOT - 16.0, font_size, 6, INK)
+	draw_string(_key_font, at, key, HORIZONTAL_ALIGNMENT_LEFT, SLOT - 16.0, font_size,
+			GOLD if active else Color("fff4d8"))

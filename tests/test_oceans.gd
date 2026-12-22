@@ -69,6 +69,14 @@ func _test_layouts(base: BalanceDef) -> void:
 		previous = mini(previous + rules.cells_per_clear, rules.max_side)
 		layout_seed = rules.next_seed(layout_seed)
 	_check(base.total_trash == original and base.grid_size < previous, "base balance not modified")
+	_state.reset_progress(base, null, null, load("res://data/milestones.tres"))
+	_state.ocean_number = 2
+	_state.ocean_grid_size = 448
+	for side: int in [480, 512, 512]:
+		_state.set_percent(100.0)
+		var preview: int = _state.next_grid_override()
+		_check(_state.start_new_ocean() and preview == side and _state.ocean_grid_size == side,
+				"imported ocean grows to the preview size without shrinking at the cap")
 
 
 func _test_records(base: BalanceDef) -> void:
@@ -148,20 +156,26 @@ func _test_world() -> void:
 	_check(world.wildlife.is_dancing() and not _state.is_playing(), "earned dance locks input")
 	_check(not world._can_start_chat_event({"kind": "sabotage", "tier": 1}), "the last piece closes chat dispatch")
 	world.wildlife.stop_dance()
-	var summary: Node = world.get_node(^"WinSummary")
-	_check(paused and _state.coins > 0.0 and not world.recycler.is_busy(), "summary pauses after paying final cargo")
+	var summary: Node = world.win.screen
+	_check(summary.is_open() and not _state.is_playing() and _state.coins > 0.0 and not world.recycler.is_busy(),
+			"summary takes over after paying final cargo")
 	_check(_state.golden_ducks == 1 and _state.pieces_recycled == 21, "last duck and bulk haul paid once")
-	summary.call(&"_choose", false)
+	summary.emit_signal(&"keep_sailing")
 	await process_frame
 	_check(not paused and _state.is_playing() and world.is_first_person(), "keep sailing restores controls")
 	var key := InputEventKey.new()
 	key.physical_keycode = KEY_N
 	key.pressed = true
 	world._unhandled_input(key)
-	_check(paused and world.has_node(^"WinSummary"), "N reopens stats")
+	_check(summary.is_open() and not _state.is_playing(), "N reopens stats")
 	var cash: float = _state.coins
 	var first_seed: int = field.field_seed
-	world.get_node(^"WinSummary").call(&"_choose", true)
+	summary.emit_signal(&"new_ocean_wanted")
+	get_first_node_in_group(&"story_dialog").call(&"_answer", false)
+	await process_frame
+	_check(summary.is_open() and _state.ocean_number == 1, "cancel keeps the current ocean")
+	summary.emit_signal(&"new_ocean_wanted")
+	get_first_node_in_group(&"story_dialog").call(&"_answer", true)
 	await process_frame
 	var next: Node = main.get_node(^"World")
 	_check(not is_instance_valid(world) and not paused and _state.is_playing(), "old world retired and play restored")
@@ -202,9 +216,10 @@ func _test_second_win(main: Node, world: Node) -> void:
 	var rules: ChatRules = session.rules
 	var clock: float = session.clock
 	world.wildlife.stop_dance()
-	var summary: Node = world.get_node(^"WinSummary")
-	summary.call(&"_choose", true)
-	summary.call(&"_choose", true)
+	world.win.screen.emit_signal(&"new_ocean_wanted")
+	var confirm: Node = get_first_node_in_group(&"story_dialog")
+	confirm.call(&"_answer", true)
+	confirm.call(&"_answer", true)
 	await process_frame
 	var next: Node = main.get_node(^"World")
 	_check(_state.ocean_number == 3 and next.field.size > field.size and not paused, "second transition, double-click safe")

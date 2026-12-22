@@ -89,6 +89,28 @@ func add_piece(type_index: int, paint: float, seed_value: float, piece_scale: fl
 	_bounce[i] = 0.0
 
 
+## The heap for the save file (Phase 9): one [type, paint, seed, size, combo]
+## per piece, all in one list.
+func save_state() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for i: int in _types.size():
+		out.append_array([float(_types[i]), _paints[i], _seeds[i], _scales[i], _combos[i]])
+	return out
+
+
+## Puts a saved heap back on deck, and returns the types in it (the hold).
+func load_state(saved: PackedFloat32Array, type_count: int) -> PackedInt32Array:
+	clear()
+	var out := PackedInt32Array()
+	for k: int in range(0, saved.size() - 4, 5):
+		var ty: int = int(saved[k])
+		if ty < 0 or ty >= type_count or not is_finite(saved[k + 4]):
+			continue
+		add_piece(ty, saved[k + 1], saved[k + 2], saved[k + 3], clampf(saved[k + 4], 1.0, 100.0))
+		out.append(ty)
+	return out
+
+
 ## Info about piece i: x = type, y = paint job, z = seed, w = size.
 func piece_info(i: int) -> Vector4:
 	return Vector4(float(_types[i]), _paints[i], _seeds[i], _scales[i])

@@ -2,7 +2,8 @@ extends RefCounted
 ## Plain data for one voyage. Nothing here touches the scene, autoloads or live
 ## player save path. Tests use scratch files; the autosaver uses a worker.
 
-const SAVE_VERSION: int = 1
+## V1 = Phase 8.5. V2 keeps the ending flag, stream stats and imported grid size.
+const SAVE_VERSION: int = 2
 const BACKUP_COUNT: int = 3
 const DIGEST_SIZE: int = 32 # SHA-256 of the compressed file, including its header.
 const MAX_BYTES: int = 128 * 1024 * 1024 # File format safety limit, not a gameplay cap.
@@ -17,6 +18,37 @@ func _init(path: String) -> void:
 
 func backup_path(index: int) -> String:
 	return primary.get_basename() + ".bak%d" % clampi(index, 1, BACKUP_COUNT)
+
+
+## Keep a separate, verified set outside the rotating slots. A second import
+## or New Game gets its own name; it never overwrites a previous archive.
+func archive(suffix: String) -> String:
+	var stem: String = primary.get_basename() + suffix
+	var target: String = stem + ".dat"
+	var number: int = 1
+	while _archive_exists(target):
+		number += 1
+		target = "%s_%d.dat" % [stem, number]
+	for i: int in range(BACKUP_COUNT + 1):
+		var src: String = primary if i == 0 else backup_path(i)
+		if not FileAccess.file_exists(src):
+			continue
+		var dest: String = target if i == 0 else SaveCodec.backup_path(target, i)
+		if DirAccess.copy_absolute(ProjectSettings.globalize_path(src), ProjectSettings.globalize_path(dest)) != OK:
+			return ""
+		var digest: String = FileAccess.get_sha256(src)
+		if digest.is_empty() or digest != FileAccess.get_sha256(dest):
+			return ""
+	return target
+
+
+static func _archive_exists(path: String) -> bool:
+	if FileAccess.file_exists(path):
+		return true
+	for i: int in range(1, BACKUP_COUNT + 1):
+		if FileAccess.file_exists(SaveCodec.backup_path(path, i)):
+			return true
+	return false
 
 
 func erase() -> bool:

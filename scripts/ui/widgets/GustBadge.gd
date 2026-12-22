@@ -1,10 +1,11 @@
 class_name GustBadge
 extends Control
 ## Bottom right, once you own Nitro Gust (sea chart): a round wind button
-## with "SHIFT" under it. A shadow sweeps round it while the gust recharges;
+## with its control underneath. A shadow sweeps round it while the gust recharges;
 ## when it's ready the rim turns gold and the button gives a little hop.
 
 const SIZE: float = 78.0
+const HINT_WIDTH: float = SIZE + 32.0
 const PIE_STEPS: int = 28
 const INK := Color("2b1a0e")
 const PARCHMENT := Color("f6e6bd")
@@ -18,6 +19,8 @@ var _drawn: float = -1.0
 var _pop: float = 0.0
 var _pie := PackedVector2Array()
 var _font: Font
+var _hint: String
+var _hint_size: int
 
 
 func _init() -> void:
@@ -31,7 +34,17 @@ func _init() -> void:
 func _ready() -> void:
 	visible = false
 	EventBus.skills_changed.connect(_on_skills_changed)
+	EventBus.controls_changed.connect(_name_keys)
+	_name_keys()
 	_on_skills_changed()
+
+
+func _name_keys() -> void:
+	_hint = InputDefaults.hint(&"dash").replace("Left stick click", "LS click")
+	_hint_size = 20
+	while _hint_size > 13 and _font.get_string_size(_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, _hint_size).x > HINT_WIDTH:
+		_hint_size -= 1
+	queue_redraw()
 
 
 func _on_skills_changed() -> void:
@@ -67,6 +80,6 @@ func _draw() -> void:
 			_pie[k + 1] = c + Vector2(cos(a), sin(a)) * (r - 5.0)
 		if charge < 0.985:
 			draw_colored_polygon(_pie, RECHARGE)
-	var at := Vector2(0.0, SIZE + 18.0)
-	draw_string_outline(_font, at, "SHIFT", HORIZONTAL_ALIGNMENT_CENTER, SIZE, 20, 7, INK)
-	draw_string(_font, at, "SHIFT", HORIZONTAL_ALIGNMENT_CENTER, SIZE, 20, GOLD if ready_now else Color("fff4d8"))
+	var at := Vector2((SIZE - HINT_WIDTH) * 0.5, SIZE + 18.0)
+	draw_string_outline(_font, at, _hint, HORIZONTAL_ALIGNMENT_CENTER, HINT_WIDTH, _hint_size, 7, INK)
+	draw_string(_font, at, _hint, HORIZONTAL_ALIGNMENT_CENTER, HINT_WIDTH, _hint_size, GOLD if ready_now else Color("fff4d8"))

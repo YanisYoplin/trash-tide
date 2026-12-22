@@ -64,6 +64,12 @@ extends Resource
 @export var recycler_glow_boost: float = 2.5
 
 @export_group("Coins & popups")
+## With at least this many pieces waiting in the Recycler, a quiet
+## "+3.4K on the way" shows next to your coins...
+@export var on_the_way_pieces: int = 8
+## ...updated this often (s), and gone this long (s) after the last coins came.
+@export var on_the_way_gap: float = 0.15
+@export var on_the_way_hold: float = 0.8
 ## Most coin icons that pop out of the Recycler for one payout.
 @export var max_coins_per_payout: int = 3
 ## Seconds a coin takes to pop out of the Recycler's chute and fade (they

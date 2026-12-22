@@ -28,6 +28,7 @@
 [ext_resource type="Resource" path="res://data/fx.tres" id="26_fx"]
 [ext_resource type="Resource" path="res://data/day_cycle.tres" id="27_day"]
 [ext_resource type="Resource" path="res://data/stream_events.tres" id="28_stream"]
+[ext_resource type="Resource" path="res://data/ending.tres" id="90_ending"]
 
 [node name="World" type="Node3D"]
 script = ExtResource("1_world")
@@ -53,6 +54,7 @@ deck_def = ExtResource("25_deck")
 fx_def = ExtResource("26_fx")
 day_def = ExtResource("27_day")
 stream_def = ExtResource("28_stream")
+ending_def = ExtResource("90_ending")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 

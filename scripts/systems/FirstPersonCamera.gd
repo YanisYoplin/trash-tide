@@ -148,6 +148,14 @@ func _input(event: InputEvent) -> void:
 				deg_to_rad(def.pitch_min), deg_to_rad(def.pitch_max))
 
 
+## Turns your head (the controller's stick): x = right, y = down (radians).
+## The controller counts as "looking around", so the mouse is taken too.
+func look_by(turn: Vector2) -> void:
+	take_mouse()
+	yaw = wrapf(yaw - turn.x, -PI, PI)
+	pitch = clampf(pitch - turn.y, deg_to_rad(def.pitch_min), deg_to_rad(def.pitch_max))
+
+
 func _notification(what: int) -> void:
 	# Alt-tab: give the mouse back right away (a click brings it back).
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
@@ -158,6 +166,12 @@ func _notification(what: int) -> void:
 ## Gives the mouse pointer back (a panel opened); a click takes it again.
 func release_mouse() -> void:
 	_release()
+
+
+## Starts looking around right away (you just pressed Continue).
+func take_mouse() -> void:
+	if capture_allowed and _active and DisplayServer.window_is_focused():
+		_capture()
 
 
 func _capture() -> void:
@@ -178,9 +192,9 @@ func _release() -> void:
 
 ## The pause menu needs a mouse pointer; give it back, and take it again after.
 func _follow_pause() -> void:
-	# The shop wants a mouse pointer too (to click its buttons).
-	var paused: bool = get_tree().paused or GameState.state == GameState.State.SHOP \
-			or GameState.state == GameState.State.SKILL_TREE
+	# The shop, the title, the ending... want a mouse pointer too.
+	var paused: bool = get_tree().paused or not (GameState.is_playing() \
+			or GameState.state == GameState.State.CINEMATIC)
 	if paused == _was_paused:
 		return
 	_was_paused = paused

@@ -1,42 +1,57 @@
 # Trash Tide
 
 A cel-shaded, cartoon ocean-cleanup game. You start on a leaky little dinghy in a sea of
-a million pieces of floating trash, picking up bottles one by one with your own hands.
-Walk your deck, then upgrade your way to nets, cranes, magnets, vacuum hoses, drones,
-sweeper booms, depth charges, a whirlpool generator, an orbital laser and ever bigger
-ships, all the way up to the Ocean Ark, ploughing through the trash until the whole ocean
-sparkles blue again and the wildlife comes back (and dances).
+**one million pieces of floating trash**, picking up bottles one by one with your own hands.
+Upgrade your way to nets, cranes, magnets, vacuum hoses, drones, depth charges, a whirlpool
+generator, an orbital laser and ever bigger ships, until the whole ocean sparkles blue again
+and the wildlife comes back (and dances).
 
-Made with [Godot 4.8](https://godotengine.org). All art is made in code; no outside art
-or models. Fonts: Lilita One and Nunito (SIL Open Font License, see `fonts/`).
+A full clean-up takes about 3.5 to 4 hours. Streamers can let their chat help, or make it
+much worse.
 
-**Your voyage saves automatically.** The next time you play, you'll return to the same
-boat and ocean. To save before closing, use **Esc → Quit to Desktop** rather than stopping
-play from the Godot editor.
+Made with [Godot 4.8](https://godotengine.org). All the art is made in code and every sound
+and note of music is synthesized by the game itself. Fonts: Lilita One and Nunito (SIL Open
+Font License). See `LICENSES.txt`.
 
-## How to play it
+**By YanisYoplin & Jaishun** (and also by Jaishun & YanisYoplin).
+
+---
+
+## Playing it
+
+**The easy way:** if there's a ready-made build on this page's **Releases** (on the right),
+download the .zip for your computer, unzip it, and double-click `TrashTide`.
+
+- **Windows** may say "Windows protected your PC", because the game has no paid certificate.
+  Click **More info**, then **Run anyway**.
+- **macOS**: right-click the app, choose **Open**, then **Open** again. If macOS still
+  refuses, go to System Settings > Privacy & Security and click **Open Anyway**.
+- **Linux**: make the file executable first (`chmod +x TrashTide.x86_64`).
+
+**From the source (also easy):**
+
 1. Install **Godot 4.8** (the standard version, not .NET) from
    [godotengine.org/download](https://godotengine.org/download). It's free.
-2. On this page, click the green **Code** button, then **Download ZIP**, and unzip it.
-3. Open Godot, click **Import**, pick the `project.godot` file in the unzipped folder,
-   then **Import & Edit**. The first import takes a minute.
-4. Press **F5** (or the Play button at the top right) to play.
+2. Click the green **Code** button on this page, then **Download ZIP**, and unzip it.
+3. Open Godot, click **Import**, pick the `project.godot` file in the unzipped folder, then
+   **Import & Edit**. The first time takes a minute.
+4. Press **F5** to play.
 
-A decent graphics card helps: there are a million pieces of trash on screen. If it runs
-slowly, press **Esc**, then pick a lower graphics preset.
+### Controls
 
-## Controls
+You can change gameplay keys and mouse buttons in **Settings > Controls**.
+
 | Key | What it does |
 |---|---|
-| Mouse | Look around (click the game first) |
+| Mouse | Look around |
 | Left click | Grab trash / drop it into the Recycler / use your tool |
 | W A S D | Walk around the deck (at the tiller: sail the boat) |
 | Space | Jump (over the rail = man overboard!) |
-| F | Take or let go of the tiller (with Autopilot the boat keeps sailing) |
+| F | Take or let go of the tiller |
 | V | Switch between first person and the camera behind the boat |
 | Right drag, mouse wheel | Turn and zoom the camera behind the boat |
 | 1 - 8 | Pick a tool |
-| E | Drop what you're holding into the Recycler (in first person, look at it first) |
+| E | Empty the hold (in first person, look at the Recycler first) |
 | Shift | Nitro Gust (once you've unlocked it) |
 | Tab | Shop |
 | K | Sea Chart (skill tree, spend Eco Points) |
@@ -45,39 +60,73 @@ slowly, press **Esc**, then pick a lower graphics preset.
 | Esc | Pause and settings |
 | F1 | Performance numbers |
 | F2 | Chat simulator, free command switch and command list |
-| F3 | Cheat panel (changes made during normal play will be saved) |
+| F3 | Cheat panel (debug only) |
 | F11 | Fullscreen |
 | N | Reopen the results and New Ocean+ after choosing Keep Sailing |
 
+**Controller (Xbox style):** left stick walks and sails, right stick looks, RT grabs, LT
+empties the hold, LB / RB change tool, A jumps, X is the tiller, Y the shop, B the camera,
+Start the menu. Click the left stick for Nitro Gust. On the D-pad, up opens the Sea Chart,
+right pings Sonar and down toggles the map. In menus the left stick moves the pointer,
+A clicks and B goes back.
+
+**Testing cheats:** start the game with `-- --debug` (or play from the Godot editor) and
+press **F3**. Changes made during normal play will be saved.
+
+### Good to know
+
+- **Saving is automatic.** Pick **Continue** on the title screen to return to your boat and ocean.
+  If playing from the editor, quit through **Esc** rather than stopping the game in Godot.
+- **Too slow?** Try **Esc > Graphics > Speed test**, or pick a lower Quality preset.
+- **Finished the ocean?** Choose **New Ocean+** to keep your progress. **New Game** starts over.
+
 ## From trash to coins
+
 The **hold** is what you're carrying. The **hopper** is the Recycler's waiting line.
 A bigger hopper lets the conveyor unload longer before it has to wait. Hands and cranes
-can still drop off when it's full. Bulk catches, like the vacuum's, wait separately.
-Buy **Recycler Overclock** if you want the Recycler to work faster.
+can still drop off when it's full. The Recycler processes bulk catches, like the vacuum's,
+alongside the hopper and speeds up when either line gets busy. **On the way** shows coins
+still owed to you. Buy **Recycler Overclock** to get paid faster.
 
 **Pieces/s** counts everything taken out of the water, including help from chat.
 **Coins/s** counts earnings, so spending coins in the shop won't lower it.
 
+Spend Eco Points on the **Sea Chart**. Its five branches have 47 stops, including 12 on
+outer routes. Zoom out to spot upgrades like **Twin Rollers** for a faster Recycler and
+**Horizon Scouts** for longer drone range.
+
 ## Saving and starting another ocean
-**Esc → Voyage** shows your lifetime totals and save status. The game saves every
-30 seconds, at milestones, on losing focus and when you quit. It keeps three backups.
-**Reset all progress** erases those backups too, but leaves your settings alone.
 
-Unlock **Night Shift** on the Sea Chart to earn half your crew's estimated automatic
-income for up to two hours away. You'll need automatic gear. The crew earns coins
-without clearing any of the ocean while you're gone.
+The game saves every 30 seconds, at milestones, when you switch windows and when you quit.
+It keeps three backups. Under **Esc > Game**, choose **Save now** for an extra checkpoint or
+**Open the folder** to see the files. **Esc > Voyage** shows your lifetime totals and coin
+multiplier. Existing Phase 8.5 voyages work as before, and the game imports Phase 9 saves
+automatically. Erasing your save also removes the backups, but leaves your settings alone.
 
-At 100%, watch the animals dance, then choose **Keep Sailing** or **New Ocean+**.
-Each new ocean has a fresh layout. You keep your boat, gear, skills, coins and Eco Points.
-The first three oceans pay 1×, 1.25× and 1.5×. The bonus keeps rising even after the
-map stops growing. You can repeat this as often as you like.
+Unlock **Night Shift** on the Sea Chart and equip automatic gear such as drones. While
+you're away, you earn half your crew's estimated automatic income for up to two hours.
+The crew earns coins without clearing any of the ocean.
 
-## Free chat commands
-In **Esc → Settings → Stream**, turn on Twitch and enter your channel. Free commands
-are **off by default**. Enable them there or in **F2**. Paid events and the simulator
-work either way.
-The game reads chat without posting. The counter under the compass counts messages since connecting,
-even if they aren't commands. You don't need to be live.
+At 100%, watch the animals dance under the fireworks, check your results and roll the
+credits. Choose **Keep sailing** to explore, then press **N** to reopen the results.
+**New Ocean+** gives you a fresh layout and keeps your boat, gear, skills, coins and Eco
+Points. Each clear adds 25% of the original coin value: the first three oceans pay 1×,
+1.25× and 1.5×. The bonus keeps rising even after the map stops growing.
+
+## Playing with chat
+
+Press **F2** to try any of the ten events or let imaginary viewers loose in **Chaos Mode**.
+No stream needed. To connect real chats, open **Esc > Stream**. You can use several at once:
+Twitch, TikTok LIVE via a local bridge, YouTube and Kick via Streamer.bot, or multiple
+platforms including Facebook via Social Stream Ninja. **Streamer Mode** leaves room for a
+webcam and hides F1 and F3. Platform tags show who's helping or sabotaging you.
+
+For Twitch, turn it on and enter your channel. The game reads chat without posting. The
+counter under the compass counts messages since connecting, even if they aren't commands.
+You don't need to be live.
+
+**Free chat commands are off by default.** Turn them on in **Esc > Stream** or **F2**.
+Paid events and the simulator work either way.
 
 | Help | Event | Sabotage | Event |
 |---|---|---|---|
@@ -99,3 +148,59 @@ Buy **Autopilot** and press **F** to leave the tiller. Level 1 holds your course
 Level 2 (Trash Seeker) heads for the pink mark on the map and stops beside trash
 so you can pick it up. With **Sweeper Booms** fitted, it keeps sweeping instead.
 Press **F** beside the tiller or switch to the chase camera with **V** to steer yourself.
+
+---
+
+## Making a version to share
+
+You need Godot 4.8 and its **export templates**, a one-time download of about 1.35 GB:
+open the project in Godot, then **Editor > Manage Export Templates > Download and Install**.
+
+**With one command** (Windows): right-click `tools/build_release.ps1` and choose
+**Run with PowerShell**. It looks for Godot in a `Godot` folder in your user folder; if yours
+is somewhere else, run it with `-Godot C:\path\to\Godot.exe`. You get three files in `builds/`:
+one each for Windows, Linux and macOS.
+
+**By hand:** in Godot choose **Project > Export**, pick **Windows**, click **Export Project**,
+and untick **Export With Debug**. The whole game is one .exe file. Send `LICENSES.txt` along
+with it (the build script does this for you).
+
+### Putting it on itch.io
+
+1. Make a free account on [itch.io](https://itch.io), then choose **Upload new project** from
+   the arrow next to your name.
+2. Fill in a title and a short description. Set **Kind of project** to **Downloadable** and
+   pick a price (or **No payments**).
+3. Upload the .zip files from `builds/`, and tick the matching system (Windows, Linux, macOS)
+   next to each one.
+4. Add a cover picture (630 x 500) and some screenshots.
+5. Set visibility to **Restricted** first: only people with the password or a key can see the
+   page, which is great for friends. Change it to **Public** when you're ready.
+6. For a new version, raise `config/version` in `project.godot`, build again, and replace the
+   files on the page. Everyone keeps their save.
+
+### Steam, one day
+
+None of this is needed to share the game with friends, but for Steam you would need:
+
+- A **Steamworks** account and the one-time fee per game (100 US dollars when this was
+  written), plus tax and bank details from whoever publishes it.
+- A **store page**: several sizes of artwork, at least five screenshots, a trailer, and an age
+  rating questionnaire. The page has to be up for a while before you can launch, and Valve
+  reviews both the page and the build.
+- The build uploaded with Valve's **SteamPipe** tool.
+- Nice extras: **achievements** (the milestones are perfect for that), **Steam Cloud** for
+  saves, and Steam Deck testing. In Godot that's usually done with the free GodotSteam add-on.
+- For macOS outside itch.io: an Apple Developer account to sign the app. For Windows: a
+  code-signing certificate makes the "protected your PC" message go away.
+
+---
+
+## Looking under the hood
+
+- `docs/GAME_SPEC.md` is the design; `CLAUDE.md` explains how the code fits together.
+- Almost every number in the game (prices, speeds, sizes, the credits!) lives in `data/` as
+  `.tres` files you can open and change in Godot's Inspector.
+- Tests: `godot --headless --path . --script res://tests/run_tests.gd`
+- To change the credits, open `data/credits.tres`: every job goes to every person in the list,
+  and the game mixes up who comes first.

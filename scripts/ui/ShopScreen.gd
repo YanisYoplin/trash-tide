@@ -66,6 +66,7 @@ var _cards: Array[Card] = []
 var _tab: int = 0
 var _want: int = 1
 var _open: bool = false
+var _foot: Label
 var _refresh_timer: float = 0.0
 var _time: float = 0.0
 var _shown_coins: float = -1.0
@@ -80,6 +81,13 @@ func setup(shop: ShopDef, late: LateGameDef) -> void:
 	_build()
 	_root.visible = false
 	EventBus.hotbar_changed.connect(_on_hotbar_changed)
+	EventBus.controls_changed.connect(_name_keys)
+
+
+func _name_keys() -> void:
+	_foot.text = InputDefaults.words("{key:open_shop} or {key:pause} to close  ·  Pick a slot number to equip a tool  ·  Automatic gear needs no slot")
+	for c: Card in _cards:
+		c.about.text = InputDefaults.words(c.upgrade.description)
 
 
 func is_open() -> bool:
@@ -90,6 +98,7 @@ func open() -> void:
 	if _open:
 		return
 	_open = true
+	_name_keys()
 	GameState.set_state(GameState.State.SHOP)
 	EventBus.shop_toggled.emit(true)
 	_root.visible = true
@@ -266,7 +275,7 @@ func _refresh_equip(c: Card, tool: ToolDef) -> void:
 		b.text = str(i + 1)
 		b.set_pressed_no_signal(i == at)
 		b.disabled = i == at
-		b.tooltip_text = ("On hotbar key %d" % (i + 1)) if i == at else ("Put it on hotbar key %d" % (i + 1))
+		b.tooltip_text = ("On hotbar slot %d" % (i + 1)) if i == at else ("Put it in hotbar slot %d" % (i + 1))
 
 
 func _refresh_tab_badges() -> void:
@@ -484,7 +493,7 @@ func _build() -> void:
 
 	var foot := Label.new()
 	foot.theme_type_variation = &"SmallLabel"
-	foot.text = "Tab or Esc to close  ·  Press a tool's hotbar number to equip it  ·  Automatic gear needs no slot"
+	_foot = foot
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(foot)
 
@@ -549,7 +558,7 @@ func _make_card(u: UpgradeDef) -> Card:
 	c.effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	names.add_child(c.effect)
 	c.about = Label.new()
-	c.about.text = u.description
+	c.about.text = InputDefaults.words(u.description)
 	c.about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	c.about.add_theme_font_override(&"font", UiTheme.body_font(650))
 	c.about.add_theme_font_size_override(&"font_size", 16)

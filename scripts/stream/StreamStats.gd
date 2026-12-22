@@ -56,6 +56,41 @@ func top(kind: StringName, n: int) -> Array:
 	return rows.slice(0, n)
 
 
+## For the save file: the totals and each board's best `keep` viewers.
+func save_state(keep: int) -> Dictionary:
+	return {
+		"helped": helped, "dumped": dumped, "help_events": help_events,
+		"sabotage_events": sabotage_events, "blocked": blocked,
+		"helpers": _best(_help_by_user, keep), "saboteurs": _best(_dump_by_user, keep),
+	}
+
+
+func load_state(d: Dictionary) -> void:
+	helped = maxi(SaveCodec.whole(d, "helped", 0), 0)
+	dumped = maxi(SaveCodec.whole(d, "dumped", 0), 0)
+	help_events = maxi(SaveCodec.whole(d, "help_events", 0), 0)
+	sabotage_events = maxi(SaveCodec.whole(d, "sabotage_events", 0), 0)
+	blocked = maxi(SaveCodec.whole(d, "blocked", 0), 0)
+	_load_board(_help_by_user, SaveCodec.part(d, "helpers"))
+	_load_board(_dump_by_user, SaveCodec.part(d, "saboteurs"))
+
+
+static func _best(board: Dictionary[String, int], keep: int) -> Dictionary:
+	var names: Array = board.keys()
+	names.sort_custom(func(a: String, b: String) -> bool: return board[a] > board[b])
+	var out: Dictionary = {}
+	for who: String in names.slice(0, keep):
+		out[who] = board[who]
+	return out
+
+
+static func _load_board(board: Dictionary[String, int], saved: Dictionary) -> void:
+	board.clear()
+	for who: Variant in saved:
+		if who is String and saved[who] is int:
+			board[who] = saved[who]
+
+
 ## 0..1: how far the tug-of-war rope leans toward help (0.5 = even).
 func help_share() -> float:
 	var total: int = helped + dumped

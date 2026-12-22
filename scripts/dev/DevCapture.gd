@@ -15,7 +15,7 @@ extends Node
 ##   --preset=ID        force a quality preset (potato/low/medium/high/ultra)
 ##   --overlay          show the F1 overlay in the screenshots
 ##   --menu             open the Esc pause/settings menu before the screenshots
-##   --menu-tab=N       ...on tab N (0 = Display, 1 = Graphics, 2 = Controls)
+##   --menu-tab=N       ...on tab N (0 = Game, 1 = Display, 2 = Graphics, 3 = Audio, 4 = Controls, 5 = Stream)
 ##   --look-prompt      keep the "Click to look around" note in the screenshots
 ##   --cheats           show the F3 cheat panel in the screenshots
 ##   --tweak=FIELD:VAL  change one field of the active quality preset (e.g. msaa:0)
@@ -56,6 +56,8 @@ extends Node
 ##   --rough=X          every wave X times taller (deck-water checks)
 ##   --crane-reach      send a deck crane near, middle and as far as it reaches and
 ##                      photograph its arm each time (buy a Trawler + claw_crane)
+##   --earn-test        uses every tool for real on the slowest Recycler and
+##                      checks that each one pays (pieces, coins, how soon)
 ##   --busy             the late game at full tilt from the deck (booms, drones,
 ##                      charges, cranes, the vacuum); saves busy_*.png every 2 s
 ## The game quits by itself when done. Dev runs never grab the mouse.
@@ -104,6 +106,10 @@ var _deckhand: bool = false
 var _perks: bool = false
 var _crane_reach: bool = false
 var _busy: bool = false
+var _earn_test: bool = false
+## --earn-test: coins paid since the tool was used, and when the first came (ms).
+var _earned: float = 0.0
+var _first_pay: int = -1
 var _late: bool = false
 ## --walk: walk the deck for real (keys), jump, fall overboard, Autopilot.
 ## --plough: sail the current boat straight into the trash and watch it shove.
@@ -138,6 +144,12 @@ var _sim_platform: String = ""
 ## --fake-chats: connects Twitch-free fake chats (local test servers for
 ## TikTok, Social Stream Ninja and Streamer.bot) and sends a few events.
 var _fake_chats: bool = false
+## --save-test (Phase 9): see DevShip.
+var _save_test: bool = false
+var _title: bool = false
+var _ending: bool = false
+var _credits: bool = false
+var _settings_run: bool = false
 
 
 func _ready() -> void:
@@ -220,6 +232,8 @@ func _parse_args() -> void:
 			_perks = true
 		elif arg == "--crane-reach":
 			_crane_reach = true
+		elif arg == "--earn-test":
+			_earn_test = true
 		elif arg == "--busy":
 			_busy = true
 		elif arg == "--late":
@@ -262,6 +276,16 @@ func _parse_args() -> void:
 			_sim_platform = arg.trim_prefix("--sim-platform=")
 		elif arg == "--fake-chats":
 			_fake_chats = true
+		elif arg == "--save-test":
+			_save_test = true
+		elif arg == "--title":
+			_title = true
+		elif arg == "--ending":
+			_ending = true
+		elif arg == "--credits":
+			_credits = true
+		elif arg == "--settings":
+			_settings_run = true
 		elif arg.begins_with("--tweak="):
 			tweaks.append(arg.trim_prefix("--tweak="))
 	if _navigation:
@@ -299,6 +323,12 @@ func _run() -> void:
 		get_tree().quit()
 		return
 	_world.view.capture_allowed = false
+	# Boot and showcase shots can be taken before the regular photo loop.
+	if _out_dir != "":
+		DirAccess.make_dir_recursive_absolute(_out_dir)
+	if _save_test:
+		await _run_save_test()
+		return
 	if _list_draws:
 		await _seconds(1.0)
 		_print_draws(_world, "")
@@ -332,9 +362,7 @@ func _run() -> void:
 		_world.stream.simulator.pretend = _sim_platform
 	await _frames(WARMUP_FRAMES)
 	await _apply_buys()
-	if _coins > 0.0:
-		GameState.coins += _coins
-		EventBus.coins_changed.emit(GameState.coins, _coins)
+	_grant_coins()
 	if _eco > 0:
 		GameState.add_eco_points(_eco)
 	for n: SkillNodeDef in GameState.skills.def.nodes:
@@ -371,11 +399,25 @@ func _run() -> void:
 						scroll = inner[0] as ScrollContainer if not inner.is_empty() else null
 					if scroll != null:
 						scroll.scroll_vertical = _menu_scroll
+	if (_title or _ending or _credits or _settings_run) and _out_dir != "":
+		var ship := DevShip.new()
+		ship.world = _world
+		ship.out_dir = _out_dir
+		add_child(ship)
+		if _credits:
+			await ship.credits_shots()
+		if _ending:
+			await ship.ending_shots()
+		if _settings_run:
+			await ship.settings_shots()
+		if _title:
+			await ship.title_shots()
+		get_tree().quit()
+		return
 	if _shots.is_empty() and (not _navigation or _bench_seconds > 0.0):
 		var d: FirstPersonDef = _world.first_person_def
 		_shots.append(Vector3(d.yaw_default, d.pitch_default, -1.0))
 	if _out_dir != "":
-		DirAccess.make_dir_recursive_absolute(_out_dir)
 		for i: int in _shots.size():
 			_view(_shots[i])
 			await _frames(SETTLE_FRAMES)
@@ -397,6 +439,8 @@ func _run() -> void:
 		await _run_perks()
 	if _crane_reach and _out_dir != "":
 		await _run_crane_reach()
+	if _earn_test:
+		await _run_earn_test()
 	if _busy and _out_dir != "":
 		await _run_busy()
 	if _late and _out_dir != "":
@@ -436,6 +480,29 @@ func _run() -> void:
 		await _bench()
 	print("[DevCapture] sounds played: ", AudioBus.played_summary())
 	get_tree().quit()
+
+
+## --save-test: DevShip round-trips a scratch save without enabling autosaves.
+func _run_save_test() -> void:
+	await _frames(20)
+	await _apply_buys()
+	_grant_coins()
+	for n: SkillNodeDef in GameState.skills.def.nodes:
+		if _skills.has("all") or _skills.has(String(n.id)):
+			GameState.grant_skill(n)
+	await _clean_to(maxf(_clean, 2.0))
+	var ship := DevShip.new()
+	ship.world = _world
+	add_child(ship)
+	var passed: bool = await ship.save_test()
+	get_tree().quit(0 if passed else 1)
+
+
+## --coins grants spending money, not lifetime earnings or live income.
+func _grant_coins() -> void:
+	if _coins > 0.0:
+		GameState.coins += _coins
+		EventBus.coins_changed.emit(GameState.coins, _coins)
 
 
 ## --buy: free upgrades. Boats swap straight in (no show) so screenshots are calm.
@@ -556,6 +623,104 @@ func _run_busy() -> void:
 	print("[DevCapture] busy: %.0f pieces/s, %s coins/s over %.0f s (%.2f%% clean)" % [
 			float(w.field.removed - removed0) / secs, Economy.format_big((GameState.coins - coins0) / secs),
 			secs, w.field.percent_cleaned()])
+
+
+## --earn-test: does every tool really make money? Uses each one for real on
+## the slowest Recycler (the Rusty Compactor) and prints the pieces it took,
+## the coins they paid and how soon. Every piece taken must be paid.
+func _run_earn_test() -> void:
+	var w: World = _world
+	var boat: Boat = w.player_control.boat
+	boat.read_input = false
+	EventBus.piece_recycled.connect(func(_t: int, coins: float, _w: Vector3, _c: float) -> void: _note_pay(coins))
+	EventBus.bulk_recycled.connect(func(_p: int, coins: float, _w: Vector3) -> void: _note_pay(coins))
+	var good: int = 0
+	var plan: Array[StringName] = [&"hands", &"grabber_stick", &"scoop_net", &"claw_crane", &"magnet_pulse",
+			&"vacuum_hose", &"whirlpool_generator", &"orbital_laser", &"depth_charges", &"cleaner_drones",
+			&"sweeper_booms"]
+	for id: StringName in plan:
+		# The first three work from the dinghy; the rest get the boat they need.
+		if id == &"claw_crane":
+			await _grant_quietly(&"trawler")
+		elif id == &"whirlpool_generator":
+			await _grant_quietly(&"mothership")
+		if id != &"hands":
+			await _grant_quietly(id)
+		w.milestone_show.skip_all()
+		w.set_first_person(true)
+		await _seconds(0.8)
+		var removed: int = w.field.removed
+		var paid: int = GameState.pieces_recycled
+		_earned = 0.0
+		_first_pay = -1
+		var started: int = Time.get_ticks_msec()
+		var gear: Node = null
+		if id == &"depth_charges":
+			gear = w.charges
+		elif id == &"cleaner_drones":
+			gear = w.drones
+		elif id == &"sweeper_booms":
+			gear = w.booms
+		if gear != null:
+			boat.throttle = 0.6 if id == &"sweeper_booms" else 0.0
+			await _seconds(7.0)
+			boat.throttle = 0.0
+			gear.process_mode = Node.PROCESS_MODE_DISABLED
+		else:
+			await _earn_with_hand_tool(id)
+		# Everything it took has to come out as coins (flights land first).
+		while GameState.pieces_recycled - paid < w.field.removed - removed and Time.get_ticks_msec() - started < 20000:
+			await get_tree().process_frame
+		var secs: float = float(Time.get_ticks_msec() - started) / 1000.0
+		await _seconds(0.5)
+		var took: int = w.field.removed - removed
+		var ok: bool = took > 0 and GameState.pieces_recycled - paid == took and _earned > 0.0
+		good += 1 if ok else 0
+		print("[Earn test] %s %-20s took %5d, paid %5d, +%s coins, first after %.1f s, all after %.1f s" % [
+				"ok   " if ok else "WRONG", id, took, GameState.pieces_recycled - paid, Economy.format_big(_earned),
+				float(_first_pay - started) / 1000.0, secs])
+	print("[Earn test] %d of %d tools earn money" % [good, plan.size()])
+
+
+func _note_pay(coins: float) -> void:
+	_earned += coins
+	if _first_pay < 0:
+		_first_pay = Time.get_ticks_msec()
+
+
+## One use of a tool you aim yourself; hands, stick and net also carry their
+## catch to the Recycler.
+func _earn_with_hand_tool(id: StringName) -> void:
+	var t: ToolDef = null
+	for owned: ToolDef in GameState.progress.owned_tools:
+		if owned.id == id or (id == &"hands" and owned.kind == &"hands"):
+			t = owned
+	GameState.equip_tool(t, 0)
+	await _seconds(0.9)
+	var used := CleanupTool.create(t, GameState.progress)
+	var big: bool = t.kind == &"whirlpool" or t.kind == &"laser"
+	var reach: float = maxf(used.reach(), used.area_radius() * 0.6) * 0.8
+	var target: Vector2i = _nearest_piece(minf(reach, 45.0), 12.0 if big else 0.0)
+	if t.metal_only:
+		target = _nearest_metal(reach)
+	if target.x < 0:
+		print("[Earn test] %s: nothing in reach" % id)
+		return
+	await _look_at_piece(target)
+	if t.hold_to_use:
+		_grab_button(true)
+		await _seconds(2.0)
+		if _out_dir != "":
+			_save("earn_%s.png" % id)
+			await _seconds(0.3)
+		_grab_button(false)
+		return
+	await _tap(&"grab")
+	await _seconds(5.0 if big or t.auto_deposit else 1.5)
+	if not t.auto_deposit:
+		_world.view.look_at_point(_world.recycler.hopper_world_position())
+		await _frames(8)
+		await _tap(&"grab")
 
 
 ## Holds (or lets go of) the grab button, like a player would.

@@ -18,6 +18,13 @@ signal quality_preset_changed(preset: QualityPreset)
 signal game_state_changed(previous: int, current: int)
 @warning_ignore("unused_signal")
 signal toast_requested(text: String, kind: StringName)
+## The game was saved (Phase 9). False = it couldn't be written.
+@warning_ignore("unused_signal")
+signal game_saved(ok: bool)
+## A key was rebound, or you switched between keyboard and controller: texts
+## that name a key should be rewritten.
+@warning_ignore("unused_signal")
+signal controls_changed
 
 # --- World --------------------------------------------------------------------
 @warning_ignore("unused_signal")

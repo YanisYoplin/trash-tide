@@ -37,7 +37,7 @@ func setup(stream_manager: StreamManager, first_person: FirstPersonCamera) -> vo
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed(&"toggle_stream_sim"):
+	if event.is_action_pressed(&"toggle_stream_sim") and (visible or GameState.is_playing()):
 		visible = not visible
 		if visible and view != null:
 			view.release_mouse()

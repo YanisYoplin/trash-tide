@@ -38,6 +38,7 @@ var _tip_about: Label
 var _tip_foot: Label
 var _tip_node: SkillNodeDef
 var _open: bool = false
+var _foot: Label
 var _first_open: bool = true
 var _perk_numbers: Dictionary = {}
 
@@ -52,6 +53,16 @@ func setup(skill_tree: SkillTreeDef, perks_def: PerksDef) -> void:
 	_build()
 	_root.visible = false
 	EventBus.eco_points_changed.connect(_on_eco_points_changed)
+	EventBus.controls_changed.connect(_name_keys)
+
+
+func _name_keys() -> void:
+	var help: String = "Drag to move the map  ·  scroll to zoom  ·  click a glowing stop to buy"
+	if InputDefaults.using_pad:
+		help = "Left stick to point  ·  right stick to zoom  ·  A to buy a glowing stop"
+	_foot.text = InputDefaults.words(help + "  ·  {key:open_skills} or {key:pause} to close")
+	if _open and _tip_node != null:
+		_show_tooltip(_tip_node)
 
 
 func is_open() -> bool:
@@ -63,6 +74,7 @@ func open() -> void:
 	if _open:
 		return
 	_open = true
+	_name_keys()
 	GameState.set_state(GameState.State.SKILL_TREE)
 	EventBus.skill_tree_toggled.emit(true)
 	_root.visible = true
@@ -110,9 +122,11 @@ func _process(delta: float) -> void:
 	if not _open:
 		return
 	# The sailing keys pan the chart too.
-	var keys := Input.get_vector(&"sail_left", &"sail_right", &"sail_forward", &"sail_back")
-	if keys != Vector2.ZERO:
-		_chart.pan_by(keys * KEY_PAN_SPEED * delta / _chart.zoom)
+	# On a controller the left stick moves the pointer; hold A to drag.
+	if not InputDefaults.using_pad:
+		var keys := Input.get_vector(&"sail_left", &"sail_right", &"sail_forward", &"sail_back")
+		if keys != Vector2.ZERO:
+			_chart.pan_by(keys * KEY_PAN_SPEED * delta / _chart.zoom)
 	if _tooltip.visible:
 		_place_tooltip()
 
@@ -161,7 +175,8 @@ func _show_tooltip(n: SkillNodeDef) -> void:
 		_tip_foot.text = "Cost: %d Eco Point%s  ·  %s" % [n.cost, "" if n.cost == 1 else "s", reason]
 		_tip_foot.add_theme_color_override(&"font_color", NOTE_RED)
 	else:
-		_tip_foot.text = "Cost: %d Eco Point%s  ·  Click to buy!" % [n.cost, "" if n.cost == 1 else "s"]
+		_tip_foot.text = "Cost: %d Eco Point%s  ·  %s to buy!" % [n.cost, "" if n.cost == 1 else "s",
+				"A" if InputDefaults.using_pad else "Click"]
 		_tip_foot.add_theme_color_override(&"font_color", OWNED_GREEN)
 	_tooltip.visible = true
 	_tooltip.reset_size()
@@ -190,7 +205,7 @@ func effect_text(n: SkillNodeDef) -> String:
 	if n.stat == &"offline_rate":
 		return "Earn %s of estimated automatic income for up to %s hours offline. Coins only; the ocean stays as you left it." % [
 				n.value_text(), SkillNodeDef.number_text(OfflineIncome.RULES.max_hours)]
-	return n.effect_line().format(_perk_numbers)
+	return InputDefaults.words(n.effect_line()).format(_perk_numbers)
 
 
 func _collect_perk_numbers() -> void:
@@ -328,7 +343,7 @@ func _build() -> void:
 	foot.offset_top = -46.0
 	foot.offset_bottom = -16.0
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	foot.text = "Drag to move the map  ·  scroll to zoom  ·  click a glowing stop to buy  ·  K or Esc to close"
+	_foot = foot
 	foot.add_theme_font_override(&"font", UiTheme.body_font(800))
 	foot.add_theme_font_size_override(&"font_size", 19)
 	foot.add_theme_color_override(&"font_color", UiTheme.CREAM)

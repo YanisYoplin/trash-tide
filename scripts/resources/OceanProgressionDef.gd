@@ -23,13 +23,17 @@ func next_seed(current: int) -> int:
 
 ## Never edit the shared balance resource. Each new sea grows from the first
 ## sea's size, with the same number of pieces per square metre on average.
-func for_ocean(base: BalanceDef, number: int, layout_seed: int) -> BalanceDef:
+func for_ocean(base: BalanceDef, number: int, layout_seed: int, grid_override: int = 0) -> BalanceDef:
 	var result := base.duplicate() as BalanceDef
 	result.field_seed = layout_seed
 	if number <= 1:
 		return result
 	var growth: int = mini(number - 1, max_side) * cells_per_clear
 	result.grid_size = clampi(base.grid_size + growth, base.grid_size, maxi(base.grid_size, max_side))
+	# An imported Phase 9 map can be larger than a native map at the same
+	# ocean number. Keep that footprint instead of shrinking the saved sea.
+	if grid_override > 0:
+		result.grid_size = clampi(grid_override, base.grid_size, maxi(base.grid_size, max_side))
 	var ratio: float = float(result.grid_size) / float(base.grid_size)
 	result.total_trash = roundi(float(base.total_trash) * ratio * ratio)
 	result.start_pocket_radius = maxf(base.start_pocket_radius, starting_bay_meters)

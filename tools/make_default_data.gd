@@ -117,7 +117,40 @@ func _initialize() -> void:
 	_phase_6()
 	_phase_7()
 	_phase_8()
+	_phase_9()
 	quit()
+
+
+## Phase 9: saving, New Ocean+.
+func _phase_9() -> void:
+	_save(OceanProgressionDef.new(), "res://data/ocean_progression.tres")
+	_save(OfflineIncomeDef.new(), "res://data/offline_income.tres")
+	_save(SaveDef.new(), "res://data/save.tres")
+	_save(EndingDef.new(), "res://data/ending.tres")
+	_save(SpeedTestDef.new(), "res://data/speed_test.tres")
+	var credits := CreditsDef.new()
+	for spec: Dictionary in credit_specs:
+		credits.sections.append(_make(CreditsSection.new(), spec) as CreditsSection)
+	_save(credits, "res://data/credits.tres")
+
+
+## The credits: every job goes to everybody (CreditsDef mixes who's first).
+var credit_specs: Array[Dictionary] = [
+	{"title": "Business & Executive", "note": "Meetings were held. Mostly on the couch.", "picture": &"coins", "jobs": PackedStringArray([
+		"Executive Producer", "Publisher", "CEO", "President", "COO", "Board Member"])},
+	{"title": "Production", "note": "Asked \"is it done yet?\" about nine hundred times.", "picture": &"helm", "jobs": PackedStringArray([
+		"Producer", "Senior Producer", "Associate Producer", "Game Director", "Project Manager",
+		"Production Coordinator"])},
+	{"title": "Design", "note": "Decided the sea should be blue.", "picture": &"star", "jobs": PackedStringArray([
+		"Game Designer", "Lead Designer", "Art Director", "Localization Producer"])},
+	{"title": "Technical", "note": "It worked on their computer.", "picture": &"gears", "jobs": PackedStringArray([
+		"Lead Programmer", "Systems Programmer", "Engineer", "Technical Artist", "QA Lead", "Test Manager"])},
+	{"title": "Other & Specialized", "note": "Nobody else applied.", "picture": &"magnet", "jobs": PackedStringArray([
+		"Audio Director", "Sound Designer", "Marketing Director", "Legal", "Finance", "Sales"])},
+	{"title": "Very Important Jobs", "note": "Somebody had to.", "picture": &"duck", "jobs": PackedStringArray([
+		"Seagull Wrangler", "Whale Choreographer", "Golden Duck Hider", "Official Bottle Counter",
+		"Person Who Yells \"Man Overboard!\"", "Head of Snacks", "Assistant to the Head of Snacks"])},
+]
 
 
 ## Phase 3: tools 1-5, boats 2-3, the shop's upgrades, the shop and the pace.
@@ -169,9 +202,6 @@ func _phase_3() -> void:
 	shop.upgrades = upgrades
 	_save(shop, "res://data/shop.tres")
 	_save(PaceDef.new(), "res://data/pace.tres")
-	_save(OceanProgressionDef.new(), "res://data/ocean_progression.tres")
-	_save(OfflineIncomeDef.new(), "res://data/offline_income.tres")
-	_save(SaveDef.new(), "res://data/save.tres")
 
 
 ## Phase 4: the sea-chart skill tree, milestones, perks, wildlife, the deckhand.
@@ -386,7 +416,7 @@ var branch_specs: Array = [
 			"description": "Who needs brakes?"},
 		{"id": &"nitro_gust", "display_name": "Nitro Gust", "icon": &"wind", "cost": 5,
 			"stat": &"perk_nitro", "value": 1.0,
-			"effect_text": "Press Shift for a gust: x{nitro_speed} speed for {nitro_seconds} s (ready again after {nitro_recharge} s)",
+			"effect_text": "Press {key:dash} for a gust: x{nitro_speed} speed for {nitro_seconds} s (ready again after {nitro_recharge} s)",
 			"description": "WHOOSH."},
 		{"id": &"trimmed_sails_2", "display_name": "Trimmed Sails II", "icon": &"sail", "cost": 2,
 			"stat": &"sail_speed", "op": SkillNodeDef.Op.MULTIPLY, "value": 1.06, "as_percent": true,
@@ -809,7 +839,7 @@ var upgrade_specs: Array[Dictionary] = [
 		"id": &"autopilot", "display_name": "Autopilot", "icon": &"boat",
 		"category": UpgradeDef.Category.BOAT, "base_cost": 2500.0, "growth": 6.0, "max_level": 2,
 		"stat": &"autopilot", "value_start": 0.0, "value_step": 1.0, "stat_label": "Autopilot level",
-		"description": "Press F to leave the tiller. Level 1: hold speed and heading. Level 2: seek trash across the ocean. Stop beside it for hand tools, or keep sweeping with Sweeper Booms.",
+		"description": "Press {key:tiller} to leave the tiller. Level 1: hold speed and heading. Level 2: seek trash across the ocean. Stop beside it for hand tools, or keep sweeping with Sweeper Booms.",
 	},
 	{
 		"id": &"fishing_skiff", "display_name": "Fishing Skiff", "icon": &"boat",
@@ -951,7 +981,7 @@ var upgrade_specs: Array[Dictionary] = [
 	},
 	{
 		"id": &"plasma_recycler", "display_name": "Plasma Recycler", "icon": &"plasma",
-		"category": UpgradeDef.Category.RECYCLER, "base_cost": 2200000.0, "max_level": 1,
+		"category": UpgradeDef.Category.RECYCLER, "base_cost": 2600000.0, "max_level": 1,
 		"recycler": &"plasma_recycler", "requires": &"steam_recycler",
 		"description": "Tesla rings zap trash into glowing plasma. Fast enough for drones and booms.",
 	},
