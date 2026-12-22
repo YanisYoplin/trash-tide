@@ -200,12 +200,16 @@ func _ready() -> void:
 	load_presets()
 	# Load the player's graphics for captures, but never their live chat
 	# connections. This must happen before World builds the chat adapters.
-	var dev_run: bool = false
-	for arg: String in OS.get_cmdline_user_args():
-		if arg.begins_with("--capture") or arg.begins_with("--bench"):
+	var dev_run: bool = DisplayServer.get_name() == "headless" or Engine.is_editor_hint()
+	for arg: String in OS.get_cmdline_args():
+		if arg in ["--script", "-s", "--editor", "--import", "--quit", "--quit-after"]:
 			dev_run = true
-			persist = false
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--"):
+			dev_run = true
 			break
+	if dev_run:
+		persist = false
 	if not load_from(SETTINGS_PATH, not dev_run):
 		# First launch: start from the default preset's graphics.
 		apply_preset(DEFAULT_PRESET, false)

@@ -113,7 +113,9 @@ func _row(parent: Container, buttons: Array) -> void:
 
 
 func _add_coins(amount: float) -> void:
-	GameState.add_coins(amount)
+	# Debug spending money isn't income for the live meter or victory stats.
+	GameState.coins += amount
+	EventBus.coins_changed.emit(GameState.coins, amount)
 
 
 ## Gives you the next bigger boat for free (with the NEW BOAT! show).

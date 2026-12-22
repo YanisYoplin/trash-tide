@@ -1,9 +1,24 @@
 class_name SkillTreeDef
 extends Resource
-## The whole sea-chart skill tree (spec section 11): every stop, in one file
-## (data/skill_tree.tres). Edit the stops in the Inspector to rebalance.
+## The sea chart (spec section 11). The outer routes live in their own file
+## so rebuilding the original stops with make_default_data won't erase them.
 
-@export var nodes: Array[SkillNodeDef] = []
+var _combined: Array[SkillNodeDef] = []
+
+## Combine the two sheets once on first use. The Inspector and data maker
+## still edit each sheet separately. Blank test charts stay blank too.
+@export var nodes: Array[SkillNodeDef] = []:
+	set(value):
+		nodes = value
+		_combined = []
+	get:
+		if not _combined.is_empty():
+			return _combined
+		if Engine.is_editor_hint() or resource_path != "res://data/skill_tree.tres":
+			return nodes
+		var outer := load("res://data/skill_tree_outer.tres") as SkillTreeDef
+		_combined = nodes + outer.nodes
+		return _combined
 ## Names printed along each branch, in SkillNodeDef.Branch order.
 @export var branch_names: PackedStringArray = PackedStringArray([
 	"Captain", "Collector", "Recycler", "Navigator", "Automation", "Streamer"])

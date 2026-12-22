@@ -61,6 +61,10 @@ func state(n: SkillNodeDef, has_feature: Callable) -> State:
 func lock_reason(n: SkillNodeDef, points: int, has_feature: Callable) -> String:
 	match state(n, has_feature):
 		State.LOCKED:
+			if n.requires.size() == 1:
+				var previous: SkillNodeDef = def.find(n.requires[0])
+				if previous != null:
+					return "Buy %s first" % previous.display_name
 			return "Buy a stop next to it first"
 		State.BLOCKED:
 			return n.needs_text if n.needs_text != "" else "Not available yet"

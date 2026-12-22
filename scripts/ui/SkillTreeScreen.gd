@@ -187,6 +187,9 @@ func _place_tooltip() -> void:
 ## The stop's effect in plain words with exact numbers: "%s" is its own
 ## number, {name} is a number from data/perks.tres.
 func effect_text(n: SkillNodeDef) -> String:
+	if n.stat == &"offline_rate":
+		return "Earn %s of estimated automatic income for up to %s hours offline. Coins only; the ocean stays as you left it." % [
+				n.value_text(), SkillNodeDef.number_text(OfflineIncome.RULES.max_hours)]
 	return n.effect_line().format(_perk_numbers)
 
 

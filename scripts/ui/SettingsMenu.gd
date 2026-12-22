@@ -1,9 +1,6 @@
 extends CanvasLayer
-## Esc menu: pauses the game and shows the Display, Graphics and Controls settings.
-##
-## Every control writes straight into the Settings autoload, which applies the
-## change immediately and saves it. (Audio, Gameplay and Stream tabs join in
-## later phases; key rebinding and the full menu are part of Phase 9.)
+## Esc pauses the game. Settings take effect immediately and are saved
+## separately from the voyage, so a reset never erases player preferences.
 
 const POP_SECONDS: float = 0.28
 const LABEL_WIDTH: float = 250.0
@@ -17,6 +14,10 @@ var _graphics_grid: GridContainer
 var _controls_grid: GridContainer
 var _audio_grid: GridContainer
 var _stream_grid: GridContainer
+var _voyage_grid: GridContainer
+var _reset_prompt: ConfirmationDialog
+var _reset_final: ConfirmationDialog
+var _save_error: AcceptDialog
 var _stream_status: Label
 var _status_wait: float = 0.0
 var _is_open: bool = false
@@ -48,7 +49,15 @@ func _process(delta: float) -> void:
 		_update_stream_status()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and Settings.persist \
+			and Settings.pause_on_focus_loss and GameState.is_playing() and not get_tree().paused:
+		open()
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if get_tree().paused and not _is_open:
+		return # A victory screen or another modal owns the pause.
 	if event.is_action_pressed(&"pause"):
 		if _is_open:
 			close()
@@ -135,6 +144,8 @@ func _build() -> void:
 	_audio_grid = _make_tab(tabs, "Audio")
 	_controls_grid = _make_tab(tabs, "Controls")
 	_stream_grid = _make_tab(tabs, "Stream")
+	_voyage_grid = _make_tab(tabs, "Voyage")
+	_build_save_dialogs()
 
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -146,9 +157,9 @@ func _build() -> void:
 	resume.pressed.connect(close)
 	buttons.add_child(resume)
 	var quit := Button.new()
-	quit.text = "Quit to Desktop"
+	quit.text = "Quit without saving" if SaveSystem.is_protected() else "Quit to Desktop"
 	quit.custom_minimum_size = Vector2(240, 0)
-	quit.pressed.connect(func() -> void: get_tree().quit())
+	quit.pressed.connect(_save_and_quit)
 	buttons.add_child(quit)
 
 	var footer := Label.new()
@@ -182,7 +193,7 @@ func _make_tab(tabs: TabContainer, tab_title: String) -> GridContainer:
 
 func _rebuild_rows() -> void:
 	_stream_status = null
-	for grid: GridContainer in [_display_grid, _graphics_grid, _audio_grid, _controls_grid, _stream_grid]:
+	for grid: GridContainer in [_display_grid, _graphics_grid, _audio_grid, _controls_grid, _stream_grid, _voyage_grid]:
 		for child: Node in grid.get_children():
 			grid.remove_child(child)
 			child.queue_free()
@@ -191,6 +202,73 @@ func _rebuild_rows() -> void:
 	_build_audio_rows()
 	_build_controls_rows()
 	_build_stream_rows()
+	_build_voyage_rows()
+
+
+func _build_voyage_rows() -> void:
+	var g: GridContainer = _voyage_grid
+	_row_label(g, "Ocean %d" % GameState.ocean_number)
+	_row_label(g, "%.2fx Recycler earnings" % GameState.ocean_multiplier())
+	_row_label(g, "Lifetime cleanup")
+	_row_label(g, "%s pieces" % Economy.group_digits(GameState.pieces_collected))
+	_row_label(g, "Lifetime earnings")
+	_row_label(g, "%s coins" % Economy.format_big(GameState.lifetime_coins))
+	_add_check(g, "Pause in background", Settings.pause_on_focus_loss,
+			_on_check.bind(&"gameplay", &"pause_on_focus_loss"))
+	_row_label(g, "Autosave")
+	var status: String = "Off for this test"
+	if SaveSystem.enabled():
+		status = "Off to protect existing saves" if SaveSystem.is_protected() else \
+				"Every %d s  ·  %d backups" % [SaveSystem.RULES.autosave_seconds, SaveSystem.BACKUP_COUNT]
+	_row_label(g, status)
+	_row_label(g, "Start over")
+	var reset := Button.new()
+	reset.text = "Reset all progress…"
+	reset.disabled = not SaveSystem.enabled()
+	reset.pressed.connect(_reset_prompt.popup_centered)
+	g.add_child(reset)
+	_add_note(g, "To keep your gear, finish the ocean and choose New Ocean+ instead.")
+
+
+func _build_save_dialogs() -> void:
+	_reset_prompt = ConfirmationDialog.new()
+	_reset_prompt.title = "Start from scratch?"
+	_reset_prompt.dialog_text = "This removes every voyage, boat, skill and coin.\nYour settings will stay."
+	_reset_prompt.ok_button_text = "Continue…"
+	add_child(_reset_prompt)
+	_reset_final = ConfirmationDialog.new()
+	_reset_final.title = "Permanently erase progress?"
+	_reset_final.dialog_text = "This also deletes all three backups. There is no undo."
+	_reset_final.ok_button_text = "Erase saves and restart"
+	add_child(_reset_final)
+	_reset_prompt.confirmed.connect(_confirm_reset.call_deferred)
+	_reset_final.confirmed.connect(_reset_voyage)
+	_save_error = AcceptDialog.new()
+	_save_error.title = "Voyage not saved"
+	add_child(_save_error)
+
+
+func _confirm_reset() -> void:
+	_reset_final.popup_centered()
+	_reset_final.get_cancel_button().grab_focus()
+
+
+func _reset_voyage() -> void:
+	if not Settings.persist or not SaveSystem.reset_save():
+		_save_error.dialog_text = "Couldn't clear your saves. Check folder permissions and try again."
+		_save_error.popup_centered()
+		return
+	TimeScale.reset()
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
+func _save_and_quit() -> void:
+	if SaveSystem.enabled() and not SaveSystem.is_protected() and not SaveSystem.save_now():
+		_save_error.dialog_text = "Couldn't save your voyage. Check available disk space and try again."
+		_save_error.popup_centered()
+		return
+	get_tree().quit()
 
 
 func _build_display_rows() -> void:

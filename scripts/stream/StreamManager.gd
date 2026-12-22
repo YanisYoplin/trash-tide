@@ -34,18 +34,32 @@ var _shield_wait: float = 0.0
 var _shield_was_ready: bool = false
 var _incoming: Array[Dictionary] = []
 var _can_run := Callable()
+var _changing_oceans: bool = false
+
+
+## Chat belongs to the whole play session. Move it between worlds without
+## dropping connections, pending gifts, leaderboards or viewer cooldowns.
+func leave_ocean() -> void:
+	_changing_oceans = true
+	events.finished.disconnect(_on_event_finished)
+	events = null
+	_can_run = Callable()
+	get_parent().remove_child(self)
 
 
 func setup(stream_def: StreamDef, chat_events: ChatEvents) -> void:
 	def = stream_def
 	events = chat_events
+	_can_run = events.can_run
+	events.finished.connect(_on_event_finished)
+	if _changing_oceans:
+		_changing_oceans = false
+		return
 	name = "StreamManager"
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	rules = ChatRules.new(def)
 	queue = StreamQueue.new(def)
 	simulator = SimulatorAdapter.new(def, rules)
-	_can_run = events.can_run
-	events.finished.connect(_on_event_finished)
 	EventBus.settings_changed.connect(_on_settings_changed)
 	# The Settings menu's Stream page finds us here (status, Reconnect).
 	add_to_group(&"stream_manager")
@@ -53,6 +67,8 @@ func setup(stream_def: StreamDef, chat_events: ChatEvents) -> void:
 
 
 func _exit_tree() -> void:
+	if _changing_oceans:
+		return
 	for a: StreamAdapter in sources:
 		a.close()
 

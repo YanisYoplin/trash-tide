@@ -102,6 +102,16 @@ func setup(audio_def: AudioDef, the_world: World) -> void:
 	world.tool_hands.struck.connect(_on_tool_struck)
 
 
+## AudioBus outlives each voyage. Release even the loops with no 3D
+## parent when starting a new ocean or resetting from the Voyage menu.
+func _exit_tree() -> void:
+	for handle: int in [_vacuum, _drones, _booms, _plough, _conveyor, _hum]:
+		AudioBus.free_loop(handle)
+	for handle: int in _crane_loops.values():
+		AudioBus.free_loop(handle)
+	_crane_loops.clear()
+
+
 func _process(delta: float) -> void:
 	if world == null:
 		return

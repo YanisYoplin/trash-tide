@@ -25,6 +25,7 @@ func _run() -> void:
 	_test_trash_field()
 	_test_trash_renderer()
 	_test_economy()
+	_test_live_rates()
 	_test_hold_and_recycler()
 	_test_look_math()
 	_test_first_person_data()
@@ -539,6 +540,33 @@ func _test_economy() -> void:
 	_check(Economy.format_percent(123456, 1000000) == "12.3456%", "4 decimal places")
 
 
+func _test_live_rates() -> void:
+	var feel := FeelDef.new()
+	feel.rate_window_seconds = 2.0
+	feel.rate_update_seconds = 0.5
+	var meter := LiveRates.new(feel)
+	meter.reset(300.0, 120)
+	_check(not meter.tick(0.25, 300.0, 120), "live rates wait for the next sample")
+	_check(meter.tick(0.25, 300.0, 121) and meter.coins_per_second == 0.0
+			and meter.pieces_per_second == 2.0, "cleanup counts before the Recycler pays")
+	meter.tick(0.5, 303.0, 121)
+	meter.tick(0.5, 303.0, 121)
+	meter.tick(0.5, 303.0, 121)
+	_check(meter.coins_per_second == 1.5 and meter.pieces_per_second == 0.5,
+			"live rates smooth staggered payouts and single grabs")
+	meter.tick(0.5, 303.0, 121)
+	_check(meter.pieces_per_second == 0.0 and meter.coins_per_second == 1.5,
+			"the oldest grab expires before its payout")
+	meter.tick(0.5, 303.0, 121)
+	_check(meter.coins_per_second == 0.0, "idle gameplay returns both rates to zero")
+	meter.reset(9000.0, 500000)
+	meter.tick(0.5, 9000.0, 500000)
+	_check(meter.pieces_per_second == 0.0 and meter.coins_per_second == 0.0,
+			"loading a save doesn't count all previous earnings and cleanup again")
+	_check(LiveRates.display(0.5) == "0.5" and LiveRates.display(2900000.0) == "2.90M",
+			"the meter handles both hand collection and big hauls")
+
+
 func _test_hold_and_recycler() -> void:
 	print("\n[hold + recycler]")
 	# (Autoloads are looked up by name: this test script is compiled before they exist.)
@@ -936,6 +964,10 @@ func _test_shop_data() -> void:
 	_check(shop != null and shop.upgrades.size() >= 15, "shop.tres loads with %d upgrades" % (shop.upgrades.size() if shop else 0))
 	if shop == null:
 		return
+	for id: StringName in [&"net_size", &"claw_size", &"magnet_strength", &"vacuum_power", &"whirlpool_size", &"laser_size"]:
+		var upgrade: UpgradeDef = shop.find(id)
+		_check(upgrade != null and shop.find(upgrade.requires) != null and upgrade.base_cost < shop.find(upgrade.requires).base_cost,
+				"%s starts cheaper than its tool" % id)
 	_check(shop.starting_tool != null and shop.starting_tool.kind == &"hands", "you start with bare hands")
 	_check(shop.starting_boat != null and shop.starting_boat.tier == 1, "you start on the tier 1 boat")
 	var ids: Dictionary[StringName, bool] = {}
@@ -1199,7 +1231,7 @@ const SKILL_FEATURES: Array[StringName] = [&"", &"net", &"crane", &"conveyor", &
 func _test_skill_data() -> void:
 	print("\n[skill tree data]")
 	var tree := load("res://data/skill_tree.tres") as SkillTreeDef
-	_check(tree != null and tree.nodes.size() >= 30, "skill_tree.tres loads with %d stops" % (tree.nodes.size() if tree else 0))
+	_check(tree != null and tree.nodes.size() >= 48, "skill_tree.tres loads with %d stops" % (tree.nodes.size() if tree else 0))
 	if tree == null:
 		return
 	var ids: Dictionary[StringName, bool] = {}
@@ -1253,6 +1285,11 @@ func _test_skill_data() -> void:
 				moved = true
 	_check(st.owned_count() == tree.nodes.size() - 1, "every stop can be reached (%d stops, %d Eco Points)" % [st.owned_count(), cost])
 	_check(st.spent() == cost, "spent points add up")
+	var awards := load("res://data/milestones.tres") as MilestonesDef
+	var budget: int = 0
+	for award: MilestoneDef in awards.milestones:
+		budget += award.eco_points
+	_check(cost <= budget, "one ocean can fund the whole chart without lucky ducks")
 
 
 func _test_skill_tree() -> void:

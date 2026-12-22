@@ -37,6 +37,7 @@ const SELECTED_GOLD := Color("ffd23f")
 ## One card on screen.
 class Card:
 	var upgrade: UpgradeDef
+	var tool: CleanupTool
 	var root: PanelContainer
 	var icon: IconView
 	var title: Label
@@ -51,6 +52,7 @@ class Card:
 
 
 var _shop: ShopDef
+var _late: LateGameDef
 var _root: Control
 var _dim: ColorRect
 var _panel: PanelContainer
@@ -69,8 +71,9 @@ var _time: float = 0.0
 var _shown_coins: float = -1.0
 
 
-func setup(shop: ShopDef) -> void:
+func setup(shop: ShopDef, late: LateGameDef) -> void:
 	_shop = shop
+	_late = late
 	name = "ShopScreen"
 	layer = 40
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -197,9 +200,18 @@ func _refresh_card(c: Card) -> void:
 		c.level.text = "Level %d / %d" % [lv, u.max_level]
 	# What it does.
 	if u.grants_tool != null:
-		c.effect.text = _tool_line(u.grants_tool)
+		if c.tool == null:
+			c.tool = CleanupTool.create(u.grants_tool, p)
+		c.effect.text = _tool_line(c.tool)
 	elif u.grants_boat != null:
 		c.effect.text = _boat_line(u.grants_boat)
+	elif u.stat == Progress.HOPPER_BONUS:
+		# Show real belt limits, including the installed model and Sea Chart.
+		var bonus: float = p.stat(Progress.HOPPER_BONUS, 0.0)
+		var now: int = p.recycler.queue_capacity + int(bonus)
+		var extra: float = u.value_at(mini(lv + gets, u.max_level)) - u.value_at(lv)
+		var after: int = p.recycler.queue_capacity + int(bonus + extra)
+		c.effect.text = "Belt limit: %d (max)" % now if maxed else "Belt limit: %d -> %d pcs" % [now, after]
 	elif u.is_one_time():
 		c.effect.text = "On" if maxed else "Off -> On"
 	elif maxed:
@@ -208,7 +220,7 @@ func _refresh_card(c: Card) -> void:
 		c.effect.text = "%s %s -> %s" % [u.stat_label, u.format_value(u.value_at(lv)),
 				u.format_value(u.value_at(mini(lv + gets, u.max_level)))]
 	# Price / state.
-	var owned_tool: bool = u.grants_tool != null and p.owns_tool(u.grants_tool.id)
+	var owned_tool: bool = u.grants_tool != null and not u.grants_tool.passive and p.owns_tool(u.grants_tool.id)
 	c.equip_row.visible = owned_tool
 	if owned_tool:
 		_refresh_equip(c, u.grants_tool)
@@ -269,14 +281,21 @@ func _refresh_tab_badges() -> void:
 		_tab_buttons[i].text = TAB_NAMES[i] + ("  (%d)" % counts[i] if counts[i] > 0 else "")
 
 
-func _tool_line(t: ToolDef) -> String:
-	match t.area:
-		ToolDef.Area.CIRCLE:
-			return "%d pieces / %.1f m circle%s" % [t.pieces_per_action, t.area_radius * 2.0,
-					" / metal only" if t.metal_only else ""]
-		ToolDef.Area.CONE:
-			return "Hold: %.0f pieces/s in a %.1f m cone" % [1.0 / maxf(t.cooldown, 0.01), t.area_radius]
-	return "1 piece / reach %.1f m" % t.reach
+## Use the same numbers as the working tool, including Sea Chart bonuses.
+func _tool_line(tool: CleanupTool) -> String:
+	match tool.def.kind:
+		&"booms":
+			return "Sailing: up to %.0f pieces/s" % (_late.boom_rate * tool.size_multiplier())
+		&"drones":
+			return "Automatic / up to %d pieces per drone" % tool.max_pieces()
+		&"charges":
+			return "Automatic / up to %d pieces per blast" % tool.max_pieces()
+	if tool.is_continuous():
+		return "Hold: up to %.0f pieces/s in a %.1f m cone" % [tool.suction_rate(), tool.area_radius()]
+	if tool.is_area():
+		return "Up to %d pieces / %.1f m circle%s" % [tool.max_pieces(), tool.area_radius() * 2.0,
+				" / metal only" if tool.def.metal_only else ""]
+	return "1 piece / reach %.1f m" % tool.reach()
 
 
 func _boat_line(b: BoatDef) -> String:
@@ -465,13 +484,9 @@ func _build() -> void:
 
 	var foot := Label.new()
 	foot.theme_type_variation = &"SmallLabel"
-	foot.text = "Tab or Esc to close  ·  keys 1-%d pick a tool on your hotbar" % TOOL_KEYS
+	foot.text = "Tab or Esc to close  ·  Press a tool's hotbar number to equip it  ·  Automatic gear needs no slot"
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(foot)
-
-
-## How many hotbar keys the footer mentions (the biggest boat in Phase 3 has 3 slots).
-const TOOL_KEYS: int = 3
 
 
 ## The chosen tab / buy amount: a bright gold block instead of brown wood.

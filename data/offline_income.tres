@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="OfflineIncomeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/OfflineIncomeDef.gd" id="1_rules"]
+
+[resource]
+script = ExtResource("1_rules")
+max_hours = 2.0
+collection_share = 0.25
+drone_trip_share = 0.55
+drone_pad_seconds = 1.2
+summary_seconds = 7.0

@@ -7,6 +7,9 @@ extends Node3D
 ## for the exact moment the (physics-interpolated) boat is being drawn at,
 ## so the boat and the water it floats on can never disagree.
 
+## Main replaces only the world, not the player records or the UI settings.
+signal new_ocean_requested
+
 ## The world_time shader global wraps after this many seconds (keeps float precision).
 const WORLD_TIME_WRAP: float = 3600.0
 ## Cloud-shadow noise repeats every this many pattern units (see noise.gdshaderinc).
@@ -111,6 +114,11 @@ var _recycler_confetti: ConfettiBurst
 var _wildlife_amount: float = -1.0
 ## The win dance moved the camera out of first person: go back after it.
 var _dance_from_first_person: bool = false
+## Main sets this before adding a replacement world for New Ocean+.
+var fresh_ocean: bool = false
+var _summary: WinSummary
+var _resume_summary: bool = false
+var _free_sailing: bool = false
 var _counted_removed: int = -1
 var _counted_total: int = -1
 ## Where the boat started (the "first sail" milestone counts from here).
@@ -164,6 +172,10 @@ func _ready() -> void:
 	day_cycle.setup(day_def, world_look, _sun, _environment, _sky, _boat)
 	EventBus.settings_changed.connect(_on_settings_changed)
 	EventBus.quality_preset_changed.connect(_on_quality_preset_changed)
+	SaveSystem.attach_world(self)
+	# A save taken during the celebration still offers both choices. Wait
+	# until the splash has gone away, not until another piece is collected.
+	_resume_summary = field.remaining == 0 and GameState.ocean_complete()
 
 
 func _physics_process(delta: float) -> void:
@@ -171,6 +183,13 @@ func _physics_process(delta: float) -> void:
 	_last_tick_dt = delta
 	if field != null:
 		_physics_process_milestones()
+		if _resume_summary and GameState.is_playing() and not get_tree().paused:
+			_resume_summary = false
+			show_win_summary()
+		# A dump may still be falling, or a viewer may be about to get
+		# credit for the last catch. Don't award 100% until both are done.
+		if field.remaining == 0 and chat_events.running() > 0:
+			return
 		# Passing 0.1%, 1%, 5%... hands out Eco Points and starts the show.
 		# Chat dumps (Phase 8) add trash, so the total can change too.
 		if field.removed != _counted_removed or field.total_trash != _counted_total:
@@ -294,11 +313,19 @@ func _setup_cleanup() -> void:
 	if late_game == null:
 		late_game = LateGameDef.new()
 	var t0: int = Time.get_ticks_msec()
+	# A save tells us which ocean and ship to build. New Ocean+ already
+	# has its captain aboard, so don't reset them or reload the old map.
+	if not fresh_ocean:
+		GameState.reset_progress(balance, shop, skill_tree, milestones_def)
+		SaveSystem.prepare_run()
+	balance = GameState.ocean_balance(balance, GameState.ocean_number, GameState.ocean_seed)
 	field = TrashField.new()
 	field.generate(balance)
-	GameState.reset_progress(balance, shop, skill_tree, milestones_def)
 	if GameState.progress.boat != _boat.boat_def:
 		_boat.change_def(GameState.progress.boat)
+	# Restore before building the density texture, minimap or render chunks.
+	if not fresh_ocean:
+		SaveSystem.restore_field(field, _boat)
 	_camera_rig.set_zoom_scale(_boat.boat_def.camera_zoom)
 	_start_xz = Vector2(_boat.global_position.x, _boat.global_position.z)
 	# The boat sails on this grid, in this wind.
@@ -380,7 +407,7 @@ func _setup_cleanup() -> void:
 	# The shop (Tab) and the NEW BOAT! show.
 	shop_screen = ShopScreen.new()
 	add_child(shop_screen)
-	shop_screen.setup(shop)
+	shop_screen.setup(shop, late_game)
 	showcase = BoatShowcase.new()
 	showcase.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(showcase)
@@ -479,15 +506,23 @@ func _setup_phase_8() -> void:
 	chat_events = ChatEvents.new()
 	add_child(chat_events)
 	chat_events.setup(stream_def, self)
-	stream = StreamManager.new()
+	if stream == null:
+		stream = StreamManager.new()
 	add_child(stream)
 	stream.setup(stream_def, chat_events)
+	# Keep the connections alive, but leave new gifts in the queue until
+	# there's an ocean to act on. A finished ocean stays clean in free roam.
+	stream._can_run = _can_start_chat_event
 	stream_hud = StreamHud.new()
 	add_child(stream_hud)
 	stream_hud.setup(stream_def, stream, hud, minimap)
 	stream_panel = StreamPanel.new()
 	add_child(stream_panel)
 	stream_panel.setup(stream, view)
+
+
+func _can_start_chat_event(event: Dictionary) -> bool:
+	return field.remaining > 0 and chat_events.can_run(event)
 
 
 ## The boat and the sea, for systems built in code (chat events).
@@ -579,9 +614,17 @@ func _on_milestone_show(index: int, started: bool) -> void:
 ## 100%! Every animal comes to dance round the boat (Wildlife + WinDance) and
 ## the Deckhand dances with them. The camera pulls out to watch.
 func _start_win_dance() -> void:
+	# A real win can arrive in the middle of an F3 preview. In that case
+	# keep the camera memory and let the ongoing dance finish the voyage.
+	if not wildlife.is_dancing():
+		_dance_from_first_person = view.is_active()
+	if not _free_sailing and field.remaining == 0 and GameState.ocean_complete():
+		GameState.set_state(GameState.State.WIN_SEQUENCE)
+		_hide_panels()
+		if not GameState.hold.is_empty():
+			player_control.deposit()
 	if wildlife.is_dancing():
 		return
-	_dance_from_first_person = view.is_active()
 	if _dance_from_first_person:
 		set_first_person(false, true)
 	wildlife.start_dance()
@@ -589,9 +632,78 @@ func _start_win_dance() -> void:
 
 
 func _on_dance_finished() -> void:
-	if _dance_from_first_person and GameState.is_playing():
+	if GameState.state == GameState.State.WIN_SEQUENCE:
+		show_win_summary()
+	elif _dance_from_first_person and GameState.is_playing():
 		_dance_from_first_person = false
 		set_first_person(true)
+
+
+func _hide_panels() -> void:
+	hud.visible = false
+	stream_panel.visible = false
+	var cheats := get_node_or_null(^"CheatPanel") as CheatPanel
+	if cheats != null:
+		cheats.visible = false
+	# A held vacuum button may be released while the logbook owns input.
+	player_control._grab_held = false
+
+
+## A big backlog or a save made during the dance can still have cargo in
+## transit. Pay it at THIS ocean's rate before taking the final tally.
+func _finish_cargo() -> void:
+	if not GameState.hold.is_empty():
+		player_control.deposit()
+	# Even if the dance was skipped, let the last hand grab touch the
+	# piece (a duck may pay a jackpot), then release it into the hopper.
+	for step: int in [DeckhandHands.Mode.REACH, DeckhandHands.Mode.CLOSE,
+			DeckhandHands.Mode.PULL, DeckhandHands.Mode.DROP]:
+		if hands._mode == step:
+			hands.advance(hands._dur)
+	for crane: DeckCrane in cranes:
+		crane.unload_before_removal()
+	for drone: CleanerDrones.Drone in drones._drones:
+		if not drone.load_types.is_empty():
+			drones._drop(drone)
+	for flight: Juice.Flight in juice._flights:
+		if flight.active and flight.goal == Juice.Goal.HOPPER:
+			juice._arrive(flight)
+	if recycler.is_busy():
+		recycler._crunch(float(recycler.waiting() + 1) / recycler.process_speed())
+	recycler._pay_lumps(late_game.payout_seconds)
+
+
+## Open after the finale, when loading a completed save, or again from
+## free sailing. Never interrupt a menu or a dance that's still running.
+func show_win_summary() -> void:
+	if _summary != null or get_tree().paused or wildlife.is_dancing():
+		return
+	if field.remaining != 0 or not GameState.ocean_complete():
+		return
+	if not GameState.is_playing() and GameState.state != GameState.State.WIN_SEQUENCE:
+		return
+	_hide_panels()
+	_finish_cargo()
+	GameState.set_state(GameState.State.POST_GAME)
+	get_tree().paused = true
+	_summary = WinSummary.new()
+	add_child(_summary)
+	_summary.keep_sailing.connect(_keep_sailing)
+	_summary.new_ocean.connect(new_ocean_requested.emit)
+	_summary.setup(self)
+
+
+func _keep_sailing() -> void:
+	_summary.queue_free()
+	_summary = null
+	_free_sailing = true
+	if _dance_from_first_person:
+		_dance_from_first_person = false
+		set_first_person(true)
+	hud.visible = true
+	get_tree().paused = false
+	GameState.set_state(GameState.State.PLAYING)
+	EventBus.toast_requested.emit("Press N for your stats and New Ocean+.", &"info")
 
 
 ## Switches between first person (standing at the tiller, hands out) and the
@@ -751,7 +863,18 @@ func is_first_person() -> bool:
 	return view.is_active()
 
 
+func _input(event: InputEvent) -> void:
+	# The dance owns the camera. Don't let Esc, chat or a mouse drag take
+	# it away halfway through (the logbook handles its own input later).
+	if GameState.state == GameState.State.WIN_SEQUENCE and not event.is_action_pressed(&"toggle_fullscreen"):
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if _free_sailing and event.is_action_pressed(&"voyage_summary") and GameState.is_playing() and not get_tree().paused:
+		show_win_summary()
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed(&"toggle_view") and GameState.is_playing() and not get_tree().paused:
 		set_first_person(not view.is_active(), true)
 		EventBus.view_toggled.emit(view.is_active())

@@ -13,6 +13,8 @@ var _splash: BootSplash
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS # so F11 works even while paused
+	var world := get_node(^"World") as World
+	world.new_ocean_requested.connect(_new_ocean, CONNECT_DEFERRED)
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	var dev: bool = false
 	for arg: String in args:
@@ -42,6 +44,34 @@ func _start_warmup() -> void:
 
 func _on_splash_done() -> void:
 	_splash = null
+	GameState.set_state(GameState.State.PLAYING)
+
+
+## Wait until the button press is over before freeing its world. This also
+## retires every old tool, camera, animation, chat act and signal listener.
+## Unlike restarting the whole game, this doesn't replay developer flags.
+func _new_ocean() -> void:
+	if GameState.state != GameState.State.POST_GAME or not GameState.ocean_complete():
+		return
+	var old := get_node(^"World") as World
+	var scene := load("res://scenes/World.tscn") as PackedScene
+	var next := scene.instantiate() as World
+	next.name = old.name
+	next.fresh_ocean = true
+	next.new_ocean_requested.connect(_new_ocean, CONNECT_DEFERRED)
+	var capture_allowed: bool = old.view.capture_allowed
+	# One chat session spans every ocean, even while the next map loads.
+	next.stream = old.stream
+	next.stream.leave_ocean()
+	var index: int = old.get_index()
+	old.free()
+	GameState.set_state(GameState.State.BOOT)
+	GameState.start_new_ocean()
+	TimeScale.reset()
+	add_child(next)
+	move_child(next, index)
+	next.view.capture_allowed = capture_allowed
+	get_tree().paused = false
 	GameState.set_state(GameState.State.PLAYING)
 
 

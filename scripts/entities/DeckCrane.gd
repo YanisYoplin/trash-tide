@@ -126,6 +126,15 @@ func load_pieces(pieces: Array[Vector4], combo: float) -> void:
 		mi.visible = true
 
 
+## The old crane is off the boat, so it can't finish its swing. Send only
+## pieces already lifted from the sea straight to the same Recycler, keeping
+## their original combo. Before the claw closes (or after it drops), it's empty.
+func unload_before_removal() -> void:
+	for piece: Vector4 in _load:
+		juice.recycler.accept(int(piece.x), _load_combo)
+	_load.clear()
+
+
 ## Where it's working (world), while busy.
 func work_spot() -> Vector3:
 	return _goal_world
@@ -177,8 +186,11 @@ func _physics_process(delta: float) -> void:
 			_blend(park, e)
 			_cable = lerpf(_from_cable, park.w, e)
 			if u >= 1.0:
+				# Launch from the final pose, not the previous tick's lower claw.
+				_place()
 				_drop_load()
 				_begin(Mode.RELEASE, tool.recover_time * RECOVER_SHARES[3])
+				return
 		Mode.RELEASE:
 			_open = e
 			if u >= 1.0:
@@ -241,7 +253,16 @@ func _aim_for(local: Vector3) -> Vector4:
 		luff = acos(clampf(r / base_len, cos(deg_to_rad(LUFF_MAX_DEG)), 1.0))
 		extend = 0.0
 	var length: float = base_len + extend
-	var tip_y: float = ToolModels.CRANE_MAST_HEIGHT + JIB_RISE + sin(luff) * length
+	var pivot_y: float = ToolModels.CRANE_MAST_HEIGHT + JIB_RISE
+	# A tall ship's hopper can be above the mast. If winding the cable all
+	# the way in isn't enough, raise the jib too. At full stretch, leave
+	# the remaining horizontal distance for the trash to fly, not the claw.
+	var rise: float = rel.y + ToolModels.CRANE_FINGER + CABLE_MIN - pivot_y
+	if rise > sin(luff) * length:
+		length = clampf(Vector2(r, rise).length(), base_len, base_len + MAX_EXTEND)
+		extend = length - base_len
+		luff = asin(minf(rise / length, sin(deg_to_rad(LUFF_MAX_DEG))))
+	var tip_y: float = pivot_y + sin(luff) * length
 	var cable: float = maxf(tip_y - rel.y - ToolModels.CRANE_FINGER, CABLE_MIN)
 	return Vector4(yaw, luff, extend, cable)
 

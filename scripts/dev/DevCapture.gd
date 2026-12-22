@@ -333,7 +333,8 @@ func _run() -> void:
 	await _frames(WARMUP_FRAMES)
 	await _apply_buys()
 	if _coins > 0.0:
-		GameState.add_coins(_coins)
+		GameState.coins += _coins
+		EventBus.coins_changed.emit(GameState.coins, _coins)
 	if _eco > 0:
 		GameState.add_eco_points(_eco)
 	for n: SkillNodeDef in GameState.skills.def.nodes:

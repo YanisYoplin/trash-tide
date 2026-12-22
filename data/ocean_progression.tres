@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="OceanProgressionDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/OceanProgressionDef.gd" id="1_rules"]
+
+[resource]
+script = ExtResource("1_rules")
+bonus_per_clear = 0.25
+cells_per_clear = 32
+max_side = 512
+starting_bay_meters = 16.0

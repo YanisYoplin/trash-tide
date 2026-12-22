@@ -30,6 +30,7 @@ const KEY_BINDINGS: Dictionary = {
 	&"open_skills": [KEY_K],
 	&"sonar_ping": [KEY_R],
 	&"toggle_map": [KEY_M],
+	&"voyage_summary": [KEY_N],
 	&"pause": [KEY_ESCAPE],
 	&"toggle_debug": [KEY_F1],
 	&"toggle_stream_sim": [KEY_F2],

@@ -183,7 +183,7 @@ func process_speed() -> float:
 
 ## Coins per piece are multiplied by this (with Premium Sorting).
 func value_multiplier() -> float:
-	return def.value_multiplier * _stat(Progress.RECYCLER_VALUE, 1.0)
+	return def.value_multiplier * _stat(Progress.RECYCLER_VALUE, 1.0) * GameState.ocean_multiplier()
 
 
 ## How many pieces can wait inside (with Bigger Hopper). The conveyor only

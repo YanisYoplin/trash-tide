@@ -45,6 +45,16 @@ var _rope: RopeBar
 var _plaque: PanelContainer
 var _coin_icon: CoinIcon
 var _coins_label: Label
+var _rates: LiveRates
+var _income_label: Label
+var _hopper_label: Label
+var _queue_label: Label
+var _look_label: Label
+var _aim: StringName = &"none"
+var _rate_started: bool = false
+var _piece_rate: String = "0"
+var _notice: Label
+var _notice_time: float = 0.0
 var _coins_box: PanelContainer
 var _hold_slots: HoldSlots
 var _hold_label: Label
@@ -119,13 +129,19 @@ func setup(trash_field: TrashField, game_feel: FeelDef) -> void:
 	EventBus.skills_changed.connect(_refresh_eco)
 	EventBus.hotbar_changed.connect(_refresh_eco)
 	EventBus.settings_changed.connect(_on_hud_settings_changed)
+	EventBus.toast_requested.connect(_on_notice)
 	get_viewport().size_changed.connect(apply_streamer_layout)
 	apply_streamer_layout()
 	_refresh_eco()
 	_refresh_percent(false)
 	_refresh_coins(false)
 	_on_hold_changed(GameState.hold.size(), GameState.hold_capacity)
-	_show_hint(Hint.START, 0.0)
+	_rates = LiveRates.new(feel)
+	_taught_grab = GameState.pieces_collected > 0
+	_taught_deposit = GameState.pieces_recycled > 0
+	_taught_sail = GameState.ocean_number > 1 or GameState.milestone_times.has(&"first_sail")
+	_taught_view = _taught_sail
+	_show_hint(_persistent_hint(), 0.0)
 
 
 ## Switches between first-person (crosshair, "look at" hints) and third-person.
@@ -138,6 +154,7 @@ func set_first_person(on: bool) -> void:
 
 ## Redraws "% cleaned" right away (the cheat panel clears trash without grabbing it).
 func refresh_progress() -> void:
+	_rate_started = false
 	_refresh_percent(true)
 
 
@@ -249,8 +266,25 @@ func coin_arrived(amount: float) -> void:
 	_refresh_coins(true)
 
 
+func _on_notice(text: String, _kind: StringName) -> void:
+	_notice.text = text
+	_notice.visible = true
+	_notice_time = HINT_TIME * 2.0
+
+
 func _process(delta: float) -> void:
+	if _notice.visible and GameState.is_playing():
+		_notice_time -= delta
+		_notice.visible = _notice_time > 0.0
 	_refresh_coins(false)
+	if GameState.state == GameState.State.BOOT:
+		_rate_started = false
+	elif not _rate_started:
+		_rates.reset(GameState.lifetime_coins, field.removed)
+		_rate_started = true
+		_refresh_rates()
+	elif _rates.tick(delta / maxf(Engine.time_scale, 0.001), GameState.lifetime_coins, field.removed):
+		_refresh_rates()
 	# Catches every way trash leaves (a new hull, cheats...), not just grabs:
 	# one number compare a frame, redrawn only when it changed.
 	_refresh_percent(false)
@@ -315,10 +349,42 @@ func _refresh_percent(bump: bool) -> void:
 		_percent_red = 1.2
 		bump = true
 	_percent_label.text = Economy.format_percent(field.removed, field.total_trash)
-	_left_label.text = "%s pieces left" % Economy.group_digits(field.remaining)
+	_refresh_left()
 	_rope.fraction = float(field.removed) / float(maxi(field.total_trash, 1))
 	if bump:
 		_bump(_plaque, 1.06)
+
+
+func _refresh_left() -> void:
+	var ocean: String = "Ocean %d  ·  " % GameState.ocean_number if GameState.ocean_number > 1 else ""
+	_left_label.text = "%s%s left  ·  %s pieces/s" % [ocean, Economy.group_digits(field.remaining), _piece_rate]
+
+
+func _refresh_rates() -> void:
+	var income: String = "%s coins/s" % LiveRates.display(_rates.coins_per_second)
+	if income != _income_label.text:
+		_income_label.text = income
+	var speed: String = LiveRates.display(_rates.pieces_per_second)
+	if speed != _piece_rate:
+		_piece_rate = speed
+		_refresh_left()
+	if _recycler == null:
+		return
+	# Only the belt stops at capacity. A hand or crane drop can take the
+	# waiting line over that limit. Never show e.g. 35/10 as if it were lost.
+	var queued: int = _recycler.queue.size()
+	var cap: int = _recycler.capacity()
+	var belt: bool = GameState.progress.perk(Progress.CONVEYOR)
+	var line: String = "Hopper: %s" % Economy.format_big(queued)
+	if belt:
+		line += "  ·  Belt paused" if queued >= cap else "/%s  ·  Belt on" % Economy.group_digits(cap)
+	if line != _hopper_label.text:
+		_hopper_label.text = line
+	var bulk: int = _recycler.bulk_pieces
+	var status: String = "Bulk: %s waiting" % Economy.format_big(bulk) if bulk > 0 else ""
+	if status != _queue_label.text:
+		_queue_label.text = status
+		_queue_label.visible = bulk > 0
 
 
 func _refresh_coins(bump: bool) -> void:
@@ -369,7 +435,7 @@ func _on_hold_changed(held: int, capacity: int) -> void:
 	for i: int in mini(held, GameState.hold.size()):
 		cols.append(types[GameState.hold[i]].crust_color)
 	_hold_slots.set_contents(cols)
-	_hold_label.text = "%d/%d" % [held, capacity]
+	_hold_label.text = "HOLD   %d/%d" % [held, capacity]
 	var was_full: bool = _hold_full
 	_hold_full = held >= capacity
 	if _hold_full != was_full:
@@ -443,7 +509,7 @@ func _apply_hint_text() -> void:
 			else:
 				_hint_label.text = "Click floating trash inside the dashed line to grab it!"
 		Hint.CARRY:
-			_hint_label.text = "Got it! Follow the green arrow to the Recycler and click to drop it in."
+			_hint_label.text = "Follow the green arrow. Click the Recycler's hopper to unload."
 		Hint.HOLD_FULL:
 			if first_person and hands_only:
 				_hint_label.text = "Your hands are full! Drop it into the Recycler first."
@@ -456,7 +522,7 @@ func _apply_hint_text() -> void:
 		Hint.TOO_FAR:
 			_hint_label.text = "Too far! Walk closer (W A S D, F lets go of the tiller) or sail nearer." if first_person else "Too far! You can only reach trash inside the dashed line."
 		Hint.NICE:
-			_hint_label.text = "Ka-ching! Every piece counts. Keep cleaning!"
+			_hint_label.text = "Watch the hopper empty. Each piece pays as it's recycled!"
 		Hint.EMPTY:
 			_hint_label.text = "Nothing to recycle yet. Grab some trash first!"
 		Hint.SAIL:
@@ -468,7 +534,9 @@ func _apply_hint_text() -> void:
 
 
 func _on_aim_changed(kind: StringName) -> void:
+	_aim = kind
 	_crosshair.set_kind(kind)
+	_refresh_look_prompt()
 
 
 func _on_look_captured(captured: bool) -> void:
@@ -478,6 +546,12 @@ func _on_look_captured(captured: bool) -> void:
 
 func _refresh_look_prompt() -> void:
 	var wanted: bool = first_person and look_prompt_enabled and not _captured
+	if wanted:
+		_look_label.text = "Click to look around  ·  Esc for the menu"
+	elif _aim == &"drop" or _aim == &"recycler":
+		wanted = true
+		_look_label.text = "Hopper  ·  Click or E to unload your hold" if _aim == &"drop" else \
+				"Hopper  ·  The Recycler turns trash into coins"
 	if wanted and not _look_box.visible:
 		_bump(_look_box, 1.06)
 	_look_box.visible = wanted
@@ -594,6 +668,10 @@ func _build() -> void:
 	_rope.custom_minimum_size = Vector2(380, 24)
 	_rope.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	col.add_child(_rope)
+	_notice = _label(UiTheme.body_font(900), 20, CREAM, 7)
+	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_notice.visible = false
+	_top_col.add_child(_notice)
 
 	# --- Top left: coins -----------------------------------------------------
 	_coins_box = _pill()
@@ -610,6 +688,9 @@ func _build() -> void:
 	_coins_label.custom_minimum_size = Vector2(90, 0)
 	_coins_label.text = "0"
 	coins_row.add_child(_coins_label)
+	_income_label = _label(UiTheme.body_font(900), 18, Color("205b52"), 0)
+	_income_label.text = "0 coins/s"
+	coins_row.add_child(_income_label)
 
 	# Eco Points (a leaf), under the coins.
 	_eco_box = _pill()
@@ -646,18 +727,15 @@ func _build() -> void:
 	hold_col.add_theme_constant_override(&"separation", 4)
 	hold_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hold_box.add_child(hold_col)
-	var hold_title: Label = _label(UiTheme.display_font(), 22, Color("6a3f1d"), 0)
-	hold_title.text = "HOLD"
-	hold_col.add_child(hold_title)
-	var hold_row := HBoxContainer.new()
-	hold_row.add_theme_constant_override(&"separation", 12)
-	hold_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hold_col.add_child(hold_row)
+	_hold_label = _label(UiTheme.display_font(), 22, INK, 0)
+	hold_col.add_child(_hold_label)
 	_hold_slots = HoldSlots.new()
-	hold_row.add_child(_hold_slots)
-	_hold_label = _label(UiTheme.display_font(), 26, INK, 0)
-	_hold_label.text = "0/1"
-	hold_row.add_child(_hold_label)
+	hold_col.add_child(_hold_slots)
+	_hopper_label = _label(UiTheme.body_font(900), 17, Color("205b52"), 0)
+	hold_col.add_child(_hopper_label)
+	_queue_label = _label(UiTheme.body_font(800), 16, INK, 0)
+	_queue_label.visible = false
+	hold_col.add_child(_queue_label)
 	_hold_box.resized.connect(_place_hold_box)
 	_place_hold_box()
 
@@ -691,9 +769,8 @@ func _build() -> void:
 	_look_box = _pill()
 	_look_box.visible = false
 	look_area.add_child(_look_box)
-	var look_label: Label = _label(UiTheme.body_font(900), 22, INK, 0)
-	look_label.text = "Click to look around  ·  Esc for the menu"
-	_look_box.add_child(look_label)
+	_look_label = _label(UiTheme.body_font(900), 22, INK, 0)
+	_look_box.add_child(_look_label)
 	_arrow = EdgeArrow.new()
 	_arrow.visible = false
 	root.add_child(_arrow)
@@ -767,7 +844,8 @@ func _update_walk_prompts(delta: float) -> void:
 		_tiller_label.text = text
 		if not text.is_empty():
 			_bump(_tiller_box, 1.06)
-	_tiller_box.visible = not text.is_empty()
+	# Wait for mouse capture before asking a new player to walk the deck.
+	_tiller_box.visible = not text.is_empty() and not _look_box.visible
 	# Quiet once you know it: the "let go" line fades after a while at the tiller.
 	var quiet: bool = _walker != null and _walker.at_tiller and GameState.tips_seen.has(&"walked")
 	_tiller_box.modulate.a = move_toward(_tiller_box.modulate.a, 0.35 if quiet else 1.0, delta * 2.0)

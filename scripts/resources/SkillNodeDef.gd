@@ -1,7 +1,7 @@
 class_name SkillNodeDef
 extends Resource
 ## One stop on the sea-chart skill tree (spec section 11). Lives inside
-## data/skill_tree.tres.
+## data/skill_tree.tres or data/skill_tree_outer.tres.
 ##
 ## Buying a stop costs Eco Points and changes one "stat": the same stat names
 ## the shop uses (see Progress.gd), plus a few new ones. It either ADDS to the

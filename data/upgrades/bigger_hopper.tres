@@ -6,7 +6,7 @@
 script = ExtResource("1_xi6hl")
 id = &"bigger_hopper"
 display_name = "Bigger Hopper"
-description = "More trash can wait inside the Recycler (the conveyor and crane love this)."
+description = "The hopper is the Recycler's waiting line. A bigger one lets the conveyor keep unloading longer. Overclock speeds up recycling."
 icon = &"hopper"
 category = 2
 base_cost = 400.0

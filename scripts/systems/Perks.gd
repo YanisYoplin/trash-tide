@@ -62,6 +62,7 @@ var _clock: float = 0.0
 var _ram_wait: float = 0.0
 var _sticky_wait: float = 0.0
 var _crane_idle: float = 0.0
+var _crane_followers: int = 0
 var _busy_goals := PackedVector2Array()
 var _claw: CleanupTool
 var _found: Array[Vector2i] = []
@@ -334,13 +335,17 @@ func _update_sticky(delta: float) -> void:
 func _update_autopilot(delta: float) -> void:
 	if player.cranes.is_empty() or not GameState.progress.perk(Progress.PERK_AUTOCRANE):
 		return
-	if player.idle_crane_near(boat.global_position) < 0 or GameState.state == GameState.State.CINEMATIC:
+	# Count the swing itself toward the advertised interval. A manual click
+	# still gets the full grace period before the autopilot takes over.
+	if GameState.state == GameState.State.CINEMATIC or (player.tool != null \
+			and player.tool.def.kind == &"crane" and not player.tool.ready_to_use()):
 		_crane_idle = 0.0
+		_crane_followers = 0
 		return
 	_crane_idle += delta
-	if _crane_idle < def.autocrane_seconds:
+	var interval: float = def.autocrane_stagger if _crane_followers > 0 else def.autocrane_seconds
+	if _crane_idle < interval or player.idle_crane_near(boat.global_position) < 0:
 		return
-	_crane_idle = def.autocrane_seconds - def.autocrane_stagger
 	var claw_def: ToolDef = GameState.progress.tool_of_kind(&"crane")
 	if claw_def == null:
 		return
@@ -349,8 +354,17 @@ func _update_autopilot(delta: float) -> void:
 	var far: float = HullShape.reach_radius(boat.boat_def, _claw.reach())
 	player.crane_goals(_busy_goals)
 	var at: Vector2 = _thickest_spot(far, _claw.area_radius(), def.autocrane_spots, _busy_goals)
-	if at != Vector2.INF:
-		player.auto_crane(_claw, at)
+	if at == Vector2.INF or not player.auto_crane(_claw, at):
+		# A miss retries soon but never earns extra swings.
+		_crane_idle = interval - def.autocrane_stagger
+		return
+	# Only one dispatch per arm per group, even if a long search lets the
+	# first crane return before the last one leaves.
+	_crane_idle = 0.0
+	if _crane_followers == 0:
+		_crane_followers = player.cranes.size() - 1
+	else:
+		_crane_followers -= 1
 
 
 # =============================================================================

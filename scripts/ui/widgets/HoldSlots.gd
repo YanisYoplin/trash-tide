@@ -8,7 +8,8 @@ const SLOT_EMPTY := Color("e7cf98")
 const SLOT_EDGE := Color("8e5a2e")
 const FULL_GLOW := Color("ffd93b")
 const WARN := Color("ff5a3c")
-const MAX_BOXES: int = 10
+# Leave room for an eight-slot hotbar, even in Streamer Mode.
+const MAX_BOXES: int = 4
 const BOX: float = 30.0
 const GAP: float = 6.0
 

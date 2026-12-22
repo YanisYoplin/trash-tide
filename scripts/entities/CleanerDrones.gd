@@ -24,6 +24,8 @@ class Drone:
 	var state: int = State.PARKED
 	var pos := Vector3.ZERO
 	var vel := Vector3.ZERO
+	## Last position of the moving pad or hopper during this leg of the trip.
+	var deck_goal := Vector3.INF
 	var yaw: float = 0.0
 	var timer: float = 0.0
 	## Where it's going to scoop (world X/Z), or INF.
@@ -122,9 +124,10 @@ func _process(delta: float) -> void:
 	if _drones.is_empty() or _tool == null:
 		return
 	_launch_gap = maxf(_launch_gap - delta, 0.0)
-	var speed: float = late.drone_speed * GameState.progress.stat(Progress.DRONE_SPEED, 1.0)
-	# They have to catch up with a fast boat on the way home.
-	var catch_up: float = boat.velocity.length()
+	# Faster rotors should help even on short flights between nearby clumps.
+	var tuning: float = GameState.progress.stat(Progress.DRONE_SPEED, 1.0)
+	var speed: float = late.drone_speed * tuning
+	var acceleration: float = late.drone_acceleration * tuning
 	var hop: Vector3 = recycler.hopper_world_position()
 	for i: int in _drones.size():
 		var d: Drone = _drones[i]
@@ -146,7 +149,7 @@ func _process(delta: float) -> void:
 						d.rest = late.drone_rest_seconds
 			State.CLIMB:
 				var up: Vector3 = _pad_world(i) + Vector3.UP * late.drone_cruise_height
-				if _fly(d, up, speed * 0.6 + catch_up, delta):
+				if _fly(d, up, speed * 0.6, acceleration, delta):
 					_go(d, State.OUT)
 			State.OUT:
 				if not _spot_has_trash(d.spot):
@@ -155,7 +158,7 @@ func _process(delta: float) -> void:
 						_go(d, State.HOME)
 						continue
 				var above := Vector3(d.spot.x, late.drone_cruise_height, d.spot.y)
-				if _fly(d, above, speed, delta):
+				if _fly(d, above, speed, acceleration, delta):
 					_go(d, State.DIP)
 			State.DIP:
 				var u: float = d.timer / maxf(late.drone_dip_seconds, 0.05)
@@ -174,7 +177,7 @@ func _process(delta: float) -> void:
 						if d.spot == Vector2.INF:
 							_go(d, State.HOME)
 			State.BACK:
-				if _fly(d, hop + Vector3.UP * 1.1, speed + catch_up, delta):
+				if _fly(d, hop + Vector3.UP * 1.1, speed, acceleration, delta):
 					_go(d, State.DROP)
 					_drop(d)
 			State.DROP:
@@ -183,7 +186,7 @@ func _process(delta: float) -> void:
 					d.spot = _find_spot(i)
 					_go(d, State.OUT if d.spot != Vector2.INF else State.HOME)
 			State.HOME:
-				if _fly(d, _pad_world(i), speed * 0.6 + catch_up, delta):
+				if _fly(d, _pad_world(i), speed * 0.6, acceleration, delta):
 					_go(d, State.PARKED)
 		_place(d, delta)
 
@@ -191,19 +194,31 @@ func _process(delta: float) -> void:
 func _go(d: Drone, next: int) -> void:
 	if next == State.CLIMB:
 		AudioBus.play_at(&"drone_launch", d.pos)
+	elif next == State.BACK:
+		# The bag is full. Don't reserve a second bag's worth of trash there
+		# while this drone is flying home.
+		d.spot = Vector2.INF
 	d.state = next
 	d.timer = 0.0
+	d.deck_goal = Vector3.INF
 
 
-## Flies toward `goal`, slowing down to arrive. True once it's there.
-func _fly(d: Drone, goal: Vector3, speed: float, delta: float) -> bool:
+## The pads and hopper move as the boat sails, turns and bobs. Match their
+## motion first, then slow down *relative to the deck*. Otherwise a drone
+## can spend the whole trip hovering just behind its moving destination.
+func _fly(d: Drone, goal: Vector3, speed: float, acceleration: float, delta: float) -> bool:
+	if d.state != State.OUT:
+		if d.deck_goal != Vector3.INF:
+			# A boat upgrade can move the hopper a long way in one frame.
+			d.pos += (goal - d.deck_goal).limit_length((boat.velocity.length() + speed) * delta)
+		d.deck_goal = goal
 	var to: Vector3 = goal - d.pos
 	var dist: float = to.length()
 	if dist < 0.2:
 		d.pos = goal
 		return true
 	var want: Vector3 = to / dist * minf(speed, dist * 3.0)
-	d.vel = d.vel.move_toward(want, late.drone_acceleration * delta)
+	d.vel = d.vel.move_toward(want, acceleration * delta)
 	var step: Vector3 = d.vel * delta
 	if step.length() >= dist:
 		d.pos = goal

@@ -169,6 +169,9 @@ func _phase_3() -> void:
 	shop.upgrades = upgrades
 	_save(shop, "res://data/shop.tres")
 	_save(PaceDef.new(), "res://data/pace.tres")
+	_save(OceanProgressionDef.new(), "res://data/ocean_progression.tres")
+	_save(OfflineIncomeDef.new(), "res://data/offline_income.tres")
+	_save(SaveDef.new(), "res://data/save.tres")
 
 
 ## Phase 4: the sea-chart skill tree, milestones, perks, wildlife, the deckhand.
@@ -419,7 +422,7 @@ var branch_specs: Array = [
 		{"id": &"night_shift", "display_name": "Night Shift", "icon": &"moon", "cost": 10,
 			"stat": &"offline_rate", "value": 0.5, "as_percent": true,
 			"needs_feature": &"saves", "needs_text": "Opens with offline earnings",
-			"effect_text": "Earn %s of your coins while the game is closed",
+			"effect_text": "Earn %s of estimated automatic income while the game is closed",
 			"description": "The crew keeps working while you sleep."},
 	]},
 	{"angle": 198.0, "stops": [
@@ -719,14 +722,14 @@ var upgrade_specs: Array[Dictionary] = [
 	},
 	{
 		"id": &"longer_arms", "display_name": "Longer Arms", "icon": &"arms",
-		"category": UpgradeDef.Category.TOOLS, "base_cost": 90.0, "growth": 1.35, "max_level": 25,
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 90.0, "growth": 1.32, "max_level": 25,
 		"stat": &"reach_bonus", "value_start": 0.0, "value_step": 0.25, "taper_from": 8, "taper": 0.9, "stat_label": "Extra reach",
 		"value_suffix": " m", "value_decimals": 2,
 		"description": "Stretchier arms: every tool reaches further from the boat.",
 	},
 	{
 		"id": &"quick_hands", "display_name": "Quick Hands", "icon": &"quick",
-		"category": UpgradeDef.Category.TOOLS, "base_cost": 140.0, "growth": 1.33, "max_level": 25,
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 140.0, "growth": 1.31, "max_level": 25,
 		"stat": &"cooldown_mult",
 		"values": PackedFloat32Array([1.0, 0.9, 0.82, 0.75, 0.69, 0.64, 0.6, 0.57, 0.54, 0.52,
 				0.5, 0.48, 0.465, 0.45, 0.435, 0.42, 0.41, 0.4, 0.39, 0.38, 0.372, 0.364, 0.357, 0.35,
@@ -736,28 +739,28 @@ var upgrade_specs: Array[Dictionary] = [
 	},
 	{
 		"id": &"net_size", "display_name": "Wider Net", "icon": &"net",
-		"category": UpgradeDef.Category.TOOLS, "base_cost": 500.0, "growth": 1.32, "max_level": 25,
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 300.0, "growth": 1.28, "max_level": 25,
 		"stat": &"net_size", "value_start": 1.0, "value_step": 0.1, "taper_from": 10, "taper": 0.88, "stat_label": "Net",
 		"as_multiplier": true, "value_decimals": 1, "requires": &"scoop_net",
 		"description": "A bigger hoop: a wider circle and more pieces per scoop.",
 	},
 	{
 		"id": &"claw_size", "display_name": "Bigger Claw", "icon": &"crane",
-		"category": UpgradeDef.Category.TOOLS, "base_cost": 10000.0, "growth": 1.3, "max_level": 25,
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 2000.0, "growth": 1.28, "max_level": 25,
 		"stat": &"crane_size", "value_start": 1.0, "value_step": 0.12, "taper_from": 10, "taper": 0.88, "stat_label": "Claw",
 		"as_multiplier": true, "value_decimals": 1, "requires": &"claw_crane",
 		"description": "A bigger claw grabs a bigger clump.",
 	},
 	{
 		"id": &"magnet_strength", "display_name": "Magnet Strength", "icon": &"magnet",
-		"category": UpgradeDef.Category.TOOLS, "base_cost": 20000.0, "growth": 1.3, "max_level": 25,
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 12500.0, "growth": 1.25, "max_level": 25,
 		"stat": &"magnet_size", "value_start": 1.0, "value_step": 0.12, "taper_from": 10, "taper": 0.88, "stat_label": "Pulse",
 		"as_multiplier": true, "value_decimals": 1, "requires": &"magnet_pulse",
 		"description": "A stronger pulse pulls metal from further away.",
 	},
 	{
 		"id": &"vacuum_power", "display_name": "Vacuum Power", "icon": &"vacuum",
-		"category": UpgradeDef.Category.TOOLS, "base_cost": 60000.0, "growth": 1.3, "max_level": 25,
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 35000.0, "growth": 1.24, "max_level": 25,
 		"stat": &"vacuum_size", "value_start": 1.0, "value_step": 0.12, "taper_from": 10, "taper": 0.88, "stat_label": "Suction",
 		"as_multiplier": true, "value_decimals": 1, "requires": &"vacuum_hose",
 		"description": "A longer, wider cone and much stronger suction: more trash up the hose every second.",
@@ -792,7 +795,7 @@ var upgrade_specs: Array[Dictionary] = [
 		"category": UpgradeDef.Category.RECYCLER, "base_cost": 400.0, "growth": 1.3, "max_level": 25,
 		"stat": &"hopper_bonus", "value_start": 0.0, "value_step": 3.0, "taper_from": 10, "taper": 0.92, "stat_label": "Hopper",
 		"value_suffix": " pcs",
-		"description": "More trash can wait inside the Recycler (the conveyor and crane love this).",
+		"description": "The hopper is the Recycler's waiting line. A bigger one lets the conveyor keep unloading longer. Overclock speeds up recycling.",
 	},
 	# --- Boat ---
 	{
@@ -917,7 +920,7 @@ var upgrade_specs: Array[Dictionary] = [
 	},
 	{
 		"id": &"whirlpool_size", "display_name": "Bigger Whirlpool", "icon": &"whirlpool",
-		"category": UpgradeDef.Category.TOOLS, "base_cost": 3000000.0, "growth": 1.35, "max_level": 25,
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 300000.0, "growth": 1.2, "max_level": 25,
 		"stat": &"whirlpool_size", "value_start": 1.0, "value_step": 0.1, "taper_from": 10, "taper": 0.88, "stat_label": "Whirlpool",
 		"as_multiplier": true, "value_decimals": 1, "requires": &"whirlpool_generator",
 		"description": "A wider whirlpool swallows more trash.",
@@ -930,7 +933,7 @@ var upgrade_specs: Array[Dictionary] = [
 	},
 	{
 		"id": &"laser_size", "display_name": "Laser Radius", "icon": &"laser",
-		"category": UpgradeDef.Category.TOOLS, "base_cost": 15000000.0, "growth": 1.35, "max_level": 25,
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 450000.0, "growth": 1.2, "max_level": 25,
 		"stat": &"laser_size", "value_start": 1.0, "value_step": 0.1, "taper_from": 10, "taper": 0.88, "stat_label": "Beam",
 		"as_multiplier": true, "value_decimals": 1, "requires": &"orbital_laser",
 		"description": "A fatter beam clears a bigger circle.",

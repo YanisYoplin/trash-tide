@@ -138,16 +138,23 @@ class CraneJob:
 
 ## The deck cranes changed (bought one more, new boat, or none).
 func set_cranes(list: Array[DeckCrane]) -> void:
+	if list == cranes:
+		return
 	for k: int in cranes.size():
 		var old: DeckCrane = cranes[k]
 		if is_instance_valid(old):
-			for c: Dictionary in old.clamped.get_connections():
-				old.clamped.disconnect(c["callable"])
+			# Leave other listeners (like the claw sound) connected.
+			old.clamped.disconnect(_on_crane_clamped.bind(k))
+			if not list.has(old):
+				old.unload_before_removal()
+	# Adding a crane shouldn't make the others forget what they're reaching for.
+	var jobs: Array[CraneJob] = []
+	for k: int in list.size():
+		var previous: int = cranes.find(list[k])
+		jobs.append(_crane_jobs[previous] if previous >= 0 else CraneJob.new())
+		list[k].clamped.connect(_on_crane_clamped.bind(k))
 	cranes = list.duplicate()
-	_crane_jobs.clear()
-	for k: int in cranes.size():
-		_crane_jobs.append(CraneJob.new())
-		cranes[k].clamped.connect(_on_crane_clamped.bind(k))
+	_crane_jobs = jobs
 
 
 ## The free crane closest to `where` (world), or -1 if they're all working.
@@ -250,7 +257,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	tool.tick(delta)
 	_warn = maxf(_warn - delta / maxf(feel.reach_warn_time, 0.01), 0.0)
-	if _pending_tool != null and not (hands.is_holding() and not hands.is_carrying()):
+	if _pending_tool != null and _can_switch_tool():
 		var next: ToolDef = _pending_tool
 		_pending_tool = null
 		_apply_tool(next)
@@ -301,8 +308,8 @@ func grab(target: Vector2i) -> bool:
 		tool.start_cooldown()
 		_clear_hover()
 		return true
-	if first_person and not hands.can_take():
-		return false # still busy letting go of the last piece
+	if first_person and (hands.driven or not hands.can_take()):
+		return false # still putting away a tool or letting go of the last piece
 	var ty: int = field.slot_type(target.x, target.y)
 	var paint: Vector2 = renderer.slot_paint(target.x, target.y, ty)
 	var piece_scale: float = renderer.slot_scale(target.x, target.y, ty)
@@ -335,8 +342,9 @@ func deposit() -> bool:
 	var coins: float = 0.0
 	for ty: int in held:
 		coins += Economy.coins_for_piece(field.types[ty], recycler.value_multiplier())
-	# What's in your hands gets dropped into the funnel...
-	if first_person and hands.is_holding():
+	# V hides the hands but doesn't empty them. Finish the same drop in
+	# either view, even if the hand is still reaching for the piece.
+	if hands.is_holding():
 		hands.start_drop(recycler.hopper_world_position)
 	# ...pieces sitting on deck hop in one after another...
 	var on_deck: int = pile.count()
@@ -496,7 +504,9 @@ func _haul_pending(where: Vector3) -> void:
 		var shown: int = _haul_types.size()
 		_haul_types.append(ty)
 		if shown == 0:
-			_splash(ty, from)
+			# BigTools.haul announces every duck, including the first one.
+			juice.splash(from)
+			ocean.add_ripple(from)
 		if shown < feel.magnet_shown_pieces:
 			juice.launch_show(ty, paint.x, paint.y, piece_scale, from, feel.net_stagger * 0.5 * float(shown),
 					feel.deposit_flight_time * feel.magnet_flight_stretch * 2.0, feel.deposit_arc_height,
@@ -643,11 +653,17 @@ func _room_for(t: CleanupTool) -> int:
 # Tools
 # =============================================================================
 
+## A tool takes over the arms. Let them finish fetching a piece or releasing
+## it over the hopper first, otherwise the release signal never gets sent.
+func _can_switch_tool() -> bool:
+	return hands.can_take() or hands.is_carrying()
+
+
 func _on_tool_changed(next: ToolDef, _slot: int) -> void:
-	# Bare hands still fetching a piece: switch as soon as it's in your hand.
-	if hands.is_holding() and not hands.is_carrying():
+	if not _can_switch_tool():
 		_pending_tool = next
 		return
+	_pending_tool = null
 	_apply_tool(next)
 
 

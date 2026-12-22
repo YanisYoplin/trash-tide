@@ -6,7 +6,10 @@ extends Node
 ##        -> WIN_SEQUENCE -> POST_GAME
 ## Coins and the hold arrived in Phase 1; the shop, tools and combos in
 ## Phase 3 (`progress`, `combo`); Eco Points, the skill tree and the %
-## milestones in Phase 4 (`skills`, `milestones`). (Saving comes in Phase 9.)
+## milestones in Phase 4 (`skills`, `milestones`). New Ocean+ keeps the
+## captain's belongings and records but starts a fresh map and milestones.
+
+const OCEANS: OceanProgressionDef = preload("res://data/ocean_progression.tres")
 
 ## CINEMATIC = a short show (the NEW BOAT! orbit) that takes over the camera.
 enum State { BOOT, TITLE, PLAYING, SHOP, SKILL_TREE, SETTINGS, PAUSED, WIN_SEQUENCE, POST_GAME, CINEMATIC }
@@ -14,6 +17,18 @@ enum State { BOOT, TITLE, PLAYING, SHOP, SKILL_TREE, SETTINGS, PAUSED, WIN_SEQUE
 var state: State = State.BOOT
 ## Seconds spent actually playing (paused time doesn't count).
 var play_time_seconds: float = 0.0
+
+## The first ocean is number 1. These starting counters let the summary
+## show just this voyage without losing any of the captain's lifetime stats.
+var ocean_number: int = 1
+var ocean_seed: int = 0
+var ocean_time_seconds: float = 0.0
+var ocean_start_pieces: int = 0
+var ocean_start_coins: float = 0.0
+var golden_ducks: int = 0
+var best_combo: float = 1.0:
+	get:
+		return maxf(best_combo, combo.best) if combo != null else best_combo
 
 ## Money to spend in the shop (Phase 3).
 var coins: float = 0.0
@@ -82,6 +97,8 @@ func is_playing() -> bool:
 func _process(delta: float) -> void:
 	if state == State.PLAYING:
 		play_time_seconds += delta
+		if not ocean_complete():
+			ocean_time_seconds += delta
 	if combo != null and combo.is_active():
 		var best: float = combo.multiplier()
 		if combo.tick(delta):
@@ -93,6 +110,14 @@ func _process(delta: float) -> void:
 ## empty ones, for tests).
 func reset_progress(balance: BalanceDef, shop: ShopDef = null, tree: SkillTreeDef = null,
 		milestone_def: MilestonesDef = null) -> void:
+	ocean_number = 1
+	ocean_seed = balance.field_seed
+	ocean_time_seconds = 0.0
+	ocean_start_pieces = 0
+	ocean_start_coins = 0.0
+	golden_ducks = 0
+	best_combo = 1.0
+	tips_seen.clear()
 	progress = Progress.new(shop if shop != null else ShopDef.new())
 	combo = Combo.new(balance)
 	_combo_window = balance.combo_window
@@ -116,6 +141,48 @@ func reset_progress(balance: BalanceDef, shop: ShopDef = null, tree: SkillTreeDe
 	EventBus.coins_changed.emit(coins, 0.0)
 	EventBus.eco_points_changed.emit(eco_points, 0)
 	EventBus.hold_changed.emit(hold.size(), hold_capacity)
+
+
+# --- New Ocean+ (spec section 18) --------------------------------------------
+
+func ocean_multiplier() -> float:
+	return OCEANS.multiplier(ocean_number)
+
+
+func next_ocean_multiplier() -> float:
+	return OCEANS.multiplier(ocean_number + 1)
+
+
+## Shared by the map generator and the save reader when checking a grid's size.
+func ocean_balance(base: BalanceDef, number: int, layout_seed: int) -> BalanceDef:
+	return OCEANS.for_ocean(base, number, layout_seed)
+
+
+## Previewing the dance in F3 isn't a win. The final milestone has to be
+## earned, and the ocean must really be empty (not just rounded to 100%).
+func ocean_complete() -> bool:
+	return percent_cleaned >= 100.0 and milestones != null and milestones.count() > 0 \
+			and milestones.reached == milestones.count()
+
+
+## Called once, between worlds. Keep Progress and SkillTree themselves: all
+## their levels, equipped slots and skill effects sail with you unchanged.
+func start_new_ocean() -> bool:
+	if not ocean_complete():
+		return false
+	ocean_number += 1
+	ocean_seed = OCEANS.next_seed(ocean_seed)
+	ocean_time_seconds = 0.0
+	ocean_start_pieces = pieces_collected
+	ocean_start_coins = lifetime_coins
+	percent_cleaned = 0.0
+	milestones.reset()
+	milestone_times.clear()
+	hold.clear()
+	var record: float = best_combo
+	combo.reset()
+	best_combo = record
+	return true
 
 
 func add_coins(amount: float) -> void:
@@ -317,6 +384,7 @@ func _apply_skills() -> void:
 
 ## Golden ducks are worth Eco Points too.
 func _on_jackpot_found(_type_index: int, _where: Vector3) -> void:
+	golden_ducks += 1
 	if milestones != null:
 		add_eco_points(milestones.def.duck_eco_points)
 
