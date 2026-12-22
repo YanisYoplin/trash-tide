@@ -15,7 +15,7 @@ extends RefCounted
 
 var def: StreamDef
 ## Settings (copied in by StreamManager when they change).
-var commands_enabled: bool = true
+var commands_enabled: bool = false
 ## Seconds before the same viewer's next command counts.
 var command_cooldown: float = 30.0
 ## What a cheer, sub or gift without "clean" or "dump" in it counts as.

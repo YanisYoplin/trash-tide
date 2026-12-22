@@ -31,6 +31,12 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build()
 	_root.visible = false
+	EventBus.settings_changed.connect(_sync_commands)
+
+
+func _sync_commands(section: StringName, key: StringName) -> void:
+	if _is_open and section == &"stream" and key == &"free_chat_commands":
+		_refresh_later()
 
 
 func _process(delta: float) -> void:
@@ -331,7 +337,7 @@ func _build_stream_rows() -> void:
 	if Settings.twitch_on:
 		_add_line(g, "Twitch channel", Settings.twitch_channel, "your channel name",
 				_on_text.bind(&"stream", &"twitch_channel"))
-		_add_note(g, "Reads your chat anonymously: no login, nothing is ever posted. Cheers, subs, gift subs and free chat commands all count.")
+		_add_note(g, "Reads your chat anonymously: no login, nothing is ever posted. Cheers, subs, gift subs and optional free commands (F2) all count.")
 	# --- TikTok LIVE (through a bridge app) --------------------------------------
 	_add_check(g, "TikTok LIVE", Settings.tiktok_on, _on_check.bind(&"stream", &"tiktok_on"))
 	if Settings.tiktok_on:
@@ -341,7 +347,7 @@ func _build_stream_rows() -> void:
 				+ "1. On this PC, run a TikTok LIVE app that passes your live events on through a WebSocket (TikFinity's desktop app does, or use Social Stream Ninja below).\n"
 				+ "2. Turn on its WebSocket API and connect it to your TikTok name.\n"
 				+ "3. Copy the address it shows into the box above (TikFinity's is usually ws://127.0.0.1:21213/).\n"
-				+ "4. Go live: gifts (a gift streak counts once, when it ends), subs and free chat commands typed in your TikTok chat reach the sea.")
+				+ "4. Go live: gifts (a gift streak counts once, when it ends), subs and optional free commands (F2) typed in your TikTok chat reach the sea.")
 	# --- Social Stream Ninja (many platforms in one) -----------------------------
 	_add_check(g, "YouTube, Kick, Facebook... (Social Stream Ninja)", Settings.social_on,
 			_on_check.bind(&"stream", &"social_on"))
@@ -353,7 +359,7 @@ func _build_stream_rows() -> void:
 				+ "1. Install Social Stream Ninja (free) and open your live chats in it: TikTok, YouTube, Kick, Facebook, Instagram...\n"
 				+ "2. In its settings turn on \"Enable remote API control of extension\" and \"Send chat messages to API server\".\n"
 				+ "3. Copy your session ID (the part after session= in its dock link) into the box above. Keep it private: it's a key to your chat feed.\n"
-				+ "This one goes through Social Stream Ninja's relay on the internet. Super Chats, gifts, donations, members and free chat commands all count.")
+				+ "This one goes through Social Stream Ninja's relay on the internet. Super Chats, gifts, donations, members and optional free commands (F2) all count.")
 	# --- Streamer.bot (YouTube and Kick) -----------------------------------------
 	_add_check(g, "YouTube & Kick (Streamer.bot)", Settings.streamerbot_on, _on_check.bind(&"stream", &"streamerbot_on"))
 	if Settings.streamerbot_on:
@@ -363,7 +369,7 @@ func _build_stream_rows() -> void:
 				+ "1. In Streamer.bot, connect your YouTube and/or Kick account.\n"
 				+ "2. Under Servers/Clients > WebSocket Server, start the server (it starts at 127.0.0.1, port 8080).\n"
 				+ "3. Keep the address above unless you changed it there.\n"
-				+ "Super Chats, Super Stickers, memberships, Kicks, subs and free chat commands come through. Twitch comes from the Twitch switch, so nothing counts twice.")
+				+ "Super Chats, Super Stickers, memberships, Kicks, subs and optional free commands (F2) come through. Twitch comes from the Twitch switch, so nothing counts twice.")
 	# --- Any other bridge ----------------------------------------------------------
 	_add_check(g, "Another bridge app", Settings.custom_on, _on_check.bind(&"stream", &"custom_on"))
 	if Settings.custom_on:
@@ -382,8 +388,8 @@ func _build_stream_rows() -> void:
 		_add_note(g, "Any app that sends JSON over a WebSocket. Simple format: {\"user\": \"Bob\", \"kind\": \"help\", \"amount\": 100, \"platform\": \"facebook\"}. Fields with dots go deeper: data.nickname. Messages that don't name a platform get the one typed above.")
 	# --- Rules for every chat ------------------------------------------------------
 	if Settings.any_chat_on():
-		_add_check(g, "Free chat commands", Settings.chat_commands,
-				_on_check.bind(&"stream", &"chat_commands"))
+		_add_check(g, "Free chat commands (F2)", Settings.free_chat_commands,
+				_on_check.bind(&"stream", &"free_chat_commands"))
 		var manager := get_tree().get_first_node_in_group(&"stream_manager") as StreamManager
 		if manager != null:
 			for kind: StringName in [&"help", &"sabotage"]:
@@ -547,7 +553,8 @@ static func _thousands(n: int) -> String:
 
 func _on_check(on: bool, section: StringName, key: StringName) -> void:
 	Settings.set_value(section, key, on)
-	_refresh_later()
+	if key != &"free_chat_commands":
+		_refresh_later()
 
 
 func _on_percent(value: float, section: StringName, key: StringName) -> void:

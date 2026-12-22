@@ -1845,6 +1845,7 @@ func _run_fake_chats() -> void:
 		servers.append(s)
 	# Dev runs never save settings (Settings.persist is false), and Twitch stays
 	# off: nothing here leaves this computer.
+	Settings.set_value(&"stream", &"free_chat_commands", true)
 	Settings.set_value(&"stream", &"tiktok_url", servers[0].address())
 	Settings.set_value(&"stream", &"social_session", servers[1].address())
 	Settings.set_value(&"stream", &"streamerbot_url", servers[2].address())

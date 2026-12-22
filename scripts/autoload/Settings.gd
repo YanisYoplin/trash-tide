@@ -72,7 +72,7 @@ const SAVED_KEYS: Dictionary = {
 			&"mouse_sensitivity", &"invert_mouse_y", &"field_of_view", &"camera_sway"],
 	&"stream": [&"twitch_on", &"twitch_channel", &"tiktok_on", &"tiktok_url", &"social_on", &"social_session",
 			&"streamerbot_on", &"streamerbot_url", &"custom_on", &"custom_platform",
-			&"chat_commands", &"command_cooldown", &"default_kind",
+			&"free_chat_commands", &"command_cooldown", &"default_kind",
 			&"websocket_url", &"websocket_format", &"ws_user_field", &"ws_amount_field", &"ws_count_field",
 			&"ws_kind_field", &"ws_type_field", &"ws_message_field", &"ws_platform_field", &"sabotage_gifts", &"gift_scale",
 			&"chat_paused", &"streamer_mode", &"streamer_hud_scale", &"webcam_corner", &"webcam_width",
@@ -138,7 +138,9 @@ var streamerbot_url: String = "ws://127.0.0.1:8080/"
 var custom_on: bool = false
 var custom_platform: String = ""
 ## Free ! commands share one cooldown per viewer across all ten events.
-var chat_commands: bool = true
+# The old chat_commands key was on by default. Only an explicit opt-in
+# to the new ten-command set should allow viewers to trigger free events.
+var free_chat_commands: bool = false
 var command_cooldown: float = 30.0
 ## What cheers, subs and gifts without "clean" or "dump" in them do (0 help, 1 sabotage).
 var default_kind: int = 0

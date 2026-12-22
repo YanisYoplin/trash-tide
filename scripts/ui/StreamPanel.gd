@@ -16,6 +16,7 @@ var view: FirstPersonCamera
 
 var _panel: PanelContainer
 var _name_box: LineEdit
+var _commands: CheckButton
 var _chaos_button: Button
 var _rate_buttons: Array[Button] = []
 var _platform_pick: OptionButton
@@ -47,12 +48,24 @@ func _build() -> void:
 	_panel = PanelContainer.new()
 	_panel.theme = UiTheme.get_theme()
 	_panel.add_theme_stylebox_override(&"panel", UiTheme.panel_box())
-	_panel.position = Vector2(24, 200)
+	_panel.resized.connect(_place_panel)
+	get_viewport().size_changed.connect(_place_panel)
 	add_child(_panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override(&"separation", 6)
 	_panel.add_child(box)
-	box.add_child(_text("Chat simulator (F2)", UiTheme.display_font(), 26))
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override(&"separation", 28)
+	box.add_child(header)
+	header.add_child(_text("Chat simulator (F2)", UiTheme.display_font(), 26))
+	_commands = CheckButton.new()
+	_commands.name = "FreeChatCommands"
+	_commands.focus_mode = Control.FOCUS_NONE
+	_commands.tooltip_text = "Allow viewers to trigger the ten !commands below. Paid events and simulator buttons always work."
+	_commands.toggled.connect(_toggle_commands)
+	header.add_child(_commands)
+	EventBus.settings_changed.connect(_sync_commands)
+	_sync_commands(&"stream", &"free_chat_commands")
 	var name_row := HBoxContainer.new()
 	box.add_child(name_row)
 	name_row.add_child(_text("Viewer:", UiTheme.body_font(800), 18))
@@ -99,13 +112,32 @@ func _build() -> void:
 	_refresh_chaos()
 
 
+func _place_panel() -> void:
+	var room: Vector2 = get_viewport().get_visible_rect().size - Vector2(48, 32)
+	var fit: float = minf(1.0, minf(room.x / maxf(_panel.size.x, 1.0), room.y / maxf(_panel.size.y, 1.0)))
+	_panel.scale = Vector2.ONE * maxf(fit, 0.1)
+	_panel.position = Vector2(24, minf(200.0, room.y + 16.0 - _panel.size.y * fit))
+
+
+func _toggle_commands(on: bool) -> void:
+	Settings.set_value(&"stream", &"free_chat_commands", on)
+
+
+## Both F2 and Settings > Stream control the same live rules. Don't emit a
+## second toggle when the other screen changes the setting.
+func _sync_commands(section: StringName, key: StringName) -> void:
+	if section == &"stream" and key == &"free_chat_commands":
+		_commands.set_pressed_no_signal(Settings.free_chat_commands)
+		_commands.text = "Free chat commands: %s" % ("ON" if Settings.free_chat_commands else "OFF")
+
+
 func _tier_row(parent: Container, kind: StringName) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override(&"separation", 6)
 	parent.add_child(row)
 	for d: StreamEventDef in manager.def.events_of(kind):
 		var b: Button = _button(row, "%s\n%s" % [d.display_name, d.chat_command], _send.bind(kind, d.tier))
-		b.tooltip_text = "Free in chat: %s" % d.chat_command
+		b.tooltip_text = "Simulate this event. Viewers can use %s when free chat commands are on." % d.chat_command
 
 
 func _button(parent: Container, text: String, action: Callable) -> Button:

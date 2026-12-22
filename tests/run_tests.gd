@@ -196,6 +196,8 @@ func _test_settings_round_trip() -> void:
 	a.set(&"invert_mouse_y", true)
 	a.set(&"field_of_view", 90.0)
 	a.set(&"camera_sway", 0.25)
+	_check(a.get(&"free_chat_commands") == false, "free commands are opt-in for new streamers")
+	a.set(&"free_chat_commands", true)
 	a.set(&"twitch_on", true)
 	a.set(&"twitch_channel", "test_channel")
 	var path: String = OS.get_user_data_dir().path_join("test_settings.cfg")
@@ -214,6 +216,15 @@ func _test_settings_round_trip() -> void:
 	_check(capture_settings.call(&"load_from", path, false) == true and capture_settings.get(&"fps_cap") == 165
 			and not capture_settings.call(&"any_chat_on") and capture_settings.get(&"twitch_channel") == ""
 			and b.get(&"twitch_on") == true, "captures load graphics without a saved live chat; normal play keeps it")
+	_check(b.get(&"free_chat_commands") == true and capture_settings.get(&"free_chat_commands") == false,
+			"explicit F2 opt-in survives restart but is ignored by captures")
+	var legacy := ConfigFile.new()
+	legacy.set_value("stream", "chat_commands", true)
+	legacy.set_value("stream", "command_cooldown", 10.0)
+	legacy.save(path)
+	_check(capture_settings.call(&"load_from", path) and not capture_settings.get(&"free_chat_commands")
+			and capture_settings.get(&"command_cooldown") == 10.0,
+			"legacy auto-enabled commands require opt-in without losing cooldowns")
 	capture_settings.free()
 
 	# A broken file must never crash or poison the settings.
@@ -2770,6 +2781,7 @@ func _test_chat_rules() -> void:
 	print("\n[Stream: Twitch chat, commands, bits, subs, gifts]")
 	var d := load("res://data/stream_events.tres") as StreamDef
 	var rules := ChatRules.new(d)
+	rules.commands_enabled = true
 	rules.command_cooldown = 30.0
 	# Twitch IRC parsing.
 	var line: String = "@badge-info=;bits=250;display-name=Cheery\\sOne;login=cheery :cheery!cheery@cheery.tmi.twitch.tv PRIVMSG #chan :Cheer250 dump it all"
@@ -2830,6 +2842,7 @@ func _test_chat_platforms() -> void:
 	print("\n[Stream: TikTok, YouTube, Kick, Facebook... and their tags]")
 	var d := load("res://data/stream_events.tres") as StreamDef
 	var rules := ChatRules.new(d)
+	rules.commands_enabled = true
 	rules.sabotage_gifts = PackedStringArray(["Skull", "Rose"])
 	# TikTok bridge (TikTok-Live-Connector style), wrapped and bare.
 	var t1: Dictionary = rules.from_tiktok({"event": "gift", "data": {"uniqueId": "reef1", "nickname": "Reef Rider",
@@ -2900,6 +2913,7 @@ func _test_chat_platforms() -> void:
 			"asks Streamer.bot for YouTube and Kick (not Twitch: no double counting)")
 	# Cooldowns are per platform; the same name on two platforms is two viewers.
 	var r2 := ChatRules.new(d)
+	r2.commands_enabled = true
 	r2.command_cooldown = 30.0
 	var c1: Dictionary = r2.command("twitch", "sam", "Sam", "!clean", 0.0)
 	var c2: Dictionary = r2.command("tiktok", "sam", "Sam", "!clean", 2.0)
@@ -2932,6 +2946,12 @@ func _test_free_chat_commands() -> void:
 	var commands := PackedStringArray(["!clean", "!bomb", "!whale", "!fleet", "!tsunami",
 			"!dump", "!truck", "!meteor", "!spill", "!trashnado"])
 	var now: float = 0.0
+	for text: String in commands:
+		var disabled: Dictionary = rules.from_twitch(TwitchIrc.parse(":ann!ann@test PRIVMSG #test :" + text), now)
+		_check(disabled.is_empty(), "%s off before F2 opt-in" % text)
+	var cheer: Dictionary = rules.from_twitch(TwitchIrc.parse("@bits=100 :ann!ann@test PRIVMSG #test :!whale Cheer100"), now)
+	_check(cheer.get("raw_type") == "bits" and not cheer.has("forced_tier"), "opting out still respects paid tiers")
+	rules.commands_enabled = true
 	for k: int in commands.size():
 		var line: String = ":ann!ann@ann.tmi.twitch.tv PRIVMSG #test :%s please" % commands[k].to_upper()
 		var e: Dictionary = rules.from_twitch(TwitchIrc.parse(line), now)
@@ -3105,7 +3125,9 @@ func _test_stream_adapters() -> void:
 	ws.close()
 	s.drop()
 	# Twitch: anonymous login, JOIN, PING -> PONG, a cheer.
-	var tw := TwitchAdapter.new(d, ChatRules.new(d), "#Test_Channel")
+	var twitch_rules := ChatRules.new(d)
+	twitch_rules.commands_enabled = true
+	var tw := TwitchAdapter.new(d, twitch_rules, "#Test_Channel")
 	tw.url = "ws://127.0.0.1:%d/" % s.port
 	tw.start()
 	var joined := func() -> bool: return s.got.size() >= 4

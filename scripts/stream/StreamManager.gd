@@ -166,7 +166,7 @@ func _on_settings_changed(section: StringName, key: StringName) -> void:
 
 ## Copies the chat rules in, and (re)connects the chosen chat if needed.
 func _apply_settings(reconnect: bool) -> void:
-	rules.commands_enabled = Settings.chat_commands
+	rules.commands_enabled = Settings.free_chat_commands
 	rules.command_cooldown = Settings.command_cooldown
 	rules.default_kind = &"sabotage" if Settings.default_kind == 1 else &"help"
 	rules.sabotage_gifts = ChatText.parse_word_list(Settings.sabotage_gifts)
