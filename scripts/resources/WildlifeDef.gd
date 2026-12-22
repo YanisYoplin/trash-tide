@@ -94,4 +94,7 @@ extends Resource
 ## Where the camera starts (degrees round the boat, 0 = behind it).
 @export var dance_camera_start: float = -120.0
 @export var dance_camera_pitch: float = 30.0
+## ...and how steeply at the end, sinking from this share of the dance on.
+@export var dance_camera_pitch_end: float = 7.0
+@export_range(0.0, 1.0, 0.01) var dance_camera_sink_from: float = 0.3
 @export var dance_camera_turns: float = 0.3

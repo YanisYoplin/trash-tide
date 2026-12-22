@@ -113,7 +113,7 @@ func _row(parent: Container, buttons: Array) -> void:
 
 
 func _add_coins(amount: float) -> void:
-	GameState.add_coins(amount)
+	GameState.add_coins(amount, false)
 
 
 ## Gives you the next bigger boat for free (with the NEW BOAT! show).

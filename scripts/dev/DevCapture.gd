@@ -15,7 +15,7 @@ extends Node
 ##   --preset=ID        force a quality preset (potato/low/medium/high/ultra)
 ##   --overlay          show the F1 overlay in the screenshots
 ##   --menu             open the Esc pause/settings menu before the screenshots
-##   --menu-tab=N       ...on tab N (0 = Display, 1 = Graphics, 2 = Controls)
+##   --menu-tab=N       ...on tab N (0 = Game, 1 = Display, 2 = Graphics, 3 = Audio, 4 = Controls, 5 = Stream)
 ##   --look-prompt      keep the "Click to look around" note in the screenshots
 ##   --cheats           show the F3 cheat panel in the screenshots
 ##   --tweak=FIELD:VAL  change one field of the active quality preset (e.g. msaa:0)
@@ -135,6 +135,12 @@ var _sim_platform: String = ""
 ## --fake-chats: connects Twitch-free fake chats (local test servers for
 ## TikTok, Social Stream Ninja and Streamer.bot) and sends a few events.
 var _fake_chats: bool = false
+## --save-test (Phase 9): see DevShip.
+var _save_test: bool = false
+var _title: bool = false
+var _ending: bool = false
+var _credits: bool = false
+var _settings_run: bool = false
 
 
 func _ready() -> void:
@@ -257,6 +263,16 @@ func _parse_args() -> void:
 			_sim_platform = arg.trim_prefix("--sim-platform=")
 		elif arg == "--fake-chats":
 			_fake_chats = true
+		elif arg == "--save-test":
+			_save_test = true
+		elif arg == "--title":
+			_title = true
+		elif arg == "--ending":
+			_ending = true
+		elif arg == "--credits":
+			_credits = true
+		elif arg == "--settings":
+			_settings_run = true
 		elif arg.begins_with("--tweak="):
 			tweaks.append(arg.trim_prefix("--tweak="))
 	_apply_tweaks(tweaks)
@@ -292,6 +308,9 @@ func _run() -> void:
 		get_tree().quit()
 		return
 	_world.view.capture_allowed = false
+	if _save_test:
+		await _run_save_test()
+		return
 	if _list_draws:
 		await _seconds(1.0)
 		_print_draws(_world, "")
@@ -363,6 +382,22 @@ func _run() -> void:
 						scroll = inner[0] as ScrollContainer if not inner.is_empty() else null
 					if scroll != null:
 						scroll.scroll_vertical = _menu_scroll
+	if (_title or _ending or _credits or _settings_run) and _out_dir != "":
+		DirAccess.make_dir_recursive_absolute(_out_dir)
+		var ship := DevShip.new()
+		ship.world = _world
+		ship.out_dir = _out_dir
+		add_child(ship)
+		if _credits:
+			await ship.credits_shots()
+		if _ending:
+			await ship.ending_shots()
+		if _settings_run:
+			await ship.settings_shots()
+		if _title:
+			await ship.title_shots()
+		get_tree().quit()
+		return
 	if _shots.is_empty():
 		var d: FirstPersonDef = _world.first_person_def
 		_shots.append(Vector3(d.yaw_default, d.pitch_default, -1.0))
@@ -422,6 +457,24 @@ func _run() -> void:
 		await _bench()
 	print("[DevCapture] sounds played: ", AudioBus.played_summary())
 	get_tree().quit()
+
+
+## --save-test: DevShip rebuilds the world a few times; each time Main adds a
+## new DevCapture, which carries on with the next stage.
+func _run_save_test() -> void:
+	await _frames(20)
+	if DevShip.stage() == 0:
+		await _apply_buys()
+		GameState.add_coins(_coins)
+		for n: SkillNodeDef in GameState.skills.def.nodes:
+			if _skills.has("all") or _skills.has(String(n.id)):
+				GameState.grant_skill(n)
+		await _clean_to(maxf(_clean, 2.0))
+	var ship := DevShip.new()
+	ship.world = _world
+	add_child(ship)
+	if await ship.save_test():
+		get_tree().quit()
 
 
 ## --buy: free upgrades. Boats swap straight in (no show) so screenshots are calm.

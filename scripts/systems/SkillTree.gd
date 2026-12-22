@@ -79,6 +79,25 @@ func buy(n: SkillNodeDef) -> void:
 	owned[n.id] = true
 
 
+## Every stop you own, for the save file.
+func saved_stops() -> PackedStringArray:
+	var out := PackedStringArray()
+	for id: StringName in owned:
+		out.append(String(id))
+	return out
+
+
+## A saved chart: stops that no longer exist are skipped, and their Eco
+## Points come back. Returns how many points to refund (`paid` = what was
+## spent on the chart when it was saved).
+func restore(stops: PackedStringArray, paid: int) -> int:
+	reset()
+	for n: SkillNodeDef in def.nodes:
+		if stops.has(String(n.id)):
+			owned[n.id] = true
+	return maxi(paid - spent(), 0)
+
+
 ## Adds up every owned stop's effect: `add[stat]` gets the sum of ADD stops,
 ## `mul[stat]` the product of MULTIPLY stops. Both are cleared first.
 func collect_mods(add: Dictionary[StringName, float], mul: Dictionary[StringName, float]) -> void:

@@ -183,7 +183,8 @@ func process_speed() -> float:
 
 ## Coins per piece are multiplied by this (with Premium Sorting).
 func value_multiplier() -> float:
-	return def.value_multiplier * _stat(Progress.RECYCLER_VALUE, 1.0)
+	# coin_bonus: New Ocean+ makes every coin worth more for good (Phase 9).
+	return def.value_multiplier * _stat(Progress.RECYCLER_VALUE, 1.0) * GameState.coin_bonus
 
 
 ## How many pieces can wait inside (with Bigger Hopper). The conveyor only

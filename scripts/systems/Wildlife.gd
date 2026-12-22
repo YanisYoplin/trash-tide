@@ -935,7 +935,10 @@ func _update_dance(delta: float, bt: Transform3D) -> void:
 	if camera_rig != null and camera_rig.is_active():
 		var u: float = clampf(_dance_t / dance_seconds(), 0.0, 1.0)
 		var yaw: float = deg_to_rad(def.dance_camera_start) + def.dance_camera_turns * TAU * u
-		camera_rig.show_orbit(yaw, def.dance_camera_pitch, (hull.y + def.dance_orca_gap) * def.dance_camera_distance)
+		# It starts high, to see the rings, and sinks toward the water so the
+		# sky (and the fireworks) fill the second half.
+		var low: float = smoothstep(def.dance_camera_sink_from, def.dance_camera_sink_from + 0.25, u)
+		camera_rig.show_orbit(yaw, lerpf(def.dance_camera_pitch, def.dance_camera_pitch_end, low), (hull.y + def.dance_orca_gap) * def.dance_camera_distance)
 
 
 ## Places every animal in one MultiMesh where the dance puts it. Every

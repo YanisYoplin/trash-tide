@@ -64,6 +64,7 @@ var _cards: Array[Card] = []
 var _tab: int = 0
 var _want: int = 1
 var _open: bool = false
+var _foot: Label
 var _refresh_timer: float = 0.0
 var _time: float = 0.0
 var _shown_coins: float = -1.0
@@ -87,6 +88,8 @@ func open() -> void:
 	if _open:
 		return
 	_open = true
+	_foot.text = InputDefaults.words("{key:open_shop} or {key:pause} to close  ·  ") \
+			+ "keys 1-%d pick a tool on your hotbar" % maxi(GameState.progress.slots.size(), 1)
 	GameState.set_state(GameState.State.SHOP)
 	EventBus.shop_toggled.emit(true)
 	_root.visible = true
@@ -465,13 +468,9 @@ func _build() -> void:
 
 	var foot := Label.new()
 	foot.theme_type_variation = &"SmallLabel"
-	foot.text = "Tab or Esc to close  ·  keys 1-%d pick a tool on your hotbar" % TOOL_KEYS
+	_foot = foot
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(foot)
-
-
-## How many hotbar keys the footer mentions (the biggest boat in Phase 3 has 3 slots).
-const TOOL_KEYS: int = 3
 
 
 ## The chosen tab / buy amount: a bright gold block instead of brown wood.

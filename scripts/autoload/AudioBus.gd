@@ -199,6 +199,13 @@ func free_loop(handle: int) -> void:
 	_loops.erase(handle)
 
 
+## The world is being rebuilt (New Game, back to the title): stop its loops.
+func free_all_loops() -> void:
+	for handle: int in _loops.keys():
+		free_loop(handle)
+	_has_focus = false
+
+
 ## Every sound that has played, most-played first ("plip x12, coin x9...").
 func played_summary() -> String:
 	var ids: Array[StringName] = []

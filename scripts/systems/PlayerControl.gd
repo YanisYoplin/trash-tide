@@ -869,6 +869,9 @@ func _update_ray() -> bool:
 		return true
 	var vp: Viewport = get_viewport()
 	var mouse: Vector2 = vp.get_mouse_position()
+	if InputDefaults.using_pad:
+		# A controller has no pointer: aim a little in front of the boat.
+		mouse = vp.get_visible_rect().size * Vector2(0.5, 0.42)
 	if not vp.get_visible_rect().has_point(mouse):
 		return false
 	_ray_from = camera_rig.camera.project_ray_origin(mouse)

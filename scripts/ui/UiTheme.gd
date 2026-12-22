@@ -56,6 +56,22 @@ static func _load_font(path: String) -> Font:
 	return ThemeDB.fallback_font
 
 
+## A big cartoon label: display font, thick ink outline, soft shadow.
+static func big_label(text: String, font_size: int, color: Color, outline: int) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_override(&"font", display_font())
+	l.add_theme_font_size_override(&"font_size", font_size)
+	l.add_theme_color_override(&"font_color", color)
+	l.add_theme_color_override(&"font_outline_color", INK)
+	l.add_theme_constant_override(&"outline_size", outline)
+	l.add_theme_color_override(&"font_shadow_color", Color(0.05, 0.03, 0.1, 0.4))
+	l.add_theme_constant_override(&"shadow_offset_y", maxi(floori(font_size * 0.06), 2))
+	return l
+
+
 static func panel_box(bg: Color = PARCHMENT, border: Color = WOOD, border_w: int = 6, radius: int = 16) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg

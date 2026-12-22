@@ -6,7 +6,8 @@ extends Node
 ##        -> WIN_SEQUENCE -> POST_GAME
 ## Coins and the hold arrived in Phase 1; the shop, tools and combos in
 ## Phase 3 (`progress`, `combo`); Eco Points, the skill tree and the %
-## milestones in Phase 4 (`skills`, `milestones`). (Saving comes in Phase 9.)
+## milestones in Phase 4 (`skills`, `milestones`). Phase 9 saves all of it
+## (save_state / load_state; SaveSystem writes the file) and counts oceans.
 
 ## CINEMATIC = a short show (the NEW BOAT! orbit) that takes over the camera.
 enum State { BOOT, TITLE, PLAYING, SHOP, SKILL_TREE, SETTINGS, PAUSED, WIN_SEQUENCE, POST_GAME, CINEMATIC }
@@ -54,8 +55,27 @@ var milestones: Milestones
 ## Skill stops that need them stay closed until then.
 var features: Dictionary[StringName, bool] = {}
 ## Tutorial tips the player no longer needs ("sea_chart" = has opened the
-## Sea Chart). Their nudges stop showing once a tip is here. Saved in Phase 9.
+## Sea Chart). Their nudges stop showing once a tip is here. Saved.
 var tips_seen: Dictionary[StringName, bool] = {}
+
+## Phase 9: which ocean this is (1 = the first, 2+ = New Ocean+), how many
+## you've finished, and what every coin is multiplied by because of them.
+var ocean_number: int = 1
+var oceans_cleaned: int = 0
+var coin_bonus: float = 1.0
+## The ending has played for this ocean.
+var won: bool = false
+## Golden ducks found (for the stats screen).
+var golden_ducks: int = 0
+## Play time over every ocean.
+var total_play_time: float = 0.0
+## Coins earned in each of the last minutes you played (the Night Shift pays
+## a share of this average while you're away).
+var _minutes := PackedFloat64Array()
+var _minute_coins: float = 0.0
+var _minute_time: float = 0.0
+## Minutes remembered (SaveDef.income_window_minutes).
+var income_window: int = 10
 var _skill_add: Dictionary[StringName, float] = {}
 var _skill_mul: Dictionary[StringName, float] = {}
 var _new_milestones := PackedInt32Array()
@@ -82,6 +102,14 @@ func is_playing() -> bool:
 func _process(delta: float) -> void:
 	if state == State.PLAYING:
 		play_time_seconds += delta
+		total_play_time += delta
+		_minute_time += delta
+		if _minute_time >= 60.0:
+			_minutes.append(_minute_coins)
+			if _minutes.size() > income_window:
+				_minutes.remove_at(0)
+			_minute_time = 0.0
+			_minute_coins = 0.0
 	if combo != null and combo.is_active():
 		var best: float = combo.multiplier()
 		if combo.tick(delta):
@@ -112,19 +140,109 @@ func reset_progress(balance: BalanceDef, shop: ShopDef = null, tree: SkillTreeDe
 	pieces_recycled = 0
 	hold.clear()
 	milestone_times.clear()
+	ocean_number = 1
+	oceans_cleaned = 0
+	coin_bonus = 1.0
+	won = false
+	golden_ducks = 0
+	total_play_time = 0.0
+	tips_seen.clear()
+	_minutes.clear()
+	_minute_coins = 0.0
+	_minute_time = 0.0
 	hold_capacity = _hold_from_upgrades()
 	EventBus.coins_changed.emit(coins, 0.0)
 	EventBus.eco_points_changed.emit(eco_points, 0)
 	EventBus.hold_changed.emit(hold.size(), hold_capacity)
 
 
-func add_coins(amount: float) -> void:
+## `as_income` = false for gifts (the Night Shift, cheats): they don't count
+## toward "what you usually earn".
+func add_coins(amount: float, as_income: bool = true) -> void:
 	if amount == 0.0:
 		return
 	coins += amount
 	if amount > 0.0:
 		lifetime_coins += amount
+		if as_income:
+			_minute_coins += amount
 	EventBus.coins_changed.emit(coins, amount)
+
+
+## Coins per second, averaged over the last minutes you played.
+func income_per_second() -> float:
+	var sum: float = _minute_coins
+	for c: float in _minutes:
+		sum += c
+	return sum / maxf(float(_minutes.size()) * 60.0 + _minute_time, 60.0)
+
+
+# --- Saving (Phase 9) -----------------------------------------------------------
+
+## Every number in here that a save needs.
+func save_state() -> Dictionary:
+	var times: Dictionary = {}
+	for id: StringName in milestone_times:
+		times[String(id)] = milestone_times[id]
+	return {
+		"ocean": ocean_number, "oceans_cleaned": oceans_cleaned, "won": won,
+		"play_time": play_time_seconds, "total_play_time": total_play_time,
+		"coins": coins, "lifetime_coins": lifetime_coins, "income": income_per_second(),
+		"collected": pieces_collected, "recycled": pieces_recycled,
+		"ducks": golden_ducks, "best_combo": combo.best,
+		"eco": eco_points, "lifetime_eco": lifetime_eco_points,
+		"levels": progress.saved_levels(), "slots": progress.saved_slots(), "slot": progress.active_slot,
+		"skills": skills.saved_stops(), "skills_paid": skills.spent(),
+		"milestones": milestones.reached, "times": times, "tips": saved_tips(),
+	}
+
+
+## Puts a saved game back (right after reset_progress, while the world is
+## still being built, so nothing celebrates things you already did).
+func load_state(d: Dictionary) -> void:
+	ocean_number = maxi(SaveCodec.whole(d, "ocean", 1), 1)
+	oceans_cleaned = maxi(SaveCodec.whole(d, "oceans_cleaned", 0), 0)
+	won = SaveCodec.flag(d, "won", false)
+	play_time_seconds = maxf(SaveCodec.num(d, "play_time", 0.0), 0.0)
+	total_play_time = maxf(SaveCodec.num(d, "total_play_time", play_time_seconds), play_time_seconds)
+	coins = maxf(SaveCodec.num(d, "coins", 0.0), 0.0)
+	lifetime_coins = maxf(SaveCodec.num(d, "lifetime_coins", coins), coins)
+	pieces_collected = maxi(SaveCodec.whole(d, "collected", 0), 0)
+	pieces_recycled = maxi(SaveCodec.whole(d, "recycled", 0), 0)
+	golden_ducks = maxi(SaveCodec.whole(d, "ducks", 0), 0)
+	eco_points = maxi(SaveCodec.whole(d, "eco", 0), 0)
+	lifetime_eco_points = maxi(SaveCodec.whole(d, "lifetime_eco", eco_points), 0)
+	progress.restore(SaveCodec.part(d, "levels"), SaveCodec.words(d, "slots"), SaveCodec.whole(d, "slot", 0))
+	eco_points += skills.restore(SaveCodec.words(d, "skills"), SaveCodec.whole(d, "skills_paid", 0))
+	milestones.reached = clampi(SaveCodec.whole(d, "milestones", 0), 0, milestones.count())
+	var times: Dictionary = SaveCodec.part(d, "times")
+	for id: Variant in times:
+		if id is String:
+			milestone_times[StringName(String(id))] = SaveCodec.num(times, id, 0.0)
+	load_tips(SaveCodec.words(d, "tips"))
+	combo.best = maxf(SaveCodec.num(d, "best_combo", 1.0), 1.0)
+	# Start the income average from what it was.
+	var income: float = maxf(SaveCodec.num(d, "income", 0.0), 0.0)
+	if income > 0.0:
+		_minutes.append(income * 60.0)
+	_apply_skills()
+	hold_capacity = _hold_from_upgrades()
+	EventBus.coins_changed.emit(coins, 0.0)
+	EventBus.eco_points_changed.emit(eco_points, 0)
+	EventBus.hold_changed.emit(hold.size(), hold_capacity)
+
+
+func saved_tips() -> PackedStringArray:
+	var out := PackedStringArray()
+	for tip: StringName in tips_seen:
+		if tips_seen[tip]:
+			out.append(String(tip))
+	return out
+
+
+func load_tips(tips: PackedStringArray) -> void:
+	for tip: String in tips:
+		tips_seen[StringName(tip)] = true
 
 
 # --- The hold -----------------------------------------------------------------
@@ -317,6 +435,7 @@ func _apply_skills() -> void:
 
 ## Golden ducks are worth Eco Points too.
 func _on_jackpot_found(_type_index: int, _where: Vector3) -> void:
+	golden_ducks += 1
 	if milestones != null:
 		add_eco_points(milestones.def.duck_eco_points)
 

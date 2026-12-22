@@ -991,6 +991,63 @@ func shove_cell(i: int, side: Vector2, hull: Vector4, keep_out: float, max_cells
 	return moved
 
 
+# =============================================================================
+# Saving and loading (Phase 9)
+# =============================================================================
+
+## A copy of everything that has changed since generate(): which pieces are
+## left, and which ones were moved or dropped. (The layout itself comes back
+## from the seed.) Quick: SaveCodec does the slow shrinking on another thread.
+func snapshot() -> Dictionary:
+	return {
+		"size": size, "seed": field_seed, "total": total_trash, "removed": removed,
+		"lucky_cell": _lucky_cell, "lucky_slot": _lucky_slot,
+		"alive": alive.duplicate(), "types": type_override.duplicate(),
+	}
+
+
+## Puts a saved ocean back. Call it right after generate() with the same size
+## and seed; "types" is the short list from SaveCodec.sparse_encode. Returns
+## false (and changes nothing) if the data doesn't fit this ocean.
+func restore(d: Dictionary) -> bool:
+	var saved_alive: Variant = d.get("alive")
+	var n: int = size * size
+	if not (saved_alive is PackedInt32Array):
+		return false
+	var next_alive: PackedInt32Array = saved_alive
+	if next_alive.size() != n:
+		return false
+	alive = next_alive.duplicate()
+	# (A type this version doesn't know goes back to the slot's own type.)
+	type_override = SaveCodec.sparse_decode(SaveCodec.part(d, "types"), n * SLOTS, NO_OVERRIDE, types.size())
+	chunk_counts.fill(0)
+	remaining = 0
+	trash_cells = 0
+	for i: int in n:
+		var bits: int = alive[i]
+		if bits == 0:
+			count[i] = 0
+			clean_age[i] = CLEAN_AGE_SETTLED
+			continue
+		# Count the 32 on/off bits (the classic "add neighbours" trick).
+		var v: int = bits & MASK32
+		v = v - ((v >> 1) & 0x55555555)
+		v = (v & 0x33333333) + ((v >> 2) & 0x33333333)
+		v = (v + (v >> 4)) & 0x0F0F0F0F
+		var c: int = ((v * 0x01010101) >> 24) & 0xFF
+		count[i] = c
+		clean_age[i] = 0
+		remaining += c
+		trash_cells += 1
+		chunk_counts[chunk_of_index(i)] += c
+	removed = maxi(SaveCodec.whole(d, "removed", total_trash - remaining), 0)
+	total_trash = remaining + removed
+	_lucky_cell = SaveCodec.whole(d, "lucky_cell", -1)
+	_lucky_slot = SaveCodec.whole(d, "lucky_slot", -1)
+	clear_dirty()
+	return true
+
+
 ## Called by the renderer once it has caught up with all changes.
 func clear_dirty() -> void:
 	pending_removed.clear()

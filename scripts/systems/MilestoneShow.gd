@@ -157,7 +157,10 @@ func _begin(i: int) -> void:
 	_title.text = m.title
 	_reward.text = m.reward_text
 	_reward.visible = m.reward_text != ""
-	_hint.visible = GameState.affordable_skills() > 0 and not GameState.tips_seen.has(&"sea_chart")
+	# (Not on the last one: the ending is no time to go shopping.)
+	_hint.visible = GameState.affordable_skills() > 0 and not GameState.tips_seen.has(&"sea_chart") \
+			and _index < GameState.milestones.count() - 1
+	_hint.text = InputDefaults.words("Press {key:open_skills} to spend Eco Points on the Sea Chart")
 	_layer.visible = true
 	_slow_released = false
 	TimeScale.slow(&"milestone", def.slow_motion_scale)
@@ -299,7 +302,6 @@ func _build_banner() -> void:
 	_reward.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	reward_holder.add_child(_reward)
 	_hint = _label(24, 8, Color("c8f5ff"))
-	_hint.text = "Press K to spend Eco Points on the Sea Chart"
 	col.add_child(_hint)
 
 

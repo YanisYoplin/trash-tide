@@ -70,6 +70,8 @@ const SAVED_KEYS: Dictionary = {
 	&"audio": [&"volume_master", &"volume_music", &"volume_sfx", &"volume_ambient", &"mute_in_background"],
 	&"gameplay": [&"screen_shake", &"popups", &"colorblind_palette", &"pause_on_focus_loss",
 			&"mouse_sensitivity", &"invert_mouse_y", &"field_of_view", &"camera_sway"],
+	&"controls": [&"key_binds", &"pad_look_speed", &"pad_invert_y"],
+	&"system": [&"speed_test_done"],
 	&"stream": [&"twitch_on", &"twitch_channel", &"tiktok_on", &"tiktok_url", &"social_on", &"social_session",
 			&"streamerbot_on", &"streamerbot_url", &"custom_on", &"custom_platform",
 			&"chat_commands", &"command_cooldown", &"default_kind",
@@ -186,6 +188,15 @@ var invert_mouse_y: bool = false
 var field_of_view: float = 72.0
 var camera_sway: float = 1.0
 
+# --- Controls (Phase 9) ---------------------------------------------------------
+## Only the keys the player changed: action name -> "key:87" / "mouse:2".
+var key_binds: Dictionary = {}
+## Controller: how fast the right stick looks around (1 = normal), and flip it.
+var pad_look_speed: float = 1.0
+var pad_invert_y: bool = false
+## The first-launch speed test has picked a quality preset.
+var speed_test_done: bool = false
+
 ## All quality presets loaded from res://data/quality_presets/.
 var presets: Dictionary[StringName, QualityPreset] = {}
 ## The active preset with the player's own picks applied (rebuilt when needed).
@@ -199,6 +210,11 @@ func _ready() -> void:
 	if not load_from(SETTINGS_PATH):
 		# First launch: start from the default preset's graphics.
 		apply_preset(DEFAULT_PRESET, false)
+	else:
+		# Settings from an older version: you've played before, so the speed
+		# test doesn't need to surprise you now.
+		speed_test_done = true
+	InputDefaults.apply(key_binds)
 	apply_all()
 
 
@@ -295,6 +311,15 @@ func set_value(section: StringName, key: StringName, value: Variant) -> void:
 				apply_display()
 	save()
 	EventBus.settings_changed.emit(section, key)
+
+
+## Gives an action a new key (InputDefaults.rebind: the two swap if it was
+## taken). `code` "" puts every key back to normal.
+func rebind(action: StringName, code: String) -> void:
+	key_binds = {} if code == "" else InputDefaults.rebind(key_binds, action, code)
+	InputDefaults.apply(key_binds)
+	save()
+	EventBus.controls_changed.emit()
 
 
 func toggle_fullscreen() -> void:
@@ -409,6 +434,7 @@ func _sanitize() -> void:
 	mouse_sensitivity = clampf(mouse_sensitivity, 0.1, 3.0)
 	field_of_view = clampf(field_of_view, 60.0, 100.0)
 	camera_sway = clampf(camera_sway, 0.0, 1.0)
+	pad_look_speed = clampf(pad_look_speed, 0.2, 3.0)
 	websocket_format = clampi(websocket_format, 0, WsFormat.size() - 1)
 	webcam_corner = clampi(webcam_corner, 0, WebcamCorner.size() - 1)
 	capture_size = clampi(capture_size, 0, CAPTURE_SIZES.size() - 1)

@@ -63,6 +63,13 @@ func _run() -> void:
 	_test_never_trapped()
 	_test_stream_adapters()
 	_test_chat_platforms()
+	_test_save_codec()
+	_test_field_save()
+	_test_offline_and_new_ocean()
+	_test_credits()
+	_test_rebinding()
+	_test_speed_test()
+	_test_fireworks()
 	print("\n%d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -2953,3 +2960,209 @@ func _pump_for(a: StreamAdapter, s: LocalChatServer, out: Array[Dictionary], sec
 		s.poll()
 		a.poll(0.01, 0.0, out)
 		OS.delay_msec(3)
+
+
+# =============================================================================
+# Phase 9: saves, offline earnings, New Ocean+, credits, keys, speed test
+# =============================================================================
+
+func _test_save_codec() -> void:
+	print("\n[saves]")
+	# Run-length encoding: any grid comes back exactly, and a boring one gets tiny.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var grid := PackedInt32Array()
+	for i: int in 384 * 384:
+		grid.append(0 if floori(i / 700.0) % 3 == 1 else (rng.randi() & 0x7fffffff if i % 97 == 0 else 0xff))
+	var rle: PackedInt32Array = SaveCodec.rle_encode(grid)
+	_check(SaveCodec.rle_decode(rle, grid.size()) == grid, "RLE round trip: every cell comes back")
+	var clean := PackedInt32Array()
+	clean.resize(384 * 384)
+	_check(SaveCodec.rle_encode(clean).size() == 2, "RLE: a clean ocean is one single run")
+	_check(SaveCodec.rle_decode(PackedInt32Array(), 0).is_empty(), "RLE: empty in, empty out")
+	_check(SaveCodec.rle_decode(PackedInt32Array([-5, 3, 2000000000, 1]), 100).size() in [0, 100], "RLE: nonsense can't blow up the memory")
+	var types := PackedByteArray()
+	types.resize(4096)
+	types.fill(255)
+	for k: int in 60:
+		types[rng.randi_range(0, 4095)] = rng.randi_range(0, 20)
+	_check(SaveCodec.sparse_decode(SaveCodec.sparse_encode(types, 255), 4096, 255) == types, "moved pieces keep their type")
+	# The whole file: pack, unpack, and every way it can be damaged.
+	var data: Dictionary = {"coins": 1234.5, "grid": rle, "levels": {"scoop_net": 3}}
+	var bytes: PackedByteArray = SaveCodec.pack(data)
+	var back: SaveCodec.Loaded = SaveCodec.unpack(bytes)
+	_check(back.status == SaveCodec.Status.OK and back.data["coins"] == 1234.5 and back.data["grid"] == rle, "a save file comes back")
+	var flipped: PackedByteArray = bytes.duplicate()
+	flipped[bytes.size() - 20] ^= 0x41
+	_check(SaveCodec.unpack(flipped).status == SaveCodec.Status.BROKEN, "one flipped byte is noticed")
+	_check(SaveCodec.unpack(bytes.slice(0, bytes.size() >> 1)).status == SaveCodec.Status.BROKEN, "half a file is noticed")
+	_check(SaveCodec.unpack("hello, I'm not a save".to_utf8_buffer()).status == SaveCodec.Status.BROKEN, "some other file is noticed")
+	_check(SaveCodec.unpack(PackedByteArray()).status != SaveCodec.Status.OK, "an empty file is noticed")
+	_check(SaveCodec.whole({"n": "text"}, "n", 7) == 7 and SaveCodec.num({"n": NAN}, "n", 2.0) == 2.0,
+			"wrong kinds of values fall back to safe ones")
+	# On disk: three rotating backups, newest first.
+	var path: String = "user://test_save_rotation.dat"
+	for k: int in 5:
+		if k > 0:
+			SaveCodec.rotate_backups(path, 3)
+		SaveCodec.write_file(path, {"n": k})
+	var found := PackedInt32Array([int(SaveCodec.read_file(path).data.get("n", -1))])
+	for k: int in range(1, 5):
+		var l: SaveCodec.Loaded = SaveCodec.read_file(SaveCodec.backup_path(path, k))
+		found.append(int(l.data.get("n", -1)) if l.status == SaveCodec.Status.OK else -1)
+	_check(found == PackedInt32Array([4, 3, 2, 1, -1]), "three rotating backups: %s" % str(found))
+	_check(SaveCodec.read_file("user://no_such_file.dat").status == SaveCodec.Status.MISSING, "no file = a fresh start, no error")
+	for k: int in range(0, 4):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path if k == 0 else SaveCodec.backup_path(path, k)))
+
+
+func _test_field_save() -> void:
+	print("\n[the ocean in a save]")
+	var b := load("res://data/balance.tres").duplicate() as BalanceDef
+	b.grid_size = 64
+	b.total_trash = 20000
+	var f := TrashField.new()
+	f.generate(b)
+	f.clear_nearest(Vector2(3.0, 4.0), 2500, 12.0)
+	for k: int in 40:
+		f.add_piece(20 * f.size + 10 + k, 2)
+	var g := TrashField.new()
+	g.generate(b)
+	var kept: Dictionary = f.snapshot()
+	kept["types"] = SaveCodec.sparse_encode(kept["types"], 255) # as SaveSystem writes it
+	_check(g.restore(kept), "a small ocean goes into a save and back")
+	_check(g.alive == f.alive and g.type_override == f.type_override, "every piece and its type are back")
+	_check(g.remaining == f.remaining and g.removed == f.removed and g.count == f.count and g.chunk_counts == f.chunk_counts,
+			"the counters match (%d left)" % g.remaining)
+
+
+func _test_offline_and_new_ocean() -> void:
+	print("\n[offline earnings and New Ocean+]")
+	var d := load("res://data/save.tres") as SaveDef
+	_check(OfflinePay.coins(d, 10.0, 0.25, 60.0) == 0.0, "a one-minute break pays nothing")
+	_check(is_equal_approx(OfflinePay.coins(d, 10.0, 0.25, 3600.0), 9000.0), "an hour away = 25% of an hour's income")
+	var most: float = OfflinePay.coins(d, 10.0, 0.25, 86400.0 * 30.0)
+	_check(is_equal_approx(most, 10.0 * 0.25 * d.offline_max_hours * 3600.0), "a month away is capped at %.0f hours" % d.offline_max_hours)
+	_check(OfflinePay.coins(d, 10.0, 0.0, 7200.0) == 0.0, "no Night Shift, no pay")
+	_check(OfflinePay.coins(d, 10.0, 0.25, -500.0) == 0.0, "a clock set backwards pays nothing")
+	var n := load("res://data/new_ocean.tres") as NewOceanDef
+	var base := load("res://data/balance.tres") as BalanceDef
+	_check(n.balance_for(base, 1) == base and n.coin_multiplier(1) == 1.0, "ocean 1 is the normal game")
+	var last: int = base.total_trash
+	var ok: bool = true
+	for ocean: int in [2, 3]:
+		var b: BalanceDef = n.balance_for(base, ocean)
+		var thick: float = float(b.total_trash) / float(b.grid_size * b.grid_size)
+		var thick_first: float = float(base.total_trash) / float(base.grid_size * base.grid_size)
+		ok = ok and b.total_trash > last and absf(thick - thick_first) < 0.01 and b.field_seed != base.field_seed
+		last = b.total_trash
+	_check(ok, "each new ocean is bigger, just as thick, with its own layout (%d pieces in ocean 3)" % last)
+	_check(n.coin_multiplier(2) == 2.0 and n.coin_multiplier(3) == 3.0, "coins are worth x2, then x3")
+
+
+func _test_credits() -> void:
+	print("\n[credits]")
+	var c := load("res://data/credits.tres") as CreditsDef
+	_check(c != null and c.people == PackedStringArray(["YanisYoplin", "Jaishun"]), "made by YanisYoplin and Jaishun")
+	var jobs := PackedStringArray()
+	for s: CreditsSection in c.sections:
+		jobs.append_array(s.jobs)
+	var asked: PackedStringArray = ["Executive Producer", "Publisher", "CEO", "President", "COO", "Board Member", "Producer",
+			"Senior Producer", "Associate Producer", "Game Director", "Project Manager", "Production Coordinator", "Game Designer",
+			"Lead Designer", "Art Director", "Localization Producer", "Lead Programmer", "Systems Programmer", "Engineer",
+			"Technical Artist", "QA Lead", "Test Manager", "Audio Director", "Sound Designer", "Marketing Director", "Legal",
+			"Finance", "Sales"]
+	var missing := PackedStringArray()
+	for j: String in asked:
+		if not jobs.has(j):
+			missing.append(j)
+	_check(missing.is_empty(), "all %d jobs asked for are there %s" % [asked.size(), "" if missing.is_empty() else str(missing)])
+	var both: bool = true
+	var first: int = 0
+	var streak: int = 0
+	var longest: int = 0
+	var alternates: bool = true
+	var before: String = ""
+	for i: int in jobs.size():
+		var names: PackedStringArray = c.names_for(i)
+		both = both and names.size() == 2 and names.has("YanisYoplin") and names.has("Jaishun")
+		first += 1 if names[0] == "YanisYoplin" else 0
+		streak = streak + 1 if names[0] == before else 1
+		alternates = alternates and names[0] != before
+		longest = maxi(longest, streak)
+		before = names[0]
+	_check(both, "both names on every one of the %d jobs" % jobs.size())
+	_check(absi(first * 2 - jobs.size()) <= 2, "each goes first about half the time (%d of %d)" % [first, jobs.size()])
+	_check(not alternates and longest <= 4, "the order is mixed up, not just taking turns (longest run %d)" % longest)
+
+
+func _test_rebinding() -> void:
+	print("\n[changing keys]")
+	var binds: Dictionary = {}
+	InputDefaults.apply(binds)
+	binds = InputDefaults.rebind(binds, &"open_shop", "key:%d" % KEY_B)
+	InputDefaults.apply(binds)
+	_check(InputDefaults.code_of(InputDefaults.main_event(&"open_shop")) == "key:%d" % KEY_B, "the shop moves to B")
+	binds = InputDefaults.rebind(binds, &"open_shop", "key:%d" % KEY_R)
+	InputDefaults.apply(binds)
+	_check(InputDefaults.code_of(InputDefaults.main_event(&"open_shop")) == "key:%d" % KEY_R \
+			and InputDefaults.code_of(InputDefaults.main_event(&"sonar_ping")) == "key:%d" % KEY_B, "a taken key swaps with its owner")
+	binds = InputDefaults.rebind(binds, &"jump", "mouse:%d" % MOUSE_BUTTON_XBUTTON1)
+	InputDefaults.apply(binds)
+	_check(InputDefaults.main_event(&"jump") is InputEventMouseButton, "mouse buttons work too")
+	var seen: Dictionary[String, StringName] = {}
+	var doubles: int = 0
+	for a: StringName in InputDefaults.REBINDABLE:
+		for e: InputEvent in InputMap.action_get_events(a):
+			var code: String = InputDefaults.code_of(e)
+			if code == "":
+				continue
+			doubles += 1 if seen.has(code) else 0
+			seen[code] = a
+	_check(doubles == 0, "no key does two jobs")
+	_check(InputDefaults.rebind(binds, &"jump", "key:%d" % KEY_ESCAPE) == binds, "Esc can't be given away")
+	InputDefaults.apply({"open_shop": "banana", "nonsense": "key:5", "jump": 12})
+	_check(InputDefaults.code_of(InputDefaults.main_event(&"open_shop")) == "key:%d" % KEY_TAB, "a broken settings file just means normal keys")
+	InputDefaults.apply({})
+	_check(InputDefaults.words("Press {key:open_shop}, {key:move}!") == "Press Tab, W A S D!", "texts name the keys: " \
+			+ InputDefaults.words("Press {key:open_shop}, {key:move}!"))
+	InputDefaults.using_pad = true
+	_check(InputDefaults.words("Press {key:open_shop}") == "Press Y", "...and the controller's buttons")
+	InputDefaults.using_pad = false
+	var pad: int = 0
+	for a: StringName in InputDefaults.PAD_BUTTONS:
+		for e: InputEvent in InputMap.action_get_events(a):
+			pad += 1 if e is InputEventJoypadButton else 0
+	_check(pad == InputDefaults.PAD_BUTTONS.size(), "every controller button is connected")
+
+
+func _test_speed_test() -> void:
+	print("\n[speed test]")
+	var d := load("res://data/speed_test.tres") as SpeedTestDef
+	_check(d.goal(60.0, 0) == 60.0 and d.goal(240.0, 0) == d.goal_max_fps and d.goal(144.0, 60) == 60.0, "aims for the monitor, within reason")
+	# Pretend computers: how fast each preset runs -> what should be picked.
+	for pc: Array in [
+			["a monster", {&"potato": 900.0, &"low": 800.0, &"medium": 600.0, &"high": 400.0, &"ultra": 250.0}, 144.0, &"ultra"],
+			["a good one", {&"potato": 500.0, &"low": 400.0, &"medium": 260.0, &"high": 150.0, &"ultra": 90.0}, 144.0, &"high"],
+			["almost there", {&"potato": 500.0, &"low": 400.0, &"medium": 260.0, &"high": 215.0, &"ultra": 145.0}, 144.0, &"high"],
+			["an older one", {&"potato": 200.0, &"low": 120.0, &"medium": 70.0, &"high": 35.0, &"ultra": 20.0}, 60.0, &"medium"],
+			["a toaster", {&"potato": 12.0, &"low": 9.0, &"medium": 6.0, &"high": 4.0, &"ultra": 2.0}, 60.0, &"potato"]]:
+		var measured: Dictionary[StringName, float] = {}
+		var id: StringName = &"high"
+		while id != &"":
+			measured[id] = float((pc[1] as Dictionary)[id])
+			id = d.next_to_try(PRESET_IDS, id, measured, float(pc[2]))
+		var picked: StringName = d.choose(PRESET_IDS, measured, float(pc[2]), &"high")
+		_check(picked == StringName(pc[3]) and measured.size() <= 4, "%s: %s after %d tries" % [pc[0], picked, measured.size()])
+
+
+func _test_fireworks() -> void:
+	print("\n[fireworks]")
+	var d := load("res://data/ending.tres") as EndingDef
+	var ok: bool = true
+	for s: int in FireworkShapes.Shape.size():
+		var dirs: PackedVector3Array = FireworkShapes.directions(s, d.sparks)
+		ok = ok and dirs.size() == d.sparks
+		for v: Vector3 in dirs:
+			ok = ok and v.is_finite() and v.length() <= 1.3
+	_check(ok, "every shape has all its sparks, inside the burst")

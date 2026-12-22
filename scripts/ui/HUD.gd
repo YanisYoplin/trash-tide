@@ -53,6 +53,7 @@ var _hint_box: PanelContainer
 var _hint_label: Label
 var _crosshair: Crosshair
 var _look_box: PanelContainer
+var _look_label: Label
 var _arrow: EdgeArrow
 ## Phase 5.5: you on deck, the tiller prompt, the overboard flash.
 var _walker: DeckWalker
@@ -99,6 +100,14 @@ var _hold_box_home := Vector2.ZERO
 var _hint_alpha: float = 0.0
 
 
+## Tips you already know from your saved game don't come back.
+func _recall_tips() -> void:
+	_taught_grab = GameState.tips_seen.has(&"grab")
+	_taught_deposit = GameState.tips_seen.has(&"deposit")
+	_taught_sail = GameState.tips_seen.has(&"sail")
+	_taught_view = GameState.tips_seen.has(&"view")
+
+
 func setup(trash_field: TrashField, game_feel: FeelDef) -> void:
 	field = trash_field
 	feel = game_feel
@@ -119,13 +128,16 @@ func setup(trash_field: TrashField, game_feel: FeelDef) -> void:
 	EventBus.skills_changed.connect(_refresh_eco)
 	EventBus.hotbar_changed.connect(_refresh_eco)
 	EventBus.settings_changed.connect(_on_hud_settings_changed)
+	EventBus.controls_changed.connect(_name_keys)
+	_name_keys()
 	get_viewport().size_changed.connect(apply_streamer_layout)
 	apply_streamer_layout()
 	_refresh_eco()
 	_refresh_percent(false)
 	_refresh_coins(false)
+	_recall_tips()
 	_on_hold_changed(GameState.hold.size(), GameState.hold_capacity)
-	_show_hint(Hint.START, 0.0)
+	_show_hint(_persistent_hint(), 0.0)
 
 
 ## Switches between first-person (crosshair, "look at" hints) and third-person.
@@ -263,12 +275,14 @@ func _process(delta: float) -> void:
 			or Input.is_action_pressed(&"sail_left") or Input.is_action_pressed(&"sail_right")
 	if sailing and not _taught_sail:
 		_taught_sail = true
+		GameState.tips_seen[&"sail"] = true
 		if _hint == Hint.SAIL:
 			_show_hint(Hint.NONE, 0.0)
 	if _taught_sail and not _taught_view:
 		_sailed_for += delta
 		if _sailed_for > VIEW_TIP_DELAY and _hint_timer <= 0.0:
 			_taught_view = true
+			GameState.tips_seen[&"view"] = true
 			_show_hint(Hint.VIEW, HINT_TIME * 1.6)
 	# Hints fade in and out.
 	if _hint_timer > 0.0:
@@ -343,6 +357,7 @@ func _on_trash_collected(_cell: Vector2i, _type_index: int, _count: int) -> void
 	_refresh_percent(true)
 	if not _taught_grab:
 		_taught_grab = true
+		GameState.tips_seen[&"grab"] = true
 		_show_hint(_persistent_hint(), 0.0)
 
 
@@ -352,6 +367,7 @@ func _on_bulk_collected(_where: Vector3, _pieces: int, source: StringName) -> vo
 	# proof you know how to grab, so the "click to grab" hint can retire.
 	if not _taught_grab and (source == &"vacuum" or source == &"magnet"):
 		_taught_grab = true
+		GameState.tips_seen[&"grab"] = true
 		_show_hint(_persistent_hint(), 0.0)
 
 
@@ -395,6 +411,7 @@ func _on_boat_bumped(_where: Vector3, _strength: float) -> void:
 
 func _on_view_toggled(_first_person: bool) -> void:
 	_taught_view = true
+	GameState.tips_seen[&"view"] = true
 	if _hint == Hint.VIEW:
 		_show_hint(Hint.NONE, 0.0)
 
@@ -402,6 +419,7 @@ func _on_view_toggled(_first_person: bool) -> void:
 func _on_deposited(_count: int, _coins: float) -> void:
 	if not _taught_deposit:
 		_taught_deposit = true
+		GameState.tips_seen[&"deposit"] = true
 		_show_hint(Hint.NICE, HINT_TIME * 1.6)
 
 
@@ -431,7 +449,8 @@ func _apply_hint_text() -> void:
 	match _hint:
 		Hint.START:
 			if first_person:
-				_hint_label.text = "Look at floating trash inside the dashed circle around you and click to grab it!"
+				_hint_label.text = InputDefaults.words("Look at floating trash inside the dashed circle around you and press {key:grab} to grab it!") \
+						if InputDefaults.using_pad else "Look at floating trash inside the dashed circle around you and click to grab it!"
 			else:
 				_hint_label.text = "Click floating trash inside the dashed line to grab it!"
 		Hint.CARRY:
@@ -442,21 +461,28 @@ func _apply_hint_text() -> void:
 			elif first_person:
 				_hint_label.text = "Your hold is full! Look at the Recycler and click to turn it into coins."
 			else:
-				_hint_label.text = "Your hold is full! Press E or click the Recycler to turn it into coins."
+				_hint_label.text = InputDefaults.words("Your hold is full! Press {key:deposit} or click the Recycler to turn it into coins.")
 		Hint.LOOK_RECYCLER:
 			_hint_label.text = "Look at the Recycler (follow the green arrow) to drop your trash in."
 		Hint.TOO_FAR:
-			_hint_label.text = "Too far! Walk closer (W A S D, F lets go of the tiller) or sail nearer." if first_person else "Too far! You can only reach trash inside the dashed line."
+			_hint_label.text = InputDefaults.words("Too far! Walk closer ({key:move}, {key:tiller} lets go of the tiller) or sail nearer.") if first_person else "Too far! You can only reach trash inside the dashed line."
 		Hint.NICE:
 			_hint_label.text = "Ka-ching! Every piece counts. Keep cleaning!"
 		Hint.EMPTY:
 			_hint_label.text = "Nothing to recycle yet. Grab some trash first!"
 		Hint.SAIL:
-			_hint_label.text = "W A S D to sail! Your boat only fits through clean water, so clear a path."
+			_hint_label.text = InputDefaults.words("{key:move} to sail! Your boat only fits through clean water, so clear a path.")
 		Hint.BLOCKED:
 			_hint_label.text = "Bonk! Trash in the way. Grab it to clear a path."
 		Hint.VIEW:
-			_hint_label.text = "Press V to watch from behind the boat (and V again to come back)."
+			_hint_label.text = InputDefaults.words("Press {key:toggle_view} to watch from behind the boat (and {key:toggle_view} again to come back).")
+
+
+## Every text that names a key (again when keys change).
+func _name_keys() -> void:
+	_eco_nudge.text = InputDefaults.words("Press {key:open_skills} for the Sea Chart!")
+	_look_label.text = InputDefaults.words("Click to look around  ·  {key:pause} for the menu")
+	_apply_hint_text()
 
 
 func _on_aim_changed(kind: StringName) -> void:
@@ -625,7 +651,6 @@ func _build() -> void:
 	nudge_holder.position = Vector2(24.0, 98.0)
 	_corners[0].add_child(nudge_holder)
 	_eco_nudge = _label(UiTheme.display_font(), 22, Color("c8f5ff"), 8)
-	_eco_nudge.text = "Press K for the Sea Chart!"
 	_eco_nudge.position = Vector2(90.0, 13.0)
 	_eco_nudge.visible = false
 	nudge_holder.add_child(_eco_nudge)
@@ -684,7 +709,7 @@ func _build() -> void:
 	_look_box.visible = false
 	look_area.add_child(_look_box)
 	var look_label: Label = _label(UiTheme.body_font(900), 22, INK, 0)
-	look_label.text = "Click to look around  ·  Esc for the menu"
+	_look_label = look_label
 	_look_box.add_child(look_label)
 	_arrow = EdgeArrow.new()
 	_arrow.visible = false
@@ -743,9 +768,9 @@ func _update_walk_prompts(delta: float) -> void:
 	var text: String = ""
 	if _walker != null and first_person and GameState.is_playing() and not _walker.is_overboard():
 		if _walker.at_tiller:
-			text = "F  Let go of the tiller and walk the deck"
+			text = InputDefaults.words("{key:tiller}  Let go of the tiller and walk the deck")
 		elif _walker.near_tiller():
-			text = "F  Take the tiller"
+			text = InputDefaults.words("{key:tiller}  Take the tiller")
 	if text != _tiller_label.text:
 		_tiller_label.text = text
 		if not text.is_empty():

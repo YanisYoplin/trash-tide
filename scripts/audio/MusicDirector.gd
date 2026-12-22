@@ -27,6 +27,8 @@ var _was_dancing: bool = false
 ## F3 sound test: play as if this % clean (-1 = the real %).
 var _preview: float = -1.0
 var _preview_dance: bool = false
+## The credits: the whole band plays, loud and clear, whatever the % is.
+var full_band: bool = false
 
 
 func setup(the_world: World) -> void:
@@ -55,9 +57,12 @@ func _process(delta: float) -> void:
 		return
 	var a: AudioDef = AudioBus.def
 	var pct: float = GameState.percent_cleaned if _preview < 0.0 else _preview
+	if full_band:
+		pct = 100.0
 	var night: float = world.day_cycle.night_amount() if world.day_cycle != null else 0.0
 	var in_menu: bool = get_tree().paused or GameState.state == GameState.State.SHOP \
 			or GameState.state == GameState.State.SKILL_TREE or GameState.state == GameState.State.SETTINGS
+	in_menu = in_menu and not full_band
 	_show_left = maxf(_show_left - delta, 0.0)
 	# Who's playing.
 	_mix[MusicEngine.Player.SQUEEZE] = 1.0

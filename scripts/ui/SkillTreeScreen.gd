@@ -38,6 +38,7 @@ var _tip_about: Label
 var _tip_foot: Label
 var _tip_node: SkillNodeDef
 var _open: bool = false
+var _foot: Label
 var _first_open: bool = true
 var _perk_numbers: Dictionary = {}
 
@@ -63,6 +64,8 @@ func open() -> void:
 	if _open:
 		return
 	_open = true
+	_foot.text = InputDefaults.words("Drag to move the map  ·  scroll to zoom  ·  click a glowing stop to buy  ·  "
+			+ "{key:open_skills} or {key:pause} to close")
 	GameState.set_state(GameState.State.SKILL_TREE)
 	EventBus.skill_tree_toggled.emit(true)
 	_root.visible = true
@@ -187,7 +190,7 @@ func _place_tooltip() -> void:
 ## The stop's effect in plain words with exact numbers: "%s" is its own
 ## number, {name} is a number from data/perks.tres.
 func effect_text(n: SkillNodeDef) -> String:
-	return n.effect_line().format(_perk_numbers)
+	return InputDefaults.words(n.effect_line()).format(_perk_numbers)
 
 
 func _collect_perk_numbers() -> void:
@@ -325,7 +328,7 @@ func _build() -> void:
 	foot.offset_top = -46.0
 	foot.offset_bottom = -16.0
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	foot.text = "Drag to move the map  ·  scroll to zoom  ·  click a glowing stop to buy  ·  K or Esc to close"
+	_foot = foot
 	foot.add_theme_font_override(&"font", UiTheme.body_font(800))
 	foot.add_theme_font_size_override(&"font_size", 19)
 	foot.add_theme_color_override(&"font_color", UiTheme.CREAM)

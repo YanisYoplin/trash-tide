@@ -100,6 +100,11 @@ func glide_from(head: Transform3D) -> void:
 	_place_camera()
 
 
+## Where round the boat the camera is now (radians, 0 = behind it).
+func look_yaw() -> float:
+	return wrapf(_yaw - _follow_heading, -PI, PI)
+
+
 ## A slow cinematic orbit (the win dance): call it every frame with the
 ## look (radians round the boat, 0 = behind), pitch (degrees) and distance.
 func show_orbit(yaw: float, pitch_deg: float, distance: float) -> void:
@@ -154,6 +159,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		_since_look = 0.0
 		_pitch_goal = clampf(_pitch_goal + motion.relative.y * sens,
 				deg_to_rad(rig_def.pitch_min), deg_to_rad(rig_def.pitch_max))
+
+
+## Circles round the boat (the controller's stick; radians).
+func look_by(turn: Vector2) -> void:
+	_look_yaw = wrapf(_look_yaw - turn.x, -PI, PI)
+	_since_look = 0.0
+	_pitch_goal = clampf(_pitch_goal + turn.y, deg_to_rad(rig_def.pitch_min), deg_to_rad(rig_def.pitch_max))
 
 
 func _process(delta: float) -> void:

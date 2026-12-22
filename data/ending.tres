@@ -1,0 +1,6 @@
+[gd_resource type="Resource" script_class="EndingDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/EndingDef.gd" id="1_u2f4e"]
+
+[resource]
+script = ExtResource("1_u2f4e")

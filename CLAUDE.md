@@ -80,7 +80,11 @@ Godot: `C:\Users\Wmcag\Godot\Godot_v4.8-stable_win64_console.exe` (call it `godo
 | Animal close-ups | `godot --path . --script res://tools/creature_studio.gd -- --out=<dir> [--only=dolphin,orca,whale]` (each animal alone, side/front/back/top/below/leap views, prints vertex counts; needs a window) |
 | Pace simulation | `godot --headless --path . --script res://tools/pace_sim.gd` (a bot plays the whole game to 100% and prints when it reached each spec section 12 target, plus how the late-game tools did; `-- --verbose --minutes=N`) |
 | Change a price | edit `base_cost` in `data/upgrades/<id>.tres` AND the matching line in `tools/make_default_data.gd`, then rerun the pace simulation |
-| Phase 8 captures | `--stream-events` (sends all 10 chat events, a chase camera follows each: `chat_NN_<id>_K.png`, prints pieces and trap checks; `--only-events=id,...`), `--chaos=SECONDS` (Chaos Mode while the boat wanders; `--chaos-rate=N` per minute; 30 s no-chat baseline first, then a line + `chaos_NN.png` every minute: events, merges, blocks, least room / squeezed seconds, drawn instances, chunks tidied, script / physics / GPU ms, fps / 1% low / worst frame (the screenshot frame is left out), objects / draw calls / triangles), `--streamer-mode`, `--webcam=0..4` (none, TL, TR, BL, BR), `--chat-panel` (opens F2), `--sim-platform=ID\|mixed` (what platform simulator viewers pretend to be on), `--fake-chats` (3 fake local bridges: TikTok, Social Stream, Streamer.bot; 8 messages from 5 platforms, then the TikTok bridge goes away and comes back: `fake_*.png`, prints events, pieces by platform, pills), `--chats-on` (every chat switch on, nothing reaches outside this PC) with `--menu --menu-tab=4 --menu-scroll=PX` |
+| Phase 8 captures | `--stream-events` (sends all 10 chat events, a chase camera follows each: `chat_NN_<id>_K.png`, prints pieces and trap checks; `--only-events=id,...`), `--chaos=SECONDS` (Chaos Mode while the boat wanders; `--chaos-rate=N` per minute; 30 s no-chat baseline first, then a line + `chaos_NN.png` every minute: events, merges, blocks, least room / squeezed seconds, drawn instances, chunks tidied, script / physics / GPU ms, fps / 1% low / worst frame (the screenshot frame is left out), objects / draw calls / triangles), `--streamer-mode`, `--webcam=0..4` (none, TL, TR, BL, BR), `--chat-panel` (opens F2), `--sim-platform=ID\|mixed` (what platform simulator viewers pretend to be on), `--fake-chats` (3 fake local bridges: TikTok, Social Stream, Streamer.bot; 8 messages from 5 platforms, then the TikTok bridge goes away and comes back: `fake_*.png`, prints events, pieces by platform, pills), `--chats-on` (every chat switch on, nothing reaches outside this PC) with `--menu --menu-tab=5 --menu-scroll=PX` |
+| Phase 9 captures | `--title`, `--ending` (dance, fireworks, stats, credits, New Ocean+ box, skipping), `--credits`, `--settings` (every page, key change, pretend controller, speed test), `--save-test --buy=trawler,claw_crane,scoop_net,bigger_pockets:5,shredder --skills=all --clean=2` (save, reload, damaged file, New Ocean+; own test file) |
+| Robot player (Phase 9) | `APPDATA=<scratch folder whose path contains flow_test> godot --path . -- --flow-test=<dir>` (the real game from its first start: speed test, title, play, save, Continue, New Game, quit; also works on a packed or exported game; refuses to run on a real player folder) |
+| Pack test without export templates | `godot --headless --path . --export-pack "Windows" <file.pck>`, then `godot --main-pack <file.pck>` |
+| Release builds | `powershell -ExecutionPolicy Bypass -File tools\build_release.ps1` (needs the export templates; `-Only Windows`) |
 | Try a preset tweak | add `--tweak=FIELD:VALUE` (e.g. `msaa:0`, `trash_instance_budget:30000`) to a capture/bench run |
 
 Notes: in `--script` mode the autoloads join the tree *after* `_initialize()`, so tests run
@@ -94,9 +98,10 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
 ## Architecture
 - Autoloads (no `class_name`): `EventBus` (all cross-system signals), `Settings`
   (`user://settings.cfg`, display/graphics/audio/gameplay, quality presets), `GameState`,
-  `SaveSystem` (shell until Phase 9: saves/backups/offline earnings), `AudioBus`
+  `SaveSystem` (saves, backups, offline earnings; see Phase 9), `AudioBus`
   (Phase 7: buses, sound bank, players; see Audio below).
-- `scenes/Main.tscn` = World + Vignette + SettingsMenu (Esc) + DebugOverlay (F1).
+- `scenes/Main.tscn` = World + Vignette + SettingsMenu (Esc) + DebugOverlay (F1); Main.gd adds the title, credits, toasts,
+  controller and speed test.
   World adds `CheatPanel` (F3) only in debug builds or with `-- --debug`.
 - `scenes/World.tscn` = WorldEnvironment, Sun, Sky (`SkyDome`), Ocean, Boat, CameraRig
   (the camera behind the boat). World builds the rest in code and owns
@@ -426,6 +431,38 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
     The Stream page has one switch per chat (Twitch, TikTok LIVE, Social Stream Ninja, Streamer.bot,
     another bridge) with plain-English setup steps; the session ID box is `secret`. Old saves'
     single `chat_source` moves to the matching switch once (`Settings._upgrade_chat_source`).
+- **Phase 9** (Ship It):
+  - **Game flow**: `Main` = BOOT (splash, first start only) -> `SpeedTest` (first launch only) -> TITLE
+    (`TitleScreen` over `World.show_title_view`: orbiting camera, no HUD) -> `World.start_playing()`. New Game,
+    New Ocean+, Erase and Title screen all rebuild the whole scene (`SaveSystem._rebuild_world`) behind the
+    `Curtain` (tide wipe, child of SaveSystem so it survives); `SaveSystem.started_before` skips the splash and
+    `skip_title` goes straight in. Dev runs (`--capture`, `--bench`) skip title, speed test and saving.
+  - **Saves** (`scripts/save/`, numbers in `data/save.tres` = `SaveDef`): `SaveCodec` (pure: RLE grid, sparse
+    `type_override`, "TTIDE" header + version + SHA-256 + ZSTD, `migrate()` for old versions, temp file + rename,
+    rotating backups), `SaveSystem` (autosave 30 s, milestones, focus loss, quit; the snapshot is taken on the main
+    thread in ~0.1 ms, encoding and writing run on a worker). `World` asks `take_game()` while building.
+    Everything saved comes from `GameState.save_state()`, `TrashField.snapshot()` and `World.save_state()`: **a new
+    piece of progress must be added there, with a default for old saves; raise `SaveCodec.VERSION` and extend
+    `migrate()` only when the meaning of old data changes.** Broken file -> newest good backup + a toast; a file from a
+    newer version is put aside, never overwritten. `OfflinePay` (pure) = Night Shift pay, capped.
+  - **New Ocean+**: `data/new_ocean.tres` (`NewOceanDef`): bigger grid, same thickness, own seed, coins x2, x3...
+    (`GameState.coin_bonus`). `World.first_balance` = ocean 1's rules, `World.balance` = this ocean's copy.
+  - **Ending**: last milestone -> `WinSequence.start()` (state WIN_SEQUENCE: no controls, HUD hidden; dance, golden hour via
+    `DayCycle.show_time`, `Fireworks`) -> `WinScreen` (POST_GAME: stats, chat boards, Roll the credits / Keep sailing /
+    New Ocean+). `GameState.won` marks it seen; loading a 100% save that never saw it plays it. Numbers in
+    `data/ending.tres` (`EndingDef`). Fireworks move entirely in `firework.gdshader` (`FireworkShapes` = pure shapes).
+  - **Credits**: `data/credits.tres` (`CreditsDef` + `CreditsSection`): every job goes to everybody in `people`, order
+    mixed by `names_for(i)`. `CreditsScreen` draws a long page into a SubViewport; `credits_crawl.gdshader` tilts it over
+    `credits_sky.gdshader`. Opens from the stats screen, the title and the pause menu (group `credits`).
+  - **Keys**: `InputDefaults` (defaults, `REBINDABLE`, `apply(binds)`, `rebind` swaps with the owner, controller
+    layout). `Settings.key_binds` stores only changed keys. **Texts must never name a key directly**: use
+    `InputDefaults.words("Press {key:open_shop}")` and refresh on `EventBus.controls_changed`. `GamepadInput` (Main
+    child): look, triggers, tool stepping, and a stick-driven mouse pointer in every menu.
+  - `StoryDialog.ask()` = yes/no box, `Toasts` shows `EventBus.toast_requested`, `SpeedTest` also has the "running slow?" watchdog
+    (`data/speed_test.tres`).
+  - **Release**: `export_presets.cfg` (Windows, Linux, macOS; one file each), `tools/build_release.ps1`,
+    `tools/make_icon.gd` (icon.svg -> icon.ico), `tools/make_licenses.gd` (LICENSES.txt). New version: `config/version` in
+    project.godot plus the version fields in `export_presets.cfg`. F3 cheats need `-- --debug` in release builds.
 - Rendering is vertex-bound (millions of trash triangles), so the **depth prepass is
   off** (`project.godot`): it doubled the vertex work for no visible gain.
 - Toon look: environment ambient is zeroed; every material's custom `light()`
@@ -480,4 +517,6 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
 - [x] Phase 8: Streamer Integration (simulator, Twitch, TikTok LIVE, YouTube / Kick / Facebook via
       Social Stream Ninja or Streamer.bot, all at once with platform tags; 10 chat events,
       never-trapped dumps, alerts, tug-of-war, leaderboards, Chat Shield, Streamer Mode)
-- [ ] Phase 9: Ship It
+- [x] Phase 9: Ship It (saves + backups + offline pay, title, ending with fireworks and stats, scrolling credits,
+      New Ocean+, key rebinding, controller, speed test, icon, export presets, README). The built .exe itself
+      still needs the export templates (ask the user before downloading: 1.35 GB)

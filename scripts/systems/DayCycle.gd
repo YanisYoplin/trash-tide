@@ -27,6 +27,13 @@ var time_of_day: float = 0.0
 ## Dev tools: hold this time (>= 0) whatever the setting says.
 var hold_at: float = -1.0
 
+## A show (the ending) moves the clock by itself: from, to, seconds, how far.
+var _show_on: bool = false
+var _show_from: float = 0.0
+var _show_to: float = 0.0
+var _show_seconds: float = 1.0
+var _show_clock: float = 0.0
+
 var _sun: DirectionalLight3D
 var _env: Environment
 var _sky: SkyDome
@@ -75,6 +82,9 @@ func setup(day_def: DayCycleDef, world_look: WorldLook, sun: DirectionalLight3D,
 func shown_time() -> float:
 	if hold_at >= 0.0:
 		return hold_at
+	if _show_on:
+		var u: float = clampf(_show_clock / _show_seconds, 0.0, 1.0)
+		return fposmod(lerpf(_show_from, _show_to, u * u * (3.0 - 2.0 * u)), 1.0)
 	match Settings.time_of_day:
 		Settings.TimeOfDay.DAY:
 			return NOON
@@ -83,6 +93,24 @@ func shown_time() -> float:
 		Settings.TimeOfDay.NIGHT:
 			return lerpf(def.night_from, def.night_until, 0.4)
 	return time_of_day
+
+
+## The ending: the sky glides on to time `t` in `seconds` and stays there
+## until end_show(), whatever the Time of day setting says.
+func show_time(t: float, seconds: float) -> void:
+	_show_from = shown_time()
+	_show_to = t if t >= _show_from else t + 1.0
+	_show_seconds = maxf(seconds, 0.1)
+	_show_clock = 0.0
+	_show_on = true
+
+
+## Back to the normal clock, which carries on from here.
+func end_show() -> void:
+	if not _show_on:
+		return
+	time_of_day = shown_time()
+	_show_on = false
 
 
 ## 0 by day, 1 at full night (other systems may dim or glow with it).
@@ -95,6 +123,9 @@ func _process(delta: float) -> void:
 		return
 	if Settings.time_of_day == Settings.TimeOfDay.CYCLE and hold_at < 0.0:
 		time_of_day = fposmod(time_of_day + delta / maxf(def.cycle_minutes * 60.0, 1.0), 1.0)
+	if _show_on and _show_clock < _show_seconds:
+		_show_clock += delta
+		_repaint_in = 0.0
 	_repaint_in -= delta
 	if _repaint_in <= 0.0:
 		repaint()

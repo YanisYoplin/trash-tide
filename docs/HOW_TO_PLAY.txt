@@ -1,0 +1,33 @@
+TRASH TIDE
+==========
+
+One ocean. One million pieces of trash. One very leaky boat.
+
+STARTING
+  Unzip the whole folder first, then double-click TrashTide.
+
+  Windows may say "Windows protected your PC". That's because this is a
+  small home-made game without a paid certificate. Click "More info", then
+  "Run anyway". Only do that if you got the game from someone you trust.
+
+  The first start takes a few seconds longer: the game tunes the graphics
+  for your computer.
+
+KEYS (you can change them in Settings > Controls)
+  Mouse         look around          Left click    grab / use tool / drop
+  W A S D       walk, or sail while you're at the tiller
+  F             take or leave the tiller          Space     jump
+  Tab           shop                 K             Sea Chart (skills)
+  1 - 8         pick a tool          E             empty your hold
+  V             first person / behind the boat
+  R             Sonar Ping           M             big map
+  Esc           menu                 F11           fullscreen
+  A controller works too (Xbox style).
+
+RUNNING SLOWLY?
+  Esc > Graphics > pick a lower Quality preset, or press "Speed test".
+
+YOUR SAVE
+  The game saves by itself. To find the file: Esc > Game > Open the folder.
+
+Have fun, and say hi to the fish.

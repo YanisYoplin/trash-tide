@@ -393,6 +393,21 @@ static func specs() -> Array[Dictionary]:
 			{"wave": RUMBLE, "filter": LP, "cutoff": 700.0, "tremolo": 0.3, "tremolo_rate": 1.33},
 			{"wave": NOISE, "filter": BP, "cutoff": 1400.0, "resonance": 0.4, "tremolo": 0.8, "tremolo_rate": 9.33, "volume": 0.4},
 		]},
+		# Fireworks (the ending, Phase 9): a rising whistle, then a soft thud, a
+		# bright crack and a long crackle.
+		{"id": &"firework_launch", "volume_db": -15.0, "pitch_random": 3.0, "max_voices": 3, "min_gap": 0.15,
+				"positional": true, "near_distance": 35.0, "far_distance": 260.0, "layers": [
+			{"wave": SINE, "frequency": 620.0, "frequency_end": 1750.0, "vibrato": 0.35, "vibrato_rate": 13.0, "noise_mix": 0.12, "attack": 0.04, "hold": 0.45, "decay": 0.35, "volume": 0.45},
+			{"wave": NOISE, "filter": BP, "cutoff": 1200.0, "cutoff_end": 4200.0, "resonance": 0.3, "attack": 0.02, "hold": 0.3, "decay": 0.5, "volume": 0.5},
+			{"wave": SINE, "frequency": 140.0, "frequency_end": 60.0, "attack": 0.002, "decay": 0.12},
+		]},
+		{"id": &"firework_boom", "volume_db": -7.0, "pitch_random": 4.0, "max_voices": 5, "min_gap": 0.05,
+				"positional": true, "near_distance": 35.0, "far_distance": 260.0, "layers": [
+			{"wave": SINE, "frequency": 110.0, "frequency_end": 38.0, "attack": 0.002, "hold": 0.03, "decay": 0.4},
+			{"wave": RUMBLE, "filter": LP, "cutoff": 1400.0, "cutoff_end": 160.0, "attack": 0.002, "decay": 0.8, "volume": 0.9},
+			{"wave": NOISE, "filter": LP, "cutoff": 8000.0, "cutoff_end": 900.0, "attack": 0.001, "decay": 0.16, "volume": 0.6},
+			{"wave": NOISE, "filter": HP, "cutoff": 5200.0, "attack": 0.05, "hold": 0.25, "decay": 1.1, "tremolo": 0.95, "tremolo_rate": 31.0, "volume": 0.2, "start": 0.28},
+		]},
 		{"id": &"charge_launch", "volume_db": -6.0, "pitch_random": 2.0, "max_voices": 4, "min_gap": 0.06,
 				"positional": true, "near_distance": 5.0, "far_distance": 70.0, "layers": [
 			# A mortar's "THOOMP".

@@ -48,6 +48,9 @@ const CLOUD_PATTERN_PERIOD: float = 256.0
 @export_group("Phase 8")
 ## Chat events: tiers, sizes, queue, never-trapped rules (data/stream_events.tres).
 @export var stream_def: StreamDef
+@export_group("Phase 9")
+## The ending: fireworks, stats, the title's camera, how the credits scroll.
+@export var ending_def: EndingDef
 
 @onready var _world_env: WorldEnvironment = $WorldEnvironment
 @onready var _sun: DirectionalLight3D = $Sun
@@ -107,15 +110,20 @@ var chat_events: ChatEvents
 var stream: StreamManager
 var stream_hud: StreamHud
 var stream_panel: StreamPanel
+## Phase 9: the ending. `first_balance` = the rules of ocean 1 (New Ocean+
+## grows from them; `balance` is this ocean's own copy).
+var win: WinSequence
+var first_balance: BalanceDef
+var _orbit_on: bool = false
+var _orbit_yaw: float = 0.0
 var _recycler_confetti: ConfettiBurst
 var _wildlife_amount: float = -1.0
-## The win dance moved the camera out of first person: go back after it.
-var _dance_from_first_person: bool = false
 var _counted_removed: int = -1
 var _counted_total: int = -1
 ## Where the boat started (the "first sail" milestone counts from here).
 var _start_xz := Vector2.ZERO
 var _crane_boat: BoatDef
+var _saved_time_of_day: float = -1.0
 
 var _environment: Environment
 var _last_tick_dt: float = 1.0 / 60.0
@@ -162,6 +170,9 @@ func _ready() -> void:
 	day_cycle.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(day_cycle)
 	day_cycle.setup(day_def, world_look, _sun, _environment, _sky, _boat)
+	if _saved_time_of_day >= 0.0:
+		day_cycle.time_of_day = fposmod(_saved_time_of_day, 1.0)
+		day_cycle.repaint()
 	EventBus.settings_changed.connect(_on_settings_changed)
 	EventBus.quality_preset_changed.connect(_on_quality_preset_changed)
 
@@ -201,6 +212,9 @@ func _process(delta: float) -> void:
 	_cloud_drift_z = fposmod(_cloud_drift_z - wind_velocity.y * delta * scale_per_m, CLOUD_PATTERN_PERIOD)
 	RenderingServer.global_shader_parameter_set(&"cloud_drift", Vector2(_cloud_drift_x, _cloud_drift_z))
 	_sky.advance(delta, wind_velocity, wind_strength)
+	if _orbit_on and not get_tree().paused:
+		_orbit_yaw = wrapf(_orbit_yaw + delta * TAU / maxf(ending_def.orbit_seconds, 1.0), -PI, PI)
+		_camera_rig.show_orbit(_orbit_yaw, ending_def.orbit_pitch, _orbit_distance())
 
 
 # =============================================================================
@@ -293,12 +307,33 @@ func _setup_cleanup() -> void:
 		perks_def = PerksDef.new()
 	if late_game == null:
 		late_game = LateGameDef.new()
+	if ending_def == null:
+		ending_def = EndingDef.new()
 	var t0: int = Time.get_ticks_msec()
+	# Phase 9: carry on with your saved ocean, or start a new one.
+	var saved: Dictionary = SaveSystem.take_game()
+	var saved_game: Dictionary = SaveCodec.part(saved, "game")
+	var ocean: int = maxi(SaveCodec.whole(saved_game if not saved_game.is_empty() else saved, "ocean", 1), 1)
+	first_balance = balance
+	balance = _balance_for(ocean, SaveCodec.part(saved, "field"))
 	field = TrashField.new()
 	field.generate(balance)
+	GameState.income_window = SaveSystem.def.income_window_minutes
 	GameState.reset_progress(balance, shop, skill_tree, milestones_def)
+	if not saved_game.is_empty():
+		if not field.restore(SaveCodec.part(saved, "field")):
+			push_warning("World: the saved ocean doesn't fit this one, so its trash is fresh.")
+		GameState.load_state(saved_game)
+	else:
+		GameState.ocean_number = ocean
+		GameState.oceans_cleaned = SaveCodec.whole(saved, "oceans_cleaned", 0)
+		GameState.total_play_time = SaveCodec.num(saved, "total_play_time", 0.0)
+		GameState.load_tips(SaveCodec.words(saved, "tips"))
+	GameState.coin_bonus = SaveSystem.new_ocean.coin_multiplier(ocean)
+	GameState.percent_cleaned = field.percent_cleaned()
 	if GameState.progress.boat != _boat.boat_def:
 		_boat.change_def(GameState.progress.boat)
+	_restore_boat(SaveCodec.part(saved, "boat"))
 	_camera_rig.set_zoom_scale(_boat.boat_def.camera_zoom)
 	_start_xz = Vector2(_boat.global_position.x, _boat.global_position.z)
 	# The boat sails on this grid, in this wind.
@@ -322,6 +357,12 @@ func _setup_cleanup() -> void:
 	hold_pile.name = "HoldPile"
 	_boat.add_child(hold_pile)
 	hold_pile.setup(trash_renderer, _boat.boat_def)
+	var heap: Variant = saved.get("pile")
+	if heap is PackedFloat32Array:
+		GameState.hold = hold_pile.load_state(heap, field.types.size())
+	# What was still inside the Recycler gets crunched as one haul.
+	var inside: Dictionary = SaveCodec.part(saved, "recycler")
+	recycler.accept_bulk(SaveCodec.whole(inside, "pieces", 0), maxf(SaveCodec.num(inside, "value", 0.0), 0.0))
 	hud = HUD.new()
 	hud.name = "HUD"
 	add_child(hud)
@@ -406,9 +447,64 @@ func _setup_cleanup() -> void:
 		var cheats := CheatPanel.new()
 		add_child(cheats)
 		cheats.setup(field, _boat, hud, sailing_fx, self)
+	stream.stats.load_state(SaveCodec.part(saved, "stream"))
+	win = WinSequence.new()
+	add_child(win)
+	win.setup(ending_def, self)
+	EventBus.stream_stats_changed.emit()
+	_saved_time_of_day = SaveCodec.num(saved, "time_of_day", -1.0)
 	set_first_person(true)
+	SaveSystem.watch(self)
 	print("Trash Tide: %s pieces of trash ready in %d ms." % [
-			Economy.group_digits(field.total_trash), Time.get_ticks_msec() - t0])
+			Economy.group_digits(field.remaining), Time.get_ticks_msec() - t0])
+
+
+func _exit_tree() -> void:
+	AudioBus.free_all_loops()
+
+
+## The rules for this ocean: New Ocean+ ones are bigger. A saved ocean keeps
+## the size and layout it was made with, even if balance.tres changed since.
+func _balance_for(ocean: int, saved_field: Dictionary) -> BalanceDef:
+	var b: BalanceDef = SaveSystem.new_ocean.balance_for(balance, ocean)
+	var cells: int = SaveCodec.whole(saved_field, "size", b.grid_size)
+	var layout: int = SaveCodec.whole(saved_field, "seed", b.field_seed)
+	if saved_field.is_empty() or (cells == b.grid_size and layout == b.field_seed):
+		return b
+	var kept := b.duplicate() as BalanceDef
+	kept.grid_size = clampi(cells, 8, 4096)
+	kept.field_seed = layout
+	return kept
+
+
+## Puts the boat back where you left it (if the hull still fits there).
+func _restore_boat(at: Dictionary) -> void:
+	if at.is_empty():
+		return
+	var x: float = SaveCodec.num(at, "x", _boat.global_position.x)
+	var z: float = SaveCodec.num(at, "z", _boat.global_position.z)
+	var limit: float = float(field.size) * 0.5
+	if absf(x) < limit and absf(z) < limit:
+		_boat.place(x, z, SaveCodec.num(at, "heading", 0.0))
+
+
+## Everything SaveSystem writes to disk (Phase 9). Quick: the slow part runs
+## on another thread.
+func save_state() -> Dictionary:
+	var value: float = recycler.bulk_value
+	for i: int in recycler.queue.size():
+		value += field.types[recycler.queue[i]].value * recycler.queue_combo[i]
+	return {
+		"saved_at": Time.get_unix_time_from_system(),
+		"game_version": str(ProjectSettings.get_setting("application/config/version", "?")),
+		"game": GameState.save_state(),
+		"field": field.snapshot(),
+		"boat": {"x": _boat.global_position.x, "z": _boat.global_position.z, "heading": _boat.heading},
+		"pile": hold_pile.save_state(),
+		"recycler": {"pieces": recycler.waiting(), "value": value},
+		"stream": stream.stats.save_state(SaveSystem.KEEP_VIEWERS),
+		"time_of_day": day_cycle.time_of_day,
+	}
 
 
 ## The sea chart, its tricks, milestones, wildlife and the Deckhand (Phase 4).
@@ -569,29 +665,71 @@ func _on_milestone_show(index: int, started: bool) -> void:
 	if not started or m == null:
 		return
 	if index == GameState.milestones.count() - 1:
-		_start_win_dance()
+		# 100%! Every animal comes to dance round the boat (see WinSequence).
+		win.start()
 		return
 	if view.is_active():
 		hands.cheer(milestones_def.banner_seconds * 0.6 if milestones_def != null else 2.0)
 	wildlife.welcome(m.reward)
 
 
-## 100%! Every animal comes to dance round the boat (Wildlife + WinDance) and
-## the Deckhand dances with them. The camera pulls out to watch.
-func _start_win_dance() -> void:
-	if wildlife.is_dancing():
-		return
-	_dance_from_first_person = view.is_active()
-	if _dance_from_first_person:
-		set_first_person(false, true)
-	wildlife.start_dance()
-	deckhand.dance(wildlife.dance_seconds(), wildlife_def.dance_bpm, wildlife_def.dance_lead_in)
-
-
 func _on_dance_finished() -> void:
-	if _dance_from_first_person and GameState.is_playing():
-		_dance_from_first_person = false
-		set_first_person(true)
+	win.on_dance_finished()
+
+
+# =============================================================================
+# Phase 9: the title screen and the slow camera round the boat
+# =============================================================================
+
+## The camera circles the boat by itself (title, stats screen). `snap` = cut
+## there instead of gliding.
+func start_orbit(snap: bool) -> void:
+	_orbit_yaw = _camera_rig.look_yaw()
+	_orbit_on = true
+	if snap:
+		_orbit_yaw = deg_to_rad(ending_def.orbit_start)
+		_camera_rig.snap_to(ending_def.orbit_start, ending_def.orbit_pitch, _orbit_distance())
+
+
+func stop_orbit() -> void:
+	if _orbit_on:
+		_orbit_on = false
+		_camera_rig.camera.h_offset = 0.0
+		_camera_rig.end_show()
+
+
+func _orbit_distance() -> float:
+	return ending_def.orbit_distance * _boat.boat_def.camera_zoom
+
+
+## The controller's right stick turned the view (radians).
+func look_by(turn: Vector2) -> void:
+	if view.is_active():
+		view.look_by(turn)
+	elif _camera_rig.is_active():
+		_camera_rig.look_by(turn)
+
+
+## Behind the title screen: your boat, seen from outside, with no HUD. The
+## camera steps aside a little, so the boat sits right of the buttons.
+func show_title_view() -> void:
+	set_first_person(false)
+	hud.visible = false
+	start_orbit(true)
+	_camera_rig.camera.h_offset = -_orbit_distance() * ending_def.title_shift
+
+
+## Start (or go back to) playing, through your own eyes.
+func start_playing() -> void:
+	stop_orbit()
+	hud.visible = true
+	GameState.set_state(GameState.State.PLAYING)
+	set_first_person(true)
+	view.take_mouse()
+	# You finished this ocean but never saw the ending (the game was closed
+	# right then): play it now.
+	if GameState.percent_cleaned >= 100.0 and not GameState.won:
+		milestone_show.play(GameState.milestones.count() - 1)
 
 
 ## Switches between first person (standing at the tiller, hands out) and the

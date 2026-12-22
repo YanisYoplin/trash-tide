@@ -1,9 +1,14 @@
+class_name SettingsMenu
 extends CanvasLayer
-## Esc menu: pauses the game and shows the Display, Graphics and Controls settings.
+## Esc menu (and the title screen's Settings): pauses the game and shows every
+## option on six pages: Game, Display, Graphics, Audio, Controls and Stream.
 ##
 ## Every control writes straight into the Settings autoload, which applies the
-## change immediately and saves it. (Audio, Gameplay and Stream tabs join in
-## later phases; key rebinding and the full menu are part of Phase 9.)
+## change immediately and saves it. Keys are changed on the Controls page: click
+## one, press the new key (if it was taken, the two swap).
+
+## The menu was closed (the title screen comes back).
+signal closed
 
 const POP_SECONDS: float = 0.28
 const LABEL_WIDTH: float = 250.0
@@ -12,6 +17,12 @@ const CONTROL_WIDTH: float = 330.0
 var _root: Control
 var _dim: ColorRect
 var _panel: PanelContainer
+var _title: Label
+var _subtitle: Label
+var _footer: Label
+var _buttons: HBoxContainer
+var _tabs: TabContainer
+var _game_grid: GridContainer
 var _display_grid: GridContainer
 var _graphics_grid: GridContainer
 var _controls_grid: GridContainer
@@ -24,6 +35,9 @@ var _is_open: bool = false
 var _state_before: GameState.State = GameState.State.PLAYING
 var _resolutions: Array[Vector2i] = []
 var _presets: Array[QualityPreset] = []
+## Waiting for a new key for this action (&"" = not waiting), and its button.
+var _waiting: StringName = &""
+var _waiting_button: Button
 
 
 func _ready() -> void:
@@ -42,11 +56,32 @@ func _process(delta: float) -> void:
 		_update_stream_status()
 
 
+# The next key or mouse button goes to the action you clicked.
+func _input(event: InputEvent) -> void:
+	if _waiting == &"" or not _is_open:
+		return
+	var is_key: bool = event is InputEventKey and event.is_pressed() and not event.is_echo()
+	var is_click: bool = event is InputEventMouseButton and event.is_pressed()
+	if not is_key and not is_click:
+		return
+	get_viewport().set_input_as_handled()
+	var action: StringName = _waiting
+	_waiting = &""
+	if not event.is_action_pressed(&"pause"): # Esc = never mind
+		var code: String = InputDefaults.code_of(event)
+		if InputDefaults.is_reserved(code):
+			EventBus.toast_requested.emit("%s is already busy with something else." % InputDefaults.event_name(event), &"warning")
+		else:
+			Settings.rebind(action, code)
+			AudioBus.play(&"plip")
+	_refresh_later()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"pause"):
 		if _is_open:
 			close()
-		else:
+		elif _may_open():
 			open()
 		get_viewport().set_input_as_handled()
 
@@ -55,9 +90,23 @@ func is_open() -> bool:
 	return _is_open
 
 
+## The ending and the title screen have their own buttons (the title opens
+## this itself).
+func _may_open() -> bool:
+	return GameState.state != GameState.State.TITLE and GameState.state != GameState.State.WIN_SEQUENCE \
+			and GameState.state != GameState.State.POST_GAME and GameState.state != GameState.State.BOOT
+
+
 func open() -> void:
+	if _is_open:
+		return
 	_is_open = true
+	_waiting = &""
 	_state_before = GameState.state
+	var at_title: bool = _state_before == GameState.State.TITLE
+	_title.text = "SETTINGS" if at_title else "PAUSED"
+	_subtitle.text = "Everything saves by itself." if at_title else "The trash will wait. It's very patient."
+	_rebuild_buttons(at_title)
 	_rebuild_rows()
 	_root.visible = true
 	get_tree().paused = true
@@ -73,10 +122,12 @@ func open() -> void:
 
 func close() -> void:
 	_is_open = false
+	_waiting = &""
 	_root.visible = false
 	get_tree().paused = false
 	# Back to whatever was going on (playing, or the NEW BOAT! show).
 	GameState.set_state(_state_before if _state_before != GameState.State.PAUSED else GameState.State.PLAYING)
+	closed.emit()
 
 
 # =============================================================================
@@ -100,7 +151,7 @@ func _build() -> void:
 	_root.add_child(center)
 
 	_panel = PanelContainer.new()
-	_panel.custom_minimum_size = Vector2(700, 0)
+	_panel.custom_minimum_size = Vector2(820, 0)
 	# Phase 6: parchment in a wooden frame with a rope border and brass rivets.
 	_panel.add_theme_stylebox_override(&"panel", StoryBox.make(UiTheme.PARCHMENT, UiTheme.WOOD, 7, 18))
 	center.add_child(_panel)
@@ -111,19 +162,21 @@ func _build() -> void:
 
 	var title := Label.new()
 	title.theme_type_variation = &"TitleLabel"
-	title.text = "PAUSED"
+	_title = title
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(title)
 
 	var subtitle := Label.new()
 	subtitle.theme_type_variation = &"SmallLabel"
-	subtitle.text = "The trash will wait. It's very patient."
+	_subtitle = subtitle
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(subtitle)
 
 	var tabs := TabContainer.new()
-	tabs.custom_minimum_size = Vector2(0, 420)
+	tabs.custom_minimum_size = Vector2(0, 460)
 	col.add_child(tabs)
+	_tabs = tabs
+	_game_grid = _make_tab(tabs, "Game")
 	_display_grid = _make_tab(tabs, "Display")
 	_graphics_grid = _make_tab(tabs, "Graphics")
 	_audio_grid = _make_tab(tabs, "Audio")
@@ -132,25 +185,48 @@ func _build() -> void:
 
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
-	buttons.add_theme_constant_override(&"separation", 18)
+	buttons.add_theme_constant_override(&"separation", 14)
 	col.add_child(buttons)
-	var resume := Button.new()
-	resume.text = "Resume"
-	resume.custom_minimum_size = Vector2(200, 0)
-	resume.pressed.connect(close)
-	buttons.add_child(resume)
-	var quit := Button.new()
-	quit.text = "Quit to Desktop"
-	quit.custom_minimum_size = Vector2(240, 0)
-	quit.pressed.connect(func() -> void: get_tree().quit())
-	buttons.add_child(quit)
+	_buttons = buttons
 
 	var footer := Label.new()
 	footer.theme_type_variation = &"SmallLabel"
-	footer.text = "Trash Tide v%s  ·  Esc to resume  ·  F1 performance  ·  F11 fullscreen" % \
-			ProjectSettings.get_setting("application/config/version", "0.0.0")
+	_footer = footer
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(footer)
+
+
+func _rebuild_buttons(at_title: bool) -> void:
+	for child: Node in _buttons.get_children():
+		_buttons.remove_child(child)
+		child.queue_free()
+	_bottom_button("Back" if at_title else "Resume", close)
+	if at_title:
+		return
+	_bottom_button("Credits", _on_credits)
+	_bottom_button("Title screen", func() -> void:
+		SaveSystem.curtain.cover("Your ocean is saved!", SaveSystem.quit_to_title))
+	_bottom_button("Quit", SaveSystem.quit_game)
+
+
+func _bottom_button(text: String, action: Callable) -> void:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(164, 0)
+	b.pressed.connect(func() -> void: action.call())
+	_buttons.add_child(b)
+
+
+func _on_credits() -> void:
+	var credits := get_tree().get_first_node_in_group(&"credits") as CreditsScreen
+	var m := get_tree().get_first_node_in_group(&"stream_manager") as StreamManager
+	if credits != null:
+		credits.open(m.stats if m != null else null, _music())
+
+
+func _music() -> MusicDirector:
+	var w := get_tree().get_first_node_in_group(&"world") as World
+	return w.music if w != null else null
 
 
 func _make_tab(tabs: TabContainer, tab_title: String) -> GridContainer:
@@ -176,15 +252,93 @@ func _make_tab(tabs: TabContainer, tab_title: String) -> GridContainer:
 
 func _rebuild_rows() -> void:
 	_stream_status = null
-	for grid: GridContainer in [_display_grid, _graphics_grid, _audio_grid, _controls_grid, _stream_grid]:
+	_waiting_button = null
+	_footer.text = InputDefaults.words("Trash Tide v%s  ·  {key:pause} to go back  ·  F1 performance  ·  {key:toggle_fullscreen} fullscreen") % \
+			ProjectSettings.get_setting("application/config/version", "0.0.0")
+	for grid: GridContainer in [_game_grid, _display_grid, _graphics_grid, _audio_grid, _controls_grid, _stream_grid]:
 		for child: Node in grid.get_children():
 			grid.remove_child(child)
 			child.queue_free()
+	_build_game_rows()
 	_build_display_rows()
 	_build_graphics_rows()
 	_build_audio_rows()
 	_build_controls_rows()
 	_build_stream_rows()
+
+
+## Phase 9: your save, and options about how the game behaves.
+func _build_game_rows() -> void:
+	var g := _game_grid
+	if _state_before != GameState.State.TITLE:
+		_row_label(g, "Your game")
+		var info := Label.new()
+		info.text = _save_text()
+		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		info.custom_minimum_size = Vector2(CONTROL_WIDTH, 0)
+		g.add_child(info)
+		_add_button(g, "Save", "Save now", func() -> void:
+			SaveSystem.save_now(true)
+			_refresh_later())
+		if GameState.won:
+			_add_button(g, "The ocean is clean!", "See your results", _on_results)
+	_add_check(g, "Pause when you switch windows", Settings.pause_on_focus_loss,
+			_on_check.bind(&"gameplay", &"pause_on_focus_loss"))
+	_add_option(g, "Pop-up text", Settings.POPUPS_NAMES, Settings.popups,
+			_on_option.bind(&"gameplay", &"popups"))
+	_add_slider(g, "Screen shake", 0.0, 200.0, 10.0, Settings.screen_shake * 100.0, "%d%%",
+			_on_percent.bind(&"gameplay", &"screen_shake"))
+	_add_check(g, "Colorblind-friendly chat colours", Settings.colorblind_palette,
+			_on_check.bind(&"gameplay", &"colorblind_palette"))
+	_add_button(g, "Save files", "Open the folder", func() -> void:
+		OS.shell_open(ProjectSettings.globalize_path("user://")))
+	_add_note(g, "The game saves by itself every %d seconds, at every milestone and when you quit. It also keeps three older copies, in case one gets damaged." % roundi(SaveSystem.def.autosave_seconds))
+	if SaveSystem.has_save() or SaveSystem.has_loaded_game():
+		_add_button(g, "Erase everything", "Erase my save...", _on_erase)
+
+
+## "Ocean 1, 43% clean. Saved 12 s ago (131 KB)."
+func _save_text() -> String:
+	var text: String = "Ocean %d, %.2f%% clean." % [GameState.ocean_number, GameState.percent_cleaned]
+	if SaveSystem.last_saved_msec <= 0:
+		return text + "\nNot saved yet this time."
+	if not SaveSystem.last_save_ok:
+		return text + "\nThe last save didn't work! Is the disk full?"
+	var ago: float = float(Time.get_ticks_msec() - SaveSystem.last_saved_msec) * 0.001
+	return text + ("\nSaved just now." if ago < 60.0 else "\nSaved %s ago." % OfflinePay.time_text(ago))
+
+
+func _on_speed_test() -> void:
+	var test := get_tree().get_first_node_in_group(&"speed_test") as SpeedTest
+	if test != null:
+		close()
+		test.run()
+
+
+func _on_results() -> void:
+	var w := get_tree().get_first_node_in_group(&"world") as World
+	close()
+	if w != null:
+		w.win.open_screen()
+
+
+## Two questions, because there's no way back.
+func _on_erase() -> void:
+	var box := StoryDialog.ask(self, "Erase your save?",
+			"Your ocean, boats, tools, coins and Sea Chart will all be gone.\nYour settings stay.",
+			"Erase it", "No, keep it")
+	box.answered.connect(func(yes: bool) -> void:
+		if yes:
+			_really_erase.call_deferred())
+
+
+func _really_erase() -> void:
+	var box := StoryDialog.ask(self, "Are you really sure?",
+			"All that trash will be back in the sea. Every last piece.\nThis can't be undone!",
+			"Yes, erase it all", "Wait, no!")
+	box.answered.connect(func(yes: bool) -> void:
+		if yes:
+			SaveSystem.curtain.cover("The trash is back...", SaveSystem.erase_game))
 
 
 func _build_display_rows() -> void:
@@ -247,6 +401,7 @@ func _build_graphics_rows() -> void:
 		names.append("Custom (based on %s)" % Settings.get_active_preset().display_name)
 		selected = names.size() - 1
 	_add_option(g, "Quality preset", names, selected, _on_preset)
+	_add_button(g, "Find the best preset", "Speed test (5 seconds)", _on_speed_test)
 	_add_option(g, "MSAA", Settings.MSAA_NAMES, Settings.msaa, _on_option.bind(&"graphics", &"msaa"))
 	_add_option(g, "Screen-space AA", Settings.SCREEN_AA_NAMES, Settings.screen_space_aa,
 			_on_option.bind(&"graphics", &"screen_space_aa"))
@@ -309,16 +464,56 @@ func _build_controls_rows() -> void:
 			_on_value.bind(&"gameplay", &"field_of_view"))
 	_add_slider(g, "Camera sway with the waves", 0.0, 100.0, 5.0, Settings.camera_sway * 100.0, "%d%%",
 			_on_percent.bind(&"gameplay", &"camera_sway"))
-	_add_slider(g, "Screen shake", 0.0, 200.0, 10.0, Settings.screen_shake * 100.0, "%d%%",
-			_on_percent.bind(&"gameplay", &"screen_shake"))
-	_add_option(g, "Pop-up text", Settings.POPUPS_NAMES, Settings.popups,
-			_on_option.bind(&"gameplay", &"popups"))
-	var note := Label.new()
-	note.theme_type_variation = &"SmallLabel"
-	note.text = "Feeling seasick? Turn camera sway down to keep the horizon steady, and screen shake to 0% to turn it off."
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	g.add_child(Control.new())
-	g.add_child(note)
+	_add_note(g, "Feeling seasick? Turn camera sway down to keep the horizon steady, and screen shake (on the Game page) to 0% to turn it off.")
+	_heading(g, "Keys (click one to change it)")
+	for action: StringName in InputDefaults.REBINDABLE:
+		_add_key(g, InputDefaults.REBINDABLE[action], action)
+	_add_button(g, "All keys", "Back to normal", func() -> void:
+		Settings.rebind(&"grab", "")
+		_refresh_later())
+	_add_note(g, "The arrow keys steer too, and the mouse wheel zooms from behind the boat.")
+	_heading(g, "Controller")
+	_add_slider(g, "Look speed", 20.0, 300.0, 5.0, Settings.pad_look_speed * 100.0, "%d%%",
+			_on_percent.bind(&"controls", &"pad_look_speed"))
+	_add_check(g, "Invert look up/down", Settings.pad_invert_y, _on_check.bind(&"controls", &"pad_invert_y"))
+	_add_note(g, "Left stick: walk and sail. Right stick: look. RT: grab / use tool. LT: empty the hold. LB / RB: change tool. "
+			+ "A: jump. X: tiller. Y: shop. B: camera. D-pad: up Sea Chart, right Sonar, down big map. Left stick click: Nitro Gust. Start: menu.\n"
+			+ "In menus the left stick moves the pointer, A clicks, B goes back and the right stick scrolls.")
+
+
+func _heading(grid: GridContainer, text: String) -> void:
+	var l := Label.new()
+	l.theme_type_variation = &"HeaderLabel"
+	l.text = text
+	l.clip_text = false
+	grid.add_child(l)
+	grid.add_child(Control.new())
+
+
+## One key: a button with its name; click it, then press the new key.
+func _add_key(grid: GridContainer, text: String, action: StringName) -> void:
+	_row_label(grid, text)
+	var b := Button.new()
+	b.text = InputDefaults.event_name(InputDefaults.main_event(action))
+	b.custom_minimum_size = Vector2(CONTROL_WIDTH, 0)
+	b.focus_mode = Control.FOCUS_NONE # so Space goes to the action, not the button
+	b.pressed.connect(func() -> void:
+		if _waiting_button != null and is_instance_valid(_waiting_button):
+			_waiting_button.text = InputDefaults.event_name(InputDefaults.main_event(_waiting))
+		_waiting = action
+		_waiting_button = b
+		b.text = "Press a key...  (Esc: never mind)")
+	grid.add_child(b)
+
+
+func _add_button(grid: GridContainer, text: String, button_text: String, action: Callable) -> Button:
+	_row_label(grid, text)
+	var b := Button.new()
+	b.text = button_text
+	b.custom_minimum_size = Vector2(CONTROL_WIDTH, 0)
+	b.pressed.connect(func() -> void: action.call())
+	grid.add_child(b)
+	return b
 
 
 ## Phase 8: which chats to read (any mix, all at once), the chat rules, and
@@ -412,8 +607,6 @@ func _build_stream_rows() -> void:
 			_on_text.bind(&"stream", &"blocked_words"))
 	_add_check(g, "Top helpers / saboteurs", Settings.show_leaderboard,
 			_on_check.bind(&"stream", &"show_leaderboard"))
-	_add_check(g, "Colorblind-friendly colours", Settings.colorblind_palette,
-			_on_check.bind(&"gameplay", &"colorblind_palette"))
 	_add_check(g, "Streamer Mode", Settings.streamer_mode, _on_check.bind(&"stream", &"streamer_mode"))
 	if Settings.streamer_mode:
 		_add_slider(g, "Bigger HUD", 100.0, 200.0, 5.0, Settings.streamer_hud_scale * 100.0, "%d%%",
