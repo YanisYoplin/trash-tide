@@ -93,7 +93,7 @@ func _add(item: Variant, now: float, out: Array[Dictionary]) -> void:
 ## 1 TikTok-style fields, 2 custom). `platform_id` = what to call messages
 ## that don't name their platform ("facebook", "chat"...).
 static func map_for(format_id: int, custom: Dictionary, sabotage_gift_list: PackedStringArray,
-		scale: float, platform_id: String = "chat") -> ChatRules.JsonMap:
+		platform_id: String = "chat") -> ChatRules.JsonMap:
 	var m := ChatRules.JsonMap.new()
 	match format_id:
 		1:
@@ -120,7 +120,6 @@ static func map_for(format_id: int, custom: Dictionary, sabotage_gift_list: Pack
 			m.platform_field = "platform"
 	var p: String = platform_id.to_lower().strip_edges()
 	m.platform = p if not p.is_empty() else "chat"
-	m.amount_scale = scale
 	for g: String in sabotage_gift_list:
 		m.sabotage_gifts.append(g.to_lower())
 	return m

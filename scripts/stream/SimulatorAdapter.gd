@@ -45,8 +45,9 @@ func start() -> void:
 ## Sends one pretend event of a given tier (1..5) from `user`.
 func send(user: String, kind: StringName, tier: int) -> void:
 	var e: StreamEventDef = def.event_for(kind, tier)
-	var amount: int = e.min_amount if e != null else 1
-	var ev: Dictionary = ChatRules.make_event(_platform(), user, kind, amount, "simulated", "")
+	var from: String = _platform()
+	var amount: int = rules.prices.price(from, e) if e != null else 1
+	var ev: Dictionary = ChatRules.make_event(from, user, kind, amount, "simulated", "")
 	ev["forced_tier"] = tier
 	_pending.append(ev)
 
@@ -75,6 +76,7 @@ func poll(delta: float, _now: float, out: Array[Dictionary]) -> void:
 		var tier: int = 1 + _rng.rand_weighted(def.chaos_tier_weights)
 		var user: String = FAKE_NAMES[_rng.randi_range(0, FAKE_NAMES.size() - 1)]
 		var e: StreamEventDef = def.event_for(kind, tier)
-		var amount: int = e.min_amount if e != null else 1
-		out.append(ChatRules.make_event(_platform(), user, kind, amount + _rng.randi_range(0, amount), "chaos", ""))
+		var from: String = _platform()
+		var amount: int = rules.prices.price(from, e) if e != null else 1
+		out.append(ChatRules.make_event(from, user, kind, amount + _rng.randi_range(0, amount), "chaos", ""))
 		chaos_sent += 1

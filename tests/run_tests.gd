@@ -2872,8 +2872,9 @@ func _test_stream_data() -> void:
 			last_min = e.min_amount
 			ids[e.id] = true
 	_check(tiers_ok and ids.size() == 10, "tiers 1-5 of each kind, bigger amounts for bigger tiers")
-	_check(d.tier_for(&"help", 1) == 1 and d.tier_for(&"help", 1000000) == 5
-			and d.tier_for(&"sabotage", d.event_for(&"sabotage", 3).min_amount) == 3, "an amount picks its tier")
+	var prices := ChatPrices.new(d)
+	_check(prices.pick(&"help", {"twitch": 1}).tier == 1 and prices.pick(&"help", {"twitch": 1000000}).tier == 5
+			and prices.pick(&"sabotage", {"kick": d.event_for(&"sabotage", 3).min_amount}).tier == 3, "an amount picks its tier")
 	_check(is_equal_approx(d.help_payout, 0.5), "chat cleanups pay half the trash value (spec)")
 	_check(d.safe_radius > 0.0 and d.min_escape_area > 0 and d.sabotage_per_minute > 0, "never-trapped numbers set")
 
@@ -2935,7 +2936,7 @@ func _test_chat_rules() -> void:
 	_check(int(bomb.get("amount", 0)) == d.sub_amount * 5 and singles == 1,
 			"a 5-gift bomb is one big event, its 5 single gifts aren't counted twice")
 	# JSON bridges (TikTok gifts).
-	var tiktok: ChatRules.JsonMap = WebSocketAdapter.map_for(1, {}, PackedStringArray(["Skull"]), 1.0)
+	var tiktok: ChatRules.JsonMap = WebSocketAdapter.map_for(1, {}, PackedStringArray(["Skull"]))
 	var rose: Dictionary = rules.from_json({"event": "gift", "data": {"nickname": "Rosa", "uniqueId": "rosa1",
 			"diamondCount": 1, "repeatCount": 30, "giftName": "Rose", "giftType": 1, "repeatEnd": true}}, tiktok)
 	var mid_streak: Dictionary = rules.from_json({"event": "gift", "data": {"nickname": "Rosa", "diamondCount": 1,
@@ -2947,10 +2948,10 @@ func _test_chat_rules() -> void:
 			"a TikTok gift streak counts once, when it ends (30 roses = 30)")
 	_check(String(skull.get("kind", "")) == "sabotage" and String(skull.get("user", "")) == "spooky" and chat.is_empty(),
 			"listed gifts sabotage; a missing nickname falls back to the id; non-gift messages are ignored")
-	var custom: ChatRules.JsonMap = WebSocketAdapter.map_for(2, {"user": "who.name", "amount": "value", "kind": "side"}, PackedStringArray(), 2.0)
+	var custom: ChatRules.JsonMap = WebSocketAdapter.map_for(2, {"user": "who.name", "amount": "value", "kind": "side"}, PackedStringArray())
 	var ce: Dictionary = rules.from_json({"who": {"name": "Deep"}, "value": "7", "side": "dump"}, custom)
-	_check(String(ce.get("user", "")) == "Deep" and int(ce.get("amount", 0)) == 14 and String(ce.get("kind", "")) == "sabotage",
-			"custom field paths with dots, text numbers and the gift scale")
+	_check(String(ce.get("user", "")) == "Deep" and int(ce.get("amount", 0)) == 7 and String(ce.get("kind", "")) == "sabotage",
+			"custom field paths with dots and text numbers")
 	_check(TwitchAdapter.is_valid_channel("cool_streamer9") and not TwitchAdapter.is_valid_channel("no spaces")
 			and not TwitchAdapter.is_valid_channel("ab"), "Twitch channel names are checked before connecting")
 
@@ -3230,7 +3231,7 @@ func _test_stream_adapters() -> void:
 	var out: Array[Dictionary] = []
 	# WebSocket bridge: TikTok-style gifts.
 	var ws := WebSocketAdapter.new(d, ChatRules.new(d), "ws://127.0.0.1:%d/" % s.port,
-			WebSocketAdapter.map_for(1, {}, PackedStringArray(), 1.0))
+			WebSocketAdapter.map_for(1, {}, PackedStringArray()))
 	ws.start()
 	var opened := func() -> bool: return s.is_open() and ws.status == StreamAdapter.Status.CONNECTED
 	_check(_pump(ws, s, out, opened), "the WebSocket source connects")

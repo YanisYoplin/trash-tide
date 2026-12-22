@@ -5,7 +5,7 @@ extends StreamAdapter
 ## password, no Twitch app. It listens for
 ##   cheers (bits)        amount = bits; "clean"/"dump" in the message picks
 ##                        help or sabotage, otherwise Settings' default
-##   subs and gift subs   each worth StreamDef.sub_amount bits
+##   subs and gift subs   each worth what the price menu says (500 Bits)
 ##   ! commands           all ten events, with per-viewer cooldowns
 ## Twitch speaks IRC over a WebSocket; TwitchIrc reads the lines.
 

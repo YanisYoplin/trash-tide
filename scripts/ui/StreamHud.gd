@@ -403,9 +403,9 @@ func _amount_text(e: Dictionary) -> String:
 				return "%d viewers on %d platforms! (%s)" % [merged, platforms, digits]
 			return "%d viewers at once! (%s)" % [merged, digits]
 		"money":
-			return "sent %s bits' worth" % digits
+			return "sent %s" % def.amount_text(String(e.get("source", "")), amount)
 		"simulated", "chaos":
-			return "x%s" % digits
+			return def.amount_text(String(e.get("source", "")), amount)
 	return "x%s" % digits
 
 

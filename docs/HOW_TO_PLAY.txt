@@ -46,6 +46,10 @@ CHAT
   To connect real chats, open Esc > Stream. Free commands are off by
   default. Switch them on there or in F2, which also lists the commands.
   Paid events and the simulator work either way.
+  Streamers: the first time you switch a chat on, the game asks what each
+  event should cost in Bits, coins, dollars, KICKs or Stars. Change it
+  later with "Event prices" in Esc > Stream or in F2. A gift buys the
+  priciest event it can pay for.
 
 RUNNING SLOWLY?
   Esc > Graphics > pick a lower Quality preset, or press "Speed test".

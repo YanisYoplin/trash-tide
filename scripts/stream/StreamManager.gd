@@ -16,6 +16,8 @@ extends Node
 
 var def: StreamDef
 var rules: ChatRules
+## The streamer's prices (Settings.event_prices), shared by the rules and queue.
+var prices: ChatPrices
 var queue: StreamQueue
 var stats := StreamStats.new()
 var simulator: SimulatorAdapter
@@ -28,6 +30,8 @@ var events: ChatEvents
 var clock: float = 0.0
 ## Events received so far (the F2 panel).
 var received: int = 0
+## Gifts under the cheapest price, which bought nothing (the F2 panel).
+var too_small: int = 0
 
 var _blocked_words := PackedStringArray()
 var _shield_wait: float = 0.0
@@ -59,6 +63,9 @@ func setup(stream_def: StreamDef, chat_events: ChatEvents) -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	rules = ChatRules.new(def)
 	queue = StreamQueue.new(def)
+	prices = ChatPrices.new(def)
+	rules.prices = prices
+	queue.prices = prices
 	simulator = SimulatorAdapter.new(def, rules)
 	EventBus.settings_changed.connect(_on_settings_changed)
 	# The Settings menu's Stream page finds us here (status, Reconnect).
@@ -85,7 +92,8 @@ func push(e: Dictionary) -> void:
 		e["shown"] = ChatText.clean_name(String(e["shown"]), def.shown_max_length, _blocked_words, "")
 	var platform: String = String(e.get("source", "")).to_lower().strip_edges()
 	e["source"] = platform if not platform.is_empty() else "chat"
-	queue.push(e)
+	if not queue.push(e):
+		too_small += 1
 
 
 ## The Chat Shield (Streamer skill): owned, and charged?
@@ -183,8 +191,7 @@ func _on_settings_changed(section: StringName, key: StringName) -> void:
 		var reconnect: bool = key in [&"twitch_on", &"twitch_channel", &"tiktok_on", &"tiktok_url", &"social_on",
 				&"social_session", &"streamerbot_on", &"streamerbot_url", &"custom_on", &"custom_platform",
 				&"websocket_url", &"websocket_format", &"ws_user_field", &"ws_amount_field", &"ws_count_field",
-				&"ws_kind_field", &"ws_type_field", &"ws_message_field", &"ws_platform_field", &"sabotage_gifts",
-				&"gift_scale"]
+				&"ws_kind_field", &"ws_type_field", &"ws_message_field", &"ws_platform_field", &"sabotage_gifts"]
 		_apply_settings(reconnect)
 
 
@@ -194,7 +201,7 @@ func _apply_settings(reconnect: bool) -> void:
 	rules.command_cooldown = Settings.command_cooldown
 	rules.default_kind = &"sabotage" if Settings.default_kind == 1 else &"help"
 	rules.sabotage_gifts = ChatText.parse_word_list(Settings.sabotage_gifts)
-	rules.gift_scale = Settings.gift_scale
+	prices.load_saved(Settings.event_prices)
 	_blocked_words = ChatText.parse_word_list(Settings.blocked_words)
 	# The Streamer branch of the Sea Chart opens with Streamer Mode or a real chat.
 	GameState.features[&"streamer"] = Settings.streamer_mode or Settings.any_chat_on()
@@ -226,7 +233,7 @@ func _sync_sources(force: bool) -> void:
 		wanted.append("|".join(PackedStringArray(["custom", Settings.websocket_url, str(Settings.websocket_format),
 				Settings.custom_platform, Settings.ws_user_field, Settings.ws_amount_field, Settings.ws_count_field,
 				Settings.ws_kind_field, Settings.ws_type_field, Settings.ws_message_field, Settings.ws_platform_field,
-				Settings.sabotage_gifts, str(Settings.gift_scale)])))
+				Settings.sabotage_gifts])))
 	var kept: Array[StreamAdapter] = []
 	var kept_keys := PackedStringArray()
 	for k: int in sources.size():
@@ -271,7 +278,7 @@ func _make_source(kind: String) -> StreamAdapter:
 			"type": Settings.ws_type_field, "message": Settings.ws_message_field,
 			"platform": Settings.ws_platform_field}
 	var map: ChatRules.JsonMap = WebSocketAdapter.map_for(Settings.websocket_format, custom,
-			ChatText.parse_word_list(Settings.sabotage_gifts), Settings.gift_scale, Settings.custom_platform)
+			ChatText.parse_word_list(Settings.sabotage_gifts), Settings.custom_platform)
 	var name_text: String = def.platform_name(map.platform) if map.platform != "chat" else "Bridge"
 	return WebSocketAdapter.new(def, rules, Settings.websocket_url, map, Settings.websocket_format, name_text)
 

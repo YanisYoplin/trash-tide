@@ -5,7 +5,7 @@ extends CanvasLayer
 ## send a flood of small ones (they merge into one bigger event), or switch on
 ## Chaos Mode to have made-up viewers spam random events. "Pretend platform"
 ## tags the events as Twitch, TikTok, YouTube... (or a random mix) to try the
-## platform tags. Live numbers at the bottom show the queue, merges, the
+## platform tags and prices. "Event prices" opens the price menu. Live numbers at the bottom show the queue, merges, the
 ## shield and the never-trapped checks.
 
 const FLOOD_SIZE: int = 10
@@ -18,6 +18,8 @@ var _panel: PanelContainer
 var _title: Label
 var _name_box: LineEdit
 var _commands: CheckButton
+## The ten event buttons (event id -> button): their hints show the price.
+var _event_buttons: Dictionary[StringName, Button] = {}
 var _chaos_button: Button
 var _rate_buttons: Array[Button] = []
 var _platform_pick: OptionButton
@@ -78,6 +80,7 @@ func _build() -> void:
 	header.add_child(_commands)
 	EventBus.settings_changed.connect(_sync_commands)
 	_sync_commands(&"stream", &"free_chat_commands")
+	_button(header, "Event prices...", _open_prices)
 	var name_row := HBoxContainer.new()
 	box.add_child(name_row)
 	name_row.add_child(_text("Viewer:", UiTheme.body_font(800), 18))
@@ -124,6 +127,7 @@ func _build() -> void:
 	_info = _text("", UiTheme.body_font(600), 16)
 	box.add_child(_info)
 	_refresh_chaos()
+	_refresh_prices()
 
 
 func _place_panel() -> void:
@@ -147,6 +151,27 @@ func _sync_commands(section: StringName, key: StringName) -> void:
 	if section == &"stream" and key == &"free_chat_commands":
 		_commands.set_pressed_no_signal(Settings.free_chat_commands)
 		_commands.text = "Free chat commands: %s" % ("ON" if Settings.free_chat_commands else "OFF")
+	elif section == &"stream" and key == &"event_prices":
+		_refresh_prices.call_deferred() # after StreamManager has read them
+
+
+## Point at an event button to see what it costs on the pretend platform.
+func _refresh_prices() -> void:
+	var platform: String = manager.simulator.pretend
+	for kind: StringName in [&"help", &"sabotage"]:
+		for d: StreamEventDef in manager.def.events_of(kind):
+			var cost: String = ""
+			if platform != SimulatorAdapter.MIXED and platform != "sim":
+				cost = "Costs %s on %s. " % [manager.def.amount_text(platform, manager.prices.price(platform, d)),
+						manager.def.platform_name(platform)]
+			_event_buttons[d.id].tooltip_text = "Simulate this event. %sViewers can use %s for free when free chat commands are on." % [
+					cost, d.chat_command]
+
+
+func _open_prices() -> void:
+	var menu := get_tree().get_first_node_in_group(&"price_menu") as PriceMenu
+	if menu != null:
+		menu.open(menu.in_use(), false, manager.simulator.pretend)
 
 
 func _tier_row(parent: Container, kind: StringName) -> void:
@@ -154,8 +179,7 @@ func _tier_row(parent: Container, kind: StringName) -> void:
 	row.add_theme_constant_override(&"separation", 6)
 	parent.add_child(row)
 	for d: StreamEventDef in manager.def.events_of(kind):
-		var b: Button = _button(row, "%s\n%s" % [d.display_name, d.chat_command], _send.bind(kind, d.tier))
-		b.tooltip_text = "Simulate this event. Viewers can use %s when free chat commands are on." % d.chat_command
+		_event_buttons[d.id] = _button(row, "%s\n%s" % [d.display_name, d.chat_command], _send.bind(kind, d.tier))
 
 
 func _button(parent: Container, text: String, action: Callable) -> Button:
@@ -195,6 +219,7 @@ func _flood(kind: StringName) -> void:
 
 func _on_platform(index: int) -> void:
 	manager.simulator.pretend = _platform_ids[index]
+	_refresh_prices()
 
 
 ## Keep the menu and the simulator in sync during scripted demos.
@@ -203,6 +228,7 @@ func select_platform(id: String) -> void:
 	if index >= 0:
 		_platform_pick.select(index)
 	manager.simulator.pretend = id
+	_refresh_prices()
 
 
 func _random_name() -> void:
@@ -248,7 +274,7 @@ func _process(delta: float) -> void:
 	_info.text = "Up to %d events at once, including repeats. Merged events count once per platform involved.\n" % d.max_running \
 			+ "Over %d waiting: help and sabotage merge separately. Sabotage starts: %d / %d in 60 s. Extras wait.\n" % [
 				mini(d.merge_at, d.max_waiting), q.sabotage_last_minute(manager.clock), d.sabotage_per_minute] \
-			+ "Free commands: %s s per viewer per platform, %d per %s s across all chats.    Shield blocks: %d\n" % [
-				str(manager.rules.command_cooldown), d.max_running, str(d.command_window), manager.stats.blocked] \
+			+ "Free commands: %s s per viewer per platform, %d per %s s across all chats.    Shield blocks: %d    Gifts under the cheapest price: %d\n" % [
+				str(manager.rules.command_cooldown), d.max_running, str(d.command_window), manager.stats.blocked, manager.too_small] \
 			+ "Trap checks %d (slowest %.1f ms)   moved %d   trimmed %d   sea parted %d   least room %s" % [
 				ev.checks, ev.check_ms_max, ev.moved, ev.trimmed, ev.rescues, room]

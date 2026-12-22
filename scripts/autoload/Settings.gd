@@ -76,7 +76,7 @@ const SAVED_KEYS: Dictionary = {
 			&"streamerbot_on", &"streamerbot_url", &"custom_on", &"custom_platform",
 			&"free_chat_commands", &"command_cooldown", &"default_kind",
 			&"websocket_url", &"websocket_format", &"ws_user_field", &"ws_amount_field", &"ws_count_field",
-			&"ws_kind_field", &"ws_type_field", &"ws_message_field", &"ws_platform_field", &"sabotage_gifts", &"gift_scale",
+			&"ws_kind_field", &"ws_type_field", &"ws_message_field", &"ws_platform_field", &"sabotage_gifts", &"event_prices", &"prices_shown",
 			&"chat_paused", &"streamer_mode", &"streamer_hud_scale", &"webcam_corner", &"webcam_width",
 			&"webcam_height", &"capture_size", &"blocked_words", &"show_leaderboard"],
 }
@@ -159,8 +159,11 @@ var ws_message_field: String = "message"
 var ws_platform_field: String = ""
 ## Gift names that count as sabotage (comma list); other gifts help.
 var sabotage_gifts: String = ""
-## Gift value x this = bits (1 TikTok coin / diamond is about 1 bit).
-var gift_scale: float = 1.0
+## What each chat event costs, per platform (the price menu). Only the prices
+## the streamer changed: {"twitch": {"hungry_whale": 800}}. See ChatPrices.
+var event_prices: Dictionary = {}
+## Chats whose price menu has already popped up once ("twitch_on"...).
+var prices_shown: PackedStringArray = []
 ## Chat events wait while this is on (the streamer needs a break).
 var chat_paused: bool = false
 ## Streamer Mode: bigger HUD text, a webcam-safe corner, no debug panels.
@@ -464,7 +467,6 @@ func _sanitize() -> void:
 	streamer_hud_scale = clampf(streamer_hud_scale, 1.0, 2.0)
 	webcam_width = clampf(webcam_width, 0.1, 0.5)
 	webcam_height = clampf(webcam_height, 0.1, 0.6)
-	gift_scale = clampf(gift_scale, 0.01, 1000.0)
 	twitch_channel = twitch_channel.strip_edges().trim_prefix("#").to_lower()
 	if not presets.is_empty() and not presets.has(preset_id):
 		preset_id = DEFAULT_PRESET
@@ -523,6 +525,7 @@ func load_from(path: String, include_stream: bool = true) -> bool:
 			if PRESET_FIELDS.has(key):
 				set(key, presets[preset_id].get(PRESET_FIELDS[key]))
 	_upgrade_chat_source(cfg)
+	_upgrade_gift_scale(cfg)
 	_effective = null
 	_sanitize()
 	return true
@@ -547,6 +550,21 @@ func _upgrade_chat_source(cfg: ConfigFile) -> void:
 				websocket_format = WsFormat.SIMPLE
 			else:
 				custom_on = true
+
+
+## Before each event had a price there was one "Gift coins x" number, for
+## TikTok gifts and the other bridge. Turn it into matching prices, once.
+func _upgrade_gift_scale(cfg: ConfigFile) -> void:
+	if not cfg.has_section_key(&"stream", &"gift_scale") or cfg.has_section_key(&"stream", &"event_prices"):
+		return
+	var old: Variant = cfg.get_value(&"stream", &"gift_scale")
+	if not (old is float or old is int) or float(old) <= 0.0 or is_equal_approx(float(old), 1.0):
+		return
+	var stream_def := load("res://data/stream_events.tres") as StreamDef
+	var platforms := PackedStringArray(["tiktok"])
+	if custom_on:
+		platforms.append(custom_platform if not custom_platform.is_empty() else ChatPrices.OTHER)
+	event_prices = ChatPrices.from_gift_scale(stream_def, clampf(float(old), 0.01, 1000.0), platforms)
 
 
 ## True when any real chat (not just the F2 simulator) is switched on.

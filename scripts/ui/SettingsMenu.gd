@@ -572,12 +572,14 @@ func _build_stream_rows() -> void:
 	if Settings.twitch_on:
 		_add_line(g, "Twitch channel", Settings.twitch_channel, "your channel name",
 				_on_text.bind(&"stream", &"twitch_channel"))
+		_add_button(g, "Event prices", "Set Bit prices...", _open_prices.bind(&"twitch_on"))
 		_add_note(g, "Reads your chat anonymously: no login, nothing is ever posted. Cheers, subs, gift subs and optional free commands (F2) all count.")
 	# --- TikTok LIVE (through a bridge app) --------------------------------------
 	_add_check(g, "TikTok LIVE", Settings.tiktok_on, _on_check.bind(&"stream", &"tiktok_on"))
 	if Settings.tiktok_on:
 		_add_line(g, "TikTok bridge address", Settings.tiktok_url, "ws://127.0.0.1:21213/",
 				_on_text.bind(&"stream", &"tiktok_url"))
+		_add_button(g, "Event prices", "Set coin prices...", _open_prices.bind(&"tiktok_on"))
 		_add_note(g, "How to set it up:\n"
 				+ "1. On this PC, run a TikTok LIVE app that passes your live events on through a WebSocket (TikFinity's desktop app does, or use Social Stream Ninja below).\n"
 				+ "2. Turn on its WebSocket API and connect it to your TikTok name.\n"
@@ -590,6 +592,7 @@ func _build_stream_rows() -> void:
 		var session: LineEdit = _add_line(g, "Session ID", Settings.social_session, "the part after session= in its links",
 				_on_text.bind(&"stream", &"social_session"))
 		session.secret = true
+		_add_button(g, "Event prices", "Set each platform's prices...", _open_prices.bind(&"social_on"))
 		_add_note(g, "How to set it up:\n"
 				+ "1. Install Social Stream Ninja (free) and open your live chats in it: TikTok, YouTube, Kick, Facebook, Instagram...\n"
 				+ "2. In its settings turn on \"Enable remote API control of extension\" and \"Send chat messages to API server\".\n"
@@ -600,6 +603,7 @@ func _build_stream_rows() -> void:
 	if Settings.streamerbot_on:
 		_add_line(g, "Streamer.bot address", Settings.streamerbot_url, "ws://127.0.0.1:8080/",
 				_on_text.bind(&"stream", &"streamerbot_url"))
+		_add_button(g, "Event prices", "Set YouTube & Kick prices...", _open_prices.bind(&"streamerbot_on"))
 		_add_note(g, "How to set it up:\n"
 				+ "1. In Streamer.bot, connect your YouTube and/or Kick account.\n"
 				+ "2. Under Servers/Clients > WebSocket Server, start the server (it starts at 127.0.0.1, port 8080).\n"
@@ -610,8 +614,13 @@ func _build_stream_rows() -> void:
 	if Settings.custom_on:
 		_add_line(g, "Bridge address", Settings.websocket_url, "ws://127.0.0.1:8765/",
 				_on_text.bind(&"stream", &"websocket_url"))
-		_add_line(g, "Its platform", Settings.custom_platform, "e.g. Facebook",
+		var platform: LineEdit = _add_line(g, "Its platform", Settings.custom_platform, "e.g. Facebook",
 				_on_text.bind(&"stream", &"custom_platform"))
+		# Its currency depends on the platform, so ask about prices after Enter.
+		platform.text_submitted.connect(func(typed: String) -> void:
+			if not typed.strip_edges().is_empty():
+				_prompt_prices(&"custom_on"))
+		_add_button(g, "Event prices", "Set prices...", _open_prices.bind(&"custom_on"))
 		_add_option(g, "Message format", Settings.WS_FORMAT_NAMES, Settings.websocket_format,
 				_on_option.bind(&"stream", &"websocket_format"))
 		if Settings.websocket_format == Settings.WsFormat.CUSTOM:
@@ -620,7 +629,7 @@ func _build_stream_rows() -> void:
 					["Gift name field", &"ws_type_field"], ["Message field", &"ws_message_field"],
 					["Platform field", &"ws_platform_field"]]:
 				_add_line(g, field[0], str(Settings.get(field[1])), "(not used)", _on_text.bind(&"stream", field[1]))
-		_add_note(g, "Any app that sends JSON over a WebSocket. Simple format: {\"user\": \"Bob\", \"kind\": \"help\", \"amount\": 100, \"platform\": \"facebook\"}. Fields with dots go deeper: data.nickname. Messages that don't name a platform get the one typed above.")
+		_add_note(g, "Any app that sends JSON over a WebSocket. Simple format: {\"user\": \"Bob\", \"kind\": \"help\", \"amount\": 100, \"platform\": \"facebook\"}. Fields with dots go deeper: data.nickname. Messages that don't name a platform get the one typed above. On YouTube the amount is in dollars.")
 	# --- Rules for every chat ------------------------------------------------------
 	if Settings.any_chat_on():
 		_add_check(g, "Free chat commands (F2)", Settings.free_chat_commands,
@@ -638,8 +647,7 @@ func _build_stream_rows() -> void:
 				_on_option.bind(&"stream", &"default_kind"))
 		_add_line(g, "Gifts that sabotage", Settings.sabotage_gifts, "e.g. Skull, Rose",
 				_on_text.bind(&"stream", &"sabotage_gifts"))
-		_add_line(g, "Gift coins x", str(Settings.gift_scale), "1", _on_number.bind(&"stream", &"gift_scale"))
-		_add_note(g, "A typed command, \"clean\" or \"dump\" in the message, or a gift on the list picks a side. What it is worth: 100 bits = 100 TikTok coins = 100 KICKs = $1 (tier 2), $5 = tier 3, $10 = tier 4, $50 = the biggest.")
+		_add_note(g, "\"clean\" or \"dump\" in the message, or a gift on the list, picks a side. The event prices above decide which event a gift buys.")
 		_row_label(g, "Connections")
 		var row := HBoxContainer.new()
 		row.custom_minimum_size = Vector2(CONTROL_WIDTH, 0)
@@ -655,6 +663,7 @@ func _build_stream_rows() -> void:
 		_update_stream_status()
 	else:
 		_add_note(g, "No chat switched on: press F2 in the game to send pretend chat events (and try Chaos Mode).")
+		_add_button(g, "Event prices", "Set prices...", _open_prices.bind(&""))
 	_add_check(g, "Pause chat events", Settings.chat_paused, _on_check.bind(&"stream", &"chat_paused"))
 	_add_line(g, "Blocked words in names", Settings.blocked_words, "comma, separated",
 			_on_text.bind(&"stream", &"blocked_words"))
@@ -674,6 +683,24 @@ func _build_stream_rows() -> void:
 		_add_option(g, "Capture window", Settings.CAPTURE_NAMES, Settings.capture_size,
 				_on_option.bind(&"stream", &"capture_size"))
 	_add_note(g, "Streamer Mode: bigger HUD text, a corner kept free for your webcam, debug panels hidden, and an optional borderless window exactly the size your recorder captures.")
+
+
+## The price menu for one chat's platforms (&"" = every platform).
+func _open_prices(switch: StringName, first_time: bool = false) -> void:
+	var menu := get_tree().get_first_node_in_group(&"price_menu") as PriceMenu
+	if menu == null:
+		return
+	if switch != &"" and not Settings.prices_shown.has(String(switch)):
+		var seen: PackedStringArray = Settings.prices_shown.duplicate()
+		seen.append(String(switch))
+		Settings.set_value(&"stream", &"prices_shown", seen)
+	menu.open(menu.prices.platforms_of(switch, Settings.custom_platform), first_time)
+
+
+## Pops the price menu up by itself, once for each kind of chat.
+func _prompt_prices(switch: StringName) -> void:
+	if not Settings.prices_shown.has(String(switch)):
+		_open_prices(switch, true)
 
 
 ## The chat connection's state ("Connected to #channel", "Retrying in 8 s"...).
@@ -729,12 +756,6 @@ func _on_text(value: String, section: StringName, key: StringName) -> void:
 	Settings.set_value(section, key, value)
 
 
-func _on_number(value: String, section: StringName, key: StringName) -> void:
-	if not value.is_valid_float() or is_equal_approx(float(Settings.get(key)), value.to_float()):
-		return
-	Settings.set_value(section, key, value.to_float())
-
-
 func _refresh_later() -> void:
 	_rebuild_rows.call_deferred()
 
@@ -788,6 +809,10 @@ func _on_check(on: bool, section: StringName, key: StringName) -> void:
 	Settings.set_value(section, key, on)
 	if key != &"free_chat_commands":
 		_refresh_later()
+	# A chat was just switched on: ask what its events should cost. The other
+	# bridge waits until we know its platform.
+	if on and PriceMenu.SWITCHES.has(key) and (key != &"custom_on" or not Settings.custom_platform.is_empty()):
+		_prompt_prices(key)
 
 
 func _on_percent(value: float, section: StringName, key: StringName) -> void:

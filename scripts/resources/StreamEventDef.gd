@@ -9,7 +9,7 @@ extends Resource
 @export var id: StringName = &""
 ## &"help" (chat cleans) or &"sabotage" (chat dumps).
 @export var kind: StringName = &"help"
-## 1..5: which amount buys it (see min_amount).
+## 1..5: small to big. What it costs is min_amount.
 @export_range(1, 5) var tier: int = 1
 ## The name on the alert banner ("Seagull Squad").
 @export var display_name: String = ""
@@ -17,7 +17,8 @@ extends Resource
 @export var shout: String = ""
 ## Type this as the first word of a chat message to trigger the event for free.
 @export var chat_command: String = ""
-## Smallest amount for a cheer or gift to trigger this tier.
+## The game's own price: Bits, TikTok coins, KICKs, Stars or cents. Streamers
+## set their own per platform in the price menu (ChatPrices, Settings).
 @export var min_amount: int = 1
 
 @export_group("Size")

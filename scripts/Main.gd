@@ -47,6 +47,7 @@ func _ready() -> void:
 	add_child(_credits)
 	_credits.setup(load(CreditsScreen.DEF_PATH) as CreditsDef, _world.ending_def)
 	_credits.closed.connect(_on_credits_closed)
+	add_child(PriceMenu.new()) # Settings > Stream and F2 find it by its group
 	_menu.closed.connect(_on_menu_closed)
 	DevFlow.start_if_asked(get_tree())
 	var args: PackedStringArray = OS.get_cmdline_user_args()

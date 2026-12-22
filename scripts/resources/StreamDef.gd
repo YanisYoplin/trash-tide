@@ -3,7 +3,7 @@ extends Resource
 ## Every number behind chat events (spec section 13): the ten event tiers,
 ## the queue, the anti-trap rules, chat commands, alerts and Chaos Mode.
 ## Lives in data/stream_events.tres. Things a streamer sets for their own
-## channel (which chat to read, cooldowns, Streamer Mode) are in Settings.
+## channel (which chat to read, prices, cooldowns, Streamer Mode) are in Settings.
 
 @export_group("Events")
 ## The five HELP tiers, cheapest first (chat cleans).
@@ -53,10 +53,10 @@ extends Resource
 ## Words that turn a cheer or gift into help or sabotage.
 @export var help_word: String = "clean"
 @export var sabotage_word: String = "dump"
-## A Twitch sub (or each gifted sub) is worth this many bits.
+## A sub, membership or each gifted sub counts as this much (500 Bits, 500
+## coins, $5.00...) until the streamer changes it in the price menu.
 @export var sub_amount: int = 500
-## A dollar of Super Chat, donation or gift (from a bridge that knows the
-## money value) is worth this many bits (a bit is about one cent).
+## Dollars are counted in cents, so $1 is this much (a Bit is about a cent).
 @export var usd_amount: float = 100.0
 
 @export_group("Connection")
@@ -79,8 +79,11 @@ extends Resource
 @export var platform_tags: PackedStringArray = ["TW", "TT", "YT", "KI", "FB", "SIM"]
 @export var platform_colors: PackedColorArray = [Color("8c4bff"), Color("f0306a"), Color("e8322b"),
 		Color("2fb52a"), Color("2f6fe8"), Color("8e6a48")]
-## The tag colour for a platform not in the list.
+## What viewers pay with on each platform. "$" = real money (Super Chats).
+@export var platform_currencies: PackedStringArray = ["Bits", "coins", "$", "KICKs", "Stars", "points"]
+## The tag colour and currency for a platform not in the list.
 @export var platform_other_color: Color = Color("6c6c6c")
+@export var platform_other_currency: String = "points"
 
 @export_group("Names")
 @export var name_max_length: int = 25
@@ -142,19 +145,29 @@ func platform_color(id: String) -> Color:
 	return platform_other_color
 
 
+## What viewers pay with there ("Bits", "coins", "$"...).
+func currency(id: String) -> String:
+	var k: int = platform_ids.find(id.to_lower())
+	if k >= 0 and k < platform_currencies.size():
+		return platform_currencies[k]
+	return platform_other_currency
+
+
+func uses_money(id: String) -> bool:
+	return currency(id) == "$"
+
+
+## An amount the way that platform says it: "500 Bits", "1 coin", "$5.00".
+func amount_text(id: String, amount: int) -> String:
+	if uses_money(id):
+		return "$%.2f" % (float(amount) / usd_amount)
+	var unit: String = currency(id)
+	return "%s %s" % [Economy.group_digits(amount), unit.trim_suffix("s") if amount == 1 else unit]
+
+
 ## The tier list of one kind (&"help" or &"sabotage").
 func events_of(kind: StringName) -> Array[StreamEventDef]:
 	return help_events if kind == &"help" else sabotage_events
-
-
-## The tier an amount buys (1..5; 1 for anything smaller than tier 2's price).
-func tier_for(kind: StringName, amount: int) -> int:
-	var list: Array[StreamEventDef] = events_of(kind)
-	var tier: int = 1
-	for e: StreamEventDef in list:
-		if amount >= e.min_amount:
-			tier = maxi(tier, e.tier)
-	return tier
 
 
 ## The event of one kind and tier (null if there is none).

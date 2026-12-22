@@ -15,6 +15,7 @@ extends Node
 ##   --preset=ID        force a quality preset (potato/low/medium/high/ultra)
 ##   --overlay          show the F1 overlay in the screenshots
 ##   --menu             open the Esc pause/settings menu before the screenshots
+##   --prices=ID,ID     open the event price menu on these platforms (--first-time: as it pops up)
 ##   --menu-tab=N       ...on tab N (0 = Game, 1 = Display, 2 = Graphics, 3 = Audio, 4 = Controls, 5 = Stream)
 ##   --look-prompt      keep the "Click to look around" note in the screenshots
 ##   --cheats           show the F3 cheat panel in the screenshots
@@ -409,6 +410,10 @@ func _run() -> void:
 						scroll = inner[0] as ScrollContainer if not inner.is_empty() else null
 					if scroll != null:
 						scroll.scroll_vertical = _menu_scroll
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--prices="):
+			var price_menu := get_tree().get_first_node_in_group(&"price_menu") as PriceMenu
+			price_menu.open(arg.trim_prefix("--prices=").split(",", false), OS.get_cmdline_user_args().has("--first-time"))
 	if (_title or _ending or _credits or _settings_run) and _out_dir != "":
 		var ship := DevShip.new()
 		ship.world = _world

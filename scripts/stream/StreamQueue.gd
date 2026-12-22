@@ -1,7 +1,8 @@
 class_name StreamQueue
 extends RefCounted
 ## The waiting line for chat events (spec section 13.1):
-##   - each event gets its tier from its amount (StreamDef.tier_for)
+##   - each event gets its tier from what was paid and the streamer's prices
+##     (ChatPrices.pick); a gift under the cheapest price is turned away
 ##   - the first eligible events fill all free places, even on the same frame
 ##   - when chat floods (more than `merge_at` waiting), the waiting events of
 ##     each kind melt into one bigger event: every viewer still gets credit,
@@ -15,6 +16,8 @@ const MERGE_STRENGTH_STEP: float = 0.3
 const MERGE_STRENGTH_MAX: float = 3.0
 
 var def: StreamDef
+## StreamManager shares its own, with the streamer's prices in it.
+var prices: ChatPrices
 var waiting: Array[Dictionary] = []
 ## How many times a flood was merged (the F2 panel shows it).
 var merges: int = 0
@@ -23,26 +26,37 @@ var _sabotage_starts := PackedFloat64Array()
 
 func _init(stream_def: StreamDef) -> void:
 	def = stream_def
+	prices = ChatPrices.new(def)
 
 
 ## Adds a normalized event (ChatRules.make_event; the name already cleaned).
-func push(e: Dictionary) -> void:
+## False = turned away: the gift is under the cheapest price.
+func push(e: Dictionary) -> bool:
 	var kind: StringName = &"sabotage" if String(e.get("kind", "help")) == "sabotage" else &"help"
 	var amount: int = maxi(int(e.get("amount", 1)), 1)
 	e["kind"] = String(kind)
 	e["amount"] = amount
-	e["tier"] = def.tier_for(kind, amount)
+	var source: String = String(e.get("source", "chat"))
+	var forced: int = clampi(int(e.get("forced_tier", 0)), 0, 5)
+	e["forced_tier"] = forced
+	# What was paid where (a free command paid nothing). Merging adds these up.
+	var free: bool = forced > 0 and String(e.get("raw_type", "")) == "command"
+	e["paid"] = {} if free else {source: amount}
+	if forced > 0:
+		e["tier"] = forced
+	else:
+		var bought: StreamEventDef = prices.pick(kind, e["paid"])
+		if bought == null and not def.events_of(kind).is_empty():
+			return false
+		e["tier"] = bought.tier if bought != null else 1
 	# Every viewer in an event: [name, amount, platform] (a merge keeps them all).
-	e["users"] = [[String(e.get("user", "")), amount, String(e.get("source", "chat"))]]
+	e["users"] = [[String(e.get("user", "")), amount, source]]
 	e["merged"] = 1
 	e["strength"] = 1.0
-	if not e.has("forced_tier"):
-		e["forced_tier"] = 0
-	elif int(e["forced_tier"]) > 0:
-		e["tier"] = clampi(int(e["forced_tier"]), 1, 5)
 	waiting.append(e)
 	if waiting.size() > def.merge_at or waiting.size() > def.max_waiting:
 		merge()
+	return true
 
 
 ## Melts every waiting event of each kind into one (see the top of the file).
@@ -129,8 +143,12 @@ func _absorb(into: Dictionary, e: Dictionary) -> void:
 	into["merged"] = int(into["merged"]) + int(e["merged"])
 	into["strength"] = minf(1.0 + MERGE_STRENGTH_STEP * float(int(into["merged"]) - 1), MERGE_STRENGTH_MAX)
 	var kind: StringName = StringName(String(into["kind"]))
-	var tier: int = maxi(def.tier_for(kind, int(into["amount"])), maxi(int(into["tier"]), int(e["tier"])))
-	into["tier"] = tier
+	# Together they may afford something bigger, but never lose what they had.
+	var paid: Dictionary = into["paid"]
+	for platform: String in e["paid"]:
+		paid[platform] = int(paid.get(platform, 0)) + int(e["paid"][platform])
+	var bought: StreamEventDef = prices.pick(kind, paid)
+	into["tier"] = maxi(bought.tier if bought != null else 1, maxi(int(into["tier"]), int(e["tier"])))
 	into["raw_type"] = "merged"
 	into.erase("shown")
 	# The biggest giver's name (and platform) goes on the banner.

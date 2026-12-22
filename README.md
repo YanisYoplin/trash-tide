@@ -163,13 +163,23 @@ You don't need to be live.
 **Free chat commands are off by default.** Turn them on in **Esc > Stream** or **F2**.
 Paid events and the simulator work either way.
 
-| Help | Event | Sabotage | Event |
-|---|---|---|---|
-| `!clean` | Seagull Squad | `!dump` | Litterbug |
-| `!bomb` | Cleanup Bomb | `!truck` | Garbage Truck Drop |
-| `!whale` | Hungry Whale | `!meteor` | Trash Meteor Shower |
-| `!fleet` | Cleanup Fleet | `!spill` | Cargo Ship Spill |
-| `!tsunami` | Tsunami of Clean | `!trashnado` | TRASHNADO |
+| Help | Event | Sabotage | Event | Normal price |
+|---|---|---|---|---|
+| `!clean` | Seagull Squad | `!dump` | Litterbug | 1 (any gift) |
+| `!bomb` | Cleanup Bomb | `!truck` | Garbage Truck Drop | 100 |
+| `!whale` | Hungry Whale | `!meteor` | Trash Meteor Shower | 500 |
+| `!fleet` | Cleanup Fleet | `!spill` | Cargo Ship Spill | 1,000 |
+| `!tsunami` | Tsunami of Clean | `!trashnado` | TRASHNADO | 5,000 |
+
+**Set your own prices.** The first time you switch a chat on, the game shows its normal
+prices and lets you change them. After that, use **Event prices** in **Esc > Stream** or **F2**.
+Each platform has its own list in its own currency: Bits on Twitch, coins on TikTok, dollars
+on YouTube (100 in the table = $1.00), KICKs on Kick and Stars on Facebook. You also choose
+what a sub or membership counts as (normally 500, or $5.00).
+
+A gift buys the priciest event it can pay for. Anything under the cheapest price does nothing.
+Give every event on one side a different price: if two match, only the bigger one happens.
+New prices count from the next gift, and **Back to the game's prices** undoes your changes.
 
 Start a message with one command. A viewer can use one free command every 30 seconds by
 default, per platform. Up to three free commands can arrive together in any 1.5 seconds

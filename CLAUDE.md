@@ -388,14 +388,22 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
     (local `ws://127.0.0.1:8080/`, sends `ChatRules.streamerbot_subscribe()` first; YouTube + Kick),
     SIMPLE / CUSTOM (`ChatRules.JsonMap` field paths, `platform_field` or a fixed platform). Readers:
     `ChatRules.from_tiktok / from_social_stream / from_streamerbot / from_json`; cooldowns and gift-bomb
-    skips are keyed `platform:user`; `sabotage_gifts` / `help_gifts` pick a side by gift name, `gift_scale`
-    scales coins. All share `StreamAdapter` (`platform`, status pill text, reconnect with doubling
+    skips are keyed `platform:user`; `sabotage_gifts` / `help_gifts` pick a side by gift name. `amount` is in
+    the platform's own currency (cents where viewers pay real money). All share `StreamAdapter` (`platform`, status pill text, reconnect with doubling
     backoff, `lost_connection` -> toast). Pure parts the tests use directly: `ChatText` (name safety,
     `strip_tags`, `first_number`), `TwitchIrc`, `ChatRules`, `StreamQueue`, `StreamStats`, `DumpPlanner`.
     `LocalChatServer` (`scripts/dev/`, pure) is a fake bridge on 127.0.0.1 for tests and `--fake-chats`:
     never test against a real channel or relay without asking the user.
-  - **Platforms**: `StreamDef` `platform_ids` / `platform_names` / `platform_tags` / `platform_colors`
-    (`platform_name/tag/color(id)`; unknown ids get a capitalised name and `platform_other_color`).
+  - **Event prices** (user request, 2026-12-22): `ChatPrices` (pure; one shared by `StreamManager.rules`, `queue` and
+    the simulator) = the game's prices (`StreamEventDef.min_amount`, `StreamDef.sub_amount`) plus the streamer's changes
+    per platform (`Settings.event_prices`, only changed prices are saved). `pick()`: a gift buys the priciest event it can
+    pay for, under the cheapest = nothing (`StreamQueue.push` returns false, `StreamManager.too_small`). Merged events
+    keep `paid` per platform and add up shares of a price; free commands pay nothing. `PriceMenu` (Main child, group
+    `price_menu`) pops up the first time a chat is switched on (`Settings.prices_shown`), or from Settings > Stream / F2.
+    The old "Gift coins x" setting becomes matching prices once (`Settings._upgrade_gift_scale`).
+    `tests/test_event_prices.gd`; capture: `--prices=twitch,youtube [--first-time]`.
+  - **Platforms**: `StreamDef` `platform_ids` / `platform_names` / `platform_tags` / `platform_colors` /
+    `platform_currencies` (`platform_name/tag/color(id)`, `currency(id)`, `amount_text(id, n)`; unknown ids get a capitalised name and `platform_other_color`).
     Alert cards show the full name in a coloured tag, leaderboard rows the short tag; `StreamQueue`
     merges keep `[name, amount, platform]` per viewer ("N viewers on M platforms!"), `StreamStats` keys
     boards by `platform\tname` and counts `by_platform` (F1).

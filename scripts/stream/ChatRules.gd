@@ -9,11 +9,15 @@ extends RefCounted
 ## optional "shown" text says what the viewer gave ("sent 3 Roses").
 ## Readers for each kind of chat: Twitch IRC, TikTok bridges, Social Stream
 ## Ninja, Streamer.bot and custom JSON (from_twitch, from_tiktok...).
+## "amount" is in the platform's own currency: Bits, coins, KICKs, Stars, or
+## cents where viewers pay real money. ChatPrices says what it buys.
 ## It knows the free event commands and their cooldowns, which
 ## words make a cheer help or sabotage, and what subs are worth.
 ## Pure: no nodes, no autoloads (the adapters and the tests share it).
 
 var def: StreamDef
+## What events cost and what a sub counts as (StreamManager shares its own).
+var prices: ChatPrices
 ## Settings (copied in by StreamManager when they change).
 var commands_enabled: bool = false
 ## Seconds before the same viewer's next command counts.
@@ -24,8 +28,6 @@ var default_kind: StringName = &"help"
 ## so "Rose" also catches "roses").
 var sabotage_gifts := PackedStringArray()
 var help_gifts := PackedStringArray()
-## TikTok coins / diamonds x this = bits (1 coin is about a cent, like a bit).
-var gift_scale: float = 1.0
 
 var _last_command: Dictionary[String, float] = {}
 var _recent_commands := PackedFloat64Array()
@@ -38,6 +40,7 @@ var _commands: Dictionary[String, StreamEventDef] = {}
 
 func _init(stream_def: StreamDef) -> void:
 	def = stream_def
+	prices = ChatPrices.new(def)
 	for event: StreamEventDef in def.help_events + def.sabotage_events:
 		if event.chat_command.begins_with("!"):
 			_commands[event.chat_command.to_lower()] = event
@@ -110,15 +113,15 @@ func from_twitch(msg: Dictionary, now: float) -> Dictionary:
 			var kind: StringName = kind_from_text(text, default_kind)
 			match String(tags.get("msg-id", "")):
 				"sub", "resub":
-					return make_event("twitch", shown, kind, def.sub_amount, "sub", text)
+					return make_event("twitch", shown, kind, prices.sub_value("twitch"), "sub", text)
 				"submysterygift":
 					var n: int = maxi(String(tags.get("msg-param-mass-gift-count", "1")).to_int(), 1)
 					_bomb("twitch", login, n)
-					return make_event("twitch", shown, kind, def.sub_amount * n, "gift", text)
+					return make_event("twitch", shown, kind, prices.sub_value("twitch") * n, "gift", text)
 				"subgift":
 					if _skip_single_gift("twitch", login):
 						return {}
-					return make_event("twitch", shown, kind, def.sub_amount, "gift", text)
+					return make_event("twitch", shown, kind, prices.sub_value("twitch"), "gift", text)
 	return {}
 
 
@@ -193,14 +196,14 @@ func from_tiktok(data: Variant, now: float) -> Dictionary:
 			var gift: String = _first_text(p, ["giftName", "extendedGiftInfo.name", "giftDetails.giftName"])
 			var each: float = _first_number(p, ["diamondCount", "extendedGiftInfo.diamond_count", "giftDetails.diamondCount"], 1.0)
 			var count: float = maxf(_first_number(p, ["repeatCount"], 1.0), 1.0)
-			var e: Dictionary = make_event("tiktok", user, gift_kind(gift, ""), roundi(each * count * gift_scale),
+			var e: Dictionary = make_event("tiktok", user, gift_kind(gift, ""), roundi(each * count),
 					gift if not gift.is_empty() else "gift", "")
 			e["shown"] = ("sent %d %s" % [int(count), gift]) if not gift.is_empty() else ""
 			return e
 		"chat":
 			return command("tiktok", key, user, _text(p.get("comment")), now)
 		"subscribe":
-			return make_event("tiktok", user, default_kind, def.sub_amount, "sub", "")
+			return make_event("tiktok", user, default_kind, prices.sub_value("tiktok"), "sub", "")
 	return {}
 
 
@@ -220,9 +223,9 @@ const SOCIAL_GIFTED_SUBS: PackedStringArray = ["subscription_gift", "giftpurchas
 ## its platform in "type" ("tiktok", "youtube", "kick", "facebook"...):
 ##   {"chatname": "Bob", "chatmessage": "hi", "type": "youtube",
 ##    "event": "superchat", "hasDonation": "$5.00", "donoValue": 5}
-## Money uses donoValue (dollars) when it's there, else the number in
-## hasDonation ("500 bits", "3 roses", "100 KICKs"). Plain chat can type
-## any free event command.
+## If the gift says how many Bits, coins, KICKs or Stars it was, that number
+## counts. Otherwise donoValue (dollars), else the number in hasDonation.
+## Plain chat can type any free event command.
 func from_social_stream(data: Variant, now: float) -> Dictionary:
 	if not (data is Dictionary):
 		return {}
@@ -254,11 +257,13 @@ func from_social_stream(data: Variant, now: float) -> Dictionary:
 	var amount: float = 0.0
 	var raw: String = "gift"
 	if SOCIAL_SUBS.has(ev):
-		amount = def.sub_amount
+		amount = prices.sub_value(platform)
 		raw = "sub"
 	elif SOCIAL_GIFTED_SUBS.has(ev):
-		amount = def.sub_amount * maxf(_first_number(meta, ["totalGifted", "count", "amount"], 1.0), 1.0)
+		amount = prices.sub_value(platform) * maxf(_first_number(meta, ["totalGifted", "count", "amount"], 1.0), 1.0)
 		raw = "gift"
+	elif _own_currency(platform, shown, meta) > 0.0:
+		amount = _own_currency(platform, shown, meta)
 	elif usd > 0.0:
 		amount = usd * def.usd_amount
 	elif not shown.is_empty():
@@ -276,21 +281,35 @@ func from_social_stream(data: Variant, now: float) -> Dictionary:
 	return e
 
 
-## "500 bits" -> 500, "$5.00" -> 500, "3 roses" (1 coin each) -> 3, "100 KICKs"
-## -> 100: most chat currencies are worth about a cent each.
-func _amount_from_text(text: String, meta: Dictionary) -> float:
+## A gift that says what it cost in the platform's own currency: "500 bits" on
+## Twitch -> 500, "30 roses" at 5 coins each on TikTok -> 150. That is exactly
+## what the price menu is written in, so it beats a rounded dollar value.
+## 0 = it doesn't say.
+func _own_currency(platform: String, text: String, meta: Dictionary) -> float:
+	if text.is_empty() or def.uses_money(platform) or _is_money(text):
+		return 0.0
 	var n: float = ChatText.first_number(text, 1.0)
-	var low: String = text.to_lower()
-	if low.contains("$") or low.contains("usd") or low.contains("€") or low.contains("£"):
-		return n * def.usd_amount
-	if low.contains("bit"):
-		return n
 	var each: float = _first_number(meta, ["coinsPerGift", "diamondsPerGift"], 0.0)
 	if each > 0.0:
-		return n * each * gift_scale
-	if low.contains("coin") or low.contains("diamond"):
-		return n * gift_scale
-	return n
+		return n * each
+	var low: String = text.to_lower()
+	var unit: String = def.currency(platform).to_lower().trim_suffix("s")
+	if low.contains(unit) or (unit == "coin" and low.contains("diamond")):
+		return n
+	return 0.0
+
+
+static func _is_money(text: String) -> bool:
+	return text.contains("$") or text.to_lower().contains("usd") or text.contains("€") or text.contains("£")
+
+
+## "$5.00" -> 500 (cents), "3 roses" -> 3, "7 coins" -> 7: most chat currencies
+## are worth about a cent each.
+func _amount_from_text(text: String, meta: Dictionary) -> float:
+	var n: float = ChatText.first_number(text, 1.0)
+	if _is_money(text):
+		return n * def.usd_amount
+	return n * maxf(_first_number(meta, ["coinsPerGift", "diamondsPerGift"], 1.0), 1.0)
 
 
 # =============================================================================
@@ -354,15 +373,15 @@ func from_streamerbot(data: Variant, now: float) -> Dictionary:
 			e["shown"] = "sent %d KICKs" % int(kicks)
 			return e
 		"Subscription", "Resubscription", "NewSponsor", "MemberMileStone", "Sub", "ReSub":
-			return make_event(platform, user, kind_from_text(message, default_kind), def.sub_amount, "sub", message)
+			return make_event(platform, user, kind_from_text(message, default_kind), prices.sub_value(platform), "sub", message)
 		"MassGiftSubscription", "MembershipGift", "GiftBomb":
 			var n: int = maxi(roundi(_first_number(p, ["count", "gifts", "total", "quantity", "amount"], 1.0)), 1)
 			_bomb(platform, key, n)
-			return make_event(platform, user, kind_from_text(message, default_kind), def.sub_amount * n, "gift", message)
+			return make_event(platform, user, kind_from_text(message, default_kind), prices.sub_value(platform) * n, "gift", message)
 		"GiftSubscription", "GiftSub":
 			if _skip_single_gift(platform, key):
 				return {}
-			return make_event(platform, user, kind_from_text(message, default_kind), def.sub_amount, "gift", message)
+			return make_event(platform, user, kind_from_text(message, default_kind), prices.sub_value(platform), "gift", message)
 	return {}
 
 
@@ -435,8 +454,6 @@ class JsonMap:
 	## TikTok gift streaks: skip the in-between messages, count the last one.
 	var streak_end_field: String = ""
 	var streak_type_field: String = ""
-	## Amount x this = bits-like amount.
-	var amount_scale: float = 1.0
 	## Gift names that count as help / sabotage (lower case).
 	var help_gifts := PackedStringArray()
 	var sabotage_gifts := PackedStringArray()
@@ -489,7 +506,6 @@ func from_json(data: Variant, map: JsonMap) -> Dictionary:
 	var amount: float = _number(path_get(data, map.amount_field), 1.0)
 	if not map.count_field.is_empty():
 		amount *= maxf(_number(path_get(data, map.count_field), 1.0), 1.0)
-	amount *= map.amount_scale
 	var message: String = _text(path_get(data, map.message_field))
 	var gift: String = _text(path_get(data, map.type_field))
 	var kind: StringName = &""
@@ -507,6 +523,8 @@ func from_json(data: Variant, map: JsonMap) -> Dictionary:
 	var from: String = _text(path_get(data, map.platform_field)).to_lower().strip_edges()
 	if from.is_empty():
 		from = map.platform if not map.platform.is_empty() else "chat"
+	if def.uses_money(from):
+		amount *= def.usd_amount # a bridge sends 5 for $5.00; we count cents
 	return make_event(from, user, kind, roundi(amount), gift if not gift.is_empty() else "gift", message)
 
 
