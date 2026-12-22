@@ -95,6 +95,10 @@ var q_head: int = 0
 var bulk_pieces: int = 0
 var bulk_value: float = 0.0
 var crunch_timer: float = 0.0
+var bulk_timer: float = 0.0
+## How fast each lane hurries (like Recycler._queue_rush / _bulk_rush).
+var queue_rush: float = 0.0
+var bulk_rush: float = 0.0
 var belt_timer: float = 0.0
 var drone_timer: float = 0.0
 ## Seconds the drones' next round trip takes (set after each round).
@@ -966,21 +970,24 @@ func _advance(seconds: float) -> void:
 				queue.append(hold[0])
 				hold.remove_at(0)
 			belt_timer = minf(belt_timer, 1.0)
-		# The Recycler: the queue first, then the big hauls.
-		if _queue_size() == 0 and bulk_pieces == 0:
-			crunch_timer = 0.0
-			continue
-		crunch_timer += dt
-		var step: float = 1.0 / maxf(rec.process_speed * _stat(Progress.RECYCLER_SPEED, 1.0), 0.01)
+		# The Recycler: two lanes side by side, and a full one hurries.
+		var overclock: float = _stat(Progress.RECYCLER_SPEED, 1.0)
 		var mult: float = rec.value_multiplier * _stat(Progress.RECYCLER_VALUE, 1.0)
+		var rush: float = overclock / maxf(late.pay_within_seconds, 0.1)
+		queue_rush = maxf(queue_rush, float(_queue_size()) * rush) if _queue_size() > 0 else 0.0
+		bulk_rush = maxf(bulk_rush, float(bulk_pieces) * rush) if bulk_pieces > 0 else 0.0
+		crunch_timer = crunch_timer + dt if _queue_size() > 0 else 0.0
+		bulk_timer = bulk_timer + dt if bulk_pieces > 0 else 0.0
+		var step: float = 1.0 / maxf(maxf(rec.process_speed * overclock, queue_rush), 0.01)
 		while crunch_timer >= step and q_head < queue.size():
 			crunch_timer -= step
 			coins += queue[q_head] * mult
 			_coins_earned += queue[q_head] * mult
 			q_head += 1
-		if bulk_pieces > 0 and crunch_timer >= step:
-			var k: int = mini(int(crunch_timer / step), bulk_pieces)
-			crunch_timer -= step * float(k)
+		step = 1.0 / maxf(maxf(rec.process_speed * overclock, bulk_rush), 0.01)
+		if bulk_pieces > 0 and bulk_timer >= step:
+			var k: int = mini(int(bulk_timer / step), bulk_pieces)
+			bulk_timer -= step * float(k)
 			var share: float = bulk_value * float(k) / float(bulk_pieces)
 			bulk_value = maxf(bulk_value - share, 0.0)
 			bulk_pieces -= k

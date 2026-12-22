@@ -73,6 +73,10 @@ var _eco_label: Label
 var _eco_nudge: Label
 var _gust: GustBadge
 var _in_flight: float = 0.0
+## "+3.4K on the way": what the Recycler still has to pay you.
+var _on_way: Label
+var _on_way_timer: float = 0.0
+var _on_way_hold: float = 0.0
 var _shown_coins: int = -1
 var _shown_removed: int = -1
 var _shown_total: int = -1
@@ -255,6 +259,7 @@ func coin_arrived(amount: float) -> void:
 
 func _process(delta: float) -> void:
 	_refresh_coins(false)
+	_update_on_the_way(delta)
 	# Catches every way trash leaves (a new hull, cheats...), not just grabs:
 	# one number compare a frame, redrawn only when it changed.
 	_refresh_percent(false)
@@ -336,6 +341,28 @@ func _refresh_coins(bump: bool) -> void:
 	_coins_label.text = Economy.format_big(float(shown))
 	if bump or grew:
 		_bump(_coins_box, feel.counter_bump_scale)
+
+
+## The vacuum and the other big tools pay a few seconds after the catch, at the
+## Recycler behind you: this shows that their coins are coming.
+func _update_on_the_way(delta: float) -> void:
+	_on_way_hold = maxf(_on_way_hold - delta, 0.0)
+	_on_way.modulate.a = move_toward(_on_way.modulate.a, 1.0 if _on_way_hold > 0.0 else 0.0, delta * 4.0)
+	_on_way.visible = _on_way.modulate.a > 0.0
+	_on_way.position = _coins_box.position + Vector2(_coins_box.size.x + 14.0,
+			(_coins_box.size.y - _on_way.size.y) * 0.5)
+	_on_way_timer -= delta
+	if _on_way_timer > 0.0 or _recycler == null:
+		return
+	_on_way_timer = feel.on_the_way_gap
+	if _recycler.waiting() >= feel.on_the_way_pieces:
+		_on_way_hold = feel.on_the_way_hold
+		var amount: String = "+%s" % Economy.format_big(_recycler.waiting_coins())
+		_on_way.text = amount + " on the way"
+		# No room next to the % plaque (Streamer Mode's big HUD)? Just the number.
+		if _on_way.global_position.x + _on_way.get_minimum_size().x > _plaque.global_position.x - 8.0:
+			_on_way.text = amount
+		_on_way.reset_size()
 
 
 ## Eco Points show up under the coins once you've earned your first one. When
@@ -628,6 +655,10 @@ func _build() -> void:
 	_coins_label.custom_minimum_size = Vector2(90, 0)
 	_coins_label.text = "0"
 	coins_row.add_child(_coins_label)
+
+	_on_way = _label(UiTheme.body_font(900), 22, GOLD, 7)
+	_on_way.modulate.a = 0.0
+	_corners[0].add_child(_on_way)
 
 	# Eco Points (a leaf), under the coins.
 	_eco_box = _pill()

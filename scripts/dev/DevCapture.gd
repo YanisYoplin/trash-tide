@@ -54,6 +54,8 @@ extends Node
 ##   --rough=X          every wave X times taller (deck-water checks)
 ##   --crane-reach      send a deck crane near, middle and as far as it reaches and
 ##                      photograph its arm each time (buy a Trawler + claw_crane)
+##   --earn-test        uses every tool for real on the slowest Recycler and
+##                      checks that each one pays (pieces, coins, how soon)
 ##   --busy             the late game at full tilt from the deck (booms, drones,
 ##                      charges, cranes, the vacuum); saves busy_*.png every 2 s
 ## The game quits by itself when done. Dev runs never grab the mouse.
@@ -102,6 +104,10 @@ var _deckhand: bool = false
 var _perks: bool = false
 var _crane_reach: bool = false
 var _busy: bool = false
+var _earn_test: bool = false
+## --earn-test: coins paid since the tool was used, and when the first came (ms).
+var _earned: float = 0.0
+var _first_pay: int = -1
 var _late: bool = false
 ## --walk: walk the deck for real (keys), jump, fall overboard, Autopilot.
 ## --plough: sail the current boat straight into the trash and watch it shove.
@@ -223,6 +229,8 @@ func _parse_args() -> void:
 			_perks = true
 		elif arg == "--crane-reach":
 			_crane_reach = true
+		elif arg == "--earn-test":
+			_earn_test = true
 		elif arg == "--busy":
 			_busy = true
 		elif arg == "--late":
@@ -424,6 +432,8 @@ func _run() -> void:
 		await _run_perks()
 	if _crane_reach and _out_dir != "":
 		await _run_crane_reach()
+	if _earn_test:
+		await _run_earn_test()
 	if _busy and _out_dir != "":
 		await _run_busy()
 	if _late and _out_dir != "":
@@ -595,6 +605,104 @@ func _run_busy() -> void:
 	print("[DevCapture] busy: %.0f pieces/s, %s coins/s over %.0f s (%.2f%% clean)" % [
 			float(w.field.removed - removed0) / secs, Economy.format_big((GameState.coins - coins0) / secs),
 			secs, w.field.percent_cleaned()])
+
+
+## --earn-test: does every tool really make money? Uses each one for real on
+## the slowest Recycler (the Rusty Compactor) and prints the pieces it took,
+## the coins they paid and how soon. Every piece taken must be paid.
+func _run_earn_test() -> void:
+	var w: World = _world
+	var boat: Boat = w.player_control.boat
+	boat.read_input = false
+	EventBus.piece_recycled.connect(func(_t: int, coins: float, _w: Vector3, _c: float) -> void: _note_pay(coins))
+	EventBus.bulk_recycled.connect(func(_p: int, coins: float, _w: Vector3) -> void: _note_pay(coins))
+	var good: int = 0
+	var plan: Array[StringName] = [&"hands", &"grabber_stick", &"scoop_net", &"claw_crane", &"magnet_pulse",
+			&"vacuum_hose", &"whirlpool_generator", &"orbital_laser", &"depth_charges", &"cleaner_drones",
+			&"sweeper_booms"]
+	for id: StringName in plan:
+		# The first three work from the dinghy; the rest get the boat they need.
+		if id == &"claw_crane":
+			await _grant_quietly(&"trawler")
+		elif id == &"whirlpool_generator":
+			await _grant_quietly(&"mothership")
+		if id != &"hands":
+			await _grant_quietly(id)
+		w.milestone_show.skip_all()
+		w.set_first_person(true)
+		await _seconds(0.8)
+		var removed: int = w.field.removed
+		var paid: int = GameState.pieces_recycled
+		_earned = 0.0
+		_first_pay = -1
+		var started: int = Time.get_ticks_msec()
+		var gear: Node = null
+		if id == &"depth_charges":
+			gear = w.charges
+		elif id == &"cleaner_drones":
+			gear = w.drones
+		elif id == &"sweeper_booms":
+			gear = w.booms
+		if gear != null:
+			boat.throttle = 0.6 if id == &"sweeper_booms" else 0.0
+			await _seconds(7.0)
+			boat.throttle = 0.0
+			gear.process_mode = Node.PROCESS_MODE_DISABLED
+		else:
+			await _earn_with_hand_tool(id)
+		# Everything it took has to come out as coins (flights land first).
+		while GameState.pieces_recycled - paid < w.field.removed - removed and Time.get_ticks_msec() - started < 20000:
+			await get_tree().process_frame
+		var secs: float = float(Time.get_ticks_msec() - started) / 1000.0
+		await _seconds(0.5)
+		var took: int = w.field.removed - removed
+		var ok: bool = took > 0 and GameState.pieces_recycled - paid == took and _earned > 0.0
+		good += 1 if ok else 0
+		print("[Earn test] %s %-20s took %5d, paid %5d, +%s coins, first after %.1f s, all after %.1f s" % [
+				"ok   " if ok else "WRONG", id, took, GameState.pieces_recycled - paid, Economy.format_big(_earned),
+				float(_first_pay - started) / 1000.0, secs])
+	print("[Earn test] %d of %d tools earn money" % [good, plan.size()])
+
+
+func _note_pay(coins: float) -> void:
+	_earned += coins
+	if _first_pay < 0:
+		_first_pay = Time.get_ticks_msec()
+
+
+## One use of a tool you aim yourself; hands, stick and net also carry their
+## catch to the Recycler.
+func _earn_with_hand_tool(id: StringName) -> void:
+	var t: ToolDef = null
+	for owned: ToolDef in GameState.progress.owned_tools:
+		if owned.id == id or (id == &"hands" and owned.kind == &"hands"):
+			t = owned
+	GameState.equip_tool(t, 0)
+	await _seconds(0.9)
+	var used := CleanupTool.create(t, GameState.progress)
+	var big: bool = t.kind == &"whirlpool" or t.kind == &"laser"
+	var reach: float = maxf(used.reach(), used.area_radius() * 0.6) * 0.8
+	var target: Vector2i = _nearest_piece(minf(reach, 45.0), 12.0 if big else 0.0)
+	if t.metal_only:
+		target = _nearest_metal(reach)
+	if target.x < 0:
+		print("[Earn test] %s: nothing in reach" % id)
+		return
+	await _look_at_piece(target)
+	if t.hold_to_use:
+		_grab_button(true)
+		await _seconds(2.0)
+		if _out_dir != "":
+			_save("earn_%s.png" % id)
+			await _seconds(0.3)
+		_grab_button(false)
+		return
+	await _tap(&"grab")
+	await _seconds(5.0 if big or t.auto_deposit else 1.5)
+	if not t.auto_deposit:
+		_world.view.look_at_point(_world.recycler.hopper_world_position())
+		await _frames(8)
+		await _tap(&"grab")
 
 
 ## Holds (or lets go of) the grab button, like a player would.

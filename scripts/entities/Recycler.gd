@@ -20,6 +20,11 @@ extends Node3D
 ## booms, the whirlpool, the laser) hand over whole hauls at once
 ## (accept_bulk); when the machine runs that fast it pays in lumps a few
 ## times a second (EventBus.bulk_recycled) instead of one popup per piece.
+##
+## Two lanes: pieces from your hands, belt and cranes wait in `queue`, big
+## hauls (vacuum, magnet, drones...) in `bulk_pieces`. Both are crunched at the
+## same time, so neither can hold up the other, and a lane with too much in it
+## hurries: everything is paid within about late.pay_within_seconds.
 
 const CORE_SHADER: Shader = preload("res://shaders/recycler_core.gdshader")
 const BLACK_HOLE_SHADER: Shader = preload("res://shaders/black_hole.gdshader")
@@ -62,6 +67,10 @@ var _core_mat: ShaderMaterial
 var _spinner: MeshInstance3D
 var _spin_angle: float = 0.0
 var _timer: float = 0.0
+var _bulk_timer: float = 0.0
+# The speed each lane hurries at (pieces/s; 0 = its normal speed is enough).
+var _queue_rush: float = 0.0
+var _bulk_rush: float = 0.0
 var _squash: float = 0.0
 var _squash_vel: float = 0.0
 var _pulse: float = 0.0
@@ -151,6 +160,7 @@ func is_black_hole() -> bool:
 func accept(type_index: int, combo: float = 1.0) -> void:
 	queue.append(type_index)
 	queue_combo.append(combo)
+	_queue_rush = maxf(_queue_rush, _rush_for(queue.size()))
 	_kick(feel.recycler_squash)
 	_pulse = 1.0
 
@@ -163,6 +173,7 @@ func accept_bulk(pieces: int, value: float) -> void:
 		return
 	bulk_pieces += pieces
 	bulk_value += value
+	_bulk_rush = maxf(_bulk_rush, _rush_for(bulk_pieces))
 	_kick(feel.recycler_squash * 0.6)
 	_pulse = 1.0
 
@@ -174,6 +185,19 @@ func is_busy() -> bool:
 ## Pieces waiting inside (the queue plus big hauls).
 func waiting() -> int:
 	return queue.size() + bulk_pieces
+
+
+## About how many coins those will pay (before lucky extras).
+func waiting_coins() -> float:
+	var value: float = bulk_value
+	for i: int in queue.size():
+		value += types[queue[i]].value * queue_combo[i]
+	return value * value_multiplier()
+
+
+## How fast a lane with `pieces` waiting must go to be done in time (pieces/s).
+func _rush_for(pieces: int) -> float:
+	return float(pieces) * _stat(Progress.RECYCLER_SPEED, 1.0) / maxf(late.pay_within_seconds, 0.1)
 
 
 ## Pieces crunched per second (with Recycler Overclock).
@@ -261,22 +285,38 @@ func _physics_process(delta: float) -> void:
 	scale = Vector3(1.0 + sq * 0.6, 1.0 - sq, 1.0 + sq * 0.6) * _pop
 
 
-## Crunches what's waiting at process_speed() pieces per second.
+## Crunches both lanes, each at process_speed() pieces per second or faster
+## when it's in a hurry.
 func _crunch(delta: float) -> void:
-	if not is_busy():
+	_crunch_queue(delta)
+	_crunch_bulk(delta)
+
+
+func _crunch_queue(delta: float) -> void:
+	if queue.is_empty():
 		_timer = 0.0
+		_queue_rush = 0.0
 		return
 	_timer += delta
-	var speed: float = process_speed()
+	var speed: float = maxf(process_speed(), _queue_rush)
 	var step: float = 1.0 / maxf(speed, 0.01)
 	var lumping: bool = speed > late.lump_above_per_second
 	# (The tiny tolerance stops float rounding from delaying a piece by a tick.)
 	while _timer >= step - 1e-5 and not queue.is_empty():
 		_timer -= step
 		_crunch_one(lumping)
-	if bulk_pieces > 0 and _timer >= step - 1e-5:
-		var k: int = mini(int((_timer + 1e-5) / step), bulk_pieces)
-		_timer -= step * float(k)
+
+
+func _crunch_bulk(delta: float) -> void:
+	if bulk_pieces <= 0:
+		_bulk_timer = 0.0
+		_bulk_rush = 0.0
+		return
+	_bulk_timer += delta
+	var step: float = 1.0 / maxf(maxf(process_speed(), _bulk_rush), 0.01)
+	if _bulk_timer >= step - 1e-5:
+		var k: int = mini(int((_bulk_timer + 1e-5) / step), bulk_pieces)
+		_bulk_timer -= step * float(k)
 		var share: float = bulk_value * float(k) / float(bulk_pieces)
 		bulk_value = maxf(bulk_value - share, 0.0)
 		bulk_pieces -= k

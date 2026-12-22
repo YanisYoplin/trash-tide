@@ -82,6 +82,7 @@ Godot: `C:\Users\Wmcag\Godot\Godot_v4.8-stable_win64_console.exe` (call it `godo
 | Change a price | edit `base_cost` in `data/upgrades/<id>.tres` AND the matching line in `tools/make_default_data.gd`, then rerun the pace simulation |
 | Phase 8 captures | `--stream-events` (sends all 10 chat events, a chase camera follows each: `chat_NN_<id>_K.png`, prints pieces and trap checks; `--only-events=id,...`), `--chaos=SECONDS` (Chaos Mode while the boat wanders; `--chaos-rate=N` per minute; 30 s no-chat baseline first, then a line + `chaos_NN.png` every minute: events, merges, blocks, least room / squeezed seconds, drawn instances, chunks tidied, script / physics / GPU ms, fps / 1% low / worst frame (the screenshot frame is left out), objects / draw calls / triangles), `--streamer-mode`, `--webcam=0..4` (none, TL, TR, BL, BR), `--chat-panel` (opens F2), `--sim-platform=ID\|mixed` (what platform simulator viewers pretend to be on), `--fake-chats` (3 fake local bridges: TikTok, Social Stream, Streamer.bot; 8 messages from 5 platforms, then the TikTok bridge goes away and comes back: `fake_*.png`, prints events, pieces by platform, pills), `--chats-on` (every chat switch on, nothing reaches outside this PC) with `--menu --menu-tab=5 --menu-scroll=PX` |
 | Phase 9 captures | `--title`, `--ending` (dance, fireworks, stats, credits, New Ocean+ box, skipping), `--credits`, `--settings` (every page, key change, pretend controller, speed test), `--save-test --buy=trawler,claw_crane,scoop_net,bigger_pockets:5,shredder --skills=all --clean=2` (save, reload, damaged file, New Ocean+; own test file) |
+| Does every tool pay? | `godot --path . -- --capture=<dir> --earn-test` (~100 s: uses all 11 tools for real on the slowest Recycler; prints pieces taken / paid, coins, how soon) |
 | Robot player (Phase 9) | `APPDATA=<scratch folder whose path contains flow_test> godot --path . -- --flow-test=<dir>` (the real game from its first start: speed test, title, play, save, Continue, New Game, quit; also works on a packed or exported game; refuses to run on a real player folder) |
 | Pack test without export templates | `godot --headless --path . --export-pack "Windows" <file.pck>`, then `godot --main-pack <file.pck>` |
 | Release builds | `powershell -ExecutionPolicy Bypass -File tools\build_release.ps1` (needs the export templates; `-Only Windows`) |
@@ -231,9 +232,12 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
     -> Plasma -> Black Hole. `EventBus.recycler_changed` -> `Recycler.set_model`
     (`RecyclerModels`, `black_hole.gdshader`, spaghetti flights in `Juice`).
   - **Bulk hauls**: big tools never use the hold. `BigTools.haul()` pays (combo, jackpots) ->
-    `Recycler.accept_bulk` (bulk_pieces / bulk_value) -> crunched at its speed and paid in
+    `Recycler.accept_bulk` (bulk_pieces / bulk_value) -> crunched and paid in
     lumps (`EventBus.bulk_recycled`). Recyclers faster than `lump_above_per_second` lump
-    ordinary pieces too.
+    ordinary pieces too. **Two lanes** (after Phase 9): the queue (hands, belt, cranes) and the bulk
+    hauls are crunched side by side, and a full lane hurries so everything is paid within about
+    `LateGameDef.pay_within_seconds` / Recycler Overclock (before, the vacuum could wait minutes).
+    `pace_sim` copies this. The HUD shows "+N on the way" (`Recycler.waiting_coins`).
   - **Big clears**: `TrashField.cells_in_circle / cells_in_cone` (nearest first),
     `take_from_cell`, `clumps`, `list_chunk_pieces`. `ClearJob` time-slices a clear at
     `pieces_per_frame` (under `TrashLookDef.mass_removal_threshold`, so the renderer never

@@ -48,6 +48,7 @@ func _run() -> void:
 	_test_late_game_data()
 	_test_late_game_progress()
 	_test_recycler_bulk()
+	_test_every_tool_pays()
 	_test_deck_walking()
 	_test_ploughing()
 	_test_autopilot()
@@ -1693,6 +1694,79 @@ func _test_recycler_bulk() -> void:
 	_check(int(paid[0]) == 40 and paid[2] <= 4.0, "40 pieces through the Black Hole: %d lump(s)" % int(paid[2]))
 	bus.disconnect(&"bulk_recycled", on_bulk)
 	r.free()
+	gs.call(&"reset_progress", b)
+
+
+## Every tool earns money, soon, whichever Recycler you own and however busy it
+## is (the vacuum once waited minutes behind everything else).
+func _test_every_tool_pays() -> void:
+	print("\n[every tool pays]")
+	var gs: Node = get_root().get_node(^"GameState")
+	var b := load("res://data/balance.tres") as BalanceDef
+	var late := load("res://data/late_game.tres") as LateGameDef
+	gs.call(&"reset_progress", b, load("res://data/shop.tres"), load("res://data/skill_tree.tres"))
+	const TICK: float = 1.0 / 60.0
+	const BUSY: int = 100
+	for machine: String in ["rusty_compactor", "shredder", "steam_recycler", "plasma_recycler", "black_hole_recycler"]:
+		var def := load("res://data/recyclers/%s.tres" % machine) as RecyclerDef
+		var late_ones := PackedStringArray()
+		var wrong := PackedStringArray()
+		var tools: int = 0
+		for file: String in ResourceLoader.list_directory("res://data/tools"):
+			var t := load("res://data/tools/" + file) as ToolDef
+			if t == null:
+				continue
+			tools += 1
+			var r: Node3D = (load("res://scripts/entities/Recycler.gd") as GDScript).new()
+			get_root().add_child(r)
+			r.call(&"setup", def, FeelDef.new(), b.trash_types, null, late)
+			# A pile from your hands is already waiting, then this tool's catch.
+			var before: float = gs.get(&"coins")
+			for _i: int in BUSY:
+				r.call(&"accept", 0)
+			var n: int = maxi(t.pieces_per_action, 1)
+			if t.kind == &"vacuum":
+				n = roundi(CleanupTool.create(t, null).suction_rate())
+			var bulk: bool = t.auto_deposit and t.kind != &"crane"
+			if bulk:
+				r.call(&"accept_bulk", n, float(n) * b.trash_types[0].value)
+			else:
+				for _i: int in n:
+					r.call(&"accept", 0)
+			var first: float = -1.0
+			var done: float = -1.0
+			for i: int in ceili((late.pay_within_seconds + 2.0) / TICK):
+				r.call(&"_physics_process", TICK)
+				if first < 0.0 and float(gs.get(&"coins")) > before:
+					first = float(i) * TICK
+				if done < 0.0 and int(r.call(&"waiting")) == 0:
+					done = float(i) * TICK
+			var want: float = float(BUSY + n) * b.trash_types[0].value * def.value_multiplier
+			if first < 0.0 or first > 1.0 or done < 0.0 or done > late.pay_within_seconds + 0.5:
+				late_ones.append("%s first %.1f s, all %.1f s" % [t.id, first, done])
+			if absf(float(gs.get(&"coins")) - before - want) > 0.01 * want:
+				wrong.append("%s %.1f of %.1f" % [t.id, float(gs.get(&"coins")) - before, want])
+			r.free()
+		_check(late_ones.is_empty(), "%s: %d tools pay in seconds, even when busy %s" % [machine, tools,
+				", ".join(late_ones)])
+		_check(wrong.is_empty() and tools >= 11, "%s: ...and the full price %s" % [machine, ", ".join(wrong)])
+	# Holding the vacuum for 20 s while the belt keeps feeding the slowest machine.
+	var slow: Node3D = (load("res://scripts/entities/Recycler.gd") as GDScript).new()
+	get_root().add_child(slow)
+	slow.call(&"setup", load("res://data/recyclers/rusty_compactor.tres"), FeelDef.new(), b.trash_types, null, late)
+	var taken: int = 0
+	var most: int = 0
+	for i: int in 1200:
+		if i % 12 == 0:
+			slow.call(&"accept_bulk", 5, 5.0)
+			taken += 5
+		if i % 20 == 0:
+			slow.call(&"accept", 0)
+		slow.call(&"_physics_process", TICK)
+		most = maxi(most, int(slow.get(&"bulk_pieces")))
+	_check(most <= ceili(25.0 * (late.pay_within_seconds + 1.0)),
+			"20 s of vacuuming on the Rusty Compactor: never more than %d of %d pieces waiting" % [most, taken])
+	slow.free()
 	gs.call(&"reset_progress", b)
 
 

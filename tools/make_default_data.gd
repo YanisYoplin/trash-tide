@@ -980,7 +980,7 @@ var upgrade_specs: Array[Dictionary] = [
 	},
 	{
 		"id": &"plasma_recycler", "display_name": "Plasma Recycler", "icon": &"plasma",
-		"category": UpgradeDef.Category.RECYCLER, "base_cost": 2200000.0, "max_level": 1,
+		"category": UpgradeDef.Category.RECYCLER, "base_cost": 2600000.0, "max_level": 1,
 		"recycler": &"plasma_recycler", "requires": &"steam_recycler",
 		"description": "Tesla rings zap trash into glowing plasma. Fast enough for drones and booms.",
 	},

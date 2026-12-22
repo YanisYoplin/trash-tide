@@ -18,6 +18,10 @@ extends Resource
 @export var payout_seconds: float = 0.3
 ## Above this many pieces per second the Recycler pays in lumps too.
 @export var lump_above_per_second: float = 12.0
+## Nothing waits in the Recycler longer than about this (s): when more comes in
+## than it can crunch at its normal speed, it hurries. (Recycler Overclock
+## divides this, so your coins come even sooner.)
+@export_range(0.5, 30.0) var pay_within_seconds: float = 4.0
 
 @export_group("Cleaner Drones")
 ## Drones you start with (the Drone Count upgrade replaces this).
