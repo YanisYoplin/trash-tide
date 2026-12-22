@@ -15,8 +15,9 @@ extends Resource
 @export var display_name: String = ""
 ## The big shout on the banner ("SEAGULL SQUAD!").
 @export var shout: String = ""
-## Smallest amount (bits, gift diamonds...; a chat command counts as 1) that
-## buys this tier.
+## Type this as the first word of a chat message to trigger the event for free.
+@export var chat_command: String = ""
+## Smallest amount for a cheer or gift to trigger this tier.
 @export var min_amount: int = 1
 
 @export_group("Size")

@@ -44,7 +44,8 @@ extends Resource
 @export_range(20, 400) var dump_per_frame: int = 220
 
 @export_group("Chat commands and cheers")
-## What a typed "!clean" / "!dump" counts as (amount): tier 1.
+## Each free command has the same weight when sharing leaderboard credit.
+## The event itself picks the tier, not a pretend donation.
 @export var command_amount: int = 1
 ## Anyone's command is ignored for this long after the last one (s), on top
 ## of each viewer's own cooldown (Settings).
@@ -52,8 +53,6 @@ extends Resource
 ## Words that turn a cheer or gift into help or sabotage.
 @export var help_word: String = "clean"
 @export var sabotage_word: String = "dump"
-@export var help_command: String = "!clean"
-@export var sabotage_command: String = "!dump"
 ## A Twitch sub (or each gifted sub) is worth this many bits.
 @export var sub_amount: int = 500
 ## A dollar of Super Chat, donation or gift (from a bridge that knows the

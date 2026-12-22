@@ -6,10 +6,13 @@ extends StreamAdapter
 ##   cheers (bits)        amount = bits; "clean"/"dump" in the message picks
 ##                        help or sabotage, otherwise Settings' default
 ##   subs and gift subs   each worth StreamDef.sub_amount bits
-##   !clean and !dump     typed commands (tier 1), with per-viewer cooldowns
+##   ! commands           all ten events, with per-viewer cooldowns
 ## Twitch speaks IRC over a WebSocket; TwitchIrc reads the lines.
 
 var channel: String = ""
+## Counts chat messages, even when a command is still cooling down.
+## Keep the count, not the chat text. A new connection starts at zero.
+var messages_read: int = 0
 var _joined: bool = false
 
 
@@ -45,6 +48,7 @@ static func is_valid_channel(name_text: String) -> bool:
 
 func _on_open() -> void:
 	_joined = false
+	messages_read = 0
 	status_text = "Joining #%s..." % channel
 	send_text("CAP REQ :twitch.tv/tags twitch.tv/commands")
 	# "justinfan" + any number is Twitch's read-only guest login.
@@ -56,16 +60,22 @@ func _on_open() -> void:
 func _on_text(text: String, now: float, out: Array[Dictionary]) -> void:
 	for line: String in text.split("\n", false):
 		var msg: Dictionary = TwitchIrc.parse(line)
-		match String(msg["command"]):
+		var action: String = String(msg["command"])
+		if action in ["JOIN", "ROOMSTATE", "366", "PRIVMSG"]:
+			var params: PackedStringArray = msg["params"]
+			if not params.has("#" + channel):
+				continue
+			if action == "PRIVMSG":
+				messages_read += 1
+			if not _joined or action == "PRIVMSG":
+				_joined = true
+				status_text = "Reading #%s · %d %s" % [channel, messages_read, "msg" if messages_read == 1 else "msgs"]
+		match action:
 			"PING":
 				send_text("PONG :%s" % String(msg["text"]))
 			"RECONNECT":
 				_retry("Twitch asked us to reconnect")
 				return
-			"JOIN", "ROOMSTATE", "366":
-				if not _joined:
-					_joined = true
-					status_text = "Reading #%s" % channel
 			"NOTICE":
 				var t: String = String(msg["text"])
 				if not t.is_empty():

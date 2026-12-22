@@ -372,7 +372,9 @@ func _amount_text(e: Dictionary) -> String:
 		"gift":
 			return "sent %s" % digits if amount > 1 else "sent a gift"
 		"command":
-			return "typed %s" % (def.help_command if String(e.get("kind", "")) == "help" else def.sabotage_command)
+			# Use our own command label, never the viewer's message text.
+			var event: StreamEventDef = e.get("def")
+			return "typed %s" % event.chat_command if event != null else "used a chat command"
 		"merged":
 			var platforms: int = int(e.get("platforms", 1))
 			if platforms > 1:
@@ -497,7 +499,12 @@ func _refresh_status() -> void:
 			_paint_tag(p.tag, p.tag_text, a.platform, true)
 		var line: String = text if p.tag.visible else "%s: %s" % [a.label(), text]
 		if line.length() > PILL_CHARS:
-			line = line.substr(0, PILL_CHARS - 1) + "…"
+			if a is TwitchAdapter and line.begins_with("Reading #"):
+				# Even on a long channel name keep the live count visible.
+				var suffix: String = line.substr(line.find(" · "))
+				line = line.substr(0, PILL_CHARS - suffix.length() - 1) + "…" + suffix
+			else:
+				line = line.substr(0, PILL_CHARS - 1) + "…"
 		if p.text.text != line:
 			p.text.text = line
 		var sb: StyleBoxFlat = p.dot.get_theme_stylebox(&"panel") as StyleBoxFlat

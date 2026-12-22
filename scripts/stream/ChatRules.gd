@@ -9,7 +9,7 @@ extends RefCounted
 ## optional "shown" text says what the viewer gave ("sent 3 Roses").
 ## Readers for each kind of chat: Twitch IRC, TikTok bridges, Social Stream
 ## Ninja, Streamer.bot and custom JSON (from_twitch, from_tiktok...).
-## It knows the chat commands (!clean, !dump) and their cooldowns, which
+## It knows the free event commands and their cooldowns, which
 ## words make a cheer help or sabotage, and what subs are worth.
 ## Pure: no nodes, no autoloads (the adapters and the tests share it).
 
@@ -32,10 +32,15 @@ var _last_any_command: float = -1.0e9
 ## "Gift bombs" (keyed "platform:viewer"): a viewer gifting 10 subs sends one
 ## big notice and then ten small ones. We pay the big one and skip the rest.
 var _gifts_to_skip: Dictionary[String, int] = {}
+## Build the lookup once. Only the first word of a message can match.
+var _commands: Dictionary[String, StreamEventDef] = {}
 
 
 func _init(stream_def: StreamDef) -> void:
 	def = stream_def
+	for event: StreamEventDef in def.help_events + def.sabotage_events:
+		if event.chat_command.begins_with("!"):
+			_commands[event.chat_command.to_lower()] = event
 
 
 ## A normalized event (see the top of this file).
@@ -57,7 +62,7 @@ func kind_from_text(text: String, fallback: StringName) -> StringName:
 	return fallback
 
 
-## A typed command ("!clean" / "!dump") on platform `source` from viewer
+## A free event command on platform `source` from viewer
 ## `user_key` (their login: the same person always has the same key), at
 ## clock time `now` (s). Each viewer cools down per platform; the short
 ## global gap is shared by every chat (one busy chat can't drown the others).
@@ -66,12 +71,8 @@ func command(source: String, user_key: String, display_name: String, text: Strin
 	if not commands_enabled:
 		return {}
 	var first: String = text.strip_edges().get_slice(" ", 0).to_lower()
-	var kind: StringName = &""
-	if first == def.help_command.to_lower():
-		kind = &"help"
-	elif first == def.sabotage_command.to_lower():
-		kind = &"sabotage"
-	else:
+	var event: StreamEventDef = _commands.get(first)
+	if event == null:
 		return {}
 	if now - _last_any_command < def.command_global_gap:
 		return {}
@@ -80,7 +81,11 @@ func command(source: String, user_key: String, display_name: String, text: Strin
 		return {}
 	_last_command[who] = now
 	_last_any_command = now
-	return make_event(source, display_name, kind, def.command_amount, "command", text)
+	# Request the chosen tier through the regular queue. The shield, spam
+	# limits and flood merging still apply, just as they do for other events.
+	var result: Dictionary = make_event(source, display_name, event.kind, def.command_amount, "command", text)
+	result["forced_tier"] = event.tier
+	return result
 
 
 ## Twitch: one parsed chat line (TwitchIrc.parse) -> an event, or {}.
@@ -215,7 +220,7 @@ const SOCIAL_GIFTED_SUBS: PackedStringArray = ["subscription_gift", "giftpurchas
 ##    "event": "superchat", "hasDonation": "$5.00", "donoValue": 5}
 ## Money uses donoValue (dollars) when it's there, else the number in
 ## hasDonation ("500 bits", "3 roses", "100 KICKs"). Plain chat can type
-## !clean / !dump.
+## any free event command.
 func from_social_stream(data: Variant, now: float) -> Dictionary:
 	if not (data is Dictionary):
 		return {}

@@ -137,7 +137,7 @@ var streamerbot_url: String = "ws://127.0.0.1:8080/"
 ## when a message doesn't say ("Facebook"...).
 var custom_on: bool = false
 var custom_platform: String = ""
-## Every chat: viewers can type !clean / !dump (each viewer waits command_cooldown s).
+## Free ! commands share one cooldown per viewer across all ten events.
 var chat_commands: bool = true
 var command_cooldown: float = 30.0
 ## What cheers, subs and gifts without "clean" or "dump" in them do (0 help, 1 sabotage).

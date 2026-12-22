@@ -4,7 +4,7 @@ extends RefCounted
 ## same to StreamManager: it calls poll() every frame and the source adds
 ## normalized events (ChatRules.make_event) to `out`.
 ##   SimulatorAdapter  the F2 panel's buttons and Chaos Mode (always there)
-##   TwitchAdapter     Twitch chat: cheers, subs, !clean / !dump
+##   TwitchAdapter     Twitch chat: cheers, subs, free event commands
 ##   WebSocketAdapter  a bridge app: TikTok, Social Stream Ninja (YouTube,
 ##                     Kick, Facebook...), Streamer.bot, or your own
 ## Any number can run at once. The network ones share the connecting,

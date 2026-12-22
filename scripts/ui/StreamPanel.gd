@@ -104,8 +104,8 @@ func _tier_row(parent: Container, kind: StringName) -> void:
 	row.add_theme_constant_override(&"separation", 6)
 	parent.add_child(row)
 	for d: StreamEventDef in manager.def.events_of(kind):
-		var b: Button = _button(row, "%d %s" % [d.tier, d.display_name], _send.bind(kind, d.tier))
-		b.tooltip_text = "Tier %d (%s+)" % [d.tier, Economy.group_digits(d.min_amount)]
+		var b: Button = _button(row, "%s\n%s" % [d.display_name, d.chat_command], _send.bind(kind, d.tier))
+		b.tooltip_text = "Free in chat: %s" % d.chat_command
 
 
 func _button(parent: Container, text: String, action: Callable) -> Button:

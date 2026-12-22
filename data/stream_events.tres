@@ -6,6 +6,7 @@
 [sub_resource type="Resource" id="Resource_mjxji"]
 script = ExtResource("1_gb5tc")
 id = &"seagull_squad"
+chat_command = "!clean"
 display_name = "Seagull Squad"
 shout = "SEAGULL SQUAD!"
 pieces = 180
@@ -19,6 +20,7 @@ model_scale = 2.2
 [sub_resource type="Resource" id="Resource_e6x8x"]
 script = ExtResource("1_gb5tc")
 id = &"cleanup_bomb"
+chat_command = "!bomb"
 tier = 2
 display_name = "Cleanup Bomb"
 shout = "CLEANUP BOMB!"
@@ -33,6 +35,7 @@ height = 45.0
 [sub_resource type="Resource" id="Resource_1b7ws"]
 script = ExtResource("1_gb5tc")
 id = &"hungry_whale"
+chat_command = "!whale"
 tier = 3
 display_name = "Hungry Whale"
 shout = "HUNGRY WHALE!"
@@ -48,6 +51,7 @@ model_scale = 2.6
 [sub_resource type="Resource" id="Resource_ygjaw"]
 script = ExtResource("1_gb5tc")
 id = &"cleanup_fleet"
+chat_command = "!fleet"
 tier = 4
 display_name = "Cleanup Fleet"
 shout = "CLEANUP FLEET!"
@@ -64,6 +68,7 @@ speed = 6.5
 [sub_resource type="Resource" id="Resource_pf17w"]
 script = ExtResource("1_gb5tc")
 id = &"tsunami_of_clean"
+chat_command = "!tsunami"
 tier = 5
 display_name = "Tsunami of Clean"
 shout = "TSUNAMI OF CLEAN!"
@@ -79,6 +84,7 @@ height = 12.0
 [sub_resource type="Resource" id="Resource_lv7bt"]
 script = ExtResource("1_gb5tc")
 id = &"litterbug"
+chat_command = "!dump"
 kind = &"sabotage"
 display_name = "Litterbug"
 shout = "LITTERBUG!"
@@ -95,6 +101,7 @@ height = 14.0
 [sub_resource type="Resource" id="Resource_f5aso"]
 script = ExtResource("1_gb5tc")
 id = &"garbage_truck"
+chat_command = "!truck"
 kind = &"sabotage"
 tier = 2
 display_name = "Garbage Truck Drop"
@@ -110,6 +117,7 @@ height = 70.0
 [sub_resource type="Resource" id="Resource_omrpm"]
 script = ExtResource("1_gb5tc")
 id = &"meteor_shower"
+chat_command = "!meteor"
 kind = &"sabotage"
 tier = 3
 display_name = "Trash Meteor Shower"
@@ -127,6 +135,7 @@ height = 90.0
 [sub_resource type="Resource" id="Resource_q5a6d"]
 script = ExtResource("1_gb5tc")
 id = &"cargo_spill"
+chat_command = "!spill"
 kind = &"sabotage"
 tier = 4
 display_name = "Cargo Ship Spill"
@@ -143,6 +152,7 @@ speed = 9.0
 [sub_resource type="Resource" id="Resource_lh3xx"]
 script = ExtResource("1_gb5tc")
 id = &"trashnado"
+chat_command = "!trashnado"
 kind = &"sabotage"
 tier = 5
 display_name = "TRASHNADO"

@@ -10,8 +10,8 @@ sparkles blue again and the wildlife comes back (and dances).
 Made with [Godot 4.8](https://godotengine.org). All art is made in code; no outside art
 or models. Fonts: Lilita One and Nunito (SIL Open Font License, see `fonts/`).
 
-**Work in progress:** the gameplay, art and sound (Phases 0-7 of 9, plus revisions) are in. Still to come:
-streamer features and saving. **Progress isn't saved yet**, so
+**Work in progress:** gameplay, art, sound and chat events (Phases 0-8 of 9, plus revisions) are in.
+**Progress isn't saved yet**, so
 closing the game starts you over.
 
 ## How to play it
@@ -44,8 +44,25 @@ slowly, press **Esc**, then pick a lower graphics preset.
 | M | Switch between the local compass and a full chart of the ocean |
 | Esc | Pause and settings |
 | F1 | Performance numbers |
+| F2 | Chat simulator and free command list |
 | F3 | Cheat panel (free coins, skip ahead to the late game, and more) |
 | F11 | Fullscreen |
+
+## Free chat commands
+In **Esc → Settings → Stream**, turn on Twitch, enter your channel and enable **Free chat commands**.
+The game reads chat without posting. The counter under the compass counts messages since connecting,
+even if they aren't commands. You don't need to be live.
+
+| Help | Event | Sabotage | Event |
+|---|---|---|---|
+| `!clean` | Seagull Squad | `!dump` | Litterbug |
+| `!bomb` | Cleanup Bomb | `!truck` | Garbage Truck Drop |
+| `!whale` | Hungry Whale | `!meteor` | Trash Meteor Shower |
+| `!fleet` | Cleanup Fleet | `!spill` | Cargo Ship Spill |
+| `!tsunami` | Tsunami of Clean | `!trashnado` | TRASHNADO |
+
+Start a message with one command. No Bits or subscription needed. All commands share the same
+per-viewer cooldown. Busy chats can merge events, and the Chat Shield can still block sabotage.
 
 ## Finding trash
 The white arrow points where the boat is headed. The blue fan shows where you're

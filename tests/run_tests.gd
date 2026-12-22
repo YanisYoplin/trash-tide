@@ -59,6 +59,7 @@ func _run() -> void:
 	_test_stream_data()
 	_test_chat_names()
 	_test_chat_rules()
+	_test_free_chat_commands()
 	_test_stream_queue()
 	_test_never_trapped()
 	_test_stream_adapters()
@@ -2852,6 +2853,36 @@ func _test_chat_platforms() -> void:
 			and is_equal_approx(ChatText.first_number("$5.50", 0.0), 5.5), "web text is cleaned; amounts are read from text")
 
 
+func _test_free_chat_commands() -> void:
+	print("\n[Stream: every event is free in Twitch chat]")
+	var d := load("res://data/stream_events.tres") as StreamDef
+	var rules := ChatRules.new(d)
+	var queue := StreamQueue.new(d)
+	var commands := PackedStringArray(["!clean", "!bomb", "!whale", "!fleet", "!tsunami",
+			"!dump", "!truck", "!meteor", "!spill", "!trashnado"])
+	var now: float = 0.0
+	for k: int in commands.size():
+		var line: String = ":ann!ann@ann.tmi.twitch.tv PRIVMSG #test :%s please" % commands[k].to_upper()
+		var e: Dictionary = rules.from_twitch(TwitchIrc.parse(line), now)
+		if not e.is_empty():
+			queue.push(e)
+		var expected: StreamEventDef = d.event_for(&"help" if k < 5 else &"sabotage", k % 5 + 1)
+		var picked: Dictionary = queue.next(now, func(_e: Dictionary) -> bool: return true)
+		_check(not picked.is_empty() and picked["raw_type"] == "command" and picked["amount"] == d.command_amount
+				and picked["kind"] == String(expected.kind) and picked["tier"] == expected.tier
+				and expected.chat_command == commands[k], "%s selects %s without Bits" % [commands[k], expected.display_name])
+		now += rules.command_cooldown + d.dispatch_gap
+	for bad: String in ["whale", "!whales", "!!whale", "please !whale", "!", ""]:
+		_check(rules.command("twitch", "ann", "Ann", bad, now).is_empty(), "ignore non-command '%s'" % bad)
+	_check(not rules.command("twitch", "ann", "Ann", "!trashnado", now).is_empty()
+			and rules.command("twitch", "bob", "Bob", "!tsunami", now).is_empty()
+			and rules.command("twitch", "ann", "Ann", "!bomb", now + d.command_global_gap).is_empty(),
+			"switching event or side cannot skip global and per-viewer cooldowns")
+	rules.commands_enabled = false
+	_check(rules.command("twitch", "bob", "Bob", "!tsunami", now + rules.command_cooldown).is_empty(),
+			"turning off chat commands also disables the strongest events")
+
+
 func _test_stream_queue() -> void:
 	print("\n[Stream: queue, merging, sabotage cap, leaderboards]")
 	var d := load("res://data/stream_events.tres") as StreamDef
@@ -3019,6 +3050,16 @@ func _test_stream_adapters() -> void:
 	_check(_pump(tw, s, out, pong) and s.got[0].begins_with("PONG") and int(out[0]["amount"]) == 500
 			and String(out[0]["kind"]) == "help" and tw.status_text.contains("#test_channel"),
 			"answers PING, reads a 500-bit cheer, shows 'Reading #channel'")
+	# Chat can be active without triggering any events. Count ordinary
+	# messages too, but never show their contents in the Twitch status.
+	out.clear()
+	s.peer.send_text(":ann!ann@ann.tmi.twitch.tv PRIVMSG #test_channel :hello\r\n"
+			+ ":ann!ann@ann.tmi.twitch.tv PRIVMSG #test_channel :!whale\r\n"
+			+ ":ann!ann@ann.tmi.twitch.tv PRIVMSG #test_channel :!trashnado\r\n")
+	var read_all := func() -> bool: return tw.messages_read == 4
+	_check(_pump(tw, s, out, read_all) and tw.status_text.contains("4 msgs") and not tw.status_text.contains("hello")
+			and out.size() == 1 and int(out[0].get("forced_tier", 0)) == 3,
+			"Twitch counts ordinary chat and cooled-down commands but triggers only the free whale")
 	var bad := TwitchAdapter.new(d, ChatRules.new(d), "")
 	bad.start()
 	_check(bad.status == StreamAdapter.Status.NEEDS_SETUP, "no channel typed = a friendly 'needs setup', no connection")
