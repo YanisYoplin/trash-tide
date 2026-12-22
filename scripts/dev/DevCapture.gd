@@ -47,6 +47,8 @@ extends Node
 ##                      Sonar, map, light pillars; saves late_*.png
 ##   --walk             Phase 5.5: tiller, walking, rail reach, overboard, stairs,
 ##                      Cruise Control, Trash Seeker; saves walk_*.png
+##   --navigation       corner by day/night, both maps, then F to watch Trash Seeker
+##                      turn and sweep (use --buy=ocean_ark,sweeper_booms,autopilot:2)
 ##   --plough           sail straight into thick trash and watch the hull shove it
 ##   --bench-plough     run --bench while ploughing straight ahead
 ##   --charges          watch the Depth Charge Racks (buy depth_charges + a Trawler+)
@@ -115,6 +117,7 @@ var _splash: bool = false
 ## --list-draws: prints every visible 3D object (for hunting extra draw calls).
 var _list_draws: bool = false
 var _walk: bool = false
+var _navigation: bool = false
 ## --rough=X: every wave X times taller (checks water against low decks).
 var _rough: float = 1.0
 ## --time=X (Phase 6): hold the time of day (0 = sunrise, 0.62 = sunset, 0.8 = night).
@@ -223,6 +226,8 @@ func _parse_args() -> void:
 			_late = true
 		elif arg == "--walk":
 			_walk = true
+		elif arg == "--navigation":
+			_navigation = true
 		elif arg == "--plough":
 			_plough = true
 		elif arg == "--charges":
@@ -259,6 +264,8 @@ func _parse_args() -> void:
 			_fake_chats = true
 		elif arg.begins_with("--tweak="):
 			tweaks.append(arg.trim_prefix("--tweak="))
+	if _navigation:
+		_chats_on = false # Keep the navigation test offline (see Settings).
 	_apply_tweaks(tweaks)
 
 
@@ -363,7 +370,7 @@ func _run() -> void:
 						scroll = inner[0] as ScrollContainer if not inner.is_empty() else null
 					if scroll != null:
 						scroll.scroll_vertical = _menu_scroll
-	if _shots.is_empty():
+	if _shots.is_empty() and (not _navigation or _bench_seconds > 0.0):
 		var d: FirstPersonDef = _world.first_person_def
 		_shots.append(Vector3(d.yaw_default, d.pitch_default, -1.0))
 	if _out_dir != "":
@@ -395,6 +402,8 @@ func _run() -> void:
 		await _run_late()
 	if _walk and _out_dir != "":
 		await _run_walk()
+	if _navigation and _out_dir != "":
+		await _run_navigation()
 	if _plough and _out_dir != "":
 		await _run_plough()
 	if _charges and _out_dir != "":
@@ -419,6 +428,10 @@ func _run() -> void:
 			pb.throttle = 1.0
 		elif _bench_sailing:
 			_start_circling()
+		elif _navigation:
+			# Benchmark the real pilot, not a parked boat after the photo run.
+			_world.walker.take_tiller(true)
+			_world.walker.toggle_tiller()
 		await _bench()
 	print("[DevCapture] sounds played: ", AudioBus.played_summary())
 	get_tree().quit()
@@ -1410,6 +1423,101 @@ func _run_walk() -> void:
 	print("[DevCapture] walk: Trash Seeker moved the boat %.1f m, speed now %.2f, trash %.2f m from the hull" % [
 			boat.global_position.distance_to(start), boat.forward_speed(), gap])
 	await _tap(&"tiller")
+
+
+## --navigation: pose the ship near the north-west corner. Clear at least
+## 45 m beyond the hull, so even the closest piece is outside a local search.
+const NAV_EDGE_INSET: float = 20.0
+const NAV_OPEN_WATER: float = 45.0
+## Real seconds after F. The Ark needs time to turn around, cross the bay and sweep.
+const NAV_SHOTS: Array[float] = [0.5, 1.2, 4.0, 8.0, 12.0, 16.0, 20.0, 23.0, 26.0]
+
+
+func _run_navigation() -> void:
+	var w: World = _world
+	var boat: Boat = w.player_control.boat
+	if not boat.sailing_ok() or boat.autopilot.level < 2 or not w.booms.is_working():
+		print("[DevCapture] navigation: needs open gameplay and --buy=ocean_ark,sweeper_booms,autopilot:2")
+		return
+	# In Streamer Mode, reserve space for a real leaderboard without
+	# starting a chat event that would change the bay under test.
+	if _streamer_mode:
+		w.stream.stats.credit({"user": "Deckhand", "source": "sim", "kind": "help"}, 100)
+		EventBus.stream_stats_changed.emit()
+	# Keep the rewards, but don't let the bay clear or a later sweep start a
+	# slow-motion banner. Skip queued shows before turning them back on.
+	w.milestone_show.skip_all()
+	w.milestone_show.set_process(false)
+	var start: Vector2 = w.field.origin + Vector2.ONE * NAV_EDGE_INSET
+	var radius: float = NAV_OPEN_WATER + boat.boat_def.hull_half_length + w.field.cell_size
+	# Center the clear on the corner, not the ship. The nearest part of the
+	# curved shoreline is then back toward open sea, not along the boundary.
+	w.field.clear_nearest(w.field.origin, w.field.remaining, radius + start.distance_to(w.field.origin))
+	w.hud.refresh_progress()
+	boat.read_input = true # The real steering loop also runs the Autopilot.
+	w.walker.take_tiller(true)
+	boat.place(start.x, start.y, deg_to_rad(8.0))
+	boat.reset_physics_interpolation()
+	w.sailing_fx.reset_wake()
+	# Look just to port of the Ark's tall sails so the two stripes meet in view.
+	_view(Vector3(32.0, -12.0, -1.0))
+	if w.minimap.big:
+		await _tap(&"toggle_map")
+	var old_time: float = w.day_cycle.hold_at
+	w.day_cycle.hold_at = DayCycle.NOON
+	w.day_cycle.repaint()
+	await _seconds(2.0)
+	_save("navigation_00_corner_day.png")
+	w.day_cycle.hold_at = (w.day_def.night_from + w.day_def.night_until) * 0.5
+	w.day_cycle.repaint()
+	await _seconds(0.4)
+	_save("navigation_01_corner_night.png")
+	w.day_cycle.hold_at = DayCycle.NOON
+	w.day_cycle.repaint()
+	# Combine with --clean=98.5 to check the endgame map and Sonar dots.
+	if w.sonar.is_unlocked() and w.sonar.ping():
+		await _seconds(w.late_game.sonar_range / w.late_game.sonar_ring_speed)
+	await _tap(&"toggle_map")
+	await _seconds(0.4)
+	_save("navigation_02_corner_big.png")
+	await _tap(&"toggle_map")
+
+	# Only count pieces actually collected during the run, never the bay itself.
+	var removed0: int = w.field.removed
+	var started: int = Time.get_ticks_msec()
+	await _tap(&"tiller")
+	print("[DevCapture] navigation: F released tiller = %s, level %d, clear radius from ship %.1f m, start %s" % [
+			not w.walker.at_tiller, boat.autopilot.level, radius, start])
+	for i: int in NAV_SHOTS.size():
+		if i == 1 or i == 2:
+			await _tap(&"toggle_map") # Same destination on the whole map, then back.
+		if i == 2:
+			w.view.snap_to(15.0, -12.0)
+		if i == NAV_SHOTS.size() - 2:
+			# Borrow just the chase camera to see the booms clear a path. Switching
+			# with V would grab the tiller and cancel the very trip we're testing.
+			var rig := w.get_node(^"CameraRig") as CameraRig
+			rig.set_active(true)
+			rig.snap_to(0.0, 52.0, 48.0)
+			w.hands.visible = false
+			w.tool_hands.visible = false
+			w.hud.set_first_person(false)
+		while Time.get_ticks_msec() - started < int(NAV_SHOTS[i] * 1000.0):
+			await get_tree().process_frame
+		var here := Vector2(boat.global_position.x, boat.global_position.z)
+		var target: Vector2 = boat.autopilot.target
+		var destination: String = "none" if target == Vector2.INF else "%s (%.1f m)" % [target, here.distance_to(target)]
+		var elapsed: float = float(Time.get_ticks_msec() - started) * 0.001
+		print("[DevCapture] navigation %.1f s: %.1f m from start, heading %.1f deg, target %s, removed %d pieces" % [
+				elapsed, start.distance_to(here), fposmod(-rad_to_deg(boat.heading), 360.0), destination, w.field.removed - removed0])
+		var label: String = "big" if w.minimap.big else "small"
+		_save("navigation_%02d_%s_%.1fs.png" % [i + 3, label, NAV_SHOTS[i]])
+	w.set_first_person(true)
+	w.walker.take_tiller(true)
+	w.day_cycle.hold_at = old_time
+	w.day_cycle.repaint()
+	w.milestone_show.skip_all()
+	w.milestone_show.set_process(true)
 
 
 ## --plough: full sail into the trash for this long (s), with a few photos.

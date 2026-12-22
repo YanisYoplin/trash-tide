@@ -195,6 +195,8 @@ func _test_settings_round_trip() -> void:
 	a.set(&"invert_mouse_y", true)
 	a.set(&"field_of_view", 90.0)
 	a.set(&"camera_sway", 0.25)
+	a.set(&"twitch_on", true)
+	a.set(&"twitch_channel", "test_channel")
 	var path: String = OS.get_user_data_dir().path_join("test_settings.cfg")
 	_check(a.call(&"save_to", path) == OK, "settings save to a file")
 	var b: Node = settings_script.new()
@@ -206,6 +208,12 @@ func _test_settings_round_trip() -> void:
 	_check(is_equal_approx(b.get(&"mouse_sensitivity"), 1.7) and b.get(&"invert_mouse_y") == true
 			and is_equal_approx(b.get(&"field_of_view"), 90.0) and is_equal_approx(b.get(&"camera_sway"), 0.25),
 			"first-person settings survive (mouse speed, invert, field of view, sway)")
+
+	var capture_settings: Node = settings_script.new()
+	_check(capture_settings.call(&"load_from", path, false) == true and capture_settings.get(&"fps_cap") == 165
+			and not capture_settings.call(&"any_chat_on") and capture_settings.get(&"twitch_channel") == ""
+			and b.get(&"twitch_on") == true, "captures load graphics without a saved live chat; normal play keeps it")
+	capture_settings.free()
 
 	# A broken file must never crash or poison the settings.
 	var junk := ConfigFile.new()
@@ -1867,7 +1875,134 @@ func _test_autopilot() -> void:
 	var v1: float = boat.call(&"forward_speed")
 	_check(v0 > 0.5 and v0 < d.max_speed * 0.9 and absf(v1 - v0) < v0 * 0.1,
 			"Cruise Control keeps the speed you let go at (%.2f -> %.2f m/s, top %.1f)" % [v0, v1, d.max_speed])
+	_test_seeker_navigation(boat, deck, b)
 	boat.free()
+
+
+func _test_seeker_navigation(boat: Node3D, deck: DeckDef, balance: BalanceDef) -> void:
+	# One distant cell on an otherwise empty, non-chunk-aligned chart. Chat
+	# dumps and helpers use the same add/remove calls as these tests.
+	var b := balance.duplicate() as BalanceDef
+	b.grid_size = 126
+	b.total_trash = 0
+	b.min_per_cell = 0
+	var f := TrashField.new()
+	f.generate(b)
+	var pilot := Autopilot.new(deck, f)
+	pilot.level = 2
+	var ark := load("res://data/boats/ocean_ark.tres") as BoatDef
+	var dt: float = 1.0 / 60.0
+	var far: int = f.count.size() - 1
+	var near: int = f.index_of(f.world_to_cell(0.0, -18.0))
+	var aft: int = f.index_of(f.world_to_cell(0.0, 16.0))
+	var idle: Vector2 = pilot.command(Vector3.ZERO, 0.0, ark, dt)
+	_check(idle == Vector2.ZERO and pilot.target == Vector2.INF, "Trash Seeker rests on an empty ocean")
+	f.add_piece(far, 0)
+	pilot.command(Vector3.ZERO, 0.0, ark, dt)
+	var corner: Vector2 = f.cell_center(f.cell_of_index(far))
+	_check(pilot.target == corner and corner.length() > deck.seek_radius, "a distant chat dump restarts the pilot across a cleared bay")
+	f.add_piece(near, 0)
+	pilot.command(Vector3.ZERO, 0.0, ark, deck.seek_every)
+	_check(pilot.target == f.cell_center(f.cell_of_index(near)), "a closer dump becomes the new target")
+	f.remove_piece(near, 0)
+	pilot.command(Vector3.ZERO, 0.0, ark, dt)
+	_check(pilot.target == corner, "when a helper empties the cell the pilot reroutes on the next tick")
+	f.remove_piece(far, 0)
+	f.add_piece(near, 0)
+	f.add_piece(aft, 0)
+	pilot.sweep_reach = ark.waterline_half_length
+	var sweep: Vector2 = pilot.command(Vector3.ZERO, 0.0, ark, dt)
+	_check(pilot.target.y < 0.0 and sweep.x > 0.0, "booms prefer the lane ahead over a closer piece behind")
+	f.remove_piece(aft, 0)
+	var beside := Vector3(0.0, 0.0, -4.0)
+	var pushing: Vector2 = pilot.command(beside, 0.0, ark, dt)
+	pilot.sweep_reach = 0.0
+	var waiting: Vector2 = pilot.command(beside, 0.0, ark, dt)
+	_check(pushing.x > 0.1 and waiting.x == 0.0, "at the same patch, keep sweeping with booms but wait for hand tools without them")
+	f.remove_piece(near, 0)
+	# Use real hull collisions, with the bow pointed straight into each
+	# corner. Both the bow and stern need room during the turn.
+	boat.call(&"change_def", ark)
+	boat.set(&"autopilot", pilot)
+	boat.set(&"field", f)
+	boat.set(&"read_input", true)
+	var extent: float = 0.0
+	for p: Vector2 in HullShape.footprint(ark):
+		extent = maxf(extent, absf(HullShape.to_world(p, 0.0, 0.0, PI * 0.25).x))
+	for axis: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		var start: Vector2 = axis * (-f.origin.x - extent - 0.25)
+		var angle: float = atan2(-axis.x, -axis.y)
+		var drop: Vector2 = start - axis * 22.0
+		var i: int = f.index_of(f.world_to_cell(drop.x, drop.y))
+		f.add_piece(i, 0)
+		boat.call(&"place", start.x, start.y, angle)
+		boat.set(&"at_helm", false)
+		var bumps: int = int(boat.get(&"bumps"))
+		var fits: bool = true
+		for tick: int in 60 * 25:
+			boat.call(&"sail_step", dt)
+			if tick % 15 == 0:
+				fits = fits and bool(boat.call(&"fits", boat.global_position.x, boat.global_position.z, boat.get(&"heading")))
+		var seg: Vector4 = HullShape.hull_segment(ark, boat.global_position, float(boat.get(&"heading")))
+		var gap: float = HullShape.distance_to_segment(f.cell_center(f.cell_of_index(i)), seg) - ark.waterline_half_width
+		_check(fits and gap >= -0.2 and gap < deck.seek_stop_gap + 0.6 and bumps == int(boat.get(&"bumps"))
+				and absf(float(boat.call(&"forward_speed"))) < 0.4 and f.count[i] == 1,
+				"Ark leaves corner %s without bumping and stops beside the piece (gap %.2f m)" % [axis, gap])
+		boat.set(&"at_helm", true)
+		boat.call(&"sail_step", dt)
+		_check(is_zero_approx(float(boat.get(&"throttle"))) and is_zero_approx(float(boat.get(&"steer"))),
+				"taking the tiller returns control immediately")
+		f.remove_piece(i, 0)
+	_test_seeker_booms(boat, pilot, b, ark)
+
+
+func _test_seeker_booms(boat: Node3D, pilot: Autopilot, b: BalanceDef, ark: BoatDef) -> void:
+	# A swept lane narrower than the ship's turning circle used to pin the
+	# stern. Check actual catches after the turn, not just throttle or speed.
+	var boom_script := load("res://scripts/entities/SweeperBooms.gd") as GDScript
+	var booms := boom_script.new() as Node3D
+	var late := load("res://data/late_game.tres") as LateGameDef
+	var gear := load("res://data/tools/sweeper_booms.tres") as ToolDef
+	booms.set(&"boat", boat)
+	booms.set(&"late", late)
+	booms.set(&"_tool", CleanupTool.create(gear, null))
+	pilot.sweep_reach = gear.reach * cos(deg_to_rad(late.boom_angle_deg)) - ark.boom_mount.z
+	b.grid_size = 96
+	b.start_pocket_radius = 18.0
+	b.lucky_duck_distance = 0.0
+	for dense: bool in [true, false]:
+		b.min_per_cell = 1 if dense else 0
+		b.total_trash = 60000 if dense else 0
+		var f := TrashField.new()
+		f.generate(b)
+		if not dense:
+			f.add_piece(f.index_of(f.world_to_cell(-6.5, -2.5)), 0)
+		booms.set(&"_timer", 0.0)
+		booms.set(&"_allowance", 0.0)
+		pilot.field = f
+		booms.set(&"field", f)
+		boat.set(&"field", f)
+		boat.call(&"place", 0.0, 0.0, 0.0)
+		boat.set(&"at_helm", false)
+		var halfway: int = 0
+		var caught: int = 0
+		var dt: float = 1.0 / 60.0
+		for tick: int in 60 * 30:
+			boat.call(&"sail_step", dt)
+			var xf := Transform3D(Basis(Vector3.UP, float(boat.get(&"heading"))), boat.global_position)
+			if bool(booms.call(&"_collect", dt, xf)):
+				caught += (booms.get(&"_types") as PackedInt32Array).size()
+			if tick == 60 * 15:
+				halfway = caught
+			if f.remaining == 0:
+				break
+		_check(caught == f.removed and caught + f.remaining == f.total_trash, "only the boom catch counts as cleaned, not ploughed pieces")
+		if dense:
+			_check(halfway > 0 and caught > halfway, "Ark keeps sweeping after reaching the boundary (%d then %d)" % [halfway, caught])
+		else:
+			_check(caught == 1, "booms pick up a final stray beside the ship rather than circling it")
+		boat.set(&"at_helm", true)
+	booms.free()
 
 
 func _test_level_caps() -> void:

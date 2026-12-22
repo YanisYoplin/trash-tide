@@ -192,6 +192,14 @@ func hud_size() -> Vector2:
 	return _root.size
 
 
+## In HUD units so the chat column can avoid the last tool slot and hints.
+func tool_area() -> Rect2:
+	var area: Rect2 = _hotbar.get_global_rect()
+	if _hint_alpha > 0.0:
+		area = area.merge(_hint_box.get_global_rect())
+	return area
+
+
 ## Where the webcam sits (HUD units), or an empty rect without one.
 func webcam_rect() -> Rect2:
 	if not Settings.streamer_mode or Settings.webcam_corner == Settings.WebcamCorner.NONE:
@@ -431,7 +439,7 @@ func _apply_hint_text() -> void:
 	match _hint:
 		Hint.START:
 			if first_person:
-				_hint_label.text = "Look at floating trash inside the dashed circle around you and click to grab it!"
+				_hint_label.text = "Click floating trash inside your dashed circle to grab it!"
 			else:
 				_hint_label.text = "Click floating trash inside the dashed line to grab it!"
 		Hint.CARRY:
@@ -742,10 +750,19 @@ func _build() -> void:
 func _update_walk_prompts(delta: float) -> void:
 	var text: String = ""
 	if _walker != null and first_person and GameState.is_playing() and not _walker.is_overboard():
+		var pilot: Autopilot = _walker.boat.autopilot
 		if _walker.at_tiller:
 			text = "F  Let go of the tiller and walk the deck"
+			if pilot != null and pilot.level == 2:
+				text = "F  Start Trash Seeker and walk the deck"
+			elif pilot != null and pilot.level == 1:
+				text = "F  Start Cruise Control and walk the deck"
 		elif _walker.near_tiller():
 			text = "F  Take the tiller"
+			if pilot != null and pilot.level == 2:
+				text = "Trash Seeker on   •   F  Take the tiller"
+			elif pilot != null and pilot.level == 1:
+				text = "Cruise Control on   •   F  Take the tiller"
 	if text != _tiller_label.text:
 		_tiller_label.text = text
 		if not text.is_empty():

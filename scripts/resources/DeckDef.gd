@@ -49,8 +49,16 @@ extends Resource
 ## Cruise Control: how hard it steers back to the heading you left it on
 ## (steer per radian off course).
 @export_range(0.1, 10.0, 0.1) var cruise_hold_gain: float = 1.8
-## Trash Seeker: how far it looks for trash (m), and how often (s).
+## Trash Seeker: local search first (m), then the rest of the ocean.
 @export_range(5.0, 120.0, 1.0) var seek_radius: float = 40.0
+## Pivot before setting sail when the next catch is off to the side or behind.
+@export_range(5.0, 90.0, 1.0) var seek_turn_deg: float = 55.0
+## With booms, aim this many seconds of sailing beyond their tips so a
+## just-cleared lane doesn't send us straight back to a stray behind us.
+@export_range(0.0, 5.0, 0.1) var seek_lookahead: float = 1.2
+## Keep enough pressure on a blocked bow to run the booms while creeping.
+@export_range(0.11, 1.0, 0.01) var seek_sweep_min: float = 0.25
+## How often the pilot checks for a better patch (seconds).
 @export_range(0.1, 5.0, 0.05) var seek_every: float = 0.75
 ## It sails at this share of full throttle toward trash ...
 @export_range(0.1, 1.0, 0.05) var seek_throttle: float = 0.7

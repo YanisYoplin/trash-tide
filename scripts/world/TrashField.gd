@@ -769,6 +769,65 @@ func take_from_cell(i: int, center: Vector2, radius: float, limit: int, out_type
 	return taken
 
 
+## Find a live cell for the pilot. Start with the chunk under the aim point,
+## then widen the search only as necessary. No list of pieces or distance sort:
+## a drone may empty the destination several times in one second.
+func nearest_trash(aim: Vector2, local_radius: float) -> Vector2:
+	if remaining == 0:
+		return Vector2.INF
+	# Work in grid coordinates, with integers at cell centres.
+	var p: Vector2 = (aim - origin) / cell_size - Vector2.ONE * 0.5
+	var last := Vector2i(size - 1, size - 1)
+	var center: Vector2i = Vector2i(p.round()).clamp(Vector2i.ZERO, last)
+	var start: int = chunk_of_index(index_of(center))
+	var best: int = _closest_in_chunk(start, p, INF)
+	var limit: float = p.distance_squared_to(Vector2(cell_of_index(best))) if best >= 0 else INF
+	var radius: float = minf(local_radius / cell_size, ceilf(sqrt(limit)))
+	for pass_index: int in 2:
+		var lo := Vector2i.ZERO
+		var hi: Vector2i = last
+		if pass_index == 0:
+			lo = Vector2i((p - Vector2.ONE * radius).floor()).clamp(Vector2i.ZERO, last)
+			hi = Vector2i((p + Vector2.ONE * radius).ceil()).clamp(Vector2i.ZERO, last)
+		for cz: int in range(lo.y / chunk_size, hi.y / chunk_size + 1):
+			for cx: int in range(lo.x / chunk_size, hi.x / chunk_size + 1):
+				var chunk: int = cz * chunks_per_side + cx
+				if chunk == start or chunk_counts[chunk] == 0:
+					continue
+				var candidate: int = _closest_in_chunk(chunk, p, limit)
+				if candidate >= 0:
+					best = candidate
+					limit = p.distance_squared_to(Vector2(cell_of_index(best)))
+		# A chunk can straddle the search boundary. Only stop once we know
+		# the next unvisited chunk couldn't possibly have a closer cell.
+		if limit <= radius * radius or (lo == Vector2i.ZERO and hi == last):
+			break
+	return cell_center(cell_of_index(best)) if best >= 0 else Vector2.INF
+
+
+func _closest_in_chunk(chunk: int, p: Vector2, limit: float) -> int:
+	if chunk_counts[chunk] == 0:
+		return -1
+	var rect: Rect2i = chunk_rect(chunk)
+	var nearest: Vector2 = p.clamp(Vector2(rect.position), Vector2(rect.end - Vector2i.ONE))
+	if p.distance_squared_to(nearest) >= limit:
+		return -1
+	var best: int = -1
+	for z: int in range(rect.position.y, rect.end.y):
+		var dz2: float = (p.y - z) * (p.y - z)
+		if dz2 >= limit:
+			continue
+		for x: int in range(rect.position.x, rect.end.x):
+			var i: int = z * size + x
+			if count[i] == 0:
+				continue
+			var dist2: float = dz2 + (p.x - x) * (p.x - x)
+			if dist2 < limit:
+				best = i
+				limit = dist2
+	return best
+
+
 ## The biggest clumps of trash left (the Sonar Ping): for each 16 x 16 m
 ## chunk that still holds at least `min_pieces`, the middle of its trash
 ## (x, z) and its piece count (y). Biggest first, at most `max_count`.

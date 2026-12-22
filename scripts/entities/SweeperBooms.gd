@@ -75,6 +75,10 @@ func refresh() -> void:
 	var def: ToolDef = p.tool_of_kind(&"booms") if p != null else null
 	_tool = CleanupTool.create(def, p) if def != null else null
 	visible = _tool != null and boat.boat_def.has_boom_mounts
+	if boat.autopilot != null:
+		# How far in front of the boat the working tips reach, including the mount.
+		var reach: float = arm_length() * cos(deg_to_rad(late.boom_angle_deg)) - boat.boat_def.boom_mount.z
+		boat.autopilot.sweep_reach = reach if visible else 0.0
 
 
 ## How long each arm is (m): the tool's reach, made longer by Boom Length.
@@ -134,8 +138,9 @@ func _place_floats(xf: Transform3D) -> void:
 				Vector3(tip.x + td.x, td.y, tip.z + td.z))
 
 
-## Takes the trash in the V in front of the bow, a few times a second.
-func _sweep(delta: float, xf: Transform3D) -> void:
+## Collect from the V a few times a second. Keep the catch separate from
+## the payout and effects so the sailing tests can use the real gear.
+func _collect(delta: float, xf: Transform3D) -> bool:
 	var speed: float = boat.velocity.length()
 	var moving: float = clampf(speed / maxf(boat.boat_def.max_speed * 0.5, 0.1), 0.0, 1.0)
 	var pushing: float = absf(boat.throttle)
@@ -144,7 +149,7 @@ func _sweep(delta: float, xf: Transform3D) -> void:
 	_flight_allowance = minf(_flight_allowance + late.boom_flights_per_second * work * delta, 4.0)
 	_timer -= delta
 	if _timer > 0.0 or _allowance < 1.0:
-		return
+		return false
 	_timer = 1.0 / SWEEPS_PER_SECOND
 	var d: BoatDef = boat.boat_def
 	var length: float = arm_length()
@@ -162,10 +167,14 @@ func _sweep(delta: float, xf: Transform3D) -> void:
 		if _types.size() >= want:
 			break
 		field.take_from_cell(i, apex, INF, want - _types.size(), _types, _keys)
-	if _types.is_empty():
-		return
 	_allowance -= float(_types.size())
-	var bow: Vector3 = xf * Vector3(0.0, 0.0, -d.hull_half_length)
+	return not _types.is_empty()
+
+
+func _sweep(delta: float, xf: Transform3D) -> void:
+	if not _collect(delta, xf):
+		return
+	var bow: Vector3 = xf * Vector3(0.0, 0.0, -boat.boat_def.hull_half_length)
 	big_tools.haul(_types, bow, &"booms", late.boom_combo_weight)
 	# A few of them hop up out of the bow wave into the hopper, for the show.
 	var shows: int = mini(int(_flight_allowance), _types.size())

@@ -6,7 +6,7 @@
 script = ExtResource("1_twoys")
 id = &"autopilot"
 display_name = "Autopilot"
-description = "Walk away from the tiller and the boat keeps sailing. Level 1, Cruise Control: holds your speed and heading. Level 2, Trash Seeker: sails to the nearest trash and stops right beside it."
+description = "Press F to leave the tiller. Level 1: hold speed and heading. Level 2: seek trash across the ocean. Stop beside it for hand tools, or keep sweeping with Sweeper Booms."
 icon = &"boat"
 category = 3
 base_cost = 2500.0

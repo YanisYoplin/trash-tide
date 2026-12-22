@@ -41,8 +41,18 @@ slowly, press **Esc**, then pick a lower graphics preset.
 | Tab | Shop |
 | K | Sea Chart (skill tree, spend Eco Points) |
 | R | Sonar Ping (finds the last bits of trash, near the end) |
-| M | Big map |
+| M | Switch between the local compass and a full chart of the ocean |
 | Esc | Pause and settings |
 | F1 | Performance numbers |
 | F3 | Cheat panel (free coins, skip ahead to the late game, and more) |
 | F11 | Fullscreen |
+
+## Finding trash
+The white arrow points where the boat is headed. The blue fan shows where you're
+looking. The amber and cream stripes mark the edge of the ocean, both on the map
+and on the water.
+
+Buy **Autopilot** and press **F** to leave the tiller. Level 1 holds your course.
+Level 2 (Trash Seeker) heads for the pink mark on the map and stops beside trash
+so you can pick it up. With **Sweeper Booms** fitted, it keeps sweeping instead.
+Press **F** beside the tiller or switch to the chase camera with **V** to steer yourself.

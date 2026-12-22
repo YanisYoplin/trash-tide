@@ -1,40 +1,49 @@
 class_name MiniMap
 extends Control
-## The round mini-map in the top-right corner (Phase 5, spec section 7's
-## "mini-map heatmap"): where the trash is (yellow -> red where it's thickest),
-## your boat (the arrow) and the Sonar's buoys (blinking red dots).
-## Small, it shows the sea around you; press M and it grows to show the whole
-## ocean. A brass ring with wooden studs frames it; north is up.
-##
-## The picture is a shader reading the trash density texture, so drawing it
-## costs nothing on the CPU. The arrow and dots are drawn on top in _draw.
+## A north-up compass around the boat. M unfolds it into a square chart so
+## even a single piece of trash in a far corner has a place on the map.
+## The sea reads TrashRenderer's density texture. The compass, boat and
+## navigation marks are inked on top, in the same coordinates as the sea.
 
 const MAP_SHADER: Shader = preload("res://shaders/minimap.gdshader")
-const BRASS := Color("e9b949")
-const BRASS_DARK := Color("9a6b1f")
-const WOOD := Color("7d4e2b")
-const INK := Color("2b1a0e")
-const BOAT := Color("ffffff")
+const INK := UiTheme.INK
+const BRASS := StoryBox.BRASS
+const SHINE := StoryBox.BRASS_SHINE
+const VIEW := Color("5ef5ff")
+const SEEK := Color("ff73db")
 const BEACON := Color("ff4a3a")
+const CARDINALS: Array[String] = ["N", "E", "S", "W"]
 ## How many meters across the small map shows.
 const NEAR_METERS: float = 140.0
-## The ring's thickness (px, at the small size).
-const FRAME: float = 9.0
-## How often it redraws the arrow and buoys (per second).
+const MARGIN: float = 24.0
+const FRAME: float = 10.0
+## Room outside the playable square for the stripe and navigation marks.
+const GUTTER: float = 40.0
 const REDRAWS: float = 20.0
 
 var field: TrashField
 var boat: Boat
 var sonar: Sonar
 var late: LateGameDef
-## True = the big whole-ocean view (M).
 var big: bool = false
 
 var _map: ColorRect
 var _mat: ShaderMaterial
+var _hud: HUD
+var _chat: Control
+var _center := Vector2.ZERO
+var _pixels_per_meter: float = 1.0
 var _beacons := PackedVector3Array()
 var _timer: float = 0.0
 var _clock: float = 0.0
+var _seeking: bool = false
+
+# Reuse these shapes. The drawing transform turns them to face each bearing.
+var _arrow := PackedVector2Array([Vector2(0, -11), Vector2(8, 8), Vector2(0, 5), Vector2(-8, 8)])
+var _outline := PackedVector2Array([Vector2(0, -16), Vector2(12, 12), Vector2(0, 7), Vector2(-12, 12)])
+var _fan := PackedVector2Array([Vector2.ZERO, Vector2(-11, -18), Vector2(-6, -20),
+		Vector2(0, -21), Vector2(6, -20), Vector2(11, -18)])
+var _bearing := PackedVector2Array([Vector2(-6, 2), Vector2(0, -3), Vector2(6, 2)])
 
 
 func setup(trash_field: TrashField, the_boat: Boat, the_sonar: Sonar, late_def: LateGameDef,
@@ -43,6 +52,7 @@ func setup(trash_field: TrashField, the_boat: Boat, the_sonar: Sonar, late_def: 
 	boat = the_boat
 	sonar = the_sonar
 	late = late_def
+	_hud = get_canvas_layer_node() as HUD
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_mat = ShaderMaterial.new()
 	_mat.shader = MAP_SHADER
@@ -51,25 +61,46 @@ func setup(trash_field: TrashField, the_boat: Boat, the_sonar: Sonar, late_def: 
 	_map.name = "Sea"
 	_map.material = _mat
 	_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Children normally draw LAST. An opaque sea would hide the boat and buoys!
+	_map.show_behind_parent = true
 	add_child(_map)
 	_resize()
 
 
-## Flips between the small and the whole-ocean map.
 func toggle() -> void:
 	big = not big
+	# StreamHud builds the column after the mini-map, in the same HUD corner.
+	_chat = get_node_or_null(^"../ChatColumn") as Control
 	_resize()
 
 
+## Stay in the HUD's own units. The corner already moves down for a webcam;
+## leave space below the chart for the leaderboard and chat status pills too.
+func _chart_side() -> float:
+	if _hud == null:
+		return late.minimap_big_size
+	var view: Vector2 = _hud.hud_size()
+	var room: float = view.y - MARGIN * 2.0
+	var cam: Rect2 = _hud.webcam_rect()
+	if cam.position.x > 0.0:
+		room -= cam.size.y
+	if _chat != null:
+		room -= _chat.get_combined_minimum_size().y + 12.0
+	# Keep clear of the centered progress plaque on narrow screens.
+	room = minf(room, view.x * 0.5 - 260.0 - MARGIN)
+	return clampf(floorf(room), late.minimap_size, late.minimap_big_size)
+
+
 func _resize() -> void:
-	var s: float = late.minimap_big_size if big else late.minimap_size
+	var s: float = _chart_side() if big else late.minimap_size
 	custom_minimum_size = Vector2(s, s)
-	size = Vector2(s, s)
-	# Top-right corner (the parent spans the screen's right edge).
-	position = Vector2(-s - 24.0, 24.0)
-	var inner: float = s - FRAME * 2.0
-	_map.position = Vector2(FRAME, FRAME)
-	_map.size = Vector2(inner, inner)
+	size = custom_minimum_size
+	position = Vector2(-s - MARGIN, MARGIN)
+	_map.position = Vector2.ONE * FRAME
+	_map.size = size - _map.position * 2.0
+	_mat.set_shader_parameter(&"expanded", big)
+	_mat.set_shader_parameter(&"diameter", _map.size.x)
+	_timer = 0.0
 	queue_redraw()
 
 
@@ -83,71 +114,139 @@ func _process(delta: float) -> void:
 	if field == null or not is_visible_in_tree():
 		return
 	_clock += delta
-	var span: float = float(field.size) * field.cell_size
-	var half: float = 0.5 if big else NEAR_METERS * 0.5 / span
-	var center := Vector2(0.5, 0.5)
-	if not big:
-		center = (Vector2(boat.global_position.x, boat.global_position.z) - field.origin) / span
-	_mat.set_shader_parameter(&"view", Vector3(center.x, center.y, half))
 	_timer -= delta
-	if _timer <= 0.0:
-		_timer = 1.0 / REDRAWS
-		if sonar != null:
-			sonar.beacons(_beacons)
-		queue_redraw()
+	# Taking the tiller clears the route immediately, even between redraws.
+	if _timer > 0.0 and _seeking == _target().is_finite():
+		return
+	if big and size.x != _chart_side():
+		_resize()
+	_timer = 1.0 / REDRAWS
+	if sonar != null:
+		sonar.beacons(_beacons)
+	queue_redraw()
 
 
-## World X/Z -> a point on the map (px), and whether it's inside the circle.
-func _to_map(world: Vector2) -> Vector3:
-	var span: float = float(field.size) * field.cell_size
-	var half: float = 0.5 if big else NEAR_METERS * 0.5 / span
-	var center := Vector2(0.5, 0.5)
-	if not big:
-		center = (Vector2(boat.global_position.x, boat.global_position.z) - field.origin) / span
-	var uv: Vector2 = (world - field.origin) / span
-	var p: Vector2 = (uv - center) / half # -1..1 across the map
-	var r: float = size.x * 0.5 - FRAME
-	return Vector3(size.x * 0.5 + p.x * r, size.y * 0.5 + p.y * r, 1.0 if p.length() <= 0.97 else 0.0)
+func _target() -> Vector2:
+	var pilot: Autopilot = boat.autopilot
+	if boat.at_helm or pilot == null or pilot.level != 2:
+		return Vector2.INF
+	return pilot.target
 
 
 func _draw() -> void:
 	if field == null:
 		return
-	var c: Vector2 = size * 0.5
-	var r: float = size.x * 0.5
-	# Buoys: blinking red dots (pinned to the edge when they're off the map).
+	var target: Vector2 = _target()
+	_seeking = target.is_finite()
+	# Use one scale for the density image AND every marker. Only the local
+	# map is round; on the chart we can draw all four corners at true scale.
+	var here := Vector2(boat.global_position.x, boat.global_position.z)
+	var span: float = float(field.size) * field.cell_size
+	_center = field.origin + Vector2.ONE * (0.5 * span) if big else here
+	_pixels_per_meter = (_map.size.x - 2.0 * GUTTER) / span if big else _map.size.x / NEAR_METERS
+	var uv: Vector2 = (_center - field.origin) / span
+	_mat.set_shader_parameter(&"view", Vector3(uv.x, uv.y, 0.5 * _map.size.x / (_pixels_per_meter * span)))
+	_draw_compass()
 	var blink: bool = fmod(_clock, 0.8) < 0.55
 	for b: Vector3 in _beacons:
-		var m: Vector3 = _to_map(Vector2(b.x, b.z))
-		var at := Vector2(m.x, m.y)
-		if m.z < 0.5:
-			at = c + (at - c).normalized() * (r - FRAME - 6.0)
-		draw_circle(at, 6.0 if blink else 4.5, INK)
-		draw_circle(at, 4.5 if blink else 3.0, BEACON)
-	# The boat: a white arrow pointing where the bow points.
-	var m2: Vector3 = _to_map(Vector2(boat.global_position.x, boat.global_position.z))
-	var at2 := Vector2(m2.x, m2.y)
-	var fwd := Vector2(-sin(boat.heading), -cos(boat.heading))
-	var side := Vector2(-fwd.y, fwd.x)
-	var k: float = 9.0 if not big else 11.0
-	var arrow := PackedVector2Array([at2 + fwd * k, at2 - fwd * k * 0.7 + side * k * 0.65,
-			at2 - fwd * k * 0.35, at2 - fwd * k * 0.7 - side * k * 0.65])
-	var ink := PackedVector2Array()
-	for p: Vector2 in arrow:
-		ink.append(at2 + (p - at2) * 1.35)
-	draw_colored_polygon(ink, INK)
-	draw_colored_polygon(arrow, BOAT)
-	# The frame: brass ring with a dark edge, wooden studs, and an N.
-	draw_arc(c, r - FRAME * 0.5, 0.0, TAU, 64, BRASS, FRAME, true)
-	draw_arc(c, r - 1.0, 0.0, TAU, 64, BRASS_DARK, 2.0, true)
-	draw_arc(c, r - FRAME, 0.0, TAU, 64, BRASS_DARK, 2.0, true)
-	for i: int in 8:
-		var a: float = TAU * float(i) / 8.0
-		draw_circle(c + Vector2(cos(a), sin(a)) * (r - FRAME * 0.5), FRAME * 0.32, WOOD)
-	var n_at := Vector2(c.x, FRAME * 0.5)
-	draw_circle(n_at, 11.0, INK)
-	draw_circle(n_at, 9.0, BRASS)
-	draw_string(UiTheme.display_font(), n_at + Vector2(-5.5, 6.0), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, INK)
+		var mark: Vector2 = _to_map(Vector2(b.x, b.z))
+		draw_circle(mark, 6.5 if blink else 5.0, INK)
+		draw_circle(mark, 5.0 if blink else 3.5, SHINE)
+		draw_circle(mark, 4.0 if blink else 2.5, BEACON)
+	var at: Vector2 = _to_map(here)
+	if _seeking:
+		_draw_course(at, _to_map(target))
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam != null:
+		_draw_view(at, -LookMath.heading_of(cam.global_basis))
+	_draw_bow(at, -boat.heading)
+
+
+## World X/Z -> HUD pixels. Pin distant buoys just inside the small compass.
+func _to_map(world: Vector2) -> Vector2:
+	var offset: Vector2 = (world - _center) * _pixels_per_meter
+	if not big:
+		offset = offset.limit_length(_map.size.x * 0.5 - 14.0)
+	return size * 0.5 + offset
+
+
+func _draw_bow(at: Vector2, angle: float, k: float = 1.0) -> void:
+	draw_set_transform(at, angle, Vector2.ONE * k)
+	draw_colored_polygon(_outline, INK)
+	draw_colored_polygon(_arrow, Color.WHITE)
+	draw_set_transform(Vector2.ZERO)
+
+
+## A cyan field of view, not another arrow. Its outer arc stays visible even
+## when the camera looks straight over the bow.
+func _draw_view(at: Vector2, angle: float, k: float = 1.0) -> void:
+	draw_set_transform(at, angle, Vector2.ONE * k)
+	draw_colored_polygon(_fan, Color(VIEW, 0.5))
+	draw_arc(Vector2.ZERO, 21.0, -2.12, -1.02, 12, INK, 7.0, true)
+	draw_arc(Vector2.ZERO, 21.0, -2.12, -1.02, 12, VIEW, 3.5, true)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _draw_course(at: Vector2, goal: Vector2) -> void:
+	# A diamond marks the actual target. If it's underneath the boat icon,
+	# show a pink bearing chevron instead of inventing a more distant goal.
+	if at.distance_to(goal) < 33.0:
+		var dir: Vector2 = at.direction_to(goal)
+		draw_set_transform(at + dir * 31.0, dir.angle() + PI * 0.5)
+		draw_polyline(_bearing, INK, 7.0, true)
+		draw_polyline(_bearing, SEEK, 3.0, true)
+		draw_set_transform(Vector2.ZERO)
+		return
+	draw_line(at, goal, INK, 5.0, true)
+	draw_dashed_line(at, goal, SEEK, 3.0, 5.0)
+	_diamond(goal)
+
+
+func _diamond(at: Vector2) -> void:
+	draw_set_transform(at, PI * 0.25)
+	draw_rect(Rect2(-6, -6, 12, 12), INK)
+	draw_rect(Rect2(-4.5, -4.5, 9, 9), SEEK)
+	draw_rect(Rect2(-2, -2, 4, 4), INK)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _draw_compass() -> void:
+	var c: Vector2 = size * 0.5
+	var r: float = c.x - FRAME * 0.5
 	if big:
-		draw_string(UiTheme.display_font(), Vector2(c.x - 70.0, size.y - FRAME - 14.0), "M: small map",
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK)
+		var rim := Rect2(Vector2.ZERO, size).grow(-FRAME * 0.5)
+		draw_rect(rim, INK, false, FRAME + 2.0)
+		draw_rect(rim, StoryBox.BRASS_DARK, false, 7.0)
+		draw_rect(rim.grow(1.0), BRASS, false, 4.0)
+		draw_rect(rim.grow(2.0), SHINE, false, 1.0)
+	else:
+		draw_arc(c, r, 0.0, TAU, 96, INK, FRAME + 2.0, true)
+		draw_arc(c, r, 0.0, TAU, 96, StoryBox.BRASS_DARK, 7.0, true)
+		draw_arc(c, r + 1.0, 0.0, TAU, 96, BRASS, 4.0, true)
+		draw_arc(c, r + 2.0, PI, TAU, 48, SHINE, 1.5, true)
+	for i: int in 4:
+		var axis: Vector2 = Vector2.UP.rotated(float(i) * PI * 0.5)
+		var stud: Vector2 = c + axis.rotated(PI * 0.25) * r * (sqrt(2.0) if big else 1.0)
+		draw_circle(stud, 5.0, INK)
+		draw_circle(stud, 3.5, BRASS)
+		draw_circle(stud - Vector2.ONE, 1.5, SHINE)
+		var badge: Vector2 = c + axis * r
+		draw_circle(badge, 13.0, INK)
+		draw_circle(badge, 11.0, BRASS if i == 0 else UiTheme.WOOD_DARK)
+		draw_string(UiTheme.display_font(), badge + Vector2(-12, 6), CARDINALS[i],
+				HORIZONTAL_ALIGNMENT_CENTER, 24, 17, INK if i == 0 else SHINE)
+	if big and size.x >= 320.0:
+		_draw_key()
+
+
+## The labels live in the margin, never on top of a patch of trash.
+func _draw_key() -> void:
+	var font: Font = UiTheme.display_font()
+	_draw_bow(Vector2(28, 26), 0.0, 0.65)
+	draw_string(font, Vector2(44, 32), "Bow", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, SHINE)
+	_draw_view(Vector2(size.x - 86.0, 34), 0.0, 0.72)
+	draw_string(font, Vector2(size.x - 70.0, 32), "View", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, SHINE)
+	draw_string(font, Vector2(24, size.y - 20.0), "M: small map", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, SHINE)
+	if _seeking and not boat.at_helm:
+		_diamond(Vector2(size.x - 132.0, size.y - 26.0))
+		draw_string(font, size - Vector2(116, 20), "Trash Seeker", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, SHINE)

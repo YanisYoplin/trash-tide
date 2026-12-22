@@ -13,6 +13,7 @@
 //   * foam shorelines: a thick, breathing white band around every cleared
 //     area, and fresh clean water fading in from murky
 //   * a bow wave that grows as the boat picks up speed
+//   * striped warning tape on the water at the edge of the playable sea
 // =============================================================================
 shader_type spatial;
 render_mode world_vertex_coords, cull_back, depth_draw_opaque;
@@ -606,10 +607,38 @@ void fragment() {
 		col = mix(col, biolum_color, biolum * clean_w * speck * 0.35);
 	}
 
-	ALBEDO = col * sea_tint;
-	EMISSION = (glint_color * glint * 1.35 + foam_lift * foam) * fx_unlit_tint + reach_col * reach * 0.35 + tool_color * tool_line * 0.4
+	col *= sea_tint;
+	vec3 highlights = (glint_color * glint * 1.35 + foam_lift * foam) * fx_unlit_tint + reach_col * reach * 0.35 + tool_color * tool_line * 0.4
 			+ glow;
-	// 8. Inside the hull there is no water to see: cut it out (done last, after
+
+	// 8. Warning tape centred on the playable square. Use the actual world
+	//    position, so the swell lifts the tape but never slides it past the limit.
+	float half_span = 0.5 / trash_field.z;
+	vec2 from_center = wp.xz - trash_field.xy - half_span;
+	float edge = max(abs(from_center.x), abs(from_center.y)) - half_span;
+	if (dist < 70.0 && abs(edge) < 1.6) {
+		// One diagonal pattern across both axes joins cleanly at every corner.
+		// Soften the stripes to their average when a pixel spans a whole repeat.
+		float phase = abs(fract((from_center.x + from_center.y) / 3.2) - 0.5);
+		float blur = min(px_world / 3.2, 0.25);
+		float cream = 1.0 - smoothstep(0.2 - blur, 0.2 + blur, phase);
+		cream = mix(cream, 0.4, smoothstep(0.6, 3.2, px_world));
+		vec3 paint = mix(vec3(1.0, 0.31, 0.012), vec3(1.0, 0.88, 0.58), cream);
+		// A shaded outer lip and dark ink on both sides separate it from foam.
+		float aa = min(px_world * 0.5, 0.75);
+		paint *= 1.0 - 0.32 * smoothstep(0.38 - aa, 0.38 + aa, edge);
+		float face = 1.0 - smoothstep(0.62 - aa, 0.62 + aa, abs(edge));
+		paint = mix(vec3(0.012, 0.022, 0.046), paint, face);
+		float tape = 1.0 - smoothstep(0.82 - aa, 0.82 + aa, abs(edge));
+		tape *= (1.0 - smoothstep(35.0, 70.0, dist)) * min(1.0, 1.5 / px_world);
+		// Keep the aiming marks on top. Part of the paint lights itself at night.
+		tape *= 1.0 - max(reach, tool_line);
+		col = mix(col, paint * 0.4, tape);
+		highlights = mix(highlights, paint * 0.6, tape);
+	}
+	ALBEDO = col;
+	EMISSION = highlights;
+	// 9. Inside the hull there is no water to see: cut it out (done last, after
 	//    every fwidth() above, so the screen-space slopes stay valid).
 	if (boat_pose.w > 0.5) {
 		vec2 hull_local;

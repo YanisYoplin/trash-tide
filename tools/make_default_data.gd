@@ -806,7 +806,7 @@ var upgrade_specs: Array[Dictionary] = [
 		"id": &"autopilot", "display_name": "Autopilot", "icon": &"boat",
 		"category": UpgradeDef.Category.BOAT, "base_cost": 2500.0, "growth": 6.0, "max_level": 2,
 		"stat": &"autopilot", "value_start": 0.0, "value_step": 1.0, "stat_label": "Autopilot level",
-		"description": "Walk away from the tiller and the boat keeps sailing. Level 1, Cruise Control: holds your speed and heading. Level 2, Trash Seeker: sails to the nearest trash and stops right beside it.",
+		"description": "Press F to leave the tiller. Level 1: hold speed and heading. Level 2: seek trash across the ocean. Stop beside it for hand tools, or keep sweeping with Sweeper Booms.",
 	},
 	{
 		"id": &"fishing_skiff", "display_name": "Fishing Skiff", "icon": &"boat",

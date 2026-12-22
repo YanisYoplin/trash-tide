@@ -196,7 +196,15 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	InputDefaults.register_defaults()
 	load_presets()
-	if not load_from(SETTINGS_PATH):
+	# Load the player's graphics for captures, but never their live chat
+	# connections. This must happen before World builds the chat adapters.
+	var dev_run: bool = false
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--capture") or arg.begins_with("--bench"):
+			dev_run = true
+			persist = false
+			break
+	if not load_from(SETTINGS_PATH, not dev_run):
 		# First launch: start from the default preset's graphics.
 		apply_preset(DEFAULT_PRESET, false)
 	apply_all()
@@ -450,10 +458,12 @@ func save_to(path: String) -> Error:
 
 
 ## Returns false when there was no (readable) settings file.
-func load_from(path: String) -> bool:
+func load_from(path: String, include_stream: bool = true) -> bool:
 	var cfg := ConfigFile.new()
 	if cfg.load(path) != OK:
 		return false
+	if not include_stream and cfg.has_section("stream"):
+		cfg.erase_section("stream")
 	var missing: Array[StringName] = []
 	for section: StringName in SAVED_KEYS:
 		var keys: Array = SAVED_KEYS[section]

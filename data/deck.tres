@@ -4,3 +4,6 @@
 
 [resource]
 script = ExtResource("1_j4p2l")
+seek_turn_deg = 55.0
+seek_lookahead = 1.2
+seek_sweep_min = 0.25

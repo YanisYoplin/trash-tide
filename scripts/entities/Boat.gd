@@ -26,6 +26,8 @@ extends Node3D
 ## The boat never moves more than this per collision check (m), so even at
 ## high time speeds (cheats) it can't skip over a thin wall of trash.
 const MAX_STEP: float = 0.2
+## The four grid axes and their diagonals, relative to the boat.
+const SHOVE_DIRECTIONS: int = 8
 
 @export var boat_def: BoatDef
 
@@ -379,10 +381,35 @@ func _sail(delta: float) -> void:
 	# Normally 0. If trash ever ends up under the hull, any move that doesn't
 	# make it worse is allowed, so the boat can never get stuck for good.
 	var stuck: int = _blocked_points(x, z, heading)
+	var seeking: bool = read_input and not at_helm and autopilot != null and autopilot.level == 2
+	var sweeping: bool = seeking and autopilot.sweep_reach > 0.0
+	var plough_delta: float = delta
 	if absf(turn_rate) > 1e-5:
 		var new_heading: float = wrapf(heading + turn_rate * delta, -PI, PI)
 		if _blocked_points(x, z, new_heading) <= stuck:
 			heading = new_heading
+		elif seeking:
+			# A long hull can't spin around its centre against the chart
+			# border. Pivot about the point touching it instead. The new
+			# position must still pass the ordinary trash collision check.
+			var lever: float = d.waterline_half_length + absf(d.waterline_center_offset)
+			var pivot: Vector2 = _edge_correction(x, z, new_heading).limit_length(lever * absf(turn_rate * delta))
+			# In a narrow swept lane the stern can catch on pieces outside
+			# the V. Shove them aside with the same budget as forward travel.
+			var turned_pieces: int = 0
+			if sweeping:
+				turned_pieces = _plough(x + pivot.x, z + pivot.y, delta, new_heading, true)
+				plough_delta = 0.0
+				if turned_pieces > 0:
+					_note_plough(global_position, turned_pieces)
+			if (pivot != Vector2.ZERO or turned_pieces > 0) and fits(x + pivot.x, z + pivot.y, new_heading):
+				x += pivot.x
+				z += pivot.y
+				global_position = Vector3(x, global_position.y, z)
+				heading = new_heading
+				stuck = 0
+			else:
+				turn_rate = 0.0
 		else:
 			turn_rate = 0.0 # the hull would swing into trash
 
@@ -392,23 +419,42 @@ func _sail(delta: float) -> void:
 		return
 	# Sailing ahead into trash: shove it out of the way first (if we can).
 	_plough_waiting = false
-	if _forward_speed > 0.0:
-		var bow := Vector2(-sin(heading), -cos(heading)) * d.plough_lookahead
-		var moved: int = _plough(x + step.x + bow.x, z + step.y + bow.y, delta)
-		if moved > 0:
-			_plough_time = d.plough_slow_seconds
-			ploughed += moved
-			EventBus.boat_ploughed.emit(Vector3(x, 0.0, z) + Vector3(bow.x, 0.0, bow.y) * 4.0, moved)
-	if _blocked_points(x + step.x, z + step.y, heading) <= stuck:
+	var bow := Vector2.ZERO
+	var moved: int = 0
+	if _forward_speed > 0.0 or (sweeping and _forward_speed < 0.0):
+		bow = Vector2(-sin(heading), -cos(heading)) * d.plough_lookahead * signf(_forward_speed)
+		moved = _plough(x + step.x + bow.x, z + step.y + bow.y, plough_delta, heading, sweeping)
+	var blocked: int = _blocked_points(x + step.x, z + step.y, heading)
+	# The forward probe can miss a piece pressed against the side. Use the
+	# same tick's remaining allowance, checking again only if something moved.
+	if sweeping and blocked > 0 and _forward_speed != 0.0:
+		var side_moved: int = _plough(x + step.x, z + step.y, 0.0, heading, true)
+		if side_moved > 0:
+			moved += side_moved
+			blocked = _blocked_points(x + step.x, z + step.y, heading)
+	if moved > 0:
+		_note_plough(Vector3(x, 0.0, z) + Vector3(bow.x, 0.0, bow.y) * 4.0, moved)
+	if blocked <= stuck:
 		global_position = Vector3(x + step.x, global_position.y, z + step.y)
 		return
+	if seeking:
+		# Sail along the boundary instead of bouncing into it repeatedly
+		# when approaching a final piece lying right against the line.
+		var correction: Vector2 = _edge_correction(x + step.x, z + step.y, heading)
+		if correction != Vector2.ZERO:
+			var glide: Vector2 = step + correction
+			if glide.length() <= step.length() and fits(x + glide.x, z + glide.y, heading):
+				global_position = Vector3(x + glide.x, global_position.y, z + glide.y)
+				velocity = glide / delta
+				_forward_speed = velocity.dot(fwd)
+				return
 	var normal: Vector2 = _contact(x + step.x, z + step.y, heading)
 	var slide: Vector2 = step - normal * step.dot(normal)
 	if slide.length_squared() > 1e-12 and _blocked_points(x + slide.x, z + slide.y, heading) <= stuck:
 		global_position = Vector3(x + slide.x, global_position.y, z + slide.y)
 	var into: float = velocity.dot(normal) # negative = pushing into the trash
-	if into < 0.0 and _plough_waiting:
-		# Leaning on trash we're about to shove: just wait, no bounce, no bonk.
+	if into < 0.0 and (_plough_waiting or sweeping):
+		# Leaning on trash we're about to shove or sweep: no bounce or bonk.
 		velocity -= normal * into
 		_forward_speed = velocity.dot(Vector2(-sin(heading), -cos(heading)))
 	elif into < 0.0:
@@ -419,26 +465,32 @@ func _sail(delta: float) -> void:
 			EventBus.boat_bumped.emit(_touch, clampf(-into / maxf(d.max_speed, 0.01), 0.0, 1.0))
 
 
+func _note_plough(at: Vector3, moved: int) -> void:
+	_plough_time = boat_def.plough_slow_seconds
+	ploughed += moved
+	EventBus.boat_ploughed.emit(at, moved)
+
+
 ## Ploughing: every trash cell under the hull at (x, z) that's thin enough
 ## for this boat gets shoved out to the side it's on (and a little back,
 ## like a bow wave). Limited to plough_rate pieces a second. Returns how many
 ## pieces moved.
-func _plough(x: float, z: float, delta: float) -> int:
+func _plough(x: float, z: float, delta: float, angle: float = heading, sweeping: bool = false) -> int:
 	var d: BoatDef = boat_def
 	if field == null or d.plough_max_cell <= 0 or d.plough_rate <= 0.0:
 		return 0
 	# The budget refills every tick, and saves up for a moment at most.
 	_plough_budget = minf(_plough_budget + d.plough_rate * delta,
 			maxf(d.plough_rate * delta * 4.0, float(d.plough_max_cell)))
-	var c: float = cos(heading)
-	var s: float = sin(heading)
-	var bow := Vector2(-sin(heading), -cos(heading))
-	var right := Vector2(cos(heading), -sin(heading))
+	var c: float = cos(angle)
+	var s: float = sin(angle)
+	var bow := Vector2(-s, -c)
+	var right := Vector2(c, -s)
 	# Keep out of the hull AND the lane ahead of it (a hull length on), so
 	# the trash never lands where the boat is about to go.
-	var hull: Vector4 = HullShape.hull_segment(d, Vector3(x, 0.0, z), heading)
+	var body: Vector4 = HullShape.hull_segment(d, Vector3(x, 0.0, z), angle)
 	var ahead: Vector2 = bow * d.waterline_half_length
-	hull = Vector4(hull.x + ahead.x, hull.y + ahead.y, hull.z, hull.w)
+	var hull := Vector4(body.x + ahead.x, body.y + ahead.y, body.z, body.w)
 	var keep: float = d.waterline_half_width * _hull_scale + d.plough_clearance
 	var moved: int = 0
 	_plough_waiting = false
@@ -460,13 +512,35 @@ func _plough(x: float, z: float, delta: float) -> int:
 		var off: float = (field.cell_center(cell) - Vector2(x, z)).dot(right)
 		var out: Vector2 = right if off >= 0.0 else -right
 		var m: int = field.shove_cell(i, (out - bow * 0.35).normalized(), hull, keep, d.plough_reach_cells)
+		if m < n and sweeping:
+			# A full row or the chart edge can leave no room on this side.
+			# Divert the jam around the hull, still within normal plough
+			# range. It's OK to land ahead: the booms will pick it up.
+			for k: int in SHOVE_DIRECTIONS:
+				var side: Vector2 = out.rotated(float(k) * TAU / float(SHOVE_DIRECTIONS))
+				m += field.shove_cell(i, side, body, keep, d.plough_reach_cells)
+				if m >= n:
+					break
 		_plough_budget -= float(m)
 		moved += m
 	return moved
 
 
-## How many footprint points would sit on trash (0 = the hull fits).
+## Minimum shift that puts every waterline sample inside the chart.
+## A tiny inset keeps points on the high edge inside the last grid cell.
+func _edge_correction(x: float, z: float, angle: float) -> Vector2:
+	var lo: Vector2 = field.origin + Vector2.ONE * 0.0001
+	var hi: Vector2 = field.origin + Vector2.ONE * (field.cell_size * field.size - 0.0001)
+	var shift := Vector2.ZERO
+	var c: float = cos(angle)
+	var s: float = sin(angle)
+	for p: Vector2 in _footprint:
+		var at := Vector2(x + c * p.x + s * p.y, z - s * p.x + c * p.y)
+		shift += (at + shift).clamp(lo, hi) - (at + shift)
+	return shift
 
+
+## How many footprint points would sit on trash (0 = the hull fits).
 func _blocked_points(x: float, z: float, at_heading: float) -> int:
 	if field == null:
 		return 0

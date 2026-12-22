@@ -269,7 +269,16 @@ func _place_column() -> void:
 	var top: float = MARGIN
 	if minimap != null and minimap.visible:
 		top = minimap.position.y + minimap.size.y + 12.0
-	_column.position = Vector2(-w - MARGIN, top)
+	# A webcam above the big chart can push a wide leaderboard down onto
+	# the last two tool slots. Fit it to the spare width in that case.
+	var k: float = 1.0
+	if _board.visible:
+		var bar: Rect2 = hud.tool_area()
+		var bottom: float = _column.get_parent_control().global_position.y + top + _column.get_combined_minimum_size().y
+		if bottom > bar.position.y - CARD_GAP:
+			k = clampf((hud.hud_size().x - MARGIN - bar.end.x - CARD_GAP) / w, 0.7, 1.0)
+	_column.scale = Vector2.ONE * k
+	_column.position = Vector2(-w * k - MARGIN, top)
 
 
 func _update_cards(delta: float) -> void:
