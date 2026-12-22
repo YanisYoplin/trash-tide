@@ -50,6 +50,8 @@ func _run() -> void:
 	var hands: float = CrewDef.estimated_intake(p)
 	_check(hands > 0.0 and CrewDef.active_count(p, p.boat) == 2 and CrewDef.equipment(p, 0).kind == &"hands",
 			"The Sentinel has two stations; missing tools fall back to hands")
+	_check(not CrewDef.assign(p, -1, &"hands") and not CrewDef.assign(p, 2, &"hands")
+			and not CrewDef.assign(p, 0, &"net") and p.crew_tools.is_empty(), "Invalid stations and unowned gear are refused")
 	var rig := Node3D.new()
 	root.add_child(rig)
 	var world: Node = load("res://scripts/world/World.gd").new()
@@ -119,7 +121,22 @@ func _run() -> void:
 	_tick(crew, 11)
 	_check(gear.position.distance_to(rest) > 0.5 and field.removed == 0,
 			"The worker casts a visible net before the first paid strike")
-	_tick(crew, 89)
+	var other: RefCounted = workers[1]
+	_check(CrewDef.assign(p, 0, &"vacuum"), "A second station can borrow the vacuum mid-cast")
+	_tick(crew, 1)
+	_check(workers[0].model != first_model and workers[0].model.get(&"_kind") == &"vacuum"
+			and workers[0].line.tool.def.kind == &"vacuum" and workers[1] == other and field.removed == 0,
+			"Switching cancels the unpaid cast, changes the prop and leaves the other sailor alone")
+	_tick(crew, 15)
+	var remaining_wait: float = workers[0].timer + workers[0].rest
+	_check(crew.call(&"station_catches", 0) > 0 and workers[0].line.types.size() > 0, "The replacement hose lands a real catch")
+	for kind: StringName in [&"net", &"hands", &"magnet", &"net"]:
+		CrewDef.assign(p, 0, kind)
+		_tick(crew, 1)
+	_check(is_equal_approx(workers[0].timer, remaining_wait - 4.0 / 60.0), "Rapid swaps cannot reset a paid cast's cooldown")
+	_check(crew.call(&"station_catches", 0) == 0 and crew.get(&"pieces_collected") > 0,
+			"Only the station's comparison tally resets on a swap")
+	_tick(crew, 69)
 	var before: int = field.removed
 	_check(before > 0 and before < 32, "The crew actually works while shopping")
 	game.set_state(game.State.PLAYING)

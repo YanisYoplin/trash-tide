@@ -219,6 +219,14 @@ static func unpack_progress(data: Dictionary, shop: ShopDef) -> Progress:
 	if p.slots[active] == null:
 		return null
 	p.active_slot = active
+	# Optional in v3. Recheck each preference against this voyage's hires
+	# and tools. A bad preference shouldn't cost the player a whole voyage.
+	var choices: Variant = data.get("crew_tools")
+	if choices is Dictionary:
+		for station: int in CrewDef.active_count(p, p.boat):
+			var kind: Variant = choices.get(station)
+			if kind is StringName:
+				CrewDef.assign(p, station, kind)
 	return p
 
 

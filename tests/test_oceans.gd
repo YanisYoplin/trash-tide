@@ -230,6 +230,13 @@ func _test_second_win(main: Node, world: Node) -> void:
 	await process_frame
 	var next: Node = main.get_node(^"World")
 	_check(_state.ocean_number == 3 and next.field.size > field.size and not paused, "second transition, double-click safe")
+	_state.ocean_time_seconds = 65.0
+	_state.play_time_seconds = 5788.0
+	var lines := PackedStringArray()
+	main.get_node(^"DebugOverlay").call(&"_add_pace_lines", lines)
+	var text: String = "\n".join(lines)
+	_check(text.contains("Ocean 3   cleanup time 1:05") and text.contains("1.50x")
+			and text.contains("removed/s") and not text.contains("late"), "repeat ocean pace uses this ocean's clock and bonus")
 	_check(next.boat_node().boat_def.tier == 8 and next.boat_node().fits(0.0, 0.0, 0.0) and next.cranes.size() == 1,
 			"retained Ocean Ark and crane are aboard and clear of trash")
 	_check(_state.progress.active_slot == 4 and next.player_control.tool.def == shop.find(&"vacuum_hose").grants_tool

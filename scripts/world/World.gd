@@ -500,6 +500,7 @@ func _setup_phase_5() -> void:
 	crew.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(crew)
 	crew.setup(self)
+	shop_screen.crew = crew
 	drones = CleanerDrones.new()
 	drones.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(drones)

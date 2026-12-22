@@ -118,6 +118,11 @@ func _run() -> void:
 	var pair: float = _rate(income, world)
 	p.apply(shop.find(&"crew_speed"), 10)
 	_check(pair > 0.0 and _rate(income, world) > pair, "Trained deckhands earn more on Night Shift")
+	var trained: float = _rate(income, world)
+	_check(CrewDef.assign(p, 1, &"net") and _rate(income, world) > trained,
+			"Sharing the net with a second deckhand improves Night Shift")
+	p.reset()
+	_check(p.crew_tools.is_empty(), "A new game forgets crew assignments")
 	world.free()
 	_test_summary(game, rules.summary_seconds)
 	quit(1 if _failures > 0 else 0)

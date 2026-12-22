@@ -119,7 +119,7 @@ func _refresh_text() -> void:
 		"preset %s%s   msaa %s" % [preset.display_name, " (custom)" if Settings.preset_modified else "",
 			Settings.MSAA_NAMES[Settings.msaa]],
 		"%s" % RenderingServer.get_video_adapter_name(),
-		"ocean t %.1f s   play %.0f s" % [WaveMath.sim_time, GameState.play_time_seconds],
+		"wave time %.1f s   lifetime play %s" % [WaveMath.sim_time, _clock(GameState.play_time_seconds)],
 	]
 	var trash := get_tree().get_first_node_in_group(&"trash_renderer") as TrashRenderer
 	if trash != null and trash.field != null:
@@ -182,7 +182,7 @@ func _add_stream_line(lines: PackedStringArray) -> void:
 	lines.append("      got %d   waiting %d   merged %d   running %d   models built in %.0f ms   pieces by platform: %s" % [
 			m.received, m.queue.waiting.size(), m.queue.merges, ev.running(), ev.prebuild_ms,
 			", ".join(per) if not per.is_empty() else "-"])
-	lines.append("      helped %s  dumped %s  blocked %d   trap checks %d (max %.1f ms)  moved %d  trimmed %d  sea parted %d" % [
+	lines.append("      all oceans: helped %s  dumped %s  blocked %d   |   trap checks %d (max %.1f ms)  moved %d  trimmed %d  sea parted %d" % [
 			Economy.group_digits(m.stats.helped), Economy.group_digits(m.stats.dumped), m.stats.blocked,
 			ev.checks, ev.check_ms_max, ev.moved, ev.trimmed, ev.rescues])
 
@@ -190,6 +190,16 @@ func _add_stream_line(lines: PackedStringArray) -> void:
 func _add_pace_lines(lines: PackedStringArray) -> void:
 	var world := get_tree().get_first_node_in_group(&"world") as World
 	if world == null or world.pace_def == null:
+		return
+	# Repeat oceans keep the gear but reset purchase times. Compare actual
+	# cleanup to this ocean's clock, not a new captain's shopping schedule.
+	if GameState.ocean_number > 1 and world.field != null:
+		var elapsed: float = GameState.ocean_time_seconds
+		lines.append("Ocean %d   cleanup time %s   %.2fx base coins" % [
+				GameState.ocean_number, _clock(elapsed), GameState.ocean_multiplier()])
+		if elapsed > 0.0:
+			lines.append("   ocean avg  %.1f removed/s (incl. help)   %s coins/s (incl. Night Shift)" % [
+					float(world.field.removed) / elapsed, _short((GameState.lifetime_coins - GameState.ocean_start_coins) / elapsed)])
 		return
 	var pace: PaceDef = world.pace_def
 	var now: float = GameState.play_time_seconds

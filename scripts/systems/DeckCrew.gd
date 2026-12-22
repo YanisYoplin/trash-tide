@@ -16,12 +16,16 @@ class Worker:
 	var phase: Phase = Phase.LOOK
 	var timer: float = 0.0
 	var rest: float = 0.0
+	## A new worker starts at zero when the station changes gear or ships.
+	var caught: int = 0
+	var started_at: float = 0.0
 
 var _world: World
 var _boat: Boat
 var _workers: Array[Worker] = []
 var _hull: BoatDef
 var _ownership: int = -1
+var _crew_revision: int = -1
 var _next: int = 0
 var _no_pending: Array[Vector2i] = []
 var pieces_collected: int = 0
@@ -42,6 +46,14 @@ func count() -> int:
 	return _workers.size()
 
 
+func station_catches(i: int) -> int:
+	return _workers[i].caught
+
+
+func station_seconds(i: int) -> float:
+	return GameState.play_time_seconds - _workers[i].started_at
+
+
 ## Called on a change of hull, hires or tools. Speed and reach are read live.
 func refresh() -> void:
 	var p: Progress = GameState.progress
@@ -54,15 +66,21 @@ func refresh() -> void:
 	for i: int in want:
 		var gear: ToolDef = CrewDef.equipment(p, i)
 		var feet: Vector3 = hull.crew_stations[i]
+		var wait: float = float(i) * RULES.stagger
 		if i < _workers.size():
 			var old: Worker = _workers[i]
-			if _hull == hull and old.line.tool.def == gear and old.line.tool.progress == p:
-				continue
+			if _hull == hull and old.line.tool.progress == p:
+				if old.line.tool.def == gear:
+					continue
+				# An unfinished cast owns nothing. A landed catch is already
+				# paid into the Recycler; switching can't skip its cooldown.
+				wait = maxf(0.0, old.timer + (old.rest if old.phase == Phase.PULL else 0.0))
 			old.model.hide()
 			old.model.queue_free()
 		var w := Worker.new()
 		w.line.tool = CleanupTool.create(gear, p)
-		w.timer = float(i) * RULES.stagger
+		w.timer = wait
+		w.started_at = GameState.play_time_seconds
 		w.model = Sailor.new()
 		w.model.build(i, feet, gear.kind)
 		add_child(w.model)
@@ -77,7 +95,8 @@ func refresh() -> void:
 			reset_physics_interpolation()
 	_hull = hull
 	_ownership = p.owned_tools.size()
-	_next = 0
+	_crew_revision = p.crew_revision
+	_next %= maxi(want, 1)
 
 
 func _physics_process(delta: float) -> void:
@@ -85,7 +104,8 @@ func _physics_process(delta: float) -> void:
 		visible = false
 		return
 	var p: Progress = GameState.progress
-	if _hull != _boat.boat_def or count() != CrewDef.active_count(p, _hull) or _ownership != p.owned_tools.size():
+	if _hull != _boat.boat_def or count() != CrewDef.active_count(p, _hull) \
+			or _ownership != p.owned_tools.size() or _crew_revision != p.crew_revision:
 		refresh()
 	if _workers.is_empty():
 		return
@@ -148,6 +168,7 @@ func _work(w: Worker) -> void:
 	at += WaveMath.displacement(at.x, at.z, WaveMath.sim_time)
 	# Explicit 100% share: BigTools uses base values (not the captain's live
 	# combo) and skips counting. Credit our crew's real removals exactly once.
+	w.caught += line.types.size()
 	pieces_collected += line.types.size()
 	GameState.count_collected(line.types.size())
 	_world.big_tools.haul(line.types, at, &"crew", 0.0, 1.0)

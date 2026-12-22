@@ -71,6 +71,10 @@ var shop: ShopDef
 var levels: Dictionary[StringName, int] = {}
 ## Every tool you own, in the order you got them.
 var owned_tools: Array[ToolDef] = []
+## Only explicit choices go here. An untouched station follows its original
+## specialty as you buy tools. The crew never borrow a captain's hotbar slot.
+var crew_tools: Dictionary[int, StringName] = {}
+var crew_revision: int = 0
 ## The hotbar: one entry per tool slot on your boat (null = empty slot).
 var slots: Array[ToolDef] = []
 ## Which hotbar slot is in your hands.
@@ -94,6 +98,8 @@ func _init(shop_def: ShopDef) -> void:
 ## Back to a brand-new game: bare hands, the dinghy, nothing bought.
 func reset() -> void:
 	levels.clear()
+	crew_tools.clear()
+	crew_revision += 1
 	owned_tools.clear()
 	boat = shop.starting_boat if shop.starting_boat != null else BoatDef.new()
 	recycler = shop.starting_recycler if shop.starting_recycler != null else RecyclerDef.new()

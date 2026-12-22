@@ -160,6 +160,29 @@ func _test_automation(menu: Node) -> void:
 	_state.call(&"add_coins", 10000000.0)
 	_expect(_state.call(&"buy", _gear.find(&"hire_crew"), Progress.BUY_MAX) == 4,
 			"hire all four Horizon deckhands from the live shop")
+	_shop.call(&"_on_tab", UpgradeDef.Category.CREW)
+	var roster: Node = _shop.get(&"_roster")
+	var racks: Array = roster.get(&"_racks")
+	var p: Progress = _state.get(&"progress")
+	var slots: PackedStringArray = p.saved_slots()
+	# Let the tab finish opening, then hit the actual icons through the GUI.
+	await create_timer(0.35).timeout
+	# The fourth worker already had a hose and keeps their count.
+	var retired: int = _hauls.get(&"crew", 0) - _world.crew.station_catches(3)
+	for rack: HBoxContainer in racks:
+		var vacuum: Button = rack.get_node(^"vacuum")
+		_expect(vacuum.is_visible_in_tree() and not vacuum.disabled, "vacuum available on a hired station")
+		for down: bool in [true, false]:
+			var click := InputEventMouseButton.new()
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.position = vacuum.get_global_rect().get_center()
+			click.pressed = down
+			root.push_input(click, true)
+	_expect(p.crew_tools.size() == 4 and p.saved_slots() == slots, "four shared hoses leave the captain's hotbar alone")
+	for i: int in racks.size():
+		var label: Label = roster.get(&"_stations")[i]
+		_expect(label.text.contains("Vacuum Hose") and racks[i].get_node(^"vacuum").button_pressed,
+				"each tool rack shows the chosen hose")
 	var start: Vector2 = _position()
 	var coins: float = _state.get(&"coins")
 	var removed: int = _field.removed
@@ -188,6 +211,12 @@ func _test_automation(menu: Node) -> void:
 			"automated catches pay while shopping")
 	for source: StringName in [&"booms", &"charges", &"drones", &"crew"]:
 		_expect(_hauls.get(source, 0) > 0, "%s delivered real pieces" % source)
+	var total: int = 0
+	for i: int in racks.size():
+		total += _world.crew.station_catches(i)
+		var tally: Label = roster.get(&"_tallies")[i]
+		_expect(tally.is_visible_in_tree() and tally.text.contains("/s"), "each worker reports a live tally")
+	_expect(total + retired == _hauls.get(&"crew", 0), "station totals equal the actual crew haul")
 	_expect(_clamps > 0, "Crane Autopilot sent the claw out while shopping")
 	_expect(not _hauls.has(&"vacuum"), "shop clicks do not restart manual suction")
 

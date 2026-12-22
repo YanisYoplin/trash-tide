@@ -3,6 +3,7 @@ extends Resource
 ## Shared by the deckhands and Night Shift. The shop supplies the speed and
 ## reach bonuses. Neither selecting a tool nor taking it off the hotbar matters.
 
+const KINDS: Array[StringName] = [&"hands", &"stick", &"net", &"magnet", &"vacuum"]
 const SPECIALTIES: Array[StringName] = [&"net", &"stick", &"magnet", &"vacuum"]
 
 @export_group("Work")
@@ -39,8 +40,22 @@ static func active_count(p: Progress, boat: BoatDef) -> int:
 	return clampi(p.level(&"hire_crew"), 0, mini(boat.crew_stations.size(), SPECIALTIES.size()))
 
 
+## Only hand-held gear has a deckhand pose and a rail cast. A tool can be
+## shared by any number of hires, even while the captain is using it.
+static func assign(p: Progress, station: int, kind: StringName) -> bool:
+	if station < 0 or station >= active_count(p, p.boat):
+		return false
+	if not KINDS.has(kind) or not p.owns_tool_kind(kind):
+		return false
+	if p.crew_tools.get(station, &"") != kind:
+		p.crew_tools[station] = kind
+		p.crew_revision += 1
+	return true
+
+
 static func equipment(p: Progress, station: int) -> ToolDef:
-	var tool: ToolDef = p.tool_of_kind(SPECIALTIES[station])
+	var kind: StringName = p.crew_tools.get(station, SPECIALTIES[station])
+	var tool: ToolDef = p.tool_of_kind(kind)
 	return tool if tool != null else p.tool_of_kind(&"hands")
 
 

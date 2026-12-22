@@ -73,6 +73,7 @@ var _time: float = 0.0
 var _rates: LiveRates
 var _live_label: Label
 var _roster: CrewRoster
+var crew: DeckCrew
 
 
 func setup(shop: ShopDef, late: LateGameDef, rates: LiveRates = null) -> void:
@@ -89,9 +90,16 @@ func setup(shop: ShopDef, late: LateGameDef, rates: LiveRates = null) -> void:
 
 
 func _name_keys() -> void:
-	_foot.text = InputDefaults.words("{key:open_shop} or {key:pause} to close  ·  Pick a slot number to equip a tool  ·  Automatic gear needs no slot")
+	_update_footer()
 	for c: Card in _cards:
 		c.about.text = InputDefaults.words(c.upgrade.description)
+
+
+func _update_footer() -> void:
+	var tip: String = "Pick a slot number to equip a tool  ·  Automatic gear needs no slot"
+	if _tab == UpgradeDef.Category.CREW:
+		tip = "Switch tools for free  ·  Counts and averages restart with each tool, ship or session"
+	_foot.text = InputDefaults.words("{key:open_shop} or {key:pause} to close  ·  " + tip)
 
 
 func is_open() -> bool:
@@ -185,6 +193,7 @@ func _rebuild() -> void:
 		_tab_buttons[i].button_pressed = i == _tab
 	for i: int in _amount_buttons.size():
 		_amount_buttons[i].button_pressed = BUY_AMOUNTS[i] == _want
+	_update_footer()
 	_roster.visible = _tab == UpgradeDef.Category.CREW
 	if _roster.visible:
 		_roster.refresh(GameState.progress)
@@ -195,6 +204,9 @@ func _rebuild() -> void:
 
 func _refresh_all() -> void:
 	_coins_label.text = Economy.format_big(GameState.coins)
+	if _roster.visible and crew != null:
+		for i: int in crew.count():
+			_roster.set_tally(i, crew.station_catches(i), crew.station_seconds(i))
 	if _rates != null:
 		_live_label.text = "LIVE  ·  %s coins/s\n%s pieces/s" % [LiveRates.display(_rates.coins_per_second),
 				LiveRates.display(_rates.pieces_per_second)]

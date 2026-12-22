@@ -58,7 +58,7 @@ You can change gameplay keys and mouse buttons in **Settings > Controls**.
 | R | Sonar Ping (finds the last bits of trash, near the end) |
 | M | Switch between the local compass and a full chart of the ocean |
 | Esc | Pause and settings |
-| F1 | Performance numbers |
+| F1 | Performance and pace. From Ocean 2 on, see this ocean's cleanup time, average rates and coin bonus instead of first-ocean purchase targets. |
 | F2 | Chat simulator, free command switch and command list |
 | F3 | Cheat panel (debug only) |
 | F11 | Fullscreen |
@@ -98,10 +98,16 @@ After **Ocean Ark**, buy **Harbor Sentinel** for two crew stations or upgrade it
 **Horizon** for four. In **Shop > Crew**, **Hire Deckhand** fills a station. MAX never
 charges for more workers than you have room for. **Quick Crew** and **Long Lines**
 improve the work rate and reach of every hire, including future ones. Your tools and
-hotbar stay yours to use. The stations specialize in Scoop Net, Grabber Stick,
-Magnet Pulse and Vacuum Hose, in that order. A deckhand uses Bare Hands until you own
-their tool. Deckhands work more slowly than you, leave your combo alone and send their
-catches straight to the Recycler. They also count toward Night Shift.
+hotbar stay yours to use. Under **Deck roster**, click a tool icon for each hire.
+Choose Bare Hands, Grabber Stick, Scoop Net, Magnet Pulse (metal only) or Vacuum Hose.
+Buy missing gear in **Tools**. Everyone can use the same tool for free. Choices carry
+into New Ocean+ and count toward Night Shift. Until you choose, each station uses its
+usual specialty or Bare Hands if you don't own it yet. Each station shows its catches
+and average pieces per second since you equipped that tool. Both reset on a tool
+change, ship change or reload and at the start of a new ocean.
+
+Deckhands work more slowly than you, leave your combo alone and send their
+catches straight to the Recycler.
 
 Spend Eco Points on the **Sea Chart**. Its five branches have 47 stops, including 12 on
 outer routes. Zoom out to spot upgrades like **Twin Rollers** for a faster Recycler and

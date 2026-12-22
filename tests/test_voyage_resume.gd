@@ -107,6 +107,8 @@ func _test_voyage() -> bool:
 	var cost: float = Progress.price(hire, 0, 2, _state.get(&"pace"))
 	_expect(_state.call(&"buy", hire, Progress.BUY_MAX) == 2 and _state.get(&"coins") == 50000000.0 - cost
 			and _state.call(&"buy", hire, 1) == 0, "Sentinel MAX bills only two stations")
+	_expect(CrewDef.assign(p, 0, &"hands") and CrewDef.assign(p, 1, &"net")
+			and not CrewDef.assign(p, 2, &"net"), "only hired Sentinel stations accept gear")
 	p.apply(horizon, 1)
 	_expect(_state.call(&"buy", hire, 10) == 2 and p.level(hire.id) == 4, "Horizon keeps both hires and opens two more")
 	_state.set(&"coins", 0.0)
@@ -175,6 +177,15 @@ func _test_voyage() -> bool:
 	var overcrowded: Dictionary = data.duplicate(true)
 	overcrowded.levels.erase(&"horizon") # Sentinel only has two stations.
 	_expect(Save.unpack_progress(overcrowded, p.shop) == null, "reject four hires on a two-station hull")
+	var preferences: Dictionary = data.duplicate(true)
+	preferences.erase("crew_tools")
+	var defaults: Progress = Save.unpack_progress(preferences, p.shop)
+	_expect(defaults.crew_tools.is_empty() and CrewDef.equipment(defaults, 0).kind == &"net",
+			"old voyages automatically keep station specialties")
+	preferences.crew_tools = {0: &"vacuum", 1: &"crane", 2: 123, 3: &"net", 4: &"net"}
+	var checked: Progress = Save.unpack_progress(preferences, p.shop)
+	_expect(checked.crew_tools.size() == 1 and checked.crew_tools[3] == &"net",
+			"ignore unowned, deck-mounted, malformed and extra preferences independently")
 	var bad_ranks: Dictionary = data.duplicate(true)
 	bad_ranks.mastery = {"sweep": 10, "drones": -1}
 	_files.write(data)
@@ -188,6 +199,8 @@ func _test_voyage() -> bool:
 			"backup recovery restores enlarged ocean, seed and progress")
 	_expect(next.boat.tier == 10 and next.level(&"hire_crew") == 4 and _state.get(&"mastery").rank(&"sweep") == 1
 			and is_equal_approx(next.stat(Progress.AREA_MULT, 1.0), improved), "crew and mastery survive New Ocean+ and recovery")
+	_expect(next.crew_tools.size() == 2 and CrewDef.equipment(next, 0).kind == &"hands"
+			and CrewDef.equipment(next, 1).kind == &"net", "crew selections survive ship swaps, New Ocean+ and backup recovery")
 	_expect(next.levels == p.levels and next.active_slot == 5 and next.slots == p.slots and next_skills.owned == skills.owned,
 			"retained upgrades, selected tool and skills")
 	_expect(_state.get(&"ocean_start_coins") == 40000.0 and _state.get(&"ocean_start_pieces") == 1000000

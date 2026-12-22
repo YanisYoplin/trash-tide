@@ -334,6 +334,7 @@ func _snapshot(world: World) -> Dictionary:
 		"grid_override": GameState.ocean_grid_size, "won": GameState.won,
 		"stream": world.stream.stats.save_state(KEEP_VIEWERS),
 		"levels": p.levels.duplicate(), "active_slot": p.active_slot, "slots": slots,
+		"crew_tools": p.crew_tools.duplicate(),
 		"skills": GameState.skills.owned.keys(), "mastery": GameState.mastery.snapshot(),
 		"times": GameState.milestone_times.duplicate(),
 		"tips": GameState.tips_seen.keys(), "reached": GameState.milestones.reached,
