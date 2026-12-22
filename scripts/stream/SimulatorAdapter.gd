@@ -22,6 +22,7 @@ var chaos_sent: int = 0
 ## The platform pretend events say they come from ("sim", "tiktok"... or MIXED).
 var pretend: String = "sim"
 var _chaos_wait: float = 1.0
+var _fans: int = 0
 var _rng := RandomNumberGenerator.new()
 var _pending: Array[Dictionary] = []
 
@@ -50,6 +51,17 @@ func send(user: String, kind: StringName, tier: int) -> void:
 	var ev: Dictionary = ChatRules.make_event(from, user, kind, amount, "simulated", "")
 	ev["forced_tier"] = tier
 	_pending.append(ev)
+
+
+## A pretend new follower. Each press is somebody new, whatever the name says.
+func follow(user: String) -> void:
+	_fans += 1
+	_pending.append(ChatRules.make_social("follow", _platform(), user, "pretend%d" % _fans, 1))
+
+
+## Pretend likes.
+func like(user: String, count: int) -> void:
+	_pending.append(ChatRules.make_social("like", _platform(), user, user.to_lower(), count))
 
 
 ## The platform for the next pretend event.

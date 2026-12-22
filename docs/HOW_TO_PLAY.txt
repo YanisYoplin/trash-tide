@@ -50,6 +50,10 @@ CHAT
   event should cost in Bits, coins, dollars, KICKs or Stars. Change it
   later with "Event prices" in Esc > Stream or in F2. A gift buys the
   priciest event it can pay for.
+  New followers drop 25 pieces of trash (once per viewer), and each like
+  drops 1. Switch them off or change the pieces at the bottom of the same
+  menu. Twitch has no likes, and its follows need Streamer.bot or Social
+  Stream Ninja.
 
 RUNNING SLOWLY?
   Esc > Graphics > pick a lower Quality preset, or press "Speed test".

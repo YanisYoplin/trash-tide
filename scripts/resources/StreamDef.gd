@@ -15,6 +15,21 @@ extends Resource
 ## Most pieces of one help event that visibly fly into the Recycler.
 @export var help_flights: int = 70
 
+@export_group("Follows and likes")
+## A new follower's balloon and the balloon for likes (ChatSocial, ActBalloon).
+## How many pieces they drop is the streamer's choice (Settings).
+@export var follow_event: StreamEventDef
+@export var like_event: StreamEventDef
+## When more than this many new followers wait, they share one pile.
+@export var follow_merge_at: int = 3
+## Likes are added up this long (s) and then dropped together.
+@export var like_batch_seconds: float = 5.0
+## Most pieces in one of these drops. The rest follow in the next one.
+@export var like_batch_pieces: int = 6000
+## Their alerts and name tags.
+@export var follow_color: Color = Color("c98a00")
+@export var like_color: Color = Color("e0467f")
+
 @export_group("Queue")
 ## Number of live acts, including repeated requests for the same event.
 @export_range(1, 10) var max_running: int = 3

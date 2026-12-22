@@ -9,6 +9,8 @@ extends Node
 ##   3. Events wait in a StreamQueue (tiers, flood merging, sabotage cap).
 ##   4. Ready events start together: ChatEvents shows them in the world. A Chat
 ##      Shield (Streamer skill) blocks a sabotage instead.
+##   Follows and likes take their own way (ChatSocial): they are free, so
+##      they never use a paid event's place, the sabotage limit or the shield.
 ##   5. When one is over, StreamStats credits the viewers (tug-of-war,
 ##      leaderboards).
 ## Lives under World with process mode ALWAYS, so connections stay alive in
@@ -19,6 +21,8 @@ var rules: ChatRules
 ## The streamer's prices (Settings.event_prices), shared by the rules and queue.
 var prices: ChatPrices
 var queue: StreamQueue
+## New followers and stream likes.
+var social: ChatSocial
 var stats := StreamStats.new()
 var simulator: SimulatorAdapter
 ## The real chats switched on (empty = simulator only).
@@ -63,6 +67,7 @@ func setup(stream_def: StreamDef, chat_events: ChatEvents) -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	rules = ChatRules.new(def)
 	queue = StreamQueue.new(def)
+	social = ChatSocial.new(def)
 	prices = ChatPrices.new(def)
 	rules.prices = prices
 	queue.prices = prices
@@ -82,6 +87,9 @@ func _exit_tree() -> void:
 
 ## A chat event from anywhere (adapters, tests): cleaned up and queued.
 func push(e: Dictionary) -> void:
+	if e.has("social"):
+		_push_social(e)
+		return
 	received += 1
 	e["user"] = ChatText.clean_name(String(e.get("user", "")), def.name_max_length, _blocked_words,
 			def.anonymous_name)
@@ -94,6 +102,14 @@ func push(e: Dictionary) -> void:
 	e["source"] = platform if not platform.is_empty() else "chat"
 	if not queue.push(e):
 		too_small += 1
+
+
+## A follow or some likes. A name we don't know stays empty here.
+func _push_social(e: Dictionary) -> void:
+	e["user"] = ChatText.clean_name(String(e.get("user", "")), def.name_max_length, _blocked_words, "")
+	var platform: String = String(e.get("source", "")).to_lower().strip_edges()
+	e["source"] = platform if not platform.is_empty() else "chat"
+	social.add(e)
 
 
 ## The Chat Shield (Streamer skill): owned, and charged?
@@ -143,6 +159,21 @@ func _process(delta: float) -> void:
 	for e: Dictionary in _incoming:
 		push(e)
 		_dispatch()
+	_drop_social(delta)
+
+
+## Starts the next follower's and the next likes' balloon, one of each at a time.
+func _drop_social(delta: float) -> void:
+	social.tick(delta)
+	if not _may_start():
+		return
+	for what: StringName in [ChatSocial.FOLLOW, ChatSocial.LIKE]:
+		if events.social_running(what):
+			continue
+		var e: Dictionary = social.next(what)
+		if not e.is_empty():
+			events.run(e)
+			EventBus.stream_event.emit(e)
 
 
 func _dispatch() -> void:
@@ -177,6 +208,8 @@ func _start(e: Dictionary) -> void:
 
 
 func _on_event_finished(e: Dictionary, pieces: int) -> void:
+	if e.has("social"):
+		social.landed(e, pieces)
 	stats.credit(e, pieces)
 	EventBus.stream_event_finished.emit(e, pieces)
 	EventBus.stream_stats_changed.emit()
@@ -202,6 +235,11 @@ func _apply_settings(reconnect: bool) -> void:
 	rules.default_kind = &"sabotage" if Settings.default_kind == 1 else &"help"
 	rules.sabotage_gifts = ChatText.parse_word_list(Settings.sabotage_gifts)
 	prices.load_saved(Settings.event_prices)
+	social.follows_on = Settings.follow_trash
+	social.likes_on = Settings.like_trash
+	social.follow_pieces = Settings.follow_pieces
+	social.like_pieces = Settings.like_pieces
+	social.forget_switched_off()
 	_blocked_words = ChatText.parse_word_list(Settings.blocked_words)
 	# The Streamer branch of the Sea Chart opens with Streamer Mode or a real chat.
 	GameState.features[&"streamer"] = Settings.streamer_mode or Settings.any_chat_on()

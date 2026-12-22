@@ -185,6 +185,8 @@ func _prebuild_props() -> void:
 		_mesh_cache["CargoBox%d" % k] = StreamModels.container(k * 2 + 1)
 	_mesh_cache["Trashnado"] = StreamModels.tornado()
 	_mesh_cache["TrashnadoDebris"] = StreamModels.tornado_debris()
+	_mesh_cache["FollowBalloon"] = StreamModels.star_balloon()
+	_mesh_cache["LikeBalloon"] = StreamModels.heart_balloon()
 	prebuild_ms = float(Time.get_ticks_usec() - t0) / 1000.0
 
 
@@ -226,9 +228,22 @@ func run(e: Dictionary) -> void:
 		big_tools.fire(&"whirlpool", boat.global_position, def.main_character_radius, def.main_character_pieces)
 
 
-## How many events are running (the F2 panel).
+## How many events are running (the F2 panel). Follows and likes don't take a
+## place from an event somebody paid for.
 func running() -> int:
-	return _acts.size()
+	var n: int = 0
+	for act: ChatAct in _acts:
+		if not act.e.has("social"):
+			n += 1
+	return n
+
+
+## Is a follower's (or the likes') balloon in the air right now?
+func social_running(what: StringName) -> bool:
+	for act: ChatAct in _acts:
+		if act.e.get("social", &"") == what:
+			return true
+	return false
 
 
 ## Where the newest event is happening (its name tag), or your boat.
@@ -274,6 +289,8 @@ func _make_act(id: StringName) -> ChatAct:
 			return ActCargo.new()
 		&"trashnado":
 			return ActTrashnado.new()
+		&"new_follower", &"stream_likes":
+			return ActBalloon.new()
 	return null
 
 

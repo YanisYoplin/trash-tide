@@ -2109,6 +2109,29 @@ func _run_fake_chats() -> void:
 		await get_tree().process_frame
 	_save("fake_%02d_board.png" % shot)
 	shot += 1
+	# Free for viewers: follows and likes, the way each bridge sends them. The
+	# second Reef follow and the lagging totals must not count again.
+	var free: Array = [
+		[0, {"event": "follow", "data": {"uniqueId": "reefrider", "nickname": "ReefRider"}}],
+		[0, {"event": "like", "data": {"uniqueId": "taptap", "nickname": "TapTap", "likeCount": 15, "totalLikeCount": 5015}}],
+		[0, {"event": "like", "data": {"uniqueId": "kelpy", "nickname": "Kelpy", "likeCount": 12, "totalLikeCount": 5142}}],
+		[0, {"event": "follow", "data": {"uniqueId": "reefrider", "nickname": "ReefRider"}}],
+		[1, {"type": "youtube", "event": "likes_update", "meta": 300}],
+		[1, {"type": "youtube", "event": "likes_update", "meta": 308}],
+		[2, {"event": {"source": "YouTube", "type": "StatisticsUpdated"}, "data": {"likeCount": 306}}],
+		[2, {"event": {"source": "Kick", "type": "Follow"}, "data": {"user": {"id": "44", "name": "KickKid"}}}],
+	]
+	for row: Array in free:
+		servers[int(row[0])].send(row[1])
+	for wait_ms: int in [1500, 2500, 8000]:
+		var free_end: int = Time.get_ticks_msec() + wait_ms
+		while Time.get_ticks_msec() < free_end:
+			pump.call()
+			await get_tree().process_frame
+		_save("fake_%02d_free.png" % shot)
+		shot += 1
+	print("[DevCapture] fake chats: %d follows (want 2), %d repeats (want 1), %d likes (want 150), %d + %d still waiting" % [
+			m.social.follows, m.social.repeats, m.social.likes, m.social.waiting_follows(), m.social.waiting_likes()])
 	# The TikTok bridge goes away: its pill turns yellow ("reconnecting") and a
 	# toast says so. Then it comes back and the game reconnects by itself.
 	servers[0].stop()

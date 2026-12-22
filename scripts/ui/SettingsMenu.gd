@@ -641,6 +641,9 @@ func _build_stream_rows() -> void:
 				for event: StreamEventDef in manager.def.events_of(kind):
 					commands.append(event.chat_command)
 				_add_note(g, ("Help: " if kind == &"help" else "Sabotage: ") + "  ".join(commands))
+		_add_check(g, "New followers drop trash", Settings.follow_trash, _on_check.bind(&"stream", &"follow_trash"))
+		_add_check(g, "Likes drop trash", Settings.like_trash, _on_check.bind(&"stream", &"like_trash"))
+		_add_note(g, "How many pieces is in the event prices menu. A follow counts once per viewer. Twitch has no likes, and its follows only come through Streamer.bot or Social Stream Ninja.")
 		_add_slider(g, "Each viewer waits", 0.0, 300.0, 5.0, Settings.command_cooldown, "%d s",
 				_on_value.bind(&"stream", &"command_cooldown"))
 		_add_option(g, "Gifts with no \"clean\" or \"dump\"", Settings.KIND_NAMES, Settings.default_kind,

@@ -181,6 +181,23 @@ A gift buys the priciest event it can pay for. Anything under the cheapest price
 Give every event on one side a different price: if two match, only the bigger one happens.
 New prices count from the next gift, and **Back to the game's prices** undoes your changes.
 
+**Follows and likes bring trash too.** A new follower's star balloon drops 25 pieces with
+their name on it, once per viewer until you close the game. Each like adds 1 piece: likes are
+added up and dropped together by a heart balloon every few seconds. Switch either one off, or
+change the pieces, at the bottom of **Event prices**. A busy TikTok can send thousands of
+likes, so turn that number down or off if the sea fills up too fast. They never use up a paid
+event's place, and they never land next to your boat.
+
+What arrives depends on the platform:
+
+| Platform | Follows | Likes |
+|---|---|---|
+| TikTok | through your TikTok bridge | through your TikTok bridge |
+| YouTube | new subscribers, through Social Stream Ninja or Streamer.bot | through Streamer.bot, or Social Stream Ninja with its like totals switched on |
+| Kick | through Social Stream Ninja or Streamer.bot | Kick has none |
+| Twitch | through Streamer.bot or Social Stream Ninja | Twitch has none |
+| Facebook | only if your chat app passes them on | only if your chat app passes them on |
+
 Start a message with one command. A viewer can use one free command every 30 seconds by
 default, per platform. Up to three free commands can arrive together in any 1.5 seconds
 across all chats. Commands sent too soon are ignored. Paid events skip those cooldowns.

@@ -13,6 +13,8 @@ extends RefCounted
 ##   tornado        a twisted funnel (tornado.gdshader spins its stripes)
 ##   wave           a curling wave, unit size (x across, y up, z forward)
 ##   shield         a bubble (chat_shield.gdshader)
+##   star_balloon   a gold star balloon carrying a sack (a new follower)
+##   heart_balloon  a pink heart balloon carrying a sack (stream likes)
 ## Every model's front is -Z and it sits on y = 0 (the waterline) unless
 ## its doc says otherwise. Pure: no nodes, no autoloads.
 
@@ -32,6 +34,7 @@ const ROCK := Color("6b5a4e")
 const ROCK_DARK := Color("4a3d35")
 const WHITE := Color("f5f7fa")
 const RUST := Color("b0582a")
+const PINK := Color("ff5c93")
 const TRUCK_GREEN := Color("5aa860")
 const CONTAINER_COLORS: Array[Color] = [Color("e8453c"), Color("3d7ee0"), Color("ffc93c"), Color("4bbf5a"),
 		Color("f08a24"), Color("8e5bd6"), Color("1fb5a8")]
@@ -350,6 +353,51 @@ static func wave() -> ArrayMesh:
 			var dz: float = prof[p + 1].x - prof[p].x
 			var dy: float = prof[p + 1].y - prof[p].y
 			kit.quad(a, b, c, d, colors[p], Vector3(0.0, -dz, dy))
+	return kit.commit()
+
+
+## A five-pointed star balloon about 2 m across with a sack of trash on a
+## string. Centred on the balloon; it faces -Z (and looks the same from behind).
+static func star_balloon() -> ArrayMesh:
+	var edge := PackedVector2Array()
+	for k: int in 10:
+		var a: float = PI * 0.5 + TAU * float(k) / 10.0
+		edge.append(Vector2(cos(a), sin(a)) * (1.15 if k % 2 == 0 else 0.62))
+	return _balloon(edge, YELLOW)
+
+
+## The same with a heart.
+static func heart_balloon() -> ArrayMesh:
+	var edge := PackedVector2Array()
+	for k: int in 28:
+		var a: float = TAU * float(k) / 28.0
+		edge.append(Vector2(16.0 * pow(sin(a), 3.0),
+				13.0 * cos(a) - 5.0 * cos(2.0 * a) - 2.0 * cos(3.0 * a) - cos(4.0 * a) + 2.0) / 15.0)
+	return _balloon(edge, PINK)
+
+
+## Blows an outline up into a puffy balloon, and hangs a tied sack under it.
+static func _balloon(edge: PackedVector2Array, color: Color) -> ArrayMesh:
+	var kit := MeshKit.new()
+	kit.smooth_shading = true
+	kit.shininess = 0.5
+	var low: float = 0.0
+	for side: float in [-1.0, 1.0]:
+		var out := Vector3(0.0, 0.0, side)
+		var middle := out * 0.5
+		for k: int in edge.size():
+			var a: Vector2 = edge[k]
+			var b: Vector2 = edge[(k + 1) % edge.size()]
+			low = minf(low, a.y)
+			var a1 := Vector3(a.x * 0.6, a.y * 0.6, side * 0.4)
+			var b1 := Vector3(b.x * 0.6, b.y * 0.6, side * 0.4)
+			kit.tri(middle, a1, b1, color, out)
+			kit.quad(a1, Vector3(a.x, a.y, 0.0), Vector3(b.x, b.y, 0.0), b1, color, out)
+	kit.shininess = 0.0
+	kit.frustum(Vector3(0.0, low - 0.14, 0.0), Vector3.UP, 0.18, 0.13, 0.04, 8, color.darkened(0.2))
+	kit.bar(Vector3(0.0, low - 0.1, 0.0), Vector3(0.0, low - 0.95, 0.0), 0.05, CREAM)
+	kit.frustum(Vector3(0.0, low - 1.15, 0.0), Vector3.UP, 0.25, 0.1, 0.2, 8, DARK)
+	kit.ellipsoid(Vector3(0.0, low - 1.5, 0.0), Vector3(0.52, 0.46, 0.52), 6, 10, DARK, Basis.IDENTITY, 0.08, 5)
 	return kit.commit()
 
 

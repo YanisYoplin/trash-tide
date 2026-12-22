@@ -77,6 +77,7 @@ const SAVED_KEYS: Dictionary = {
 			&"free_chat_commands", &"command_cooldown", &"default_kind",
 			&"websocket_url", &"websocket_format", &"ws_user_field", &"ws_amount_field", &"ws_count_field",
 			&"ws_kind_field", &"ws_type_field", &"ws_message_field", &"ws_platform_field", &"sabotage_gifts", &"event_prices", &"prices_shown",
+		&"follow_trash", &"follow_pieces", &"like_trash", &"like_pieces",
 			&"chat_paused", &"streamer_mode", &"streamer_hud_scale", &"webcam_corner", &"webcam_width",
 			&"webcam_height", &"capture_size", &"blocked_words", &"show_leaderboard"],
 }
@@ -162,6 +163,13 @@ var sabotage_gifts: String = ""
 ## What each chat event costs, per platform (the price menu). Only the prices
 ## the streamer changed: {"twitch": {"hungry_whale": 800}}. See ChatPrices.
 var event_prices: Dictionary = {}
+## Each new follower / each like drops trash, and how many pieces (ChatSocial).
+var follow_trash: bool = true
+var follow_pieces: int = 25
+var like_trash: bool = true
+var like_pieces: int = 1
+const MOST_FOLLOW_PIECES: int = 1000
+const MOST_LIKE_PIECES: int = 50
 ## Chats whose price menu has already popped up once ("twitch_on"...).
 var prices_shown: PackedStringArray = []
 ## Chat events wait while this is on (the streamer needs a break).
@@ -464,6 +472,8 @@ func _sanitize() -> void:
 	capture_size = clampi(capture_size, 0, CAPTURE_SIZES.size() - 1)
 	default_kind = clampi(default_kind, 0, 1)
 	command_cooldown = clampf(command_cooldown, 0.0, 600.0)
+	follow_pieces = clampi(follow_pieces, 1, MOST_FOLLOW_PIECES)
+	like_pieces = clampi(like_pieces, 1, MOST_LIKE_PIECES)
 	streamer_hud_scale = clampf(streamer_hud_scale, 1.0, 2.0)
 	webcam_width = clampf(webcam_width, 0.1, 0.5)
 	webcam_height = clampf(webcam_height, 0.1, 0.6)

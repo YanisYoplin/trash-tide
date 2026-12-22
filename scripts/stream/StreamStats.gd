@@ -28,7 +28,8 @@ func credit(e: Dictionary, pieces: int) -> void:
 		help_events += 1
 	else:
 		dumped += pieces
-		sabotage_events += 1
+		if not e.has("social"): # follows and likes are trash, not attacks
+			sabotage_events += 1
 	var board: Dictionary[String, int] = _help_by_user if help else _dump_by_user
 	var users: Array = e.get("users", [[String(e.get("user", "")), 1, String(e.get("source", "chat"))]])
 	var total: int = 0
@@ -41,8 +42,10 @@ func credit(e: Dictionary, pieces: int) -> void:
 				else int(float(pieces) * float(maxi(int(pair[1]), 1)) / float(maxi(total, 1)))
 		given += share
 		var platform: String = String(pair[2]) if pair.size() > 2 else String(e.get("source", "chat"))
-		var who: String = platform + "\t" + String(pair[0])
-		board[who] = board.get(who, 0) + share
+		# Likes can come without a name: they count, but not on the board.
+		if not String(pair[0]).is_empty():
+			var who: String = platform + "\t" + String(pair[0])
+			board[who] = board.get(who, 0) + share
 		by_platform[platform] = by_platform.get(platform, 0) + share
 
 

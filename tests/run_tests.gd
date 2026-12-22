@@ -2976,8 +2976,8 @@ func _test_chat_platforms() -> void:
 			and String(t1.get("shown", "")) == "sent 1 Galaxy", "a TikTok gift: platform, value, name, 'sent 1 Galaxy'")
 	_check(t2.is_empty() and int(t3.get("amount", 0)) == 9 and String(t3.get("kind", "")) == "sabotage",
 			"bare TikTok messages work too; a streak counts when it ends; listed gifts sabotage")
-	_check(String(t4.get("raw_type", "")) == "command" and String(t4.get("source", "")) == "tiktok" and t5.is_empty(),
-			"!clean typed in TikTok chat counts; likes don't")
+	_check(String(t4.get("raw_type", "")) == "command" and String(t4.get("source", "")) == "tiktok" and t5.has("social") and not t5.has("amount"),
+			"!clean typed in TikTok chat counts; likes are free, never a paid event (test_follows_likes.gd)")
 	# Social Stream Ninja: one connection, every platform.
 	var s1: Dictionary = rules.from_social_stream({"chatname": "Tide <b>Watcher</b>", "chatmessage": "keep it clean!",
 			"type": "youtube", "event": "superchat", "hasDonation": "$5.00", "donoValue": 5}, 0.0)
@@ -3027,8 +3027,8 @@ func _test_chat_platforms() -> void:
 			"Kick !clean; a 3-gift bomb counts once (its singles skipped); the subscribe answer is ignored")
 	var sub: Dictionary = JSON.parse_string(ChatRules.streamerbot_subscribe()) as Dictionary
 	_check(String(sub.get("request", "")) == "Subscribe" and (sub.get("events", {}) as Dictionary).has("YouTube")
-			and (sub.get("events", {}) as Dictionary).has("Kick") and not (sub.get("events", {}) as Dictionary).has("Twitch"),
-			"asks Streamer.bot for YouTube and Kick (not Twitch: no double counting)")
+			and (sub.get("events", {}) as Dictionary).has("Kick") and (sub.get("events", {}) as Dictionary).get("Twitch", []) == ["Follow"],
+			"asks Streamer.bot for YouTube and Kick, and only follows from Twitch (no double counting)")
 	# Cooldowns are per platform; the same name on two platforms is two viewers.
 	var r2 := ChatRules.new(d)
 	r2.commands_enabled = true

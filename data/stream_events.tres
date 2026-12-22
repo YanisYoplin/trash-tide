@@ -168,8 +168,42 @@ distance_max = 55.0
 speed = 5.5
 height = 34.0
 
+[sub_resource type="Resource" id="Resource_follow"]
+script = ExtResource("1_gb5tc")
+id = &"new_follower"
+kind = &"sabotage"
+display_name = "New Follower"
+shout = "NEW FOLLOWER!"
+pieces = 25
+radius = 20.0
+per_cell = 5
+trash_ids = Array[StringName]([&"plastic_bottle", &"soda_can", &"plastic_bag", &"takeout_box"])
+duration = 2.2
+distance_min = 14.0
+distance_max = 28.0
+height = 11.0
+model_scale = 1.5
+
+[sub_resource type="Resource" id="Resource_likes"]
+script = ExtResource("1_gb5tc")
+id = &"stream_likes"
+kind = &"sabotage"
+display_name = "Likes"
+shout = "LIKES BRING TRASH!"
+pieces = 1
+radius = 20.0
+per_cell = 5
+trash_ids = Array[StringName]([&"plastic_bottle", &"soda_can", &"plastic_bag", &"takeout_box"])
+duration = 2.2
+distance_min = 14.0
+distance_max = 28.0
+height = 11.0
+model_scale = 1.5
+
 [resource]
 script = ExtResource("2_l0471")
+follow_event = SubResource("Resource_follow")
+like_event = SubResource("Resource_likes")
 max_running = 3
 command_window = 1.5
 help_events = Array[ExtResource("1_gb5tc")]([SubResource("Resource_mjxji"), SubResource("Resource_e6x8x"), SubResource("Resource_1b7ws"), SubResource("Resource_ygjaw"), SubResource("Resource_pf17w")])

@@ -7,6 +7,8 @@ extends CanvasLayer
 ## It pops up by itself the first time a chat is switched on in Settings >
 ## Stream. After that, open it from the button there or from the F2 panel.
 ## Every change saves at once and counts for the very next gift.
+## The bottom row is for what viewers do for free: how much trash a new follower
+## and each like bring (Settings.follow_pieces / like_pieces, all platforms).
 ## The rules (what a gift buys) live in ChatPrices.
 
 signal closed
@@ -26,12 +28,17 @@ const SWITCHES: Array[StringName] = [&"twitch_on", &"tiktok_on", &"social_on", &
 
 
 ## One price: an event, or what a sub counts as (event = null).
+## Or a number of pieces kept in Settings (`setting`), with its on/off `switch`.
 class Row:
 	var key: String = ""
 	var event: StreamEventDef
 	var box: LineEdit
 	var small: Label
 	var unit: Label
+	var setting: StringName = &""
+	var switch: StringName = &""
+	var check: CheckButton
+	var most: int = ChatPrices.HIGHEST
 
 
 var prices := ChatPrices.new(DEF)
@@ -149,7 +156,8 @@ func _show_page(platform: String) -> void:
 		_subtitle.text = "What viewers on %s pay for each event, in %s." % [where, money]
 	for row: Row in _rows:
 		# "$" goes in front of the number everywhere else, but the box is tidier without.
-		row.unit.text = "USD" if DEF.uses_money(platform) else unit
+		if row.setting == &"":
+			row.unit.text = "USD" if DEF.uses_money(platform) else unit
 	_headers[&"help"].add_theme_color_override(&"font_color", _kind_color(&"help"))
 	_headers[&"sabotage"].add_theme_color_override(&"font_color", _kind_color(&"sabotage"))
 	_refresh()
@@ -176,8 +184,14 @@ func _kind_color(kind: StringName) -> Color:
 func _refresh() -> void:
 	for row: Row in _rows:
 		var amount: int = _price(row)
-		row.box.text = prices.box_text(_platform, amount)
+		row.box.text = _box_text(row)
 		row.small.remove_theme_color_override(&"font_color")
+		if row.setting != &"":
+			var on: bool = Settings.get(row.switch)
+			row.check.set_pressed_no_signal(on)
+			row.box.modulate.a = 1.0 if on else 0.45
+			row.small.text = _free_hint(row.switch) if on else "Off: nothing happens"
+			continue
 		if row.event == null:
 			row.small.text = _sub_hint(amount)
 			continue
@@ -202,7 +216,25 @@ func _sub_hint(amount: int) -> String:
 	return "Not enough for any event" if names.is_empty() else "Buys %s" % " or ".join(names)
 
 
+## Follows and likes don't reach the game from everywhere.
+func _free_hint(switch: StringName) -> String:
+	if switch == &"follow_trash":
+		return "Needs Streamer.bot or Social Stream" if _platform == "twitch" else "A pile with their name, once each"
+	match _platform:
+		"twitch":
+			return "Twitch has no likes"
+		"tiktok":
+			return "Added up and dropped together"
+	return "If your chat app passes them on"
+
+
+func _box_text(row: Row) -> String:
+	return Economy.group_digits(_price(row)) if row.setting != &"" else prices.box_text(_platform, _price(row))
+
+
 func _price(row: Row) -> int:
+	if row.setting != &"":
+		return int(Settings.get(row.setting))
 	return prices.sub_value(_platform) if row.event == null else prices.price(_platform, row.event)
 
 
@@ -212,12 +244,25 @@ func _price(row: Row) -> int:
 
 ## Reads one box. Not a number? The old price comes back.
 func _commit(row: Row) -> void:
-	if _platform.is_empty() or row.box.text == prices.box_text(_platform, _price(row)):
+	if _platform.is_empty() or row.box.text == _box_text(row):
 		return
-	var amount: int = prices.read_box(_platform, row.box.text)
+	var amount: int = prices.read_box(_platform if row.setting == &"" else ChatPrices.OTHER, row.box.text)
 	if amount > 0:
-		prices.set_price(_platform, row.key, amount)
+		_set_price(row, amount)
 	_save()
+
+
+func _set_price(row: Row, amount: int) -> void:
+	if row.setting == &"":
+		prices.set_price(_platform, row.key, amount)
+	else:
+		Settings.set_value(&"stream", row.setting, clampi(amount, 1, row.most))
+
+
+func _on_switch(on: bool, switch: StringName) -> void:
+	_commit_all()
+	Settings.set_value(&"stream", switch, on)
+	_refresh()
 
 
 func _commit_all() -> void:
@@ -227,7 +272,7 @@ func _commit_all() -> void:
 
 func _on_step(row: Row, up: bool) -> void:
 	_commit(row)
-	prices.set_price(_platform, row.key, ChatPrices.step(_price(row), up))
+	_set_price(row, ChatPrices.step(_price(row), up))
 	_save()
 
 
@@ -298,6 +343,13 @@ func _build() -> void:
 			side.add_child(_make_row(String(event.id), event.display_name, event))
 	col.add_child(_separator())
 	col.add_child(_make_row(ChatPrices.SUB, "Each sub, membership or gifted sub counts as", null))
+	col.add_child(_separator())
+	col.add_child(_label("Free for viewers  ·  the same on every platform", &"HeaderLabel"))
+	var free := HBoxContainer.new()
+	free.add_theme_constant_override(&"separation", 40)
+	col.add_child(free)
+	free.add_child(_make_free_row("Each new follower drops", &"follow_trash", &"follow_pieces", Settings.MOST_FOLLOW_PIECES))
+	free.add_child(_make_free_row("Each like drops", &"like_trash", &"like_pieces", Settings.MOST_LIKE_PIECES))
 	col.add_child(_separator())
 
 	var note: Label = _label("A gift buys the priciest event it can pay for. Gifts under the cheapest price do nothing. "
@@ -373,6 +425,24 @@ func _make_row(key: String, text: String, event: StreamEventDef) -> Control:
 	row.unit.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(row.unit)
 	_rows.append(row)
+	return line
+
+
+## A row for something free: an on/off box in front, and pieces to drop.
+func _make_free_row(text: String, switch: StringName, setting: StringName, most: int) -> Control:
+	var line: Control = _make_row(String(setting), text, null)
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var row: Row = _rows[-1]
+	row.setting = setting
+	row.switch = switch
+	row.most = most
+	row.unit.text = "pieces"
+	row.check = CheckButton.new()
+	row.check.focus_mode = Control.FOCUS_NONE
+	row.check.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.check.toggled.connect(_on_switch.bind(switch))
+	line.add_child(row.check)
+	line.move_child(row.check, 0)
 	return line
 
 

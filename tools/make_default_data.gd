@@ -294,6 +294,14 @@ func _phase_8() -> void:
 			"duration": 26.0, "speed": 5.5, "height": 34.0, "distance_min": 24.0, "distance_max": 55.0,
 			"trash_ids": all_trash}),
 	]
+	# Free for viewers: a follower's balloon and one for all the likes.
+	var small: Array[StringName] = [&"plastic_bottle", &"soda_can", &"plastic_bag", &"takeout_box"]
+	s.follow_event = _chat_event({"id": &"new_follower", "kind": &"sabotage", "display_name": "New Follower",
+			"shout": "NEW FOLLOWER!", "pieces": 25, "radius": 20.0, "per_cell": 5, "height": 11.0, "duration": 2.2,
+			"distance_min": 14.0, "distance_max": 28.0, "model_scale": 1.5, "trash_ids": small})
+	s.like_event = _chat_event({"id": &"stream_likes", "kind": &"sabotage", "display_name": "Likes",
+			"shout": "LIKES BRING TRASH!", "pieces": 1, "radius": 20.0, "per_cell": 5, "height": 11.0, "duration": 2.2,
+			"distance_min": 14.0, "distance_max": 28.0, "model_scale": 1.5, "trash_ids": small})
 	_save(s, "res://data/stream_events.tres")
 
 

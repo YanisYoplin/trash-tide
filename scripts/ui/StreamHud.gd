@@ -45,6 +45,12 @@ class Card:
 	var age: float = 0.0
 	var y: float = -1.0
 	var blocked: bool = false
+	## A follower's or the likes' card: it makes way for paid events.
+	var social: bool = false
+	## Likes on this card so far (more likes add to it instead of a new card).
+	var likes: int = 0
+	var who: Label
+	var how: Label
 
 
 ## One leaderboard line: a platform tag, "1. Name" (shortened if long), and
@@ -363,6 +369,9 @@ static func _back_in(u: float) -> float:
 # =============================================================================
 
 func _on_stream_event(e: Dictionary) -> void:
+	if e.has("social"):
+		_on_social(e)
+		return
 	var kind: StringName = StringName(String(e.get("kind", "help")))
 	var d: StreamEventDef = e.get("def")
 	var blocked: bool = bool(e.get("blocked", false))
@@ -371,6 +380,51 @@ func _on_stream_event(e: Dictionary) -> void:
 	AudioBus.play(&"alert_help" if kind == &"help" else &"alert_sabotage")
 	_tug_bar.tug(kind == &"help")
 	_refresh_visibility()
+
+
+## A new follower, or a batch of likes ("142 likes!").
+func _on_social(e: Dictionary) -> void:
+	var n: int = int(e["amount"])
+	var who: String = String(e["user"])
+	var d: StreamEventDef = e["def"]
+	_tug_bar.tug(false)
+	_refresh_visibility()
+	if e["social"] == ChatSocial.LIKE:
+		AudioBus.play(&"plip")
+		var from: String = "from your viewers"
+		if not who.is_empty():
+			from = "from %s%s" % [who, " and more" if (e["users"] as Array).size() > 1 else ""]
+		for card: Card in _cards:
+			if card.likes > 0 and card.age < def.alert_seconds:
+				card.likes += n
+				card.who.text = _likes_text(card.likes)
+				card.how.text = from
+				card.age = minf(card.age, def.alert_slide_seconds)
+				return
+		var c: Card = _add_social_card(e, _likes_text(n), d.shout, from, def.like_color)
+		if c != null:
+			c.likes = n
+		return
+	AudioBus.play(&"toast")
+	if n > 1:
+		_add_social_card(e, "%s new followers!" % Economy.group_digits(n), "THEY BROUGHT TRASH!",
+				"%s and more" % who, def.follow_color)
+	else:
+		_add_social_card(e, who, d.shout, "brought %s pieces of trash" % Economy.group_digits(int(e["pieces"])), def.follow_color)
+
+
+static func _likes_text(n: int) -> String:
+	return "%s like%s!" % [Economy.group_digits(n), "" if n == 1 else "s"]
+
+
+## Paid events come first: with three cards up already there is no room for
+## this one (the name still floats over the balloon).
+func _add_social_card(e: Dictionary, who: String, shout: String, how: String, tint: Color) -> Card:
+	if _cards.size() >= MAX_CARDS:
+		return null
+	var c: Card = _add_card(who, String(e["source"]), &"sabotage", shout, how, false, tint)
+	c.social = true
+	return c
 
 
 func _on_event_finished(_e: Dictionary, _pieces: int) -> void:
@@ -409,7 +463,8 @@ func _amount_text(e: Dictionary) -> String:
 	return "x%s" % digits
 
 
-func _add_card(user: String, platform: String, kind: StringName, shout: String, amount: String, blocked: bool) -> void:
+func _add_card(user: String, platform: String, kind: StringName, shout: String, amount: String, blocked: bool,
+		tint: Color = Color.TRANSPARENT) -> Card:
 	var limit: int = MAX_CARDS
 	if blocked:
 		limit += SHIELD_CARD
@@ -419,9 +474,14 @@ func _add_card(user: String, platform: String, kind: StringName, shout: String, 
 				limit += SHIELD_CARD
 				break
 	while _cards.size() >= limit:
-		_cards[0].panel.queue_free()
-		_cards.remove_at(0)
-	var color: Color = kind_color(kind)
+		var goes: int = 0 # the oldest, but a follow or like card first
+		for k: int in _cards.size():
+			if _cards[k].social:
+				goes = k
+				break
+		_cards[goes].panel.queue_free()
+		_cards.remove_at(goes)
+	var color: Color = kind_color(kind) if tint.a <= 0.0 else tint
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb := StoryBox.make(color.darkened(0.15), INK, 5, 18, false)
@@ -469,7 +529,10 @@ func _add_card(user: String, platform: String, kind: StringName, shout: String, 
 	var c := Card.new()
 	c.panel = panel
 	c.blocked = blocked
+	c.who = who
+	c.how = how
 	_cards.append(c)
+	return c
 
 
 func _refresh_stats() -> void:
@@ -593,7 +656,7 @@ func _refresh_visibility() -> void:
 	var on: bool = is_active()
 	_tug_box.visible = on
 	_status_list.visible = on
-	var any: bool = manager.stats.help_events + manager.stats.sabotage_events > 0
+	var any: bool = manager.stats.helped + manager.stats.dumped + manager.stats.help_events + manager.stats.sabotage_events > 0
 	_board.visible = on and Settings.show_leaderboard and any
 	_shield.visible = manager.shield_owned()
 

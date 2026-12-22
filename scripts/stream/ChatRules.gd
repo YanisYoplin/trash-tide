@@ -9,6 +9,8 @@ extends RefCounted
 ## optional "shown" text says what the viewer gave ("sent 3 Roses").
 ## Readers for each kind of chat: Twitch IRC, TikTok bridges, Social Stream
 ## Ninja, Streamer.bot and custom JSON (from_twitch, from_tiktok...).
+## Follows and likes are free, so they come out differently (make_social) and
+## go to ChatSocial instead of the queue.
 ## "amount" is in the platform's own currency: Bits, coins, KICKs, Stars, or
 ## cents where viewers pay real money. ChatPrices says what it buys.
 ## It knows the free event commands and their cooldowns, which
@@ -51,6 +53,17 @@ static func make_event(source: String, user: String, kind: StringName, amount: i
 		message: String) -> Dictionary:
 	return {"source": source, "user": user, "kind": String(kind), "amount": maxi(amount, 1),
 			"raw_type": raw_type, "message": message}
+
+
+## A follow ("follow") or likes ("like"). `count` = how many; `key` = who it is
+## (an id that stays the same if they rename). `total` = the stream's running
+## like total, if the message has it: ChatSocial never counts a like twice.
+static func make_social(what: String, source: String, user: String, key: String, count: int,
+		total: int = -1) -> Dictionary:
+	var e: Dictionary = {"social": what, "source": source, "user": user, "key": key, "count": count}
+	if total >= 0:
+		e["total"] = total
+	return e
 
 
 ## "help" if the text says clean, "sabotage" if it says dump, else `fallback`.
@@ -202,6 +215,12 @@ func from_tiktok(data: Variant, now: float) -> Dictionary:
 			return e
 		"chat":
 			return command("tiktok", key, user, _text(p.get("comment")), now)
+		"follow":
+			return make_social("follow", "tiktok", user, key, 1)
+		"like":
+			# likeCount = this viewer's new likes; totalLikeCount = the whole stream's.
+			var total: int = roundi(_first_number(p, ["totalLikeCount"], -1.0))
+			return make_social("like", "tiktok", user, key, roundi(_first_number(p, ["likeCount"], 1.0 if total < 0 else 0.0)), total)
 		"subscribe":
 			return make_event("tiktok", user, default_kind, prices.sub_value("tiktok"), "sub", "")
 	return {}
@@ -212,11 +231,12 @@ func from_tiktok(data: Variant, now: float) -> Dictionary:
 # =============================================================================
 
 ## Its `event`s that never cost the viewer anything (ignored).
-const SOCIAL_IGNORED: PackedStringArray = ["joined", "liked", "likes_update", "followed", "new_follower",
-		"shared", "viewer_update", "user_banned", "stream_online", "stream_offline", "redirect", "raid",
+const SOCIAL_IGNORED: PackedStringArray = ["joined", "follower_update", "subscriber_update", "shared", "viewer_update", "user_banned", "stream_online", "stream_offline", "redirect", "raid",
 		"hype_train", "watch_streak", "reward", "giftredemption", "envelope", "powerup"]
 const SOCIAL_SUBS: PackedStringArray = ["new_subscriber", "resub", "sponsorship", "subscribe", "membermilestone"]
 const SOCIAL_GIFTED_SUBS: PackedStringArray = ["subscription_gift", "giftpurchase"]
+## New followers (on YouTube: new free subscribers).
+const SOCIAL_FOLLOWS: PackedStringArray = ["followed", "new_follower"]
 
 
 ## One Social Stream Ninja message -> an event, or {}. Every message names
@@ -230,10 +250,10 @@ func from_social_stream(data: Variant, now: float) -> Dictionary:
 	if not (data is Dictionary):
 		return {}
 	var d: Dictionary = data
-	if not d.has("chatname"):
+	if not _is_social_message(d):
 		# Some setups wrap the message once ({"overlayNinja": {...}}).
 		for wrap_key: String in ["overlayNinja", "contents", "content", "data"]:
-			if d.get(wrap_key) is Dictionary and (d[wrap_key] as Dictionary).has("chatname"):
+			if d.get(wrap_key) is Dictionary and _is_social_message(d[wrap_key]):
 				return from_social_stream(d[wrap_key], now)
 		return {}
 	var platform: String = _text(d.get("type")).to_lower().strip_edges()
@@ -249,6 +269,13 @@ func from_social_stream(data: Variant, now: float) -> Dictionary:
 	if SOCIAL_IGNORED.has(ev):
 		return {}
 	var meta: Dictionary = d["meta"] if d.get("meta") is Dictionary else {}
+	if SOCIAL_FOLLOWS.has(ev):
+		# A burst of new followers can arrive as one message with a count.
+		return make_social("follow", platform, user, key, maxi(roundi(_first_number(meta, ["count"], 1.0)), 1))
+	if ev == "liked":
+		return make_social("like", platform, user, key, roundi(_first_number(meta, ["likeCount"], 1.0)))
+	if ev == "likes_update": # `meta` is the platform's running total
+		return make_social("like", platform, "", "", 0, maxi(roundi(_number(d.get("meta"), 0.0)), 0))
 	if ev == "gift" and meta.has("repeatEnd") and not _truthy(meta["repeatEnd"]):
 		return {}
 	var shown: String = ChatText.strip_tags(_text(d.get("hasDonation")))
@@ -279,6 +306,11 @@ func from_social_stream(data: Variant, now: float) -> Dictionary:
 	var e: Dictionary = make_event(platform, user, gift_kind(gift_word, message), roundi(amount), raw, message)
 	e["shown"] = shown if raw != "sub" else ""
 	return e
+
+
+## Every message has a "chatname", except the running like total.
+static func _is_social_message(d: Dictionary) -> bool:
+	return d.has("chatname") or _text(d.get("event")) == "likes_update"
 
 
 ## A gift that says what it cost in the platform's own currency: "500 bits" on
@@ -319,8 +351,12 @@ func _amount_from_text(text: String, meta: Dictionary) -> float:
 ## What we ask Streamer.bot for when we connect (it sends nothing until asked).
 ## Twitch comes straight from the Twitch option instead (no double counting).
 const STREAMERBOT_EVENTS: Dictionary = {
-	"YouTube": ["Message", "SuperChat", "SuperSticker", "NewSponsor", "MembershipGift", "MemberMileStone"],
-	"Kick": ["ChatMessage", "Subscription", "Resubscription", "GiftSubscription", "MassGiftSubscription", "KicksGifted"],
+	"YouTube": ["Message", "SuperChat", "SuperSticker", "NewSponsor", "MembershipGift", "MemberMileStone",
+			"NewSubscriber", "StatisticsUpdated"],
+	"Kick": ["ChatMessage", "Subscription", "Resubscription", "GiftSubscription", "MassGiftSubscription", "KicksGifted",
+			"Follow"],
+	# Only follows: Twitch chat, Bits and subs come straight from Twitch.
+	"Twitch": ["Follow"],
 }
 
 
@@ -355,6 +391,13 @@ func from_streamerbot(data: Variant, now: float) -> Dictionary:
 		key = user.to_lower()
 	var message: String = _first_text(p, ["message", "text", "message.message", "message.text", "content"])
 	match type:
+		"Follow", "NewSubscriber":
+			# Twitch calls the follower "targetUser".
+			var fan: String = _first_text(p, ["targetUser.name", "targetUser.login"] + user_paths)
+			var fan_key: String = _first_text(p, ["targetUser.id", "user.id", "user.login", "userId"])
+			return make_social("follow", platform, fan, fan_key if not fan_key.is_empty() else fan.to_lower(), 1)
+		"StatisticsUpdated": # YouTube's running like total
+			return make_social("like", platform, "", "", 0, maxi(roundi(_first_number(p, ["likeCount"], 0.0)), 0))
 		"Message", "ChatMessage":
 			return command(platform, key, user, message, now)
 		"SuperChat", "SuperSticker":
@@ -523,6 +566,8 @@ func from_json(data: Variant, map: JsonMap) -> Dictionary:
 	var from: String = _text(path_get(data, map.platform_field)).to_lower().strip_edges()
 	if from.is_empty():
 		from = map.platform if not map.platform.is_empty() else "chat"
+	if gift.to_lower() in ["follow", "like"]:
+		return make_social(gift.to_lower(), from, user, user.to_lower(), roundi(amount) if gift.to_lower() == "like" else 1)
 	if def.uses_money(from):
 		amount *= def.usd_amount # a bridge sends 5 for $5.00; we count cents
 	return make_event(from, user, kind, roundi(amount), gift if not gift.is_empty() else "gift", message)

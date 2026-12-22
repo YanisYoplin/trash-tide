@@ -9,6 +9,8 @@ extends CanvasLayer
 ## shield and the never-trapped checks.
 
 const FLOOD_SIZE: int = 10
+## The bigger of the two pretend like buttons.
+const LIKES: int = 142
 const RATES: Array[float] = [12.0, 24.0, 60.0, 120.0]
 
 var manager: StreamManager
@@ -116,6 +118,12 @@ func _build() -> void:
 	_button(flood, "Flood: %d small helps" % FLOOD_SIZE, _flood.bind(&"help"))
 	_button(flood, "Flood: %d small dumps" % FLOOD_SIZE, _flood.bind(&"sabotage"))
 	_button(flood, "Trio: 2 whales + Trashnado", _trio)
+	var free := HBoxContainer.new()
+	free.add_theme_constant_override(&"separation", 6)
+	box.add_child(free)
+	_button(free, "New follower", _follow).tooltip_text = "Each press is a new viewer following you."
+	_button(free, "1 like", _like.bind(1))
+	_button(free, "%d likes" % LIKES, _like.bind(LIKES)).tooltip_text = "Likes are added up and dropped together every few seconds."
 	var chaos := HBoxContainer.new()
 	chaos.add_theme_constant_override(&"separation", 6)
 	box.add_child(chaos)
@@ -205,6 +213,14 @@ func _send(kind: StringName, tier: int) -> void:
 
 
 ## Demonstrate both repeated and opposing events, using the usual queue.
+func _follow() -> void:
+	manager.simulator.follow(_name_box.text)
+
+
+func _like(count: int) -> void:
+	manager.simulator.like(_name_box.text, count)
+
+
 func _trio() -> void:
 	manager.simulator.send("SeaPickle", &"help", 3)
 	manager.simulator.send("TideTurner", &"help", 3)
@@ -276,5 +292,8 @@ func _process(delta: float) -> void:
 				mini(d.merge_at, d.max_waiting), q.sabotage_last_minute(manager.clock), d.sabotage_per_minute] \
 			+ "Free commands: %s s per viewer per platform, %d per %s s across all chats.    Shield blocks: %d    Gifts under the cheapest price: %d\n" % [
 				str(manager.rules.command_cooldown), d.max_running, str(d.command_window), manager.stats.blocked, manager.too_small] \
+			+ "Follows: %d (repeats ignored: %d)    Likes: %d    Waiting: %d follows, %d likes\n" % [
+				manager.social.follows, manager.social.repeats, manager.social.likes,
+				manager.social.waiting_follows(), manager.social.waiting_likes()] \
 			+ "Trap checks %d (slowest %.1f ms)   moved %d   trimmed %d   sea parted %d   least room %s" % [
 				ev.checks, ev.check_ms_max, ev.moved, ev.trimmed, ev.rescues, room]
