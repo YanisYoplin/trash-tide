@@ -6,7 +6,7 @@ extends Resource
 @export_range(0.01, 1.0, 0.01) var bonus_per_clear: float = 0.25
 @export_range(1, 128) var cells_per_clear: int = 32
 @export_range(384, 512) var max_side: int = 512
-## Enough room to turn even the Ocean Ark around at the start. This stays
+## Enough room to turn even the Horizon around at the start. This stays
 ## the same after buying a bigger boat, so a save regenerates the same sea.
 @export var starting_bay_meters: float = 16.0
 

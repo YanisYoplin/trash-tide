@@ -370,6 +370,11 @@ func _refresh_left() -> void:
 	_left_label.text = "%s%s left  ·  %s pieces/s" % [ocean, Economy.group_digits(field.remaining), _piece_rate]
 
 
+## The shop shares the HUD's sampling window. Purchases don't lower the income rate.
+func live_rates() -> LiveRates:
+	return _rates
+
+
 func _refresh_rates() -> void:
 	var income: String = "%s coins/s" % LiveRates.display(_rates.coins_per_second)
 	if income != _income_label.text:

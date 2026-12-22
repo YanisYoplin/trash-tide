@@ -89,11 +89,37 @@ alongside the hopper and speeds up when either line gets busy. **On the way** sh
 still owed to you. Buy **Recycler Overclock** to get paid faster.
 
 **Pieces/s** counts everything taken out of the water, including help from chat.
-**Coins/s** counts earnings, so spending coins in the shop won't lower it.
+**Coins/s** counts earnings, so spending coins in the shop won't lower it. Both rates
+also appear in the shop. Automatic gear keeps working there. Leave the tiller with
+Autopilot engaged before shopping if you want the boat to keep sailing. Close the shop
+and open the pause menu when you need a break.
+
+After **Ocean Ark**, buy **Harbor Sentinel** for two crew stations or upgrade it to
+**Horizon** for four. In **Shop > Crew**, **Hire Deckhand** fills a station. MAX never
+charges for more workers than you have room for. **Quick Crew** and **Long Lines**
+improve the work rate and reach of every hire, including future ones. Your tools and
+hotbar stay yours to use. The stations specialize in Scoop Net, Grabber Stick,
+Magnet Pulse and Vacuum Hose, in that order. A deckhand uses Bare Hands until you own
+their tool. Deckhands work more slowly than you, leave your combo alone and send their
+catches straight to the Recycler. They also count toward Night Shift.
 
 Spend Eco Points on the **Sea Chart**. Its five branches have 47 stops, including 12 on
 outer routes. Zoom out to spot upgrades like **Twin Rollers** for a faster Recycler and
-**Horizon Scouts** for longer drone range.
+**Horizon Scouts** for longer drone range. After 30 stops, open **Captain's Mastery**
+on the chart. Spend spare leaves on wider casts, a longer combo window, faster sailing,
+faster drones, quicker volleys or faster recycling. Each track starts at 5 leaves, then
+costs 3 more per rank. Later ranks give smaller gains. No chat connection is required.
+
+Max out a machine's own upgrades to evolve it for free:
+
+| Machine | Finish upgrading | Bonus |
+|---|---|---|
+| Crane | Claw size and extra cranes | Magnetic Sweep collects nearby metal. |
+| Depth charges | Blast radius, reload and extra racks | Undertow leaves a vortex after the blast. |
+| Booms | Length | Twin Jets collect beyond the boom tips. |
+| Drones | Count, speed and range | Tractor Beams collect on return flights. |
+
+Hires, training, mastery ranks and evolved gear all carry over to New Ocean+.
 
 ## Saving and starting another ocean
 
@@ -101,7 +127,10 @@ The game saves every 30 seconds, at milestones, when you switch windows and when
 It keeps three backups. Under **Esc > Game**, choose **Save now** for an extra checkpoint or
 **Open the folder** to see the files. **Esc > Voyage** shows your lifetime totals and coin
 multiplier. Existing Phase 8.5 voyages work as before, and the game imports Phase 9 saves
-automatically. Erasing your save also removes the backups, but leaves your settings alone.
+automatically. When you Continue, the game archives older saves as `savegame_before_migration.dat`
+(and matching backups) before writing the new format. Keep those copies if you plan to
+return to an older build. Erasing progress removes the active save and its rotating backups,
+not the archives or your settings.
 
 Unlock **Night Shift** on the Sea Chart and equip automatic gear such as drones. While
 you're away, you earn half your crew's estimated automatic income for up to two hours.
@@ -136,8 +165,15 @@ Paid events and the simulator work either way.
 | `!fleet` | Cleanup Fleet | `!spill` | Cargo Ship Spill |
 | `!tsunami` | Tsunami of Clean | `!trashnado` | TRASHNADO |
 
-Start a message with one command. No Bits or subscription needed. All commands share the same
-per-viewer cooldown. Busy chats can merge events, and the Chat Shield can still block sabotage.
+Start a message with one command. A viewer can use one free command every 30 seconds by
+default, per platform. There's also a shared 1.5-second gap between accepted free commands.
+Commands sent too soon are ignored. Paid events skip those cooldowns.
+
+**F2 shows one shared queue.** The first ready event starts at least 2.2 seconds after the
+previous start. At six sabotage starts in a rolling minute, further sabotage waits but help
+can go ahead. When a fifth event waits, all waiting help combines into one stronger event
+and all waiting sabotage into another. Each viewer keeps credit. A combined event can count
+under several platforms on F2. The Chat Shield can still block sabotage.
 
 ## Finding trash
 The white arrow points where the boat is headed. The blue fan shows where you're

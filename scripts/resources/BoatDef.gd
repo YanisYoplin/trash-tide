@@ -1,10 +1,10 @@
 class_name BoatDef
 extends Resource
-## One boat tier (Leaky Dinghy ... The Mothership). Lives in res://data/boats/*.tres.
+## One boat tier (Leaky Dinghy ... Horizon). Lives in res://data/boats/*.tres.
 
 @export var boat_id: StringName = &"leaky_dinghy"
 @export var display_name: String = "Leaky Dinghy"
-@export_range(1, 8) var tier: int = 1
+@export_range(1, 10) var tier: int = 1
 ## Which procedural model builder to use (see scripts/entities/BoatModels.gd).
 @export var model_builder: StringName = &"leaky_dinghy"
 
@@ -50,6 +50,8 @@ extends Resource
 @export var hold_pile_radius: float = 0.2
 ## Where the deckhand stands (first person), next to the tiller.
 @export var stand_position: Vector3 = Vector3(-0.2, 0.07, 1.42)
+## Feet on deck in boat space, in hiring order. Older hulls have no crew berths.
+@export var crew_stations: PackedVector3Array = PackedVector3Array()
 ## Where Claw Cranes can be bolted on (boat space). The first gets the Claw
 ## Crane; Extra Crane fills the rest (Phase 5.5). Empty = no crane (dinghy).
 @export var crane_mounts := PackedVector3Array()
@@ -70,7 +72,7 @@ extends Resource
 @export var uplink_mount: Vector3 = Vector3.ZERO
 @export var has_uplink: bool = false
 ## Bigger boats push the camera behind them further back (x distance).
-@export_range(0.5, 4.0, 0.05) var camera_zoom: float = 1.0
+@export_range(0.5, 6.0, 0.05) var camera_zoom: float = 1.0
 
 @export_group("Sailing")
 ## How many tools fit on the hotbar (keys 1..N).

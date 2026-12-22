@@ -476,6 +476,22 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
   - **Release**: `export_presets.cfg` (Windows, Linux, macOS; one file each), `tools/build_release.ps1`,
     `tools/make_icon.gd` (icon.svg -> icon.ico), `tools/make_licenses.gd` (LICENSES.txt). New version: `config/version` in
     project.godot plus the version fields in `export_presets.cfg`. F3 cheats need `-- --debug` in release builds.
+- **Phase 10** (endgame):
+  - `GameState.simulation_running()` allows PLAYING and SHOP. Keep player input behind `is_playing()`.
+    The shop shares HUD `LiveRates`. Autopilot stays engaged; manual steering coasts. Milestone shows
+    and the ending wait for PLAYING. The real pause menu still stops work.
+  - `Recycler._kick` shares one animation bounce across simultaneous drops. Only springs substep,
+    never cargo or payments. `tests/test_recycler_stability.gd` exercises all five models.
+  - `ShipModels.crew_boat` builds the tier 9 Harbor Sentinel and tier 10 Horizon data. `DeckCrew`
+    takes turns searching from the rails (`CrewCast`, `data/crew.tres`), yields to the captain's
+    hover and pending catches, and pays actual removals through the bulk lane without using combo.
+    `CrewRoster` and Night Shift share `CrewDef`. Hires cannot exceed `BoatDef.crew_stations`.
+  - `GearEvolution.active` derives four bonuses from maxed upgrades, not separate save flags.
+    Numbers in `data/evolutions.tres`. `CaptainMastery` (`data/mastery.tres`) multiplies Sea Chart
+    bonuses after `SkillTree.collect_mods`. Voyage v3 saves ranks; older voyages default to none.
+  - Captures: `--mastery --skills=all --eco=98`, `--chat-panel --queue-demo --sim-platform=mixed`,
+    `--buy=grabber_stick,scoop_net,magnet_pulse,vacuum_hose,horizon,hire_crew:4 --crew-photos`
+    (or `--shop-tab=5` instead of `--crew-photos`). F1 shows hires, catches, evolutions and ranks.
 - Rendering is vertex-bound (millions of trash triangles), so the **depth prepass is
   off** (`project.godot`): it doubled the vertex work for no visible gain.
 - Toon look: environment ambient is zeroed; every material's custom `light()`
@@ -534,3 +550,5 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
       speed test, faster Recycler, icon, export presets, README). Keeps Phase 8.5 voyages, backups, Night Shift,
       expanded Sea Chart and repeatable New Ocean+; imports Phase 9 saves. Building the .exe requires the
       export templates (ask the user before downloading: 1.35 GB).
+- [x] Phase 10: Live shop, stable Recycler, Captain's Mastery, gear evolutions, two crew ships,
+      hired deckhands, shared chat queue readout and voyage v3.

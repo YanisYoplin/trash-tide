@@ -86,6 +86,8 @@ var _targets: Array[Vector2i] = []
 var _pending: Array[Vector2i] = []
 ## What each crane was sent for (same order as `cranes`).
 var _crane_jobs: Array[CraneJob] = []
+const Evolution = preload("res://scripts/systems/GearEvolution.gd")
+var _magnet := Evolution.new()
 var _pending_tool: ToolDef
 var _hand_combo: float = 1.0
 var _full_warned: bool = false
@@ -127,13 +129,22 @@ func setup(trash_field: TrashField, trash_renderer: TrashRenderer, the_boat: Boa
 	hands.released.connect(_on_hand_released)
 	tool_hands.struck.connect(_on_tool_struck)
 	EventBus.tool_changed.connect(_on_tool_changed)
+	EventBus.game_state_changed.connect(_on_state_changed)
 	_apply_tool(GameState.progress.active_tool())
+
+
+func _on_state_changed(_previous: int, current: int) -> void:
+	# Menus can swallow the release of a held click. Don't start the vacuum
+	# or repeat a grab on return until the player actually clicks again.
+	if current != GameState.State.PLAYING:
+		_grab_held = false
 
 
 ## One crane's job: the pieces it was sent for and their combo weight.
 class CraneJob:
 	var targets: Array[Vector2i] = []
 	var weight: float = 1.0
+	var radius: float = 0.0
 
 
 ## The deck cranes changed (bought one more, new boat, or none).
@@ -426,6 +437,7 @@ func _use_area() -> bool:
 			return false
 		tool.targets(field, Vector2i(-1, -1), _area_center, _apex, _facing, room, _crane_jobs[k].targets)
 		_crane_jobs[k].weight = tool.def.combo_weight
+		_crane_jobs[k].radius = tool.area_radius()
 		cranes[k].grab_at(where)
 		if first_person:
 			tool_hands.strike(where)
@@ -707,6 +719,7 @@ func auto_crane(claw: CleanupTool, center: Vector2) -> bool:
 	if claw.targets(field, Vector2i(-1, -1), center, center, _facing, claw.max_pieces(), job.targets) == 0:
 		return false
 	job.weight = claw.def.combo_weight
+	job.radius = claw.area_radius()
 	cranes[k].grab_at(at)
 	return true
 
@@ -717,10 +730,16 @@ func _on_crane_clamped(where: Vector3, k: int) -> void:
 		return
 	var job: CraneJob = _crane_jobs[k]
 	var caught: Array[Vector4] = []
-	var combo: float = 1.0
-	if not job.targets.is_empty():
-		combo = _add_combo(job.weight * float(job.targets.size()), where)
+	# Another claw's sweep may have reached some reserved pieces first.
+	# Only real catches build combo, not the stale targets.
+	var live: int = 0
 	for t: Vector2i in job.targets:
+		if field.is_slot_alive(t.x, t.y):
+			live += 1
+	var combo: float = _add_combo(job.weight * float(live), where) if live > 0 else 1.0
+	for t: Vector2i in job.targets:
+		if not field.is_slot_alive(t.x, t.y):
+			continue
 		var ty: int = field.slot_type(t.x, t.y)
 		var paint: Vector2 = renderer.slot_paint(t.x, t.y, ty)
 		var piece_scale: float = renderer.slot_scale(t.x, t.y, ty)
@@ -735,6 +754,25 @@ func _on_crane_clamped(where: Vector3, k: int) -> void:
 	juice.splash(where, 1.6)
 	ocean.add_ripple(where)
 	cranes[k].load_pieces(caught, combo)
+	if big_tools != null and Evolution.active(Evolution.CRANE, GameState.progress):
+		_magnetic_sweep(cranes[k].work_spot(), job)
+
+
+## The same clamp fires for manual and automatic jobs. Sweep the original
+## target even if the boat moved or the player switched tools mid-swing.
+func _magnetic_sweep(at: Vector3, job: CraneJob) -> void:
+	var radius: float = job.radius + Evolution.DEF.magnet_margin
+	juice.pulse_ring(at, radius)
+	AudioBus.play_at(&"magnet_pulse", at)
+	var n: int = _magnet.sweep_metal(field, Vector2(at.x, at.z), radius)
+	if n == 0:
+		return
+	# Bonus metal is already in the bulk lane. Never also load it on the claw.
+	big_tools.haul(_magnet.types, at, &"crane", job.weight)
+	var available: int = maxi(0, juice.free_flights() - Evolution.DEF.reserve_flights)
+	for i: int in mini(n, mini(available, Evolution.DEF.magnet_flights)):
+		big_tools.show_flight(_magnet.keys[i], _magnet.types[i], feel.net_stagger * float(i),
+				feel.deposit_flight_time * feel.magnet_flight_stretch, feel.deposit_arc_height, feel.magnet_swirl_turns)
 
 
 # =============================================================================

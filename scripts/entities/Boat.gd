@@ -284,9 +284,10 @@ func fits(x: float, z: float, at_heading: float) -> bool:
 	return _blocked_points(x, z, at_heading) == 0
 
 
-## The boat only sails while the game is on (not paused, not in a menu).
+## The shop leaves the sea running. A real pause still stops travel even
+## though the boat keeps bobbing with the waves behind the settings menu.
 func sailing_ok() -> bool:
-	return GameState.is_playing() and not get_tree().paused
+	return GameState.simulation_running() and not get_tree().paused
 
 
 func _physics_process(delta: float) -> void:
@@ -331,8 +332,11 @@ func _sail(delta: float) -> void:
 	var d: BoatDef = boat_def
 	if read_input:
 		if at_helm:
-			throttle = Input.get_axis(&"sail_back", &"sail_forward")
-			steer = Input.get_axis(&"sail_left", &"sail_right")
+			# In the shop the keys and sticks belong to the menu. Coast if
+			# we're at the tiller; an engaged Autopilot keeps steering below.
+			var manual: bool = GameState.is_playing()
+			throttle = Input.get_axis(&"sail_back", &"sail_forward") if manual else 0.0
+			steer = Input.get_axis(&"sail_left", &"sail_right") if manual else 0.0
 		else:
 			var cmd: Vector2 = Vector2.ZERO
 			if autopilot != null:

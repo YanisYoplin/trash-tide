@@ -195,7 +195,7 @@ func _notification(what: int) -> void:
 		NOTIFICATION_WM_CLOSE_REQUEST:
 			quit_game()
 		NOTIFICATION_APPLICATION_FOCUS_OUT:
-			if Settings.pause_on_focus_loss and GameState.is_playing() and SaveSystem.enabled() and not _menu.is_open():
+			if Settings.pause_on_focus_loss and GameState.simulation_running() and SaveSystem.enabled() and not _menu.is_open():
 				_menu.open()
 
 

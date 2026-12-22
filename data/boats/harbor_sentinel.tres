@@ -1,0 +1,56 @@
+[gd_resource type="Resource" script_class="BoatDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/BoatDef.gd" id="1_hbnkh"]
+
+[resource]
+script = ExtResource("1_hbnkh")
+boat_id = &"harbor_sentinel"
+display_name = "Harbor Sentinel"
+tier = 9
+model_builder = &"harbor_sentinel"
+hull_half_length = 14.9
+hull_half_width = 5.5
+waterline_half_width = 5.0600000000000005
+waterline_half_length = 14.304
+waterline_bow_pinch = 0.3
+waterline_center_offset = -0.12
+heave_frequency = 0.8
+tilt_frequency = 2.0
+damping_ratio = 1.0
+pitch_scale = 0.35
+roll_scale = 0.4
+max_tilt_deg = 1.0
+idle_rock_deg = 0.2
+recycler_mount = Vector3(1.5, 4.46, 7.2)
+hold_pile_center = Vector3(-1.5, 4.49, 7.1)
+hold_pile_radius = 0.65
+stand_position = Vector3(-0.35, 4.45, 8.200001)
+crew_stations = PackedVector3Array(-4.05, 0.7, 0, 4.05, 0.7, 0)
+crane_mounts = PackedVector3Array(4.105, 0.7, 3.8, -4.105, 0.7, 3.8, 3.6516876, 0.7, -9.9, -3.6516876, 0.7, -9.9)
+crane_scale = 1.75
+conveyor_start = Vector3(-0.9802887, 4.5, 7.1173234)
+conveyor_end = Vector3(0.9503053, 4.5, 7.181677)
+drone_pads = PackedVector3Array(-1.5, 0.7, -12.6, -3.1, 0.7, -12.6, -1.5, 0.7, -6.6, -3.1, 0.7, -6.6, -1.5, 0.7, -3.2, -3.1, 0.7, -3.2, 1.5, 0.7, -12.6, 3.1, 0.7, -12.6, 1.5, 0.7, -6.6, 3.1, 0.7, -6.6, 1.5, 0.7, -3.2, 3.1, 0.7, -3.2)
+boom_mount = Vector3(4.731773, 0, -11.5)
+has_boom_mounts = true
+charge_mounts = PackedVector3Array(4.510845, 0.7, -8, 4.6868567, 0.7, -5, 4.7097425, 0.7, -2, 4.725, 0.7, 1.2)
+uplink_mount = Vector3(2.6, 8.15, 13)
+has_uplink = true
+camera_zoom = 5.6
+tool_slots = 8
+max_speed = 11.5
+reverse_speed = 2.4
+acceleration = 2.6
+coast_drag = 0.8
+brake = 4.0
+turn_rate_deg = 20.0
+turn_rate_still_deg = 9.0
+turn_full_speed = 2.6
+turn_response = 2.2
+keel_grip = 8.5
+footprint_inset = 0.24
+plough_max_cell = 32
+plough_rate = 1200.0
+plough_speed_keep = 0.8
+plough_clearance = 1.2
+plough_reach_cells = 16

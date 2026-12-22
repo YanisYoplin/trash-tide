@@ -172,7 +172,7 @@ func _set_hum(r: RecyclerDef) -> void:
 # ----------------------------------------------------------------------------
 
 func _update_sea(delta: float) -> void:
-	if not GameState.is_playing() and GameState.state != GameState.State.SHOP:
+	if not GameState.simulation_running():
 		return
 	var boat: Boat = _boat()
 	var at: Vector3 = boat.global_position

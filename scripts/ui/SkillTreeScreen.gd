@@ -5,7 +5,8 @@ extends CanvasLayer
 ## A full-screen old parchment map. Five branches of stops spread out from
 ## the Captain in the middle: Collector, Recycler, Navigator, Automation and
 ## Streamer. Spend Eco Points (from % milestones and golden ducks) on stops
-## next to ones you own. Hover a stop to see exactly what it does.
+## next to ones you own. Hover a stop to see exactly what it does. The
+## Captain's Mastery page lets you spend extra points on repeatable ranks.
 ##
 ## The world keeps running behind it (like the shop): you just can't grab
 ## or steer while the chart is open.
@@ -27,6 +28,8 @@ var _root: Control
 var _paper: ColorRect
 var _paper_mat: ShaderMaterial
 var _chart: SeaChart
+var _mastery: MasteryPage
+var _page_button: Button
 var _eco_label: Label
 var _eco_pill: PanelContainer
 var _owned_label: Label
@@ -58,7 +61,9 @@ func setup(skill_tree: SkillTreeDef, perks_def: PerksDef) -> void:
 
 func _name_keys() -> void:
 	var help: String = "Drag to move the map  ·  scroll to zoom  ·  click a glowing stop to buy"
-	if InputDefaults.using_pad:
+	if _mastery.visible:
+		help = "Back to map for skill routes  ·  Earn Eco Points from milestones and golden ducks"
+	elif InputDefaults.using_pad:
 		help = "Left stick to point  ·  right stick to zoom  ·  A to buy a glowing stop"
 	_foot.text = InputDefaults.words(help + "  ·  {key:open_skills} or {key:pause} to close")
 	if _open and _tip_node != null:
@@ -74,15 +79,13 @@ func open() -> void:
 	if _open:
 		return
 	_open = true
-	_name_keys()
+	_show_page(false)
 	GameState.set_state(GameState.State.SKILL_TREE)
 	EventBus.skill_tree_toggled.emit(true)
 	_root.visible = true
 	if _first_open:
 		_first_open = false
 		_chart.fit.call_deferred()
-	_refresh()
-	_hide_tooltip()
 	_root.modulate.a = 0.0
 	_chart.pivot_offset = _chart.size * 0.5
 	_chart.scale = Vector2(0.92, 0.92)
@@ -119,7 +122,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
-	if not _open:
+	if not _open or _mastery.visible:
 		return
 	# The sailing keys pan the chart too.
 	# On a controller the left stick moves the pointer; hold A to drag.
@@ -134,6 +137,26 @@ func _process(delta: float) -> void:
 # =============================================================================
 # Buying and tooltips
 # =============================================================================
+
+func _show_page(mastery: bool) -> void:
+	_hide_tooltip()
+	_chart.visible = not mastery
+	_mastery.visible = mastery
+	_name_keys()
+	_refresh()
+
+
+func _on_page_pressed() -> void:
+	_show_page(not _mastery.visible)
+	AudioBus.play(&"page_turn")
+
+
+func _on_rank_requested(id: StringName) -> void:
+	if GameState.buy_mastery(id):
+		AudioBus.play(&"ink_splat")
+		_mastery.celebrate(id)
+		_bump(_eco_pill)
+
 
 func _on_buy_requested(n: SkillNodeDef) -> void:
 	if GameState.buy_skill(n):
@@ -229,7 +252,15 @@ func _refresh() -> void:
 	for n: SkillNodeDef in tree.nodes:
 		if n.kind != SkillNodeDef.Kind.ROOT:
 			total += 1
-	_owned_label.text = "%d / %d stops charted" % [GameState.skills.owned_count(), total]
+	var stops: int = GameState.skills.owned_count()
+	_owned_label.text = "%d / %d stops charted" % [stops, total]
+	if _mastery.visible:
+		_page_button.text = "Back to map"
+		_mastery.refresh(GameState.mastery, GameState.skills, GameState.eco_points)
+	elif GameState.mastery.unlocked(GameState.skills):
+		_page_button.text = "Captain's Mastery  ·  Rank %d" % GameState.mastery.total_rank()
+	else:
+		_page_button.text = "Captain's Mastery  ·  %d / %d stops" % [stops, CaptainMastery.RULES.stops_needed]
 	if _tip_node != null:
 		_show_tooltip(_tip_node)
 
@@ -275,6 +306,10 @@ func _build() -> void:
 	_chart.hovered.connect(_on_hovered)
 	_chart.buy_requested.connect(_on_buy_requested)
 	_chart.view_changed.connect(_on_view_changed)
+	_mastery = MasteryPage.new()
+	_mastery.visible = false
+	_mastery.rank_requested.connect(_on_rank_requested)
+	_root.add_child(_mastery)
 
 	# Header: title on a ribbon, Eco Points, how many stops, close.
 	var head := HBoxContainer.new()
@@ -298,6 +333,12 @@ func _build() -> void:
 	sub.add_theme_font_size_override(&"font_size", 20)
 	sub.add_theme_color_override(&"font_color", UiTheme.INK)
 	titles.add_child(sub)
+	_page_button = Button.new()
+	_page_button.name = "MasteryToggle"
+	_page_button.custom_minimum_size = Vector2(330, 56)
+	_page_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_page_button.pressed.connect(_on_page_pressed)
+	head.add_child(_page_button)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE

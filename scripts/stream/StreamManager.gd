@@ -125,7 +125,7 @@ func _process(delta: float) -> void:
 	for e: Dictionary in _incoming:
 		push(e)
 	# The shield recharges while you play.
-	if GameState.is_playing() or GameState.state == GameState.State.SHOP:
+	if GameState.simulation_running():
 		_shield_wait = maxf(_shield_wait - delta, 0.0)
 	var charged: bool = shield_ready()
 	if charged != _shield_was_ready:
@@ -141,7 +141,7 @@ func _process(delta: float) -> void:
 func _may_start() -> bool:
 	if Settings.chat_paused or get_tree().paused:
 		return false
-	return GameState.state == GameState.State.PLAYING or GameState.state == GameState.State.SHOP
+	return GameState.simulation_running()
 
 
 func _start(e: Dictionary) -> void:

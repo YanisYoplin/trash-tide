@@ -49,7 +49,7 @@ func _run() -> void:
 	_saves.set(&"_normal_game", false)
 	settings.set(&"persist", false)
 	_expect(_files.erase(), "scratch files removed")
-	for suffix: String in ["_before_migration", "_before_migration_2", "_before_new_game"]:
+	for suffix: String in ["_before_migration", "_before_migration_2", "_before_migration_3", "_before_new_game"]:
 		var archive := Save.new(_files.primary.get_basename() + suffix + ".dat")
 		_expect(archive.erase(), "scratch archive removed")
 	print("Voyage migration: %d passed, %d failed" % [_checks - _failed, _failed])
@@ -125,7 +125,14 @@ func _exercise() -> bool:
 	_expect(not _saves.call(&"has_loaded_game") and _state.get(&"coins") == 0.0, "reload after New Game starts blank")
 	var native: Dictionary = _saves.call(&"_snapshot", world)
 	world.free()
-	_expect(_write_v1(native), "8.5 fixture")
+	_expect(_write_native(native.duplicate(true), 2), "Phase 9 fixture without mastery")
+	world = _title()
+	_expect(_saves.call(&"has_loaded_game") and _state.get(&"coins") == 123.0
+			and _state.get(&"mastery").snapshot().is_empty(), "Phase 9 keeps the purse and starts without ranks")
+	_saves.call(&"begin_play")
+	_expect(_saves.call(&"_finish_write") and Save.read(_files.primary).has("mastery"), "new checkpoint includes ranks")
+	world.free()
+	_expect(_write_native(native, 1), "8.5 fixture")
 	world = _title()
 	_expect(_saves.call(&"has_loaded_game") and _state.get(&"coins") == 123.0 and not _state.get(&"won"),
 			"8.5 native save loads with defaults for new fields")
@@ -149,10 +156,12 @@ func _exercise() -> bool:
 
 
 ## Match the old compressed framing, not the current version written by Save.write().
-func _write_v1(data: Dictionary) -> bool:
-	for key: String in ["won", "stream", "grid_override"]:
-		data.erase(key)
-	data.save_version = 1
+func _write_native(data: Dictionary, version: int) -> bool:
+	data.erase("mastery")
+	if version == 1:
+		for key: String in ["won", "stream", "grid_override"]:
+			data.erase(key)
+	data.save_version = version
 	data.coins = 123.0
 	data.lifetime_coins = 123.0
 	data.runs = Save.encode_masks(data.alive)

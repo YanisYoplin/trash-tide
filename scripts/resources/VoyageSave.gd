@@ -3,7 +3,8 @@ extends RefCounted
 ## player save path. Tests use scratch files; the autosaver uses a worker.
 
 ## V1 = Phase 8.5. V2 keeps the ending flag, stream stats and imported grid size.
-const SAVE_VERSION: int = 2
+## V3 adds Captain's Mastery and crew ships. Older builds must not discard these.
+const SAVE_VERSION: int = 3
 const BACKUP_COUNT: int = 3
 const DIGEST_SIZE: int = 32 # SHA-256 of the compressed file, including its header.
 const MAX_BYTES: int = 128 * 1024 * 1024 # File format safety limit, not a gameplay cap.
@@ -197,6 +198,8 @@ static func unpack_progress(data: Dictionary, shop: ShopDef) -> Progress:
 		if u == null or levels[id] < 1 or levels[id] > u.max_level:
 			return null
 		p.apply(u, levels[id])
+	if p.level(&"hire_crew") > p.boat.crew_stations.size():
+		return null
 	var slots: PackedStringArray = data.slots
 	var active: int = data.active_slot
 	if slots.size() != p.slots.size() or active < 0 or active >= slots.size():

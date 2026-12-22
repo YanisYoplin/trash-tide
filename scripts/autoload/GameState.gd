@@ -70,6 +70,7 @@ var eco_points: int = 0
 var lifetime_eco_points: int = 0
 ## The sea-chart skill tree: which stops you own (Phase 4).
 var skills: SkillTree
+var mastery := CaptainMastery.new()
 ## Which % milestones you've passed (Phase 4).
 var milestones: Milestones
 ## Parts of the game that later phases switch on (&"saves", &"streamer").
@@ -101,8 +102,13 @@ func is_playing() -> bool:
 	return state == State.PLAYING
 
 
+## Browsing prices leaves the crew in charge. Manual actions still require is_playing().
+func simulation_running() -> bool:
+	return state == State.PLAYING or state == State.SHOP
+
+
 func _process(delta: float) -> void:
-	if state == State.PLAYING:
+	if simulation_running():
 		play_time_seconds += delta
 		if not ocean_complete():
 			ocean_time_seconds += delta
@@ -132,6 +138,7 @@ func reset_progress(balance: BalanceDef, shop: ShopDef = null, tree: SkillTreeDe
 	_combo_window = balance.combo_window
 	_combo_max = balance.combo_max
 	skills = SkillTree.new(tree)
+	mastery.reset()
 	milestones = Milestones.new(milestone_def)
 	eco_points = 0
 	lifetime_eco_points = 0
@@ -277,7 +284,11 @@ func buy(u: UpgradeDef, want: int) -> int:
 func grant(u: UpgradeDef, n: int) -> void:
 	if progress == null or n <= 0:
 		return
-	_apply_purchase(u, mini(n, u.max_level - progress.level(u.id)), 0.0)
+	# Even a free grant must leave a voyage that can be loaded again.
+	var cap: int = u.max_level
+	if u.id == &"hire_crew":
+		cap = mini(cap, progress.boat.crew_stations.size())
+	_apply_purchase(u, mini(n, cap - progress.level(u.id)), 0.0)
 
 
 func _apply_purchase(u: UpgradeDef, n: int, cost: float) -> void:
@@ -358,6 +369,18 @@ func buy_skill(n: SkillNodeDef) -> bool:
 	return true
 
 
+## Spend spare leaves on permanent ranks, without consuming another chart stop.
+func buy_mastery(id: StringName) -> bool:
+	if skills == null:
+		return false
+	var cost: int = mastery.buy(id, skills, eco_points)
+	if cost <= 0:
+		return false
+	add_eco_points(-cost)
+	_apply_skills()
+	return true
+
+
 ## Gives a stop for free (the F3 cheat panel, tests). Skips the checks.
 func grant_skill(n: SkillNodeDef) -> void:
 	if skills == null or skills.is_owned(n.id):
@@ -390,6 +413,7 @@ func _apply_skills() -> void:
 	if skills == null or progress == null:
 		return
 	skills.collect_mods(_skill_add, _skill_mul)
+	mastery.apply(_skill_add, _skill_mul)
 	progress.set_skill_mods(_skill_add, _skill_mul)
 	if combo != null:
 		combo.window = progress.stat(Progress.COMBO_WINDOW, _combo_window)

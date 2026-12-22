@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"crew_speed"
+display_name = "Quick Crew"
+description = "Shorter breaks between catches for every deckhand, including future hires."
+icon = &"quick"
+category = 5
+base_cost = 80000.0
+growth = 1.16
+max_level = 25
+stat = &"crew_speed"
+stat_label = "Work rate"
+value_start = 1.0
+value_step = 0.055
+taper_from = 10
+taper = 0.93
+value_decimals = 2
+as_multiplier = true
+requires = &"hire_crew"

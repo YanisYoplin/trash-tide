@@ -10,7 +10,7 @@ extends Resource
 ## Price of the next level: base_cost x growth ^ level (divided by the game's
 ## global pace).
 
-enum Category { TOOLS, HOLD, RECYCLER, BOAT, AUTOMATION }
+enum Category { TOOLS, HOLD, RECYCLER, BOAT, AUTOMATION, CREW }
 
 @export var id: StringName = &"bigger_pockets"
 @export var display_name: String = "Bigger Pockets"
@@ -63,7 +63,7 @@ enum Category { TOOLS, HOLD, RECYCLER, BOAT, AUTOMATION }
 @export var requires: StringName = &""
 @export var requires_level: int = 1
 ## Needs at least this boat tier.
-@export_range(1, 8) var requires_boat_tier: int = 1
+@export_range(1, 10) var requires_boat_tier: int = 1
 ## Needs this much of the ocean cleaned (0..100).
 @export var requires_percent: float = 0.0
 

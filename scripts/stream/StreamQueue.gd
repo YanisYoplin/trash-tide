@@ -88,9 +88,32 @@ func next(now: float, ready: Callable) -> Dictionary:
 	return {}
 
 
-## How many sabotage events started in the last minute (the F2 panel).
-func sabotage_last_minute() -> int:
-	return _sabotage_starts.size()
+## F2 counts waiting events, not viewers or messages. A merged event belongs
+## to every platform in its credits, not just the one on its banner. Group
+## unfamiliar bridge ids under "Other" (the empty key) without displaying them.
+func waiting_by_platform() -> Dictionary[String, int]:
+	var counts: Dictionary[String, int] = {}
+	var seen: Dictionary[String, bool] = {}
+	for e: Dictionary in waiting:
+		seen.clear()
+		for viewer: Array in e["users"]:
+			var id: String = String(viewer[2])
+			if not def.platform_ids.has(id):
+				id = ""
+			if not seen.has(id):
+				seen[id] = true
+				counts[id] = counts.get(id, 0) + 1
+	return counts
+
+
+## Chat can be paused for longer than a minute. Ignore expired starts even
+## while next() isn't running, without changing the queue from the panel.
+func sabotage_last_minute(now: float = -INF) -> int:
+	var count: int = 0
+	for started: float in _sabotage_starts:
+		if now - started < 60.0:
+			count += 1
+	return count
 
 
 ## `into` swallows `e`: amounts add up, each viewer keeps their share. The

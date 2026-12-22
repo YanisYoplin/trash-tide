@@ -69,7 +69,7 @@ static func _ordinary_value(types: Array[TrashType]) -> float:
 ## The conveyor doesn't make new catches. Hand tools, chat and aimed shots
 ## don't work unattended, even if they deposit automatically.
 static func _automated_intake(p: Progress, late: LateGameDef, perks: PerksDef) -> float:
-	var intake: float = 0.0
+	var intake: float = CrewDef.estimated_intake(p)
 	var seeker: bool = p.stat(Progress.AUTOPILOT, 0.0) >= 2.0 # Trash Seeker, not Cruise Control
 	if seeker and p.perk(Progress.PERK_STICKY):
 		intake += 1.0 / perks.sticky_seconds

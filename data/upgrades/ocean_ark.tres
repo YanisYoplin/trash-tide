@@ -7,7 +7,7 @@
 script = ExtResource("2_d1efk")
 id = &"ocean_ark"
 display_name = "Ocean Ark"
-description = "The biggest ship on the sea: two forest domes, three wing sails, eight tool slots and eight drone pads."
+description = "A floating forest: two forest domes, three wing sails, eight tool slots and eight drone pads."
 icon = &"ark"
 category = 3
 base_cost = 3200000.0

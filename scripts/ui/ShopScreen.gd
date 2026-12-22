@@ -2,7 +2,7 @@ class_name ShopScreen
 extends CanvasLayer
 ## The shop (spec section 10). Press Tab (Esc or Tab again to close).
 ##
-## Five tabs: Tools · Hold · Recycler · Boat · Automation. Every upgrade is a
+## Six tabs: Tools · Hold · Recycler · Boat · Automation · Crew. Every upgrade is a
 ## chunky parchment card: picture, name, level, what it does next
 ## ("Hold 3 -> 5 pcs"), and a price button. Pick how many levels a click
 ## buys at the top: x1, x10 or MAX (as many as you can afford).
@@ -15,7 +15,7 @@ extends CanvasLayer
 ## The world keeps running behind the shop (the Recycler keeps crunching, so
 ## your coins can tick up while you browse); you just can't grab or steer.
 
-const TAB_NAMES: PackedStringArray = ["Tools", "Hold", "Recycler", "Boat", "Automation"]
+const TAB_NAMES: PackedStringArray = ["Tools", "Hold", "Recycler", "Boat", "Automation", "Crew"]
 const BUY_AMOUNTS: Array[int] = [1, 10, Progress.BUY_MAX]
 const BUY_LABELS: PackedStringArray = ["x1", "x10", "MAX"]
 const CARD_SIZE := Vector2(372, 250)
@@ -44,6 +44,7 @@ class Card:
 	var level: Label
 	var effect: Label
 	var about: Label
+	var evolution: Label
 	var note: Label
 	var buy: Button
 	var price: Label
@@ -69,10 +70,13 @@ var _open: bool = false
 var _foot: Label
 var _refresh_timer: float = 0.0
 var _time: float = 0.0
-var _shown_coins: float = -1.0
+var _rates: LiveRates
+var _live_label: Label
+var _roster: CrewRoster
 
 
-func setup(shop: ShopDef, late: LateGameDef) -> void:
+func setup(shop: ShopDef, late: LateGameDef, rates: LiveRates = null) -> void:
+	_rates = rates
 	_shop = shop
 	_late = late
 	name = "ShopScreen"
@@ -121,7 +125,7 @@ func close() -> void:
 	EventBus.shop_toggled.emit(false)
 
 
-## Opens on a tab (0 = Tools ... 4 = Automation). Used by dev screenshots.
+## Opens on a tab (0 = Tools ... 5 = Crew). Used by dev screenshots.
 func show_tab(i: int) -> void:
 	_tab = clampi(i, 0, TAB_NAMES.size() - 1)
 	if _open:
@@ -131,7 +135,7 @@ func show_tab(i: int) -> void:
 # While open, Tab and Esc close the shop before anything else sees them
 # (so Esc doesn't also open the pause menu).
 func _input(event: InputEvent) -> void:
-	if not _open:
+	if not _open or get_tree().paused or GameState.state != GameState.State.SHOP:
 		return
 	if event.is_action_pressed(&"open_shop") or event.is_action_pressed(&"pause"):
 		close()
@@ -151,7 +155,9 @@ func _process(delta: float) -> void:
 		return
 	_time += delta
 	_refresh_timer -= delta
-	if _refresh_timer <= 0.0 or not is_equal_approx(_shown_coins, GameState.coins):
+	# Heavy bulk payouts can arrive every frame. Reprice the grid on a clock,
+	# not per coin; the purchase itself always checks the current wallet.
+	if _refresh_timer <= 0.0:
 		_refresh_timer = REFRESH_EVERY
 		_refresh_all()
 	# Affordable buttons "breathe".
@@ -179,14 +185,19 @@ func _rebuild() -> void:
 		_tab_buttons[i].button_pressed = i == _tab
 	for i: int in _amount_buttons.size():
 		_amount_buttons[i].button_pressed = BUY_AMOUNTS[i] == _want
+	_roster.visible = _tab == UpgradeDef.Category.CREW
+	if _roster.visible:
+		_roster.refresh(GameState.progress)
 	_scroll.scroll_vertical = 0
 	_fit_columns()
 	_refresh_all()
 
 
 func _refresh_all() -> void:
-	_shown_coins = GameState.coins
 	_coins_label.text = Economy.format_big(GameState.coins)
+	if _rates != null:
+		_live_label.text = "LIVE  ·  %s coins/s\n%s pieces/s" % [LiveRates.display(_rates.coins_per_second),
+				LiveRates.display(_rates.pieces_per_second)]
 	for c: Card in _cards:
 		_refresh_card(c)
 	_refresh_tab_badges()
@@ -207,8 +218,18 @@ func _refresh_card(c: Card) -> void:
 				else ("New boat" if u.grants_boat != null else "One-time"))
 	else:
 		c.level.text = "Level %d / %d" % [lv, u.max_level]
+	if u.id == &"hire_crew":
+		c.level.text = "%d / %d stations filled" % [lv, p.boat.crew_stations.size()] if not p.boat.crew_stations.is_empty() else "No stations on this ship"
+		c.about.text = u.description
+		if lv < CrewDef.SPECIALTIES.size() and reason.is_empty():
+			var next_tool: ToolDef = CrewDef.equipment(p, lv)
+			c.about.text = "Next hire: %s. %s" % [next_tool.display_name, u.description]
+	c.evolution.text = GearEvolution.hint(u.id, p)
+	c.evolution.visible = not c.evolution.text.is_empty()
 	# What it does.
-	if u.grants_tool != null:
+	if u.id == &"hire_crew" and not reason.is_empty():
+		c.effect.text = "Harbor Sentinel: 2  ·  Horizon: 4"
+	elif u.grants_tool != null:
 		if c.tool == null:
 			c.tool = CleanupTool.create(u.grants_tool, p)
 		c.effect.text = _tool_line(c.tool)
@@ -280,7 +301,8 @@ func _refresh_equip(c: Card, tool: ToolDef) -> void:
 
 func _refresh_tab_badges() -> void:
 	var p: Progress = GameState.progress
-	var counts: Array[int] = [0, 0, 0, 0, 0]
+	var counts := PackedInt32Array()
+	counts.resize(TAB_NAMES.size())
 	for u: UpgradeDef in _shop.upgrades:
 		if p.is_maxed(u) or not p.is_unlocked(u, GameState.percent_cleaned):
 			continue
@@ -308,6 +330,8 @@ func _tool_line(tool: CleanupTool) -> String:
 
 
 func _boat_line(b: BoatDef) -> String:
+	if not b.crew_stations.is_empty():
+		return "%d crew / %d tools / speed %.1f" % [b.crew_stations.size(), b.tool_slots, b.max_speed]
 	return "%d tool slots / top speed %.1f" % [b.tool_slots, b.max_speed]
 
 
@@ -317,10 +341,17 @@ func _boat_line(b: BoatDef) -> String:
 
 func _on_buy(c: Card) -> void:
 	var u: UpgradeDef = c.upgrade
+	var before: String = c.evolution.text
 	var bought: int = GameState.buy(u, _want)
 	if bought <= 0:
 		_shake(c.root)
 		return
+	if not before.is_empty():
+		var next_hint: String = GearEvolution.hint(u.id, GameState.progress)
+		if next_hint != before:
+			EventBus.toast_requested.emit("Gear evolved! " + next_hint, &"good")
+	if _roster.visible:
+		_roster.refresh(GameState.progress)
 	_coin_burst(c.buy)
 	c.root.pivot_offset = c.root.size * 0.5
 	c.root.scale = Vector2(1.1, 1.1)
@@ -413,9 +444,12 @@ func _build() -> void:
 	title.theme_type_variation = &"TitleLabel"
 	title.text = "SHOP"
 	head.add_child(title)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(spacer)
+	_live_label = Label.new()
+	_live_label.theme_type_variation = &"SmallLabel"
+	_live_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_live_label.add_theme_color_override(&"font_color", EFFECT_COLOR)
+	_live_label.clip_text = true
+	head.add_child(_live_label)
 	var buy_label := Label.new()
 	buy_label.theme_type_variation = &"HeaderLabel"
 	buy_label.text = "Buy"
@@ -472,7 +506,8 @@ func _build() -> void:
 		b.text = TAB_NAMES[i]
 		b.toggle_mode = true
 		b.button_group = group
-		b.custom_minimum_size = Vector2(170, 50)
+		b.custom_minimum_size = Vector2(120, 50)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_selected_look(b)
 		b.pressed.connect(_on_tab.bind(i))
 		tabs.add_child(b)
@@ -483,12 +518,19 @@ func _build() -> void:
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	col.add_child(_scroll)
+	var content := VBoxContainer.new()
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override(&"separation", 28)
+	_scroll.add_child(content)
 	_grid = GridContainer.new()
 	_grid.columns = 3
 	_grid.add_theme_constant_override(&"h_separation", CARD_GAP)
 	_grid.add_theme_constant_override(&"v_separation", CARD_GAP)
 	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_scroll.add_child(_grid)
+	content.add_child(_grid)
+	_roster = CrewRoster.new()
+	_roster.visible = false
+	content.add_child(_roster)
 	_scroll.resized.connect(_fit_columns)
 
 	var foot := Label.new()
@@ -564,6 +606,12 @@ func _make_card(u: UpgradeDef) -> Card:
 	c.about.add_theme_font_size_override(&"font_size", 16)
 	c.about.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(c.about)
+	c.evolution = Label.new()
+	c.evolution.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	c.evolution.add_theme_font_override(&"font", UiTheme.body_font(900))
+	c.evolution.add_theme_font_size_override(&"font_size", 16)
+	c.evolution.add_theme_color_override(&"font_color", EFFECT_COLOR)
+	col.add_child(c.evolution)
 	# Small numbered buttons that wrap onto a new line if there are many slots,
 	# so a big boat's hotbar never stretches the card (and hides the others).
 	c.equip_row = HFlowContainer.new()
@@ -616,6 +664,7 @@ func _fit_columns() -> void:
 	if w <= 0.0:
 		return
 	_grid.columns = maxi(1, int((w + float(CARD_GAP)) / (CARD_SIZE.x + float(CARD_GAP))))
+	_roster.fit(mini(_grid.columns, CrewDef.SPECIALTIES.size()))
 
 
 func _on_tab(i: int) -> void:

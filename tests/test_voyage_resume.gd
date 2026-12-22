@@ -95,10 +95,35 @@ func _test_voyage() -> bool:
 	var p: Progress = _state.get(&"progress")
 	for id: StringName in [&"ocean_ark", &"bigger_pockets", &"claw_crane", &"cleaner_drones", &"scoop_net", &"black_hole_recycler"]:
 		p.apply(p.shop.find(id), 1)
+	var hire: UpgradeDef = p.shop.find(&"hire_crew")
+	var sentinel: UpgradeDef = p.shop.find(&"harbor_sentinel")
+	var horizon: UpgradeDef = p.shop.find(&"horizon")
+	_expect(not p.is_unlocked(hire, 100.0) and p.is_unlocked(sentinel, 0.0)
+			and not p.is_unlocked(horizon, 100.0), "crew needs a post-Ark hull, even with a clean sea")
+	_state.call(&"grant", hire, 4)
+	_expect(p.level(hire.id) == 0, "free grants cannot create an unloadable voyage without crew stations")
+	p.apply(sentinel, 1)
+	_state.set(&"coins", 50000000.0)
+	var cost: float = Progress.price(hire, 0, 2, _state.get(&"pace"))
+	_expect(_state.call(&"buy", hire, Progress.BUY_MAX) == 2 and _state.get(&"coins") == 50000000.0 - cost
+			and _state.call(&"buy", hire, 1) == 0, "Sentinel MAX bills only two stations")
+	p.apply(horizon, 1)
+	_expect(_state.call(&"buy", hire, 10) == 2 and p.level(hire.id) == 4, "Horizon keeps both hires and opens two more")
+	_state.set(&"coins", 0.0)
+	p.apply(p.shop.find(&"crew_speed"), 8)
+	p.apply(p.shop.find(&"crew_reach"), 5)
 	p.equip(p.tool_of_kind(&"net"), 5)
 	var skills: SkillTree = _state.get(&"skills")
-	skills.buy(skills.def.find(&"night_shift"))
+	for node: SkillNodeDef in skills.def.nodes:
+		skills.buy(node)
 	_state.call(&"_apply_skills")
+	var area: float = p.stat(Progress.AREA_MULT, 1.0)
+	var price: int = CaptainMastery.RULES.first_cost
+	_state.set(&"eco_points", price)
+	_expect(_state.call(&"buy_mastery", &"sweep") and _state.get(&"eco_points") == 0
+			and not _state.call(&"buy_mastery", &"sweep"), "mastery spends leaves exactly once")
+	var improved: float = p.stat(Progress.AREA_MULT, 1.0)
+	_expect(improved > area, "mastery stacks on the completed Sea Chart")
 	_state.set(&"lifetime_coins", 40000.0)
 	_state.set(&"pieces_collected", 1000000)
 	_state.set(&"golden_ducks", 13)
@@ -145,9 +170,15 @@ func _test_voyage() -> bool:
 	var data: Dictionary = _saves.call(&"_snapshot", world)
 	world.free()
 	data.timestamp -= 3600.0
-	_files.write(data)
 	# A damaged primary should recover from a good backup, not start over.
-	_files.write({"alive": PackedInt32Array([0]), "ocean_number": 1})
+	# These are validly written files with impossible progression inside.
+	var overcrowded: Dictionary = data.duplicate(true)
+	overcrowded.levels.erase(&"horizon") # Sentinel only has two stations.
+	_expect(Save.unpack_progress(overcrowded, p.shop) == null, "reject four hires on a two-station hull")
+	var bad_ranks: Dictionary = data.duplicate(true)
+	bad_ranks.mastery = {"sweep": 10, "drones": -1}
+	_files.write(data)
+	_files.write(bad_ranks)
 	world = _world()
 	var restored: TrashField = world.get(&"field")
 	var next: Progress = _state.get(&"progress")
@@ -155,6 +186,8 @@ func _test_voyage() -> bool:
 	var next_milestones: Milestones = _state.get(&"milestones")
 	_expect(_state.get(&"ocean_number") == 2 and field.alive == restored.alive and field.field_seed == restored.field_seed,
 			"backup recovery restores enlarged ocean, seed and progress")
+	_expect(next.boat.tier == 10 and next.level(&"hire_crew") == 4 and _state.get(&"mastery").rank(&"sweep") == 1
+			and is_equal_approx(next.stat(Progress.AREA_MULT, 1.0), improved), "crew and mastery survive New Ocean+ and recovery")
 	_expect(next.levels == p.levels and next.active_slot == 5 and next.slots == p.slots and next_skills.owned == skills.owned,
 			"retained upgrades, selected tool and skills")
 	_expect(_state.get(&"ocean_start_coins") == 40000.0 and _state.get(&"ocean_start_pieces") == 1000000

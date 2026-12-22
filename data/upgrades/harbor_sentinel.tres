@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Resource" path="res://data/boats/harbor_sentinel.tres" id="1_ship"]
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="2_upgrade"]
+
+[resource]
+script = ExtResource("2_upgrade")
+id = &"harbor_sentinel"
+display_name = "Harbor Sentinel"
+description = "Your first crew ship. Hire two deckhands in the Crew tab to work the rails while you sail or shop."
+icon = &"sentinel"
+category = 3
+base_cost = 8000000.0
+max_level = 1
+grants_boat = ExtResource("1_ship")
+requires_boat_tier = 8

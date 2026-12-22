@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"crew_reach"
+display_name = "Long Lines"
+description = "Let every deckhand fish farther from their station. Useful when your booms have cleared the water near the hull."
+icon = &"reach"
+category = 5
+base_cost = 60000.0
+growth = 1.16
+max_level = 25
+stat = &"crew_reach"
+stat_label = "Extra reach"
+value_step = 0.7
+taper_from = 10
+taper = 0.93
+value_decimals = 1
+value_suffix = " m"
+requires = &"hire_crew"

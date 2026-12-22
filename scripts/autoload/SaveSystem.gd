@@ -157,15 +157,21 @@ func _restore_progress(data: Dictionary) -> bool:
 		if not id is StringName or skills.def.find(id) == null:
 			return false
 		skills.buy(skills.def.find(id))
+	# Validate on a fresh copy, so a rejected file can't mix ranks into a backup.
+	var mastery := CaptainMastery.new()
+	if not data.get("mastery", {}) is Dictionary or not mastery.restore(data.get("mastery", {})):
+		return false
 	var adds: Dictionary[StringName, float] = {}
 	var multipliers: Dictionary[StringName, float] = {}
 	skills.collect_mods(adds, multipliers)
+	mastery.apply(adds, multipliers)
 	progress.set_skill_mods(adds, multipliers)
 	var capacity: int = maxi(int(progress.stat(Progress.HOLD_CAPACITY, balance.starting_hold_capacity)), 1)
 	if data.hold.size() > capacity or not Save.unpack_grid(data, balance):
 		return false
 	GameState.progress = progress
 	GameState.skills = skills
+	GameState.mastery = mastery
 	GameState._apply_skills()
 	for key: StringName in COUNTERS:
 		GameState.set(key, data[key])
@@ -328,7 +334,8 @@ func _snapshot(world: World) -> Dictionary:
 		"grid_override": GameState.ocean_grid_size, "won": GameState.won,
 		"stream": world.stream.stats.save_state(KEEP_VIEWERS),
 		"levels": p.levels.duplicate(), "active_slot": p.active_slot, "slots": slots,
-		"skills": GameState.skills.owned.keys(), "times": GameState.milestone_times.duplicate(),
+		"skills": GameState.skills.owned.keys(), "mastery": GameState.mastery.snapshot(),
+		"times": GameState.milestone_times.duplicate(),
 		"tips": GameState.tips_seen.keys(), "reached": GameState.milestones.reached,
 		"pose": Vector3(boat.global_position.x, boat.global_position.z, boat.heading),
 		"changing_boat": boat.boat_def != p.boat, "whirlpool": world.perks.whirlpool_count,

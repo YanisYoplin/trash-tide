@@ -1,7 +1,7 @@
 class_name ShipModels
 extends RefCounted
-## The modern ships (Phase 5.5, a user-approved change): tiers 4-8, the
-## Cleanup Barge, Eco Clipper, The Mothership, Tidebreaker and Ocean Ark.
+## The modern ships (tiers 4-10), from the Cleanup Barge to the two
+## crew ships: Harbor Sentinel and Horizon.
 ## Original designs, built from code like the small boats (BoatModels).
 ##
 ## They all share one layout, so they're easy to walk around:
@@ -23,7 +23,8 @@ extends RefCounted
 ## Pure (no nodes, no autoloads): the tests and the data maker use it too.
 
 ## Every modern ship, smallest first.
-const IDS: Array[StringName] = [&"cleanup_barge", &"eco_clipper", &"mothership", &"tidebreaker", &"ocean_ark"]
+const IDS: Array[StringName] = [&"cleanup_barge", &"eco_clipper", &"mothership", &"tidebreaker", &"ocean_ark",
+		&"harbor_sentinel", &"horizon"]
 ## The stair up to the bridge deck: half its width, and how long it runs for
 ## each metre it climbs.
 const STAIR_HALF_WIDTH: float = 0.45
@@ -104,9 +105,10 @@ class Plan:
 	var cabin_half_width: float = 1.0
 	var cabin_h: float = 1.15
 	var helm_z: float = 0.0
-	# Rigid wing sails: the z of each mast (the pennant flies on the first),
-	# how far above the deck the wing starts, its height and chord, paint.
-	var wings := PackedFloat32Array()
+	# Pivot of each wing sail (at water height; the pennant flies on the first).
+	# These also position the solid mast and its foot on deck.
+	var wings := PackedVector3Array()
+	var crew_stations := PackedVector3Array()
 	var wing_base: float = 2.2
 	var wing_height: float = 4.5
 	var wing_chord: float = 1.6
@@ -178,10 +180,60 @@ static func plan(model_id: StringName) -> Plan:
 			p = _tidebreaker_plan()
 		&"ocean_ark":
 			p = _ark_plan()
+		&"harbor_sentinel":
+			p = _sentinel_plan()
+		&"horizon":
+			p = _horizon_plan()
 		_:
 			p = _barge_plan()
 	p.id = model_id
 	return p
+
+
+## The defaults for the data maker. Play reads the saved BoatDef, so the
+## sailing numbers can still be tuned in the Inspector like the older ships.
+static func crew_boat(id: StringName) -> BoatDef:
+	var sentinel: bool = id == &"harbor_sentinel"
+	if not sentinel and id != &"horizon":
+		return null
+	var d := BoatDef.new()
+	d.boat_id = id
+	d.model_builder = id
+	d.display_name = "Harbor Sentinel" if sentinel else "Horizon"
+	d.tier = 9 if sentinel else 10
+	var spots: Dictionary = layout(id)
+	for key: String in spots:
+		d.set(key, spots[key])
+	d.waterline_bow_pinch = 0.3 if sentinel else 0.5
+	d.waterline_center_offset = -0.12
+	# A long bow travels a long way even in a shallow turn. Dampen the
+	# old hull's rocking quickly after a swap so the flight deck stays dry.
+	d.heave_frequency = 0.8 if sentinel else 0.75
+	d.tilt_frequency = 2.0
+	d.damping_ratio = 1.0
+	d.pitch_scale = 0.35
+	d.roll_scale = 0.4
+	d.max_tilt_deg = 1.0
+	d.idle_rock_deg = 0.2
+	d.camera_zoom = 5.6 if sentinel else 6.0
+	d.tool_slots = 8
+	d.max_speed = 11.5 if sentinel else 12.5
+	d.reverse_speed = 2.4 if sentinel else 2.6
+	d.acceleration = 2.6 if sentinel else 2.8
+	d.coast_drag = 0.8
+	d.brake = 4.0 if sentinel else 4.3
+	d.turn_rate_deg = 20.0 if sentinel else 22.0
+	d.turn_rate_still_deg = 9.0 if sentinel else 10.0
+	d.turn_full_speed = 2.6
+	d.turn_response = 2.2
+	d.keel_grip = 8.5 if sentinel else 9.0
+	d.footprint_inset = 0.24
+	d.plough_max_cell = 32
+	d.plough_rate = 1200.0 if sentinel else 1600.0
+	d.plough_speed_keep = 0.8 if sentinel else 0.85
+	d.plough_clearance = 1.2
+	d.plough_reach_cells = 16
+	return d
 
 
 ## The gear spots for data/boats/<id>.tres (BoatDef field -> value).
@@ -198,7 +250,7 @@ static func layout(model_id: StringName) -> Dictionary:
 		"waterline_half_length": p.half_length * 0.96, "waterline_half_width": p.half_width * 0.92,
 		"recycler_mount": p.recycler + Vector3(0.0, 0.01, 0.0),
 		"hold_pile_center": p.pile + Vector3(0.0, 0.04, 0.0), "hold_pile_radius": p.pile_radius,
-		"stand_position": p.helm() + STAND_OFFSET,
+		"stand_position": p.helm() + STAND_OFFSET, "crew_stations": p.crew_stations,
 		"crane_mounts": p.cranes, "crane_scale": p.crane_scale, "charge_mounts": racks,
 		"conveyor_start": p.pile + to_recycler * (p.pile_radius * 0.8) + Vector3(0.0, 0.05, 0.0),
 		"conveyor_end": p.recycler - to_recycler * 0.55 + Vector3(0.0, 0.05 + b - p.recycler.y, 0.0),
@@ -239,8 +291,8 @@ static func deck_map(model_id: StringName) -> DeckMap:
 	m.add_block(Vector2(0.0, (p.cabin_front + p.cabin_back) * 0.5),
 			Vector2(p.cabin_half_width * 2.0 + 0.1, p.cabin_back - p.cabin_front + 0.1), p.cabin_top())
 	m.add_block(Vector2(0.0, p.helm_z + 0.05), Vector2(0.5, 0.32), b + 0.55)
-	for z: float in p.wings:
-		m.add_block(Vector2(0.0, z), Vector2(0.3, 0.3), p.deck_y + p.wing_base + p.wing_height)
+	for mast: Vector3 in p.wings:
+		m.add_block(Vector2(mast.x, mast.z), Vector2(0.3, 0.3), p.deck_y + p.wing_base + p.wing_height)
 	for d: Vector4 in p.domes:
 		m.add_block(Vector2(d.x, d.z), Vector2.ONE * d.w * 1.7, d.y + d.w)
 	for f: Vector3 in p.funnels:
@@ -274,7 +326,7 @@ static func perches(model_id: StringName) -> PackedVector3Array:
 	out.append(Vector3(-side, rail, z + 0.6))
 	out.append(Vector3(p.cabin_half_width * 0.5, p.cabin_top() + 0.08, (p.cabin_front + p.cabin_back) * 0.5))
 	if not p.wings.is_empty():
-		out.append(Vector3(0.0, p.deck_y + p.wing_base + p.wing_height + 0.34, p.wings[0]))
+		out.append(p.wings[0] + Vector3.UP * (p.deck_y + p.wing_base + p.wing_height + 0.34))
 	return out
 
 
@@ -297,8 +349,18 @@ static func build(model_id: StringName) -> BoatModels.Parts:
 	_helm_console(kit, p)
 	_gear_spots(kit, p)
 	_bow_gear(kit, p)
-	for z: float in p.wings:
-		_wing_mast(kit, p, z)
+	for mast: Vector3 in p.wings:
+		kit.xform = Transform3D(Basis.IDENTITY, mast)
+		_wing_mast(kit, p)
+	kit.xform = Transform3D.IDENTITY
+	for feet: Vector3 in p.crew_stations:
+		_crew_mark(kit, feet, p.trim)
+	if not p.crew_stations.is_empty():
+		_stern_gallery(kit, p)
+	if p.id == &"harbor_sentinel":
+		_lightship(kit, p, parts)
+	elif p.id == &"horizon":
+		_sunrise(kit, p, parts)
 	for d: Vector4 in p.domes:
 		_dome(kit, Vector3(d.x, d.y, d.z), d.w, p.trim)
 	for f: Vector3 in p.funnels:
@@ -324,11 +386,11 @@ static func build(model_id: StringName) -> BoatModels.Parts:
 	# The wings: the first is the boom, the rest follow it.
 	var wing: ArrayMesh = _wing(p)
 	parts.boom = wing
-	parts.boom_pivot = Vector3(0.0, 0.0, p.wings[0])
+	parts.boom_pivot = p.wings[0]
 	for k: int in range(1, p.wings.size()):
 		parts.extra_booms.append(wing)
-		parts.extra_boom_pivots.append(Vector3(0.0, 0.0, p.wings[k]))
-	parts.pennant_pivot = Vector3(0.0, p.deck_y + p.wing_base + p.wing_height + 0.3, p.wings[0])
+		parts.extra_boom_pivots.append(p.wings[k])
+	parts.pennant_pivot = p.wings[0] + Vector3.UP * (p.deck_y + p.wing_base + p.wing_height + 0.3)
 	parts.pennant = BoatModels._pennant(1.2 + p.half_length * 0.06, 0.18, p.wing_band, p.trim)
 	parts.rudder_pivot = p.helm()
 	parts.rudder = _helm_lever()
@@ -343,7 +405,7 @@ static func build(model_id: StringName) -> BoatModels.Parts:
 
 
 # =============================================================================
-# The five ships
+# The ship plans
 # =============================================================================
 
 ## Tier 4: a modern steel workboat. Teal and hazard yellow, a low deckhouse
@@ -376,7 +438,7 @@ static func _barge_plan() -> Plan:
 	p.cabin_half_width = 1.2
 	p.cabin_h = 1.1
 	p.helm_z = 3.55
-	p.wings = PackedFloat32Array([-1.5])
+	p.wings = PackedVector3Array([Vector3(0.0, 0.0, -1.5)])
 	p.wing_base = 2.3
 	p.wing_height = 4.4
 	p.wing_chord = 1.7
@@ -425,7 +487,7 @@ static func _clipper_plan() -> Plan:
 	p.cabin_half_width = 1.2
 	p.cabin_h = 1.15
 	p.helm_z = 4.6
-	p.wings = PackedFloat32Array([-0.6, -3.6])
+	p.wings = PackedVector3Array([Vector3(0.0, 0.0, -0.6), Vector3(0.0, 0.0, -3.6)])
 	p.wing_base = 2.0
 	p.wing_height = 6.2
 	p.wing_chord = 2.0
@@ -477,7 +539,7 @@ static func _mothership_plan() -> Plan:
 	p.cabin_half_width = 1.5
 	p.cabin_h = 1.25
 	p.helm_z = 5.8
-	p.wings = PackedFloat32Array([-1.1, -7.0])
+	p.wings = PackedVector3Array([Vector3(0.0, 0.0, -1.1), Vector3(0.0, 0.0, -7.0)])
 	p.wing_base = 2.6
 	p.wing_height = 6.8
 	p.wing_chord = 2.2
@@ -535,7 +597,7 @@ static func _tidebreaker_plan() -> Plan:
 	p.cabin_half_width = 2.2
 	p.cabin_h = 1.3
 	p.helm_z = 6.7
-	p.wings = PackedFloat32Array([-1.2, -7.4])
+	p.wings = PackedVector3Array([Vector3(0.0, 0.0, -1.2), Vector3(0.0, 0.0, -7.4)])
 	p.wing_base = 2.6
 	p.wing_height = 7.6
 	p.wing_chord = 2.5
@@ -568,7 +630,7 @@ static func _tidebreaker_plan() -> Plan:
 	return p
 
 
-## Tier 8: the Ocean Ark. The biggest ship on the sea: deep ocean blue with
+## Tier 8: the Ocean Ark. A floating sanctuary: deep ocean blue with
 ## gold, a three-level house, TWO greenhouse domes, three wing sails, wind
 ## turbines, the uplink, a helideck, eight drone pads and four big cranes.
 static func _ark_plan() -> Plan:
@@ -598,7 +660,7 @@ static func _ark_plan() -> Plan:
 	p.cabin_half_width = 2.6
 	p.cabin_h = 1.4
 	p.helm_z = 8.0
-	p.wings = PackedFloat32Array([0.2, -4.9, -11.0])
+	p.wings = PackedVector3Array([Vector3(0.0, 0.0, 0.2), Vector3(0.0, 0.0, -4.9), Vector3(0.0, 0.0, -11.0)])
 	p.wing_base = 2.8
 	p.wing_height = 8.2
 	p.wing_chord = 2.6
@@ -629,6 +691,128 @@ static func _ark_plan() -> Plan:
 	p.center = Vector3(1.6, 0.62, 0.4)
 	p.stations = _stations(p)
 	return p
+
+
+## Tier 9: a working lighthouse. A squared-off orange rescue bow, navy
+## deckhouse roof, huge rubber fenders and a striped, revolving beacon.
+static func _sentinel_plan() -> Plan:
+	var p := Plan.new()
+	p.half_length = 14.9
+	p.half_width = 5.5
+	p.freeboard = 1.45
+	p.sheer = 0.65
+	p.keel = 1.65
+	p.blunt = true
+	p.deck_y = 0.7
+	p.band = Color("152f50")
+	p.stripe = WHITE
+	p.hull = Color("f55822")
+	p.boot = p.band
+	p.bottom = INK
+	p.rim = GOLD
+	p.deck_a = STEEL_A
+	p.deck_b = STEEL_B
+	p.inner = p.band
+	p.rail_color = ORANGE
+	p.house_front = 5.8
+	p.levels = 3
+	p.level_h = 1.25
+	p.trim = p.band
+	p.cabin_front = 10.7
+	p.cabin_back = 14.4
+	p.cabin_half_width = 3.7
+	p.cabin_h = 1.5
+	p.helm_z = 8.6
+	p.wings = PackedVector3Array([Vector3(0.0, 0.0, -3.2), Vector3(0.0, 0.0, -10.2)])
+	p.wing_base = 3.0
+	p.wing_height = 7.8
+	p.wing_chord = 3.5
+	p.wing_color = Color("ffba31")
+	p.wing_band = WHITE
+	p.wing_flap = p.hull
+	p.lifeboats = true
+	p.hazard = true
+	p.crane_scale = 1.75
+	p.rack_z = PackedFloat32Array([-8.0, -5.0, -2.0, 1.2])
+	p.boom_mount_z = -11.5
+	p.has_radar = true
+	p.radar = Vector3(-2.6, p.cabin_top() + 0.08, 11.6)
+	p.uplink = Vector3(2.6, p.cabin_top() + 2.2, 13.0)
+	for s: float in [-1.0, 1.0]:
+		p.crew_stations.append(Vector3(s * 4.05, p.deck_y, 0.0))
+		for z: float in [-12.6, -6.6, -3.2]:
+			p.pads.append(Vector3(s * 1.5, p.deck_y, z))
+			p.pads.append(Vector3(s * 3.1, p.deck_y, z))
+	_crew_deck(p)
+	return p
+
+
+## Tier 10: four swept wings straddle an open flight deck. A sun wheel
+## turns between two gold-tipped fins above the bridge. Even the full
+## drone fleet has its own pads, leaving the middle clear to walk through.
+static func _horizon_plan() -> Plan:
+	var p := Plan.new()
+	p.half_length = 15.8
+	p.half_width = 6.2
+	p.freeboard = 1.55
+	p.sheer = 1.0
+	p.keel = 1.8
+	p.deck_y = 0.82
+	p.band = Color("38e0d6")
+	p.stripe = GOLD
+	p.hull = Color("502b89")
+	p.boot = Color("211c49")
+	p.bottom = p.boot
+	p.rim = WHITE
+	p.deck_a = Color("e8c48a")
+	p.deck_b = Color("d9ad76")
+	p.inner = p.hull
+	p.rail_color = GOLD
+	p.house_front = 6.2
+	p.levels = 4
+	p.level_h = 1.1
+	p.trim = Color("382568")
+	p.cabin_front = 11.1
+	p.cabin_back = 15.3
+	p.cabin_half_width = 4.2
+	p.cabin_h = 1.6
+	p.helm_z = 9.0
+	p.wing_base = 3.4
+	p.wing_height = 9.6
+	p.wing_chord = 3.2
+	p.wing_color = Color("8df6ed")
+	p.wing_flap = Color("28a6b7")
+	p.wing_band = GOLD
+	p.crane_scale = 1.9
+	p.rack_z = PackedFloat32Array([-8.2, -5.1, -2.0, 1.2])
+	p.boom_mount_z = -12.2
+	p.uplink = Vector3(0.0, p.cabin_top() + 1.7, 12.0)
+	for z: float in [0.0, -6.6]:
+		for s: float in [-1.0, 1.0]:
+			p.crew_stations.append(Vector3(s * 4.65, p.deck_y, z))
+	for s: float in [-1.0, 1.0]:
+		p.wings.append(Vector3(s * 3.4, 0.0, -1.2))
+		p.wings.append(Vector3(s * 3.4, 0.0, -8.4))
+		for z: float in [-13.2, -11.5, -9.8, -8.1, -6.4, -4.7, -3.0, -1.3]:
+			p.pads.append(Vector3(s * 1.45, p.deck_y, z))
+	_crew_deck(p)
+	return p
+
+
+## Keep the same path from the helm to the Recycler and down the stairs
+## when you change ship. The two pairs of cranes flank the flight deck.
+static func _crew_deck(p: Plan) -> void:
+	p.stations = _stations(p)
+	p.center = Vector3(0.0, p.deck_y, 0.0)
+	p.has_booms = true
+	p.has_uplink = true
+	p.recycler = Vector3(1.5, p.bridge_y(), p.house_front + 1.4)
+	p.pile = Vector3(-1.5, p.bridge_y(), p.house_front + 1.3)
+	p.pile_radius = 0.65
+	for z: float in [3.8, -9.9]:
+		var x: float = _deck_hw(p, z) - 0.95
+		p.cranes.append(Vector3(x, p.deck_y, z))
+		p.cranes.append(Vector3(-x, p.deck_y, z))
 
 
 ## The hull's cross-sections from the plan's sizes: a raked bow that sweeps
@@ -708,16 +892,20 @@ static func _hull(kit: MeshKit, p: Plan) -> void:
 			kit.quad(a, b, c, d, colors[j if j < 6 else 11 - j], centroid - Vector3(0.0, mid_y, centroid.z))
 	# The stem and the flat transom.
 	var first: Vector4 = p.stations[0]
-	var last: Vector4 = p.stations[p.stations.size() - 1]
 	var bow: PackedVector3Array = rings[0]
 	var stern: PackedVector3Array = rings[rings.size() - 1]
-	var bc := Vector3(0.0, (first.z + first.w) * 0.5, first.x)
-	var sc := Vector3(0.0, (last.z + last.w) * 0.5, last.x)
-	for j: int in 12:
-		var col: Color = colors[j if j < 6 else 11 - j]
-		kit.tri(bc, bow[j], bow[j + 1], col, Vector3.FORWARD)
-		kit.tri(sc, stern[j], stern[j + 1], col, Vector3.BACK)
-	kit.tri(sc, stern[12], stern[0], p.hull, Vector3.BACK)
+	# Pair opposite points across the hull. This carries the paint stripes
+	# right round the stern instead of pinching them into triangles.
+	for j: int in 6:
+		kit.quad(bow[j], bow[j + 1], bow[11 - j], bow[12 - j], colors[j], Vector3.FORWARD)
+		kit.quad(stern[j], stern[j + 1], stern[11 - j], stern[12 - j], colors[j], Vector3.BACK)
+	# Close the broad bow from inside, too, or the gap between the side
+	# walls would show open sky from the working deck.
+	if not p.crew_stations.is_empty():
+		kit.box(Vector3(0.0, (first.z + p.deck_y) * 0.5, first.x + BoatModels.WALL * 0.6),
+				Vector3(first.y * 2.0, first.z - p.deck_y, BoatModels.WALL), p.inner)
+		kit.box(Vector3(0.0, first.z + BoatModels.RIM_H * 0.5, first.x + BoatModels.WALL * 0.5),
+				Vector3(first.y * 2.0, BoatModels.RIM_H, BoatModels.WALL), p.rim)
 	kit.shininess = 0.0
 	# The gunwale cap along both sides.
 	var rim_h: float = BoatModels.RIM_H
@@ -917,6 +1105,107 @@ static func _helm_lever() -> ArrayMesh:
 # Gear spots and deck props
 # =============================================================================
 
+## Paint, not a raised platform. The two white boot prints show where a
+## deckhand will stand, facing out to sea. Drone pads have a yellow cross.
+static func _crew_mark(kit: MeshKit, feet: Vector3, trim: Color) -> void:
+	var side: float = signf(feet.x)
+	kit.disc(feet + Vector3.UP * 0.009, Vector3.UP, 0.53, 8, GOLD)
+	kit.disc(feet + Vector3.UP * 0.012, Vector3.UP, 0.46, 8, trim)
+	for s: float in [-1.0, 1.0]:
+		var at: Vector3 = feet + Vector3(0.0, 0.016, s * 0.13)
+		kit.box(at + Vector3.RIGHT * side * 0.06, Vector3(0.25, 0.004, 0.15), WHITE)
+		kit.box(at - Vector3.RIGHT * side * 0.13, Vector3(0.09, 0.004, 0.13), WHITE)
+
+
+## The stern is the view you get when sailing with the chase camera.
+## Wrap the windows round the back and give each ship its own transom badge.
+static func _stern_gallery(kit: MeshKit, p: Plan) -> void:
+	var z: float = p.stern_z() + 0.025
+	var w: float = _house_width(p, p.stern_z())
+	for level: int in range(1, p.levels):
+		var y: float = p.deck_y + (float(level) + 0.5) * p.level_h
+		kit.box(Vector3(0.0, y + 0.45 * p.level_h, z), Vector3(2.0 * w, 0.1, 0.04), p.trim)
+		for s: float in [-1.0, 1.0]:
+			var x: float = 1.4
+			while x < w - 0.4:
+				kit.box(Vector3(s * x, y, z), Vector3(0.66, 0.44, 0.06), BoatModels.GLASS)
+				x += 0.86
+	var c := Vector3(0.0, p.bridge_y() - p.level_h, z + 0.05)
+	kit.disc(c, Vector3.BACK, 1.0, 16, p.trim)
+	if p.blunt:
+		BoatModels._life_ring(kit, c + Vector3.BACK * 0.08, Vector3.BACK, 0.65)
+	else:
+		kit.disc(c + Vector3.BACK * 0.02, Vector3.BACK, 0.6, 16, GOLD)
+		for i: int in 3:
+			kit.box(c + Vector3(0.0, -0.2 * i, 0.05), Vector3(1.75 - 0.22 * i, 0.11, 0.03), p.band)
+
+
+## Sentinel: a lighthouse with a rotating double lens. Only the lens turns;
+## the lookout balcony, cap and rubber fenders share the hull mesh.
+static func _lightship(kit: MeshKit, p: Plan, parts: BoatModels.Parts) -> void:
+	var foot := Vector3(0.0, p.cabin_top() + 0.08, (p.cabin_front + p.cabin_back) * 0.5)
+	kit.lathe(foot, Vector3.UP, PackedVector2Array([Vector2(1.4, 0.0), Vector2(1.35, 0.3),
+			Vector2(1.2, 0.3), Vector2(1.08, 1.3), Vector2(0.96, 2.3), Vector2(0.84, 3.3),
+			Vector2(1.32, 3.6), Vector2(1.32, 3.8)]), 16,
+			PackedColorArray([p.trim, GOLD, p.hull, WHITE, p.hull, WHITE, p.trim]))
+	var gallery: Vector3 = foot + Vector3.UP * 3.8
+	kit.torus(gallery + Vector3.UP * 0.48, Vector3.UP, 1.26, 0.04, 16, 4, GOLD)
+	for i: int in 8:
+		var a: float = TAU * float(i) / 8.0
+		var spoke := Vector3(cos(a), 0.0, sin(a))
+		var post: Vector3 = gallery + spoke * 1.26
+		kit.bar(post, post + Vector3.UP * 0.48, 0.045, p.trim)
+		if i % 2 == 1:
+			var pillar: Vector3 = gallery + spoke * 0.89
+			kit.bar(pillar, pillar + Vector3.UP * 1.55, 0.09, p.trim)
+	var roof: Vector3 = gallery + Vector3.UP * 1.55
+	kit.frustum(roof, Vector3.UP, 0.65, 1.18, 0.15, 16, p.hull)
+	kit.ellipsoid(roof + Vector3.UP * 0.72, Vector3.ONE * 0.17, 4, 8, GOLD)
+	var lamp := MeshKit.new()
+	lamp.shininess = 0.8
+	lamp.frustum(Vector3.LEFT * 0.63, Vector3.RIGHT, 1.26, 0.52, 0.52, 12, p.trim, true, true, Color("fff9a4"))
+	for s: float in [-1.0, 1.0]:
+		lamp.torus(Vector3.RIGHT * s * 0.63, Vector3.RIGHT, 0.48, 0.065, 12, 4, GOLD)
+		lamp.ellipsoid(Vector3.RIGHT * s * 0.63, Vector3(0.14, 0.34, 0.34), 4, 8, WHITE)
+		for z: float in [-6.0, -2.5, 1.0, 4.5]:
+			var x: float = s * (BoatModels._half_width_at(p.stations, z) + 0.15)
+			var hub := Vector3(x, p.freeboard - 0.45, z)
+			kit.bar(hub + Vector3(-s * 0.2, 0.55, 0.0), hub, 0.1, GOLD)
+			kit.torus(hub, Vector3.RIGHT, 0.39, 0.16, 12, 5, INK)
+	parts.add_spinner(lamp.commit(), gallery + Vector3.UP * 0.78, Vector3.UP, 0.18)
+
+
+## Horizon: the blades of a giant ducted turbine form the rays of a sun.
+## Its two swept supports and bronze rim stay still as the blades turn.
+static func _sunrise(kit: MeshKit, p: Plan, parts: BoatModels.Parts) -> void:
+	var foot := Vector3(0.0, p.cabin_top() + 0.08, p.cabin_back - 0.55)
+	var hub: Vector3 = foot + Vector3.UP * 3.05
+	kit.torus(hub, Vector3.BACK, 2.95, 0.2, 32, 6, p.trim)
+	for s: float in [-1.0, 1.0]:
+		kit.torus(hub + Vector3.BACK * (s * 0.16), Vector3.BACK, 2.95, 0.09, 32, 4, GOLD)
+		var base: Vector3 = foot + Vector3.RIGHT * (s * 2.0)
+		var tip: Vector3 = hub + Vector3(s * 4.2, 1.3, 0.0)
+		kit.bar(base, tip, 0.42, p.hull)
+		kit.bar(base.lerp(tip, 0.88), tip, 0.45, GOLD)
+		kit.bar(hub + Vector3.RIGHT * s * 2.95, hub + Vector3.RIGHT * s * 3.6, 0.25, p.band)
+		kit.bar(hub + Vector3.BACK * 0.34, base + Vector3.BACK * 0.34, 0.18, p.trim)
+	var rotor := MeshKit.new()
+	rotor.shininess = 0.65
+	rotor.ellipsoid(Vector3.ZERO, Vector3(0.88, 0.88, 0.43), 8, 16, ORANGE)
+	rotor.torus(Vector3.ZERO, Vector3.BACK, 0.88, 0.11, 16, 5, GOLD)
+	for i: int in 12:
+		var angle: float = TAU * float(i) / 12.0
+		var axis := Vector3(cos(angle), sin(angle), 0.0)
+		var tangent := Vector3(-axis.y, axis.x, 0.0)
+		var a: Vector3 = axis * 0.8 + tangent * 0.18
+		var b: Vector3 = axis * 2.5 + tangent * 0.72
+		var c: Vector3 = axis * 2.61 + tangent * 0.12
+		var d: Vector3 = axis * 0.8 - tangent * 0.18
+		rotor.quad(a, b, c, d, GOLD if i % 2 == 0 else ORANGE, Vector3.FORWARD)
+		rotor.quad(a, b, c, d, GOLD if i % 2 == 0 else ORANGE, Vector3.BACK)
+	parts.add_spinner(rotor.commit(), hub, Vector3.BACK, 0.12)
+
+
 ## Drone pads, crane plates, the Recycler's plinth and the trash hatch.
 static func _gear_spots(kit: MeshKit, p: Plan) -> void:
 	for pad: Vector3 in p.pads:
@@ -950,14 +1239,14 @@ static func _bow_gear(kit: MeshKit, p: Plan) -> void:
 
 
 ## A wing sail's mast: a tall white pole with a slewing ring and a gold cap.
-static func _wing_mast(kit: MeshKit, p: Plan, z: float) -> void:
+static func _wing_mast(kit: MeshKit, p: Plan) -> void:
 	var y0: float = p.deck_y
 	var top: float = y0 + p.wing_base + p.wing_height + 0.3
-	kit.box(Vector3(0.0, y0 + 0.06, z), Vector3(0.36, 0.12, 0.36), BoatModels.PLATE)
-	kit.frustum(Vector3(0.0, y0, z), Vector3.UP, top - y0, 0.11, 0.08, 8, WHITE)
-	kit.torus(Vector3(0.0, y0 + p.wing_base - 0.05, z), Vector3.UP, 0.14, 0.04, 10, 3, p.trim)
+	kit.box(Vector3.UP * (y0 + 0.06), Vector3(0.36, 0.12, 0.36), BoatModels.PLATE)
+	kit.frustum(Vector3.UP * y0, Vector3.UP, top - y0, 0.11, 0.08, 8, WHITE)
+	kit.torus(Vector3.UP * (y0 + p.wing_base - 0.05), Vector3.UP, 0.14, 0.04, 10, 3, p.trim)
 	kit.shininess = 0.8
-	kit.frustum(Vector3(0.0, top, z), Vector3.UP, 0.14, 0.11, 0.0, 8, GOLD)
+	kit.frustum(Vector3.UP * top, Vector3.UP, 0.14, 0.11, 0.0, 8, GOLD)
 	kit.shininess = 0.0
 
 

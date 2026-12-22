@@ -38,6 +38,12 @@ class Drone:
 	var bob_phase: float = 0.0
 	## Seconds it waits on its pad before looking for trash again.
 	var rest: float = 0.0
+	# A single beam catch per trip, with a limited number of tries.
+	var scans: int = 0
+	var next_scan: float = 0.0
+	var beam: MeshInstance3D
+	var beam_hit := Vector3.ZERO
+	var beam_left: float = 0.0
 
 var late: LateGameDef
 var field: TrashField
@@ -59,6 +65,11 @@ var _cells := PackedInt32Array()
 var _launch_gap: float = 0.0
 ## Spots other drones are heading for near the chunk being searched.
 var _near_spots := PackedVector2Array()
+const Evolution = preload("res://scripts/systems/GearEvolution.gd")
+const Pull = preload("res://scripts/systems/GearPull.gd")
+var _evolved: bool = false
+var _pickup := Evolution.new()
+var _beam_mesh: CylinderMesh
 
 
 func setup(late_def: LateGameDef, trash_field: TrashField, the_boat: Boat, the_recycler: Recycler,
@@ -86,6 +97,9 @@ func setup(late_def: LateGameDef, trash_field: TrashField, the_boat: Boat, the_r
 func refresh() -> void:
 	var p: Progress = GameState.progress
 	var def: ToolDef = p.tool_of_kind(&"drones") if p != null else null
+	_evolved = Evolution.active(Evolution.DRONES, p)
+	if _evolved and _beam_mesh == null:
+		_build_beam()
 	var want: int = 0
 	if def != null:
 		_tool = CleanupTool.create(def, p)
@@ -98,6 +112,13 @@ func refresh() -> void:
 	for i: int in _drones.size():
 		var d: Drone = _drones[i]
 		d.pad = i
+		if _evolved and d.beam == null:
+			d.beam = MeshInstance3D.new()
+			d.beam.mesh = _beam_mesh
+			d.beam.top_level = true
+			d.beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			d.beam.visible = false
+			d.root.add_child(d.beam)
 		if d.state == State.PARKED:
 			d.pos = _pad_world(i)
 	visible = not _drones.is_empty()
@@ -189,6 +210,8 @@ func _process(delta: float) -> void:
 				if _fly(d, _pad_world(i), speed * 0.6, acceleration, delta):
 					_go(d, State.PARKED)
 		_place(d, delta)
+		if _evolved:
+			_update_beam(d, delta)
 
 
 func _go(d: Drone, next: int) -> void:
@@ -198,6 +221,8 @@ func _go(d: Drone, next: int) -> void:
 		# The bag is full. Don't reserve a second bag's worth of trash there
 		# while this drone is flying home.
 		d.spot = Vector2.INF
+		d.scans = Evolution.DEF.scan_attempts if _evolved else 0
+		d.next_scan = Evolution.DEF.scan_interval
 	d.state = next
 	d.timer = 0.0
 	d.deck_goal = Vector3.INF
@@ -242,6 +267,54 @@ func _scoop(d: Drone, where: Vector3) -> void:
 	ocean.add_ripple(where)
 	d.bag.visible = true
 	d.bag.scale = Vector3.ONE * clampf(0.55 + float(d.load_types.size()) / float(maxi(limit, 1)) * 0.6, 0.55, 1.15)
+
+
+## Tractor Beams: each drone gets one extra scoop on the way home, without
+## stopping. Keep it in the same bag so a save mid-flight also keeps it.
+func _update_beam(d: Drone, delta: float) -> void:
+	if d.beam_left > 0.0:
+		d.beam_left = maxf(d.beam_left - delta, 0.0)
+		d.beam.visible = d.beam_left > 0.0
+	if d.state == State.BACK and d.scans > 0 and d.timer >= d.next_scan:
+		d.next_scan = d.timer + Evolution.DEF.scan_interval
+		d.scans -= 1
+		var at := Vector2(d.pos.x, d.pos.z)
+		if _pickup.scoop(field, at, Evolution.DEF.beam_radius, Evolution.DEF.beam_limit) > 0:
+			d.load_types.append_array(_pickup.types)
+			d.load_keys.append_array(_pickup.keys)
+			d.scans = 0
+			var key: int = _pickup.keys[0]
+			d.beam_hit = field.slot_world_position(field.cell_index_of_key(key), key % TrashField.SLOTS)
+			d.beam_hit += WaveMath.displacement(d.beam_hit.x, d.beam_hit.z, WaveMath.shader_time)
+			d.beam_left = Evolution.DEF.beam_seconds
+			d.beam.visible = true
+			Pull.show_pickup(juice, _pickup, d.bag, Evolution.DEF.beam_flights, d.beam_left)
+			ocean.add_ripple(d.beam_hit)
+			AudioBus.play_at(&"plip", d.beam_hit)
+	if d.beam_left > 0.0:
+		var span: Vector3 = d.bag.global_position - d.beam_hit
+		var width: float = Evolution.DEF.beam_width * d.beam_left / Evolution.DEF.beam_seconds
+		var axis := Basis(Quaternion(Vector3.UP, span.normalized()))
+		d.beam.global_transform = Transform3D(Basis(axis.x * width, span, axis.z * width), d.beam_hit + span * 0.5)
+
+
+## One shared, open cone, refitted between the water and each moving bag.
+func _build_beam() -> void:
+	_beam_mesh = CylinderMesh.new()
+	_beam_mesh.top_radius = 0.5
+	_beam_mesh.bottom_radius = 1.5
+	_beam_mesh.height = 1.0
+	_beam_mesh.radial_segments = 8
+	_beam_mesh.rings = 1
+	_beam_mesh.cap_top = false
+	_beam_mesh.cap_bottom = false
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/laser_beam.gdshader")
+	mat.set_shader_parameter(&"rim_color", Evolution.DEF.beam_color)
+	mat.set_shader_parameter(&"edge_color", Evolution.DEF.beam_color)
+	mat.set_shader_parameter(&"ring_speed", -3.0)
+	mat.set_shader_parameter(&"rings", 5.0)
+	_beam_mesh.material = mat
 
 
 ## Drops the bag into the Recycler: it pays for the lot, a few pieces fly in.

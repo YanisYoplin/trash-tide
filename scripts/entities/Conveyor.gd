@@ -64,7 +64,7 @@ func _physics_process(delta: float) -> void:
 	var speed: float = GameState.progress.stat(Progress.BELT_SPEED, 1.0) if GameState.progress != null else 1.0
 	_scroll = fposmod(_scroll + delta * speed * 0.25, 1.0)
 	_place_slats()
-	if not GameState.is_playing() or pile.count() == 0:
+	if not GameState.simulation_running() or pile.count() == 0:
 		_timer = 0.0
 		return
 	_timer += delta * speed

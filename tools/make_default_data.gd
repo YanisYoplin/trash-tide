@@ -173,6 +173,10 @@ func _phase_3() -> void:
 			spec.merge(ShipModels.layout(spec["model_builder"]), true)
 		_save(_make(BoatDef.new(), spec), path)
 		boats[spec["boat_id"]] = load(path) as BoatDef
+	for id: StringName in [&"harbor_sentinel", &"horizon"]:
+		var path: String = "res://data/boats/%s.tres" % id
+		_save(ShipModels.crew_boat(id), path)
+		boats[id] = load(path) as BoatDef
 	# Phase 5: the bigger Recyclers.
 	var recyclers: Dictionary[StringName, RecyclerDef] = {}
 	recyclers[&"rusty_compactor"] = load("res://data/recyclers/rusty_compactor.tres") as RecyclerDef
@@ -890,14 +894,14 @@ var upgrade_specs: Array[Dictionary] = [
 	},
 	{
 		"id": &"drone_speed", "display_name": "Drone Speed", "icon": &"quick",
-		"category": UpgradeDef.Category.AUTOMATION, "base_cost": 16000.0, "growth": 1.4, "max_level": 25,
+		"category": UpgradeDef.Category.AUTOMATION, "base_cost": 16000.0, "growth": 1.25, "max_level": 25,
 		"stat": &"drone_speed", "value_start": 1.0, "value_step": 0.12, "taper_from": 10, "taper": 0.9, "stat_label": "Drone speed",
 		"as_multiplier": true, "value_decimals": 2, "requires": &"cleaner_drones",
 		"description": "Zippier rotors: drones fly faster.",
 	},
 	{
 		"id": &"drone_range", "display_name": "Drone Range", "icon": &"drone",
-		"category": UpgradeDef.Category.AUTOMATION, "base_cost": 30000.0, "growth": 1.5, "max_level": 15,
+		"category": UpgradeDef.Category.AUTOMATION, "base_cost": 30000.0, "growth": 1.32, "max_level": 15,
 		"stat": &"drone_range", "value_start": 1.0, "value_step": 0.1, "taper_from": 8, "taper": 0.9,
 		"stat_label": "Range", "as_multiplier": true, "value_decimals": 2, "requires": &"cleaner_drones",
 		"description": "Bigger batteries: drones spot and fetch trash further from the boat.",
@@ -910,14 +914,14 @@ var upgrade_specs: Array[Dictionary] = [
 	},
 	{
 		"id": &"charge_radius", "display_name": "Blast Radius", "icon": &"charges",
-		"category": UpgradeDef.Category.AUTOMATION, "base_cost": 65000.0, "growth": 1.38, "max_level": 25,
+		"category": UpgradeDef.Category.AUTOMATION, "base_cost": 65000.0, "growth": 1.19, "max_level": 25,
 		"stat": &"charge_radius", "value_start": 1.0, "value_step": 0.07, "taper_from": 6, "taper": 0.85, "stat_label": "Blast",
 		"as_multiplier": true, "value_decimals": 2, "requires": &"depth_charges",
 		"description": "Bigger charges: a wider blast that takes more trash.",
 	},
 	{
 		"id": &"charge_reload", "display_name": "Reload Speed", "icon": &"quick",
-		"category": UpgradeDef.Category.AUTOMATION, "base_cost": 60000.0, "growth": 1.4, "max_level": 25,
+		"category": UpgradeDef.Category.AUTOMATION, "base_cost": 60000.0, "growth": 1.19, "max_level": 25,
 		"stat": &"charge_reload", "value_start": 1.0, "value_step": -0.03, "taper_from": 8, "taper": 0.88, "stat_label": "Reload time",
 		"as_multiplier": true, "value_decimals": 2, "requires": &"depth_charges",
 		"description": "Faster loaders: less waiting between volleys.",
@@ -937,7 +941,7 @@ var upgrade_specs: Array[Dictionary] = [
 	},
 	{
 		"id": &"boom_size", "display_name": "Longer Booms", "icon": &"booms",
-		"category": UpgradeDef.Category.TOOLS, "base_cost": 120000.0, "growth": 1.42, "max_level": 25,
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 120000.0, "growth": 1.18, "max_level": 25,
 		"stat": &"boom_size", "value_start": 1.0, "value_step": 0.1, "taper_from": 10, "taper": 0.88, "stat_label": "Booms",
 		"as_multiplier": true, "value_decimals": 1, "requires": &"sweeper_booms",
 		"description": "Longer booms sweep a wider path and take more per second.",
@@ -1019,7 +1023,39 @@ var upgrade_specs: Array[Dictionary] = [
 		"id": &"ocean_ark", "display_name": "Ocean Ark", "icon": &"ark",
 		"category": UpgradeDef.Category.BOAT, "base_cost": 3200000.0, "max_level": 1, "boat": &"ocean_ark",
 		"requires_boat_tier": 7,
-		"description": "The biggest ship on the sea: two forest domes, three wing sails, eight tool slots and eight drone pads.",
+		"description": "A floating forest: two forest domes, three wing sails, eight tool slots and eight drone pads.",
+	},
+	{
+		"id": &"harbor_sentinel", "display_name": "Harbor Sentinel", "icon": &"sentinel",
+		"category": UpgradeDef.Category.BOAT, "base_cost": 8000000.0, "max_level": 1, "boat": &"harbor_sentinel",
+		"requires_boat_tier": 8,
+		"description": "Your first crew ship. Hire two deckhands in the Crew tab to work the rails while you sail or shop.",
+	},
+	{
+		"id": &"horizon", "display_name": "Horizon", "icon": &"horizon",
+		"category": UpgradeDef.Category.BOAT, "base_cost": 18000000.0, "max_level": 1, "boat": &"horizon",
+		"requires_boat_tier": 9,
+		"description": "Four working stations. Bring your first two deckhands aboard and hire another pair to cover more water.",
+	},
+	{
+		"id": &"hire_crew", "display_name": "Hire Deckhand", "icon": &"crew",
+		"category": UpgradeDef.Category.CREW, "base_cost": 650000.0, "growth": 1.8, "max_level": 4,
+		"requires_boat_tier": 9, "stat": &"hire_crew", "stat_label": "Crew",
+		"description": "One deckhand per station. They borrow your tools, work at a slower pace and send each catch straight to the Recycler.",
+	},
+	{
+		"id": &"crew_speed", "display_name": "Quick Crew", "icon": &"quick",
+		"category": UpgradeDef.Category.CREW, "base_cost": 80000.0, "growth": 1.16, "max_level": 25,
+		"requires": &"hire_crew", "stat": &"crew_speed", "stat_label": "Work rate", "value_start": 1.0,
+		"value_step": 0.055, "taper_from": 10, "taper": 0.93, "value_decimals": 2, "as_multiplier": true,
+		"description": "Shorter breaks between catches for every deckhand, including future hires.",
+	},
+	{
+		"id": &"crew_reach", "display_name": "Long Lines", "icon": &"reach",
+		"category": UpgradeDef.Category.CREW, "base_cost": 60000.0, "growth": 1.16, "max_level": 25,
+		"requires": &"hire_crew", "stat": &"crew_reach", "stat_label": "Extra reach", "value_step": 0.7,
+		"taper_from": 10, "taper": 0.93, "value_decimals": 1, "value_suffix": " m",
+		"description": "Let every deckhand fish farther from their station. Useful when your booms have cleared the water near the hull.",
 	},
 ]
 

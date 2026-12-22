@@ -32,6 +32,11 @@ var _keys := PackedInt32Array()
 var _cells := PackedInt32Array()
 ## Where each float of one arm sits this frame (reused, no allocations).
 var _float_pos := PackedVector3Array()
+const Evolution = preload("res://scripts/systems/GearEvolution.gd")
+const Pull = preload("res://scripts/systems/GearPull.gd")
+var _evolved: bool = false
+var _jet_wait: float = 0.0
+var _jet := Evolution.new()
 var _rng := RandomNumberGenerator.new()
 
 
@@ -75,6 +80,7 @@ func refresh() -> void:
 	var def: ToolDef = p.tool_of_kind(&"booms") if p != null else null
 	_tool = CleanupTool.create(def, p) if def != null else null
 	visible = _tool != null and boat.boat_def.has_boom_mounts
+	_evolved = Evolution.active(Evolution.BOOMS, p)
 	if boat.autopilot != null:
 		# How far in front of the boat the working tips reach, including the mount.
 		var reach: float = arm_length() * cos(deg_to_rad(late.boom_angle_deg)) - boat.boat_def.boom_mount.z
@@ -97,6 +103,8 @@ func _process(delta: float) -> void:
 	var xf: Transform3D = boat.get_global_transform_interpolated()
 	_place_floats(xf)
 	_sweep(delta, xf)
+	if _evolved:
+		_twin_jets(delta)
 
 
 ## Each float sits on the line from the mount, angled out ahead of the bow,
@@ -138,13 +146,38 @@ func _place_floats(xf: Transform3D) -> void:
 				Vector3(tip.x + td.x, td.y, tip.z + td.z))
 
 
+func _sweeping(speed: float, pushing: float) -> bool:
+	return speed >= late.boom_min_speed or pushing > 0.1
+
+
+## Two small foam jets reach the fringes the ordinary V misses. Steering
+## lets you skim one side of a patch even with an empty channel ahead.
+func _twin_jets(delta: float) -> void:
+	if not _sweeping(boat.velocity.length(), absf(boat.throttle)):
+		return
+	_jet_wait -= delta
+	if _jet_wait > 0.0:
+		return
+	_jet_wait = Evolution.DEF.jet_seconds
+	for tip: MeshInstance3D in _tips:
+		var at: Vector3 = tip.global_position
+		var radius: float = Evolution.DEF.jet_radius
+		if _jet.scoop(field, Vector2(at.x, at.z), radius, Evolution.DEF.jet_limit) == 0:
+			continue
+		big_tools.haul(_jet.types, at, &"booms", late.boom_combo_weight)
+		juice.pulse_ring(at, radius, true)
+		juice.splash(at)
+		AudioBus.play_at(&"splash_small", at)
+		Pull.show_pickup(juice, _jet, tip, Evolution.DEF.jet_flights, Evolution.DEF.jet_pull_seconds)
+
+
 ## Collect from the V a few times a second. Keep the catch separate from
 ## the payout and effects so the sailing tests can use the real gear.
 func _collect(delta: float, xf: Transform3D) -> bool:
 	var speed: float = boat.velocity.length()
 	var moving: float = clampf(speed / maxf(boat.boat_def.max_speed * 0.5, 0.1), 0.0, 1.0)
 	var pushing: float = absf(boat.throttle)
-	var work: float = maxf(moving, pushing * 0.8) if speed >= late.boom_min_speed or pushing > 0.1 else 0.0
+	var work: float = maxf(moving, pushing * 0.8) if _sweeping(speed, pushing) else 0.0
 	_allowance = minf(_allowance + late.boom_rate * _tool.size_multiplier() * work * delta, late.boom_rate)
 	_flight_allowance = minf(_flight_allowance + late.boom_flights_per_second * work * delta, 4.0)
 	_timer -= delta

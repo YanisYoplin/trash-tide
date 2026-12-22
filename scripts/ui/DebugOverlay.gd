@@ -131,6 +131,14 @@ func _refresh_text() -> void:
 			Economy.group_digits(f.remaining), Economy.group_digits(f.removed),
 			Economy.group_digits(f.trash_cells), Economy.format_percent(f.removed, f.total_trash)])
 		trash.stat_dirty_peak = 0
+	var world := get_tree().get_first_node_in_group(&"world") as World
+	if world != null and world.crew != null and GameState.progress != null:
+		var p: Progress = GameState.progress
+		var evolved: int = int(GearEvolution.active(GearEvolution.CRANE, p)) + int(GearEvolution.active(GearEvolution.CHARGES, p)) \
+				+ int(GearEvolution.active(GearEvolution.DRONES, p)) + int(GearEvolution.active(GearEvolution.BOOMS, p))
+		lines.append("%s   crew %d/%d   crew catches this session %s   evolved %d/4   mastery %d" % [
+				p.boat.display_name, world.crew.count(), p.boat.crew_stations.size(),
+				Economy.group_digits(world.crew.pieces_collected), evolved, GameState.mastery.total_rank()])
 	_add_audio_line(lines)
 	_add_stream_line(lines)
 	_add_pace_lines(lines)

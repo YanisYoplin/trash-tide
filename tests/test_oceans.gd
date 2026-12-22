@@ -123,7 +123,9 @@ func _test_records(base: BalanceDef) -> void:
 				"lifetime records retained")
 		_check(_state.ocean_time_seconds == 0.0 and _state.hold.is_empty() and not _state.combo.is_active()
 				and _state.percent_cleaned == 0.0 and _state.milestones.reached == 0, "fresh voyage counters")
+	_state.mastery.restore({"sweep": 2})
 	_state.reset_progress(base, shop, tree, awards)
+	_check(_state.mastery.total_rank() == 0, "New Game clears mastery ranks")
 	_check(_state.ocean_number == 1 and _state.ocean_seed == base.field_seed and _state.best_combo == 1.0
 			and _state.ocean_multiplier() == 1.0 and _state.golden_ducks == 0, "full reset is different from prestige")
 
@@ -151,7 +153,12 @@ func _test_world() -> void:
 	_check(world.player_control.grab(field.lucky_duck()), "a duck is still on its way to the hand")
 	field.clear_nearest(Vector2.ZERO, field.total_trash, float(field.size))
 	world.recycler.accept_bulk(20, 200.0)
+	world.shop_screen.open()
 	world._physics_process(0.0)
+	await process_frame
+	_check(_state.ocean_complete() and world.shop_screen.is_open() and not world.wildlife.is_dancing(),
+			"a win while shopping queues the ending until the shop closes")
+	world.shop_screen.close()
 	await process_frame
 	_check(world.wildlife.is_dancing() and not _state.is_playing(), "earned dance locks input")
 	_check(not world._can_start_chat_event({"kind": "sabotage", "tier": 1}), "the last piece closes chat dispatch")

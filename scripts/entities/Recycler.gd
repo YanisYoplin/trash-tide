@@ -28,6 +28,9 @@ extends Node3D
 
 const CORE_SHADER: Shader = preload("res://shaders/recycler_core.gdshader")
 const BLACK_HOLE_SHADER: Shader = preload("res://shaders/black_hole.gdshader")
+## Both springs are tuned for the game's 60 Hz physics tick. A longer step
+## can make a spring gain energy instead of settling.
+const MAX_SPRING_STEP: float = 1.0 / 60.0
 ## How springy the squash is (wobbles per second) and how fast it settles.
 const SQUASH_FREQUENCY: float = 3.2
 const SQUASH_DAMPING: float = 0.32
@@ -265,23 +268,30 @@ func _physics_process(delta: float) -> void:
 		return
 	_crunch(delta)
 	_pay_lumps(delta)
+	# Only the animation needs small steps. Count and pay cargo once, above.
+	var steps: int = maxi(1, ceili(delta / MAX_SPRING_STEP))
+	for i: int in steps:
+		_step_springs(delta / float(steps))
+	var busy: bool = is_busy()
+	_hum_phase = fposmod(_hum_phase + delta * (18.0 if busy else 2.4), TAU)
+	var sq: float = _squash + sin(_hum_phase) * (HUM_BUSY if busy else HUM_IDLE)
+	scale = Vector3(1.0 + sq * 0.6, 1.0 - sq, 1.0 + sq * 0.6) * _pop
+
+
+func _step_springs(delta: float) -> void:
 	# Squash spring (it overshoots a little: that's the cartoon bounce).
 	var omega: float = TAU * SQUASH_FREQUENCY
 	var accel: float = -omega * omega * _squash - 2.0 * SQUASH_DAMPING * omega * _squash_vel
 	_squash_vel += accel * delta
 	_squash += _squash_vel * delta
 	# A new model pops in (springy grow).
-	if _pop < 1.0 or absf(_pop_vel) > 0.001:
+	if _pop != 1.0 or _pop_vel != 0.0:
 		var pop_omega: float = TAU * 2.2
 		_pop_vel += (-pop_omega * pop_omega * (_pop - 1.0) - 2.0 * 0.35 * pop_omega * _pop_vel) * delta
 		_pop += _pop_vel * delta
 		if absf(_pop - 1.0) < 0.002 and absf(_pop_vel) < 0.01:
 			_pop = 1.0
 			_pop_vel = 0.0
-	var busy: bool = is_busy()
-	_hum_phase = fposmod(_hum_phase + delta * (18.0 if busy else 2.4), TAU)
-	var sq: float = _squash + sin(_hum_phase) * (HUM_BUSY if busy else HUM_IDLE)
-	scale = Vector3(1.0 + sq * 0.6, 1.0 - sq, 1.0 + sq * 0.6) * _pop
 
 
 ## Crunches both lanes, each at process_speed() pieces per second or faster
@@ -435,7 +445,12 @@ func _process(delta: float) -> void:
 
 
 func _kick(amount: float) -> void:
-	_squash_vel += amount * TAU * SQUASH_FREQUENCY
+	# A crane may drop hundreds of pieces in the same tick. Share one
+	# bounce between them, leaving less room for a kick as the machine
+	# compresses. Otherwise the spring can turn its height negative!
+	var room: float = maxf(feel.recycler_squash - absf(_squash), 0.0)
+	var omega: float = TAU * SQUASH_FREQUENCY
+	_squash_vel = minf(_squash_vel + amount * omega, room * omega)
 
 
 # =============================================================================

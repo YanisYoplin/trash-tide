@@ -103,6 +103,7 @@ var deckhand: Deckhand
 var big_tools: BigTools
 var drones: CleanerDrones
 var booms: SweeperBooms
+var crew: DeckCrew
 ## The Depth Charge Racks (Phase 5.5).
 var charges: DepthCharges
 var sonar: Sonar
@@ -188,7 +189,7 @@ func _ready() -> void:
 ## The title shows the live ocean and sky, but the crew waits for Continue.
 func _set_at_port(at_port: bool) -> void:
 	_at_port = at_port
-	for machine: Node in [recycler, perks, drones, charges, booms, big_tools, conveyor]:
+	for machine: Node in [recycler, perks, drones, charges, booms, big_tools, conveyor, crew]:
 		if machine != null:
 			machine.process_mode = Node.PROCESS_MODE_DISABLED if at_port else Node.PROCESS_MODE_PAUSABLE
 
@@ -425,7 +426,7 @@ func _setup_cleanup() -> void:
 	# The shop (Tab) and the NEW BOAT! show.
 	shop_screen = ShopScreen.new()
 	add_child(shop_screen)
-	shop_screen.setup(shop, late_game)
+	shop_screen.setup(shop, late_game, hud.live_rates())
 	showcase = BoatShowcase.new()
 	showcase.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(showcase)
@@ -495,6 +496,10 @@ func _setup_phase_5() -> void:
 	add_child(big_tools)
 	big_tools.setup(late_game, field, trash_renderer, recycler, juice, _ocean, view, _camera_rig)
 	player_control.big_tools = big_tools
+	crew = DeckCrew.new()
+	crew.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(crew)
+	crew.setup(self)
 	drones = CleanerDrones.new()
 	drones.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(drones)

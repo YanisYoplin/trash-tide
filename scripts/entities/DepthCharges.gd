@@ -48,6 +48,15 @@ var _geyser_t := PackedFloat32Array()
 var _geyser_size := PackedFloat32Array()
 var _jobs: Array[ClearJob] = []
 var _job_flights := PackedInt32Array()
+# One secondary vortex at a time, separate from the player's Whirlpool
+# Generator: it can't steal a hotbar use or move the player's vortex.
+const Evolution = preload("res://scripts/systems/GearEvolution.gd")
+var _evolved: bool = false
+var _eye: MeshInstance3D
+var _foam: ShaderMaterial
+var _undertow: ClearJob
+var _age: float = 0.0
+var _flights_left: int = 0
 ## Seconds until each side (0 = starboard, 1 = port) may fire again.
 var _reload := PackedFloat32Array([0.0, 0.0])
 var _hitstop_wait: float = 0.0
@@ -108,6 +117,9 @@ func refresh() -> void:
 	var p: Progress = GameState.progress
 	var def: ToolDef = p.tool_of_kind(&"charges") if p != null else null
 	_tool = CleanupTool.create(def, p) if def != null else null
+	_evolved = Evolution.active(Evolution.CHARGES, p)
+	if _evolved and _eye == null:
+		_build_undertow()
 	_build_racks()
 	if _reload[1] <= 0.0:
 		# The two sides take turns: port fires half a reload after starboard.
@@ -143,7 +155,9 @@ func blast_pieces() -> int:
 func _process(delta: float) -> void:
 	_update_shots(delta)
 	_update_geysers(delta)
-	_update_jobs()
+	var spare: int = _update_jobs()
+	if _undertow != null:
+		_update_undertow(delta, spare)
 	_update_racks(delta)
 	_hitstop_wait = maxf(_hitstop_wait - delta, 0.0)
 	if not is_working():
@@ -271,6 +285,15 @@ func _boom(at: Vector3) -> void:
 	var job := ClearJob.new(field, Vector2(at.x, at.z), radius, blast_pieces(), &"charges")
 	_jobs.append(job)
 	_job_flights.append(late.charge_flights)
+	# The first barrel in a volley plants the eye. The other barrels still
+	# get their full blasts and cannot stack more than one spiral.
+	if _evolved and _undertow == null:
+		_undertow = ClearJob.new(field, job.center, radius + Evolution.DEF.vortex_margin,
+				Evolution.DEF.vortex_limit, &"charges")
+		_age = -Evolution.DEF.vortex_delay
+		_flights_left = Evolution.DEF.vortex_flights
+		_eye.global_position = at
+		_eye.scale = Vector3(_undertow.radius, 1.0, _undertow.radius)
 	_geyser(at, radius)
 	juice.splash(at, late.charge_splash)
 	AudioBus.play_at(&"charge_boom", at)
@@ -325,7 +348,7 @@ func _update_geysers(delta: float) -> void:
 
 
 ## The blasts empty out a few pieces a frame, paid as one big haul each.
-func _update_jobs() -> void:
+func _update_jobs() -> int:
 	var budget: int = late.charge_pieces_per_frame
 	var k: int = 0
 	while k < _jobs.size():
@@ -349,6 +372,55 @@ func _update_jobs() -> void:
 			_job_flights.remove_at(k)
 		else:
 			k += 1
+	return budget
+
+
+func _build_undertow() -> void:
+	var disc := PlaneMesh.new()
+	disc.size = Vector2.ONE * 2.0
+	disc.subdivide_width = 24
+	disc.subdivide_depth = 24
+	_foam = ShaderMaterial.new()
+	_foam.shader = preload("res://shaders/whirlpool.gdshader")
+	_eye = MeshInstance3D.new()
+	_eye.mesh = disc
+	_eye.material_override = _foam
+	_eye.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_eye.visible = false
+	add_child(_eye)
+
+
+## Spend only the frame budget left after every normal blast. The spiral
+## eats outward through the leftovers, then shrinks into a foam ring.
+func _update_undertow(delta: float, spare: int) -> void:
+	_age += delta
+	if _age < 0.0:
+		return
+	var at: Vector3 = _eye.global_position
+	if not _eye.visible:
+		_eye.visible = true
+		AudioBus.play_at(&"perk_whoosh", at)
+	var u: float = minf(_age / Evolution.DEF.vortex_seconds, 1.0)
+	# The foam shader is fully open from age 0.16 until 0.82.
+	_undertow.reach_share = smoothstep(0.16, 0.82, u)
+	if spare > 0 and not _undertow.is_done():
+		_types.clear()
+		_keys.clear()
+		var budget: int = mini(Evolution.DEF.vortex_per_frame, spare)
+		var n: int = _undertow.step(field, budget, _types, _keys)
+		if n > 0:
+			blasted += n
+			big_tools.haul(_types, at, &"charges", late.charge_combo_weight)
+			if _flights_left > 0 and juice.free_flights() > Evolution.DEF.reserve_flights:
+				big_tools.show_flight(_keys[0], _types[0], 0.0, late.charge_geyser_seconds,
+						late.charge_geyser_height, late.vortex_spin_turns)
+				_flights_left -= 1
+	_foam.set_shader_parameter(&"spin", _age * Evolution.DEF.vortex_turns_per_second)
+	_foam.set_shader_parameter(&"age", u if _undertow.is_done() else minf(u, 0.82))
+	if u >= 1.0 and _undertow.is_done():
+		juice.pulse_ring(at, _undertow.radius, true)
+		_eye.visible = false
+		_undertow = null
 
 
 # =============================================================================

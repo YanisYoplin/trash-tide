@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="GearEvolutionDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/GearEvolutionDef.gd" id="1_rules"]
+
+[resource]
+script = ExtResource("1_rules")
+magnet_margin = 2.5
+magnet_limit = 36
+magnet_flights = 5
+vortex_delay = 0.6
+vortex_seconds = 1.4
+vortex_margin = 2.5
+vortex_limit = 88
+vortex_per_frame = 8
+vortex_flights = 5
+vortex_turns_per_second = 1.2
+jet_seconds = 0.85
+jet_radius = 2.3
+jet_limit = 18
+jet_flights = 2
+jet_pull_seconds = 0.32
+scan_interval = 0.25
+scan_attempts = 4
+beam_radius = 2.2
+beam_limit = 6
+beam_flights = 2
+beam_seconds = 0.4
+beam_width = 0.11
+beam_color = Color(0.423529, 1, 0.67451, 1)
+reserve_flights = 12

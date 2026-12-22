@@ -39,6 +39,7 @@ var zoom_scale: float = 1.0
 
 func _ready() -> void:
 	add_to_group(&"camera_rig")
+	EventBus.game_state_changed.connect(_on_state_changed)
 	if rig_def == null:
 		rig_def = CameraRigDef.new()
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -140,9 +141,14 @@ func shake(amount: float) -> void:
 	_shake = maxf(_shake, amount * Settings.screen_shake)
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if get_tree().paused:
+func _on_state_changed(_previous: int, current: int) -> void:
+	# A menu may consume the release of the right mouse button.
+	if current != GameState.State.PLAYING:
 		_orbiting = false
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not GameState.is_playing() or get_tree().paused:
 		return
 	if event.is_action_pressed(&"camera_orbit"):
 		_orbiting = true

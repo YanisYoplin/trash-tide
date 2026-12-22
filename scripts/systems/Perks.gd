@@ -247,7 +247,7 @@ func _build_whirlpool() -> void:
 
 func _update_whirlpool(delta: float) -> void:
 	if _whirl_t < 0.0:
-		if _whirl_waiting > 0 and GameState.is_playing():
+		if _whirl_waiting > 0 and GameState.simulation_running():
 			_whirl_waiting -= 1
 			open_whirlpool()
 		return

@@ -201,6 +201,9 @@ static func price(u: UpgradeDef, from_level: int, count: int, pace: float) -> fl
 func plan(u: UpgradeDef, want: int, coins: float, pace: float) -> Vector2:
 	var lv: int = level(u.id)
 	var left: int = u.max_level - lv
+	# Even a MAX purchase must never charge for workers without a station.
+	if u.id == &"hire_crew":
+		left = mini(left, boat.crew_stations.size() - lv)
 	if left <= 0:
 		return Vector2(0.0, 0.0)
 	var limit: int = left if want == BUY_MAX else mini(want, left)
@@ -236,6 +239,8 @@ func lock_reason(u: UpgradeDef, percent: float) -> String:
 			return "Needs %s level %d" % [need.display_name, u.requires_level]
 	if boat.tier < u.requires_boat_tier:
 		return "Needs a bigger boat (tier %d)" % u.requires_boat_tier
+	if u.id == &"hire_crew" and not is_maxed(u) and level(u.id) >= boat.crew_stations.size():
+		return "Full crew · Needs Horizon"
 	if percent < u.requires_percent:
 		return "Clean %s%% of the ocean first" % _short_number(u.requires_percent)
 	if u.grants_boat != null and u.grants_boat.tier <= boat.tier:

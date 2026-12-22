@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"hire_crew"
+display_name = "Hire Deckhand"
+description = "One deckhand per station. They borrow your tools, work at a slower pace and send each catch straight to the Recycler."
+icon = &"crew"
+category = 5
+base_cost = 650000.0
+growth = 1.8
+max_level = 4
+stat = &"hire_crew"
+stat_label = "Crew"
+requires_boat_tier = 9

@@ -1,0 +1,66 @@
+[gd_resource type="Resource" script_class="MasteryDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/MasteryDef.gd" id="1_mastery"]
+[ext_resource type="Script" path="res://scripts/resources/MasteryTrackDef.gd" id="2_track"]
+
+[sub_resource type="Resource" id="Sweep"]
+script = ExtResource("2_track")
+id = &"sweep"
+display_name = "Wide Cast"
+icon = &"net"
+description = "Widen the net, claw and magnet. Stretch the vacuum’s cone farther."
+stat = &"area_mult"
+bonus_limit = 0.15
+
+[sub_resource type="Resource" id="Streak"]
+script = ExtResource("2_track")
+id = &"streak"
+display_name = "Steady Rhythm"
+icon = &"combo"
+description = "Keep your combo alive for longer between hauls."
+stat = &"combo_window"
+bonus_limit = 0.3
+
+[sub_resource type="Resource" id="Sailing"]
+script = ExtResource("2_track")
+id = &"sailing"
+display_name = "Full Sail"
+icon = &"sail"
+description = "Raise your boat’s top speed to cross open water faster."
+stat = &"sail_speed"
+bonus_limit = 0.15
+
+[sub_resource type="Resource" id="Drones"]
+script = ExtResource("2_track")
+id = &"drones"
+display_name = "Swift Swarm"
+icon = &"drone"
+description = "Speed up your Cleaner Drones on the way out and back."
+stat = &"drone_speed"
+bonus_limit = 0.3
+
+[sub_resource type="Resource" id="Charges"]
+script = ExtResource("2_track")
+id = &"charges"
+display_name = "Rapid Reload"
+icon = &"charges"
+description = "Cut the wait between volleys from your Depth Charge Racks."
+stat = &"charge_reload"
+bonus_limit = -0.15
+
+[sub_resource type="Resource" id="Recycler"]
+script = ExtResource("2_track")
+id = &"recycler"
+display_name = "Hot Rollers"
+icon = &"shredder"
+description = "Process more pieces per second in both Recycler lanes."
+stat = &"recycler_speed"
+bonus_limit = 0.3
+
+[resource]
+script = ExtResource("1_mastery")
+stops_needed = 30
+first_cost = 5
+cost_step = 3
+half_bonus_rank = 14
+tracks = Array[ExtResource("2_track")]([SubResource("Sweep"), SubResource("Streak"), SubResource("Sailing"), SubResource("Drones"), SubResource("Charges"), SubResource("Recycler")])

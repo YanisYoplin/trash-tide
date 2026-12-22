@@ -126,6 +126,13 @@ static func paint(ci: CanvasItem, id: StringName, rect: Rect2, fade: float = 0.0
 			_ship(p, Color("d9472f"), Color("2b2a33"), 2, 2, 0)
 		&"ark":
 			_ship(p, Color("24527a"), Color("f1c84c"), 3, 3, 2)
+		&"sentinel":
+			_ship(p, Color("166459"), Color("ff9743"), 2, 3, 1)
+		&"horizon":
+			_ship(p, Color("423b79"), Color("77ede4"), 3, 3, 0)
+			p.poly(_star_points(Vector2(0.74, 0.2), 4, 0.16, 0.06, 0.0), GOLD)
+		&"crew":
+			_crew(p)
 		&"sonar":
 			_sonar(p)
 		_:
@@ -407,6 +414,19 @@ static func _eco(p: Pen) -> void:
 		p.thin(a, a + Vector2(0.12, 0.04), LEAF_DARK)
 		p.thin(a, a + Vector2(-0.04, -0.12), LEAF_DARK)
 	p.line(Vector2(0.1, 0.92), Vector2(0.22, 0.8), 0.035, WOOD_DARK)
+
+
+## Two deckhands in matching striped watch caps.
+static func _crew(p: Pen) -> void:
+	for i: int in 2:
+		var x: float = 0.28 + float(i) * 0.44
+		var coat: Color = TEAL if i == 0 else ORANGE
+		p.box(Vector2(x, 0.74), Vector2(0.43, 0.3), coat)
+		p.circle(Vector2(x, 0.46), 0.21, SKIN if i == 0 else SKIN_DARK)
+		p.circle(Vector2(x, 0.29), 0.17, coat)
+		p.box(Vector2(x, 0.34), Vector2(0.42, 0.1), CREAM)
+		for side: float in [-1.0, 1.0]:
+			p.circle(Vector2(x + side * 0.075, 0.48), 0.022, INK)
 
 
 ## The Captain: a sea captain's cap with a gold badge.

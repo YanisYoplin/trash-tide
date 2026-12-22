@@ -980,4 +980,4 @@ const PAD_GREY := Color("5b6874")
 const PAD_YELLOW := Color("ffd23f")
 const PAD_LIGHT := Color("7dff6a")
 
-# Tiers 4-8 (the modern ships) live in ShipModels.
+# Tiers 4-10 (the modern ships) live in ShipModels.

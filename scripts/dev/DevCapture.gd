@@ -30,7 +30,7 @@ extends Node
 ##                      bigger_pockets:5); tools land on the hotbar, boats swap in
 ##                      (the NEW BOAT! show is skipped)
 ##   --shop             open the shop before the screenshots (--shop-tab=N: 0 = Tools
-##                      ... 4 = Automation)
+##                      ... 4 = Automation, 5 = Crew)
 ##   --showcase         play the NEW BOAT! show for the next boat and save show_00.png ...
 ##   --tools            use every owned tool for real, first person (net, magnet, crane,
 ##                      vacuum...), then let the conveyor work; saves tool_NN_*.png and
@@ -38,12 +38,14 @@ extends Node
 ##   --eco=N            start with N Eco Points (Phase 4)
 ##   --skills=all|ID,.. get sea-chart stops for free first
 ##   --clean=PCT        clean the PCT% of the trash nearest the boat first
-##   --skill-tree       open the sea chart before the screenshots
+##   --skill-tree       open the sea chart before the screenshots (--mastery for its second page)
+##   --queue-demo       with --chat-panel: mix two simulator floods into the waiting line
+##   --crew-photos      after --buy=...: full ship and each hired sailor at their station
 ##   --milestone=N      play milestone number N (0 = 0.1%) and save milestone_NN.png
 ##   --wildlife         clean a big bay, bring every animal, photograph each one
 ##   --deckhand         photograph the Deckhand doing every move
 ##   --perks            set off the sea chart's tricks one by one and photograph them
-##   --late             Phase 5: boats 4-8, Recyclers, drones, whirlpool, laser, booms,
+##   --late             Boats 4-10, Recyclers, drones, whirlpool, laser, booms,
 ##                      Sonar, map, light pillars; saves late_*.png
 ##   --walk             Phase 5.5: tiller, walking, rail reach, overboard, stairs,
 ##                      Cruise Control, Trash Seeker; saves walk_*.png
@@ -359,7 +361,7 @@ func _run() -> void:
 	if _chat_panel:
 		_world.stream_panel.visible = true
 	if not _sim_platform.is_empty() and _world.stream != null:
-		_world.stream.simulator.pretend = _sim_platform
+		_world.stream_panel.select_platform(_sim_platform)
 	await _frames(WARMUP_FRAMES)
 	await _apply_buys()
 	_grant_coins()
@@ -370,8 +372,13 @@ func _run() -> void:
 			GameState.grant_skill(n)
 	if _clean > 0.0:
 		await _clean_to(_clean)
-	if _show_chart:
+	if _show_chart or OS.get_cmdline_user_args().has("--mastery"):
 		_world.skill_screen.open()
+		if OS.get_cmdline_user_args().has("--mastery"):
+			_world.skill_screen._show_page(true)
+	if _chat_panel and OS.get_cmdline_user_args().has("--queue-demo"):
+		_world.stream_panel._flood(&"help")
+		_world.stream_panel._flood(&"sabotage")
 	if _showcase and _out_dir != "":
 		await _run_showcase()
 	if _show_shop:
@@ -422,6 +429,8 @@ func _run() -> void:
 			_view(_shots[i])
 			await _frames(SETTLE_FRAMES)
 			_save("shot_%02d.png" % i)
+	if _out_dir != "" and OS.get_cmdline_user_args().has("--crew-photos"):
+		await _run_crew_photos()
 	if _autoplay and _out_dir != "":
 		if _third_person:
 			await _run_autoplay_overview()
@@ -785,6 +794,30 @@ func _closeup_camera() -> Camera3D:
 	_world.add_child(cam)
 	cam.make_current()
 	return cam
+
+
+## --crew-photos: let the boat swap smoke clear before the portraits.
+func _run_crew_photos() -> void:
+	var boat: Boat = _world.boat_node()
+	_world.hud.visible = false
+	_view(Vector3(38.0, 22.0, 52.0))
+	await _seconds(2.5)
+	_world.milestone_show.skip_all()
+	_save("crew_ship.png")
+	var cam: Camera3D = _closeup_camera()
+	for i: int in _world.crew.count():
+		var feet: Vector3 = boat.boat_def.crew_stations[i]
+		var at: Vector3 = feet + Vector3.UP * 0.8
+		var offset := Vector3(signf(feet.x) * 2.5, 1.65, 2.0)
+		cam.global_position = boat.to_global(at + offset)
+		cam.look_at(boat.to_global(at))
+		await _seconds(0.25)
+		_save("crew_%d.png" % i)
+	print("[DevCapture] %d workers collected %d pieces" % [_world.crew.count(), _world.crew.pieces_collected])
+	cam.queue_free()
+	_world.hud.visible = true
+	if not _shots.is_empty():
+		_view(_shots[0])
 
 
 ## --wildlife: every animal in a clean bay, each photographed close by.
@@ -1325,9 +1358,9 @@ func _run_late() -> void:
 	var w: World = _world
 	var boat := w.get_node(^"Boat") as Boat
 	w.set_first_person(false)
-	# Boats 4-6, from behind and from the side.
+	# Boats 4-10, from behind and from the side.
 	var dist: Dictionary[StringName, float] = {&"cleanup_barge": 22.0, &"eco_clipper": 27.0, &"mothership": 34.0,
-			&"tidebreaker": 40.0, &"ocean_ark": 47.0}
+			&"tidebreaker": 40.0, &"ocean_ark": 47.0, &"harbor_sentinel": 51.0, &"horizon": 55.0}
 	for id: StringName in dist:
 		await _grant_quietly(id)
 		w.milestone_show.skip_all()

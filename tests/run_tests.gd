@@ -961,7 +961,7 @@ const KNOWN_ICONS: Array[StringName] = [&"hands", &"stick", &"net", &"crane", &"
 	&"eco", &"captain", &"reach", &"crit", &"whirlpool", &"combo", &"grinder", &"helm", &"ram", &"wind",
 	&"drone", &"sticky", &"moon", &"chat", &"shield", &"heart", &"star", &"duck",
 	&"booms", &"laser", &"shredder", &"steam", &"plasma", &"black_hole", &"barge", &"clipper",
-	&"mothership", &"sonar", &"charges", &"tidebreaker", &"ark"]
+	&"mothership", &"sonar", &"charges", &"tidebreaker", &"ark", &"sentinel", &"horizon", &"crew"]
 const KNOWN_KINDS: Array[StringName] = [&"hands", &"stick", &"net", &"crane", &"magnet", &"vacuum",
 	&"drones", &"booms", &"whirlpool", &"laser", &"charges"]
 
@@ -980,7 +980,8 @@ func _test_shop_data() -> void:
 	_check(shop.starting_boat != null and shop.starting_boat.tier == 1, "you start on the tier 1 boat")
 	var ids: Dictionary[StringName, bool] = {}
 	var all_ok: bool = true
-	var tabs: Array[int] = [0, 0, 0, 0, 0]
+	var tabs := PackedInt32Array()
+	tabs.resize(UpgradeDef.Category.size())
 	for u: UpgradeDef in shop.upgrades:
 		var ok: bool = not ids.has(u.id) and u.base_cost > 0.0 and u.max_level >= 1 \
 				and KNOWN_ICONS.has(u.icon) and u.display_name != "" and u.description != ""
@@ -998,7 +999,7 @@ func _test_shop_data() -> void:
 		ids[u.id] = true
 		tabs[int(u.category)] += 1
 	_check(all_ok, "every upgrade has a unique id, price, icon, text and a real effect")
-	_check(not tabs.has(0), "all five shop tabs have something in them %s" % [tabs])
+	_check(not tabs.has(0), "all shop tabs have something in them %s" % [tabs])
 	var tools: Array[StringName] = []
 	for u: UpgradeDef in shop.upgrades:
 		if u.grants_tool != null:
@@ -1211,10 +1212,8 @@ func _test_buy_flow() -> void:
 
 func _test_boat_models() -> void:
 	print("\n[boat models]")
-	for path: String in ["res://data/boats/leaky_dinghy.tres", "res://data/boats/fishing_skiff.tres", "res://data/boats/trawler.tres",
-			"res://data/boats/cleanup_barge.tres", "res://data/boats/eco_clipper.tres", "res://data/boats/mothership.tres",
-			"res://data/boats/tidebreaker.tres", "res://data/boats/ocean_ark.tres"]:
-		var d := load(path) as BoatDef
+	for id: StringName in BOAT_IDS:
+		var d := load("res://data/boats/%s.tres" % id) as BoatDef
 		var parts: BoatModels.Parts = BoatModels.build(d.model_builder)
 		var ok: bool = parts.hull != null and parts.hull.get_surface_count() > 0 and parts.boom != null \
 				and parts.pennant != null and parts.rudder != null
@@ -1630,15 +1629,15 @@ func _test_big_clears() -> void:
 func _test_late_game_data() -> void:
 	print("\n[late game data]")
 	var boats: Array[BoatDef] = []
-	for id: String in ["trawler", "cleanup_barge", "eco_clipper", "mothership", "tidebreaker", "ocean_ark"]:
+	for id: StringName in BOAT_IDS.slice(2): # From the Trawler up.
 		boats.append(load("res://data/boats/%s.tres" % id) as BoatDef)
 	var ladder: bool = true
 	for i: int in range(1, boats.size()):
 		var a: BoatDef = boats[i - 1]
 		var c: BoatDef = boats[i]
-		ladder = ladder and c.tier == a.tier + 1 and c.tool_slots == a.tool_slots + 1 and c.max_speed > a.max_speed \
+		ladder = ladder and c.tier == a.tier + 1 and c.tool_slots == mini(c.tier, 8) and c.max_speed > a.max_speed \
 				and c.camera_zoom > a.camera_zoom and c.waterline_half_width >= a.waterline_half_width
-	_check(ladder, "ships 4-8: tiers 4 to 8, slots 4 to 8, each faster and bigger, the camera pulls back")
+	_check(ladder, "ships 4-10: slots grow to eight, each faster and bigger, the camera pulls back")
 	var pads_ok: bool = true
 	for k: int in range(1, boats.size()):
 		pads_ok = pads_ok and boats[k].drone_pads.size() >= 3 and boats[k].drone_pads.size() >= boats[k - 1].drone_pads.size()
@@ -1831,7 +1830,7 @@ func _test_every_tool_pays() -> void:
 # Phase 5.5: walking the deck, the Autopilot, the bigger level caps.
 
 const BOAT_IDS: Array[StringName] = [&"leaky_dinghy", &"fishing_skiff", &"trawler",
-		&"cleanup_barge", &"eco_clipper", &"mothership", &"tidebreaker", &"ocean_ark"]
+		&"cleanup_barge", &"eco_clipper", &"mothership", &"tidebreaker", &"ocean_ark", &"harbor_sentinel", &"horizon"]
 
 
 ## Runs the walker for `seconds` with the same wish (and jumps when asked).

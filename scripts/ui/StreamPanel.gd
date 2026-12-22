@@ -15,6 +15,7 @@ var manager: StreamManager
 var view: FirstPersonCamera
 
 var _panel: PanelContainer
+var _title: Label
 var _name_box: LineEdit
 var _commands: CheckButton
 var _chaos_button: Button
@@ -22,6 +23,7 @@ var _rate_buttons: Array[Button] = []
 var _platform_pick: OptionButton
 ## The ids behind _platform_pick's items.
 var _platform_ids := PackedStringArray()
+var _queue_status: Label
 var _info: Label
 var _info_wait: float = 0.0
 
@@ -33,7 +35,14 @@ func setup(stream_manager: StreamManager, first_person: FirstPersonCamera) -> vo
 	layer = 91
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build()
+	visibility_changed.connect(_on_visibility_changed)
 	visible = false
+
+
+## Don't scan the queue while hidden. Refresh on the first frame back.
+func _on_visibility_changed() -> void:
+	set_process(visible)
+	_info_wait = 0.0
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -57,7 +66,10 @@ func _build() -> void:
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override(&"separation", 28)
 	box.add_child(header)
-	header.add_child(_text("Chat simulator (F2)", UiTheme.display_font(), 26))
+	_title = _text("", UiTheme.display_font(), 26)
+	header.add_child(_title)
+	EventBus.controls_changed.connect(_refresh_title)
+	_refresh_title()
 	_commands = CheckButton.new()
 	_commands.name = "FreeChatCommands"
 	_commands.focus_mode = Control.FOCUS_NONE
@@ -79,9 +91,8 @@ func _build() -> void:
 	random.focus_mode = Control.FOCUS_NONE
 	random.pressed.connect(_random_name)
 	name_row.add_child(random)
-	var plat_row := HBoxContainer.new()
-	box.add_child(plat_row)
-	plat_row.add_child(_text("Pretend platform:", UiTheme.body_font(800), 18))
+	name_row.add_spacer(false)
+	name_row.add_child(_text("Pretend platform:", UiTheme.body_font(800), 18))
 	_platform_pick = OptionButton.new()
 	_platform_pick.focus_mode = Control.FOCUS_NONE
 	for k: int in manager.def.platform_ids.size():
@@ -91,7 +102,7 @@ func _build() -> void:
 	_platform_pick.add_item("A random mix")
 	_platform_pick.select(maxi(_platform_ids.find(manager.simulator.pretend), 0))
 	_platform_pick.item_selected.connect(_on_platform)
-	plat_row.add_child(_platform_pick)
+	name_row.add_child(_platform_pick)
 	box.add_child(_text("Chat helps:", UiTheme.body_font(800), 18))
 	_tier_row(box, &"help")
 	box.add_child(_text("Chat sabotages:", UiTheme.body_font(800), 18))
@@ -107,6 +118,8 @@ func _build() -> void:
 	_chaos_button = _button(chaos, "Chaos Mode: OFF", _toggle_chaos)
 	for r: float in RATES:
 		_rate_buttons.append(_button(chaos, "%d/min" % int(r), _set_rate.bind(r)))
+	_queue_status = _text("", UiTheme.body_font(800), 18)
+	box.add_child(_queue_status)
 	_info = _text("", UiTheme.body_font(600), 16)
 	box.add_child(_info)
 	_refresh_chaos()
@@ -117,6 +130,10 @@ func _place_panel() -> void:
 	var fit: float = minf(1.0, minf(room.x / maxf(_panel.size.x, 1.0), room.y / maxf(_panel.size.y, 1.0)))
 	_panel.scale = Vector2.ONE * maxf(fit, 0.1)
 	_panel.position = Vector2(24, minf(200.0, room.y + 16.0 - _panel.size.y * fit))
+
+
+func _refresh_title() -> void:
+	_title.text = InputDefaults.words("Chat simulator ({key:toggle_stream_sim})")
 
 
 func _toggle_commands(on: bool) -> void:
@@ -172,6 +189,14 @@ func _on_platform(index: int) -> void:
 	manager.simulator.pretend = _platform_ids[index]
 
 
+## Keep the menu and the simulator in sync during scripted demos.
+func select_platform(id: String) -> void:
+	var index: int = _platform_ids.find(id)
+	if index >= 0:
+		_platform_pick.select(index)
+	manager.simulator.pretend = id
+
+
 func _random_name() -> void:
 	_name_box.text = SimulatorAdapter.FAKE_NAMES[randi() % SimulatorAdapter.FAKE_NAMES.size()]
 
@@ -193,7 +218,7 @@ func _refresh_chaos() -> void:
 
 
 func _process(delta: float) -> void:
-	if not visible:
+	if not visible or manager.events == null:
 		return
 	_info_wait -= delta
 	if _info_wait > 0.0:
@@ -201,9 +226,21 @@ func _process(delta: float) -> void:
 	_info_wait = 0.25
 	var ev: ChatEvents = manager.events
 	var q: StreamQueue = manager.queue
-	var st: StreamStats = manager.stats
+	var d: StreamDef = manager.def
+	var counts: Dictionary[String, int] = q.waiting_by_platform()
+	var platforms := PackedStringArray()
+	for id: String in d.platform_ids:
+		platforms.append("%s %d" % [d.platform_name(id), counts.get(id, 0)])
+	platforms.append("Other %d" % counts.get("", 0))
+	var paused: String = " (paused)" if Settings.chat_paused or get_tree().paused else ""
+	_queue_status.text = "Shared queue%s    %d waiting    %d running    %d received    %d flood merges\n" % [
+			paused, q.waiting.size(), ev.running(), manager.received, q.merges] \
+			+ "Waiting events:    " + "    ".join(platforms)
 	var room: String = "-" if ev.smallest_room >= 1 << 30 else str(ev.smallest_room)
-	_info.text = "Received %d   waiting %d   merged %d   running %d\n" % [manager.received, q.waiting.size(), q.merges, ev.running()] \
-			+ "Sabotage in the last minute: %d / %d   shield blocks: %d\n" % [q.sabotage_last_minute(), manager.def.sabotage_per_minute, st.blocked] \
+	_info.text = "Merged events count once per platform involved. First ready goes next, at least %s s between starts.\n" % str(d.dispatch_gap) \
+			+ "Over %d waiting: help and sabotage merge separately. Sabotage starts: %d / %d in 60 s. Extras wait.\n" % [
+				mini(d.merge_at, d.max_waiting), q.sabotage_last_minute(manager.clock), d.sabotage_per_minute] \
+			+ "Free command cooldown: %s s per viewer per platform, %s s across all chats.    Shield blocks: %d\n" % [
+				str(manager.rules.command_cooldown), str(d.command_global_gap), manager.stats.blocked] \
 			+ "Trap checks %d (slowest %.1f ms)   moved %d   trimmed %d   sea parted %d   least room %s" % [
 				ev.checks, ev.check_ms_max, ev.moved, ev.trimmed, ev.rescues, room]
