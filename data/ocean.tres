@@ -1,7 +1,7 @@
-[gd_resource type="Resource" script_class="OceanDef" format=3]
+[gd_resource type="Resource" script_class="OceanDef" format=3 uid="uid://ba1efratmteg"]
 
-[ext_resource type="Script" path="res://scripts/resources/OceanDef.gd" id="1_bvvuq"]
-[ext_resource type="Script" path="res://scripts/resources/WaveDef.gd" id="2_hybiq"]
+[ext_resource type="Script" uid="uid://ob2v78ckif6i" path="res://scripts/resources/OceanDef.gd" id="1_bvvuq"]
+[ext_resource type="Script" uid="uid://thrwnyreh8a4" path="res://scripts/resources/WaveDef.gd" id="2_hybiq"]
 
 [sub_resource type="Resource" id="Resource_s1ukv"]
 script = ExtResource("2_hybiq")

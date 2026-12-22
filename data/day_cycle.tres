@@ -1,7 +1,7 @@
-[gd_resource type="Resource" script_class="DayCycleDef" format=3]
+[gd_resource type="Resource" script_class="DayCycleDef" format=3 uid="uid://cpdmnwb7qjb8x"]
 
-[ext_resource type="Script" path="res://scripts/resources/DayLook.gd" id="1_0tqp6"]
-[ext_resource type="Script" path="res://scripts/resources/DayCycleDef.gd" id="2_fmshh"]
+[ext_resource type="Script" uid="uid://d2d27s5poopg4" path="res://scripts/resources/DayLook.gd" id="1_0tqp6"]
+[ext_resource type="Script" uid="uid://hwvq8f3tcf44" path="res://scripts/resources/DayCycleDef.gd" id="2_fmshh"]
 
 [sub_resource type="Resource" id="Resource_ehtm1"]
 script = ExtResource("1_0tqp6")

@@ -1,23 +1,23 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://dvftclm6cskb1"]
 
-[ext_resource type="Script" path="res://scripts/Main.gd" id="1_main"]
+[ext_resource type="Script" uid="uid://bwrbn3tv32fm3" path="res://scripts/Main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://scenes/World.tscn" id="2_world"]
-[ext_resource type="Script" path="res://scripts/ui/Vignette.gd" id="3_vignette"]
+[ext_resource type="Script" uid="uid://cs8x0j6a5rlrm" path="res://scripts/ui/Vignette.gd" id="3_vignette"]
 [ext_resource type="Resource" path="res://data/world_look.tres" id="4_look"]
-[ext_resource type="Script" path="res://scripts/ui/SettingsMenu.gd" id="5_menu"]
-[ext_resource type="Script" path="res://scripts/ui/DebugOverlay.gd" id="6_debug"]
+[ext_resource type="Script" uid="uid://dt5nx3wvm5sep" path="res://scripts/ui/SettingsMenu.gd" id="5_menu"]
+[ext_resource type="Script" uid="uid://c33lxloldl0di" path="res://scripts/ui/DebugOverlay.gd" id="6_debug"]
 
-[node name="Main" type="Node"]
+[node name="Main" type="Node" unique_id=1775946161]
 script = ExtResource("1_main")
 
-[node name="World" parent="." instance=ExtResource("2_world")]
+[node name="World" parent="." unique_id=1937796872 instance=ExtResource("2_world")]
 
-[node name="Vignette" type="CanvasLayer" parent="."]
+[node name="Vignette" type="CanvasLayer" parent="." unique_id=20538135]
 script = ExtResource("3_vignette")
 world_look = ExtResource("4_look")
 
-[node name="SettingsMenu" type="CanvasLayer" parent="."]
+[node name="SettingsMenu" type="CanvasLayer" parent="." unique_id=505639176]
 script = ExtResource("5_menu")
 
-[node name="DebugOverlay" type="CanvasLayer" parent="."]
+[node name="DebugOverlay" type="CanvasLayer" parent="." unique_id=2100763320]
 script = ExtResource("6_debug")
