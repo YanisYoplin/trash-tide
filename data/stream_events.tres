@@ -170,6 +170,8 @@ height = 34.0
 
 [resource]
 script = ExtResource("2_l0471")
+max_running = 3
+command_window = 1.5
 help_events = Array[ExtResource("1_gb5tc")]([SubResource("Resource_mjxji"), SubResource("Resource_e6x8x"), SubResource("Resource_1b7ws"), SubResource("Resource_ygjaw"), SubResource("Resource_pf17w")])
 sabotage_events = Array[ExtResource("1_gb5tc")]([SubResource("Resource_lv7bt"), SubResource("Resource_f5aso"), SubResource("Resource_omrpm"), SubResource("Resource_q5a6d"), SubResource("Resource_lh3xx")])
 chaos_tier_weights = PackedFloat32Array(50, 24, 13, 8, 5)

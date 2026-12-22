@@ -172,11 +172,13 @@ Paid events and the simulator work either way.
 | `!tsunami` | Tsunami of Clean | `!trashnado` | TRASHNADO |
 
 Start a message with one command. A viewer can use one free command every 30 seconds by
-default, per platform. There's also a shared 1.5-second gap between accepted free commands.
-Commands sent too soon are ignored. Paid events skip those cooldowns.
+default, per platform. Up to three free commands can arrive together in any 1.5 seconds
+across all chats. Commands sent too soon are ignored. Paid events skip those cooldowns.
 
-**F2 shows one shared queue.** The first ready event starts at least 2.2 seconds after the
-previous start. At six sabotage starts in a rolling minute, further sabotage waits but help
+**Up to three chat events run at once**, even three of the same kind. Try **F2 → Trio**
+to send two whales and a Trashnado together. F2 shows the shared queue and how many
+slots are in use. Each free slot takes the next eligible event immediately.
+At six sabotage starts in a rolling minute, further sabotage waits but help
 can go ahead. When a fifth event waits, all waiting help combines into one stronger event
 and all waiting sabotage into another. Each viewer keeps credit. A combined event can count
 under several platforms on F2. The Chat Shield can still block sabotage.

@@ -16,8 +16,8 @@ extends Resource
 @export var help_flights: int = 70
 
 @export_group("Queue")
-## Seconds between two events starting (one at a time, spec 13.1).
-@export var dispatch_gap: float = 2.2
+## Number of live acts, including repeated requests for the same event.
+@export_range(1, 10) var max_running: int = 3
 ## When more than this many events wait, the waiting ones of each kind are
 ## merged into one bigger event ("10 small dumps become one bigger dump").
 @export var merge_at: int = 4
@@ -47,9 +47,9 @@ extends Resource
 ## Each free command has the same weight when sharing leaderboard credit.
 ## The event itself picks the tier, not a pretend donation.
 @export var command_amount: int = 1
-## Anyone's command is ignored for this long after the last one (s), on top
-## of each viewer's own cooldown (Settings).
-@export var command_global_gap: float = 1.5
+## Rolling window (seconds) for a burst of max_running free commands across
+## all chats. Each viewer also has their own cooldown in Settings.
+@export var command_window: float = 1.5
 ## Words that turn a cheer or gift into help or sabotage.
 @export var help_word: String = "clean"
 @export var sabotage_word: String = "dump"

@@ -112,6 +112,7 @@ func _build() -> void:
 	box.add_child(flood)
 	_button(flood, "Flood: %d small helps" % FLOOD_SIZE, _flood.bind(&"help"))
 	_button(flood, "Flood: %d small dumps" % FLOOD_SIZE, _flood.bind(&"sabotage"))
+	_button(flood, "Trio: 2 whales + Trashnado", _trio)
 	var chaos := HBoxContainer.new()
 	chaos.add_theme_constant_override(&"separation", 6)
 	box.add_child(chaos)
@@ -179,6 +180,13 @@ func _send(kind: StringName, tier: int) -> void:
 	manager.simulator.send(_name_box.text, kind, tier)
 
 
+## Demonstrate both repeated and opposing events, using the usual queue.
+func _trio() -> void:
+	manager.simulator.send("SeaPickle", &"help", 3)
+	manager.simulator.send("TideTurner", &"help", 3)
+	manager.simulator.send("SaltyPretzel", &"sabotage", 5)
+
+
 func _flood(kind: StringName) -> void:
 	for k: int in FLOOD_SIZE:
 		var who: String = SimulatorAdapter.FAKE_NAMES[(k * 7 + Time.get_ticks_msec()) % SimulatorAdapter.FAKE_NAMES.size()]
@@ -233,14 +241,14 @@ func _process(delta: float) -> void:
 		platforms.append("%s %d" % [d.platform_name(id), counts.get(id, 0)])
 	platforms.append("Other %d" % counts.get("", 0))
 	var paused: String = " (paused)" if Settings.chat_paused or get_tree().paused else ""
-	_queue_status.text = "Shared queue%s    %d waiting    %d running    %d received    %d flood merges\n" % [
-			paused, q.waiting.size(), ev.running(), manager.received, q.merges] \
+	_queue_status.text = "Shared queue%s    %d waiting    %d/%d running    %d received    %d flood merges\n" % [
+			paused, q.waiting.size(), ev.running(), d.max_running, manager.received, q.merges] \
 			+ "Waiting events:    " + "    ".join(platforms)
 	var room: String = "-" if ev.smallest_room >= 1 << 30 else str(ev.smallest_room)
-	_info.text = "Merged events count once per platform involved. First ready goes next, at least %s s between starts.\n" % str(d.dispatch_gap) \
+	_info.text = "Up to %d events at once, including repeats. Merged events count once per platform involved.\n" % d.max_running \
 			+ "Over %d waiting: help and sabotage merge separately. Sabotage starts: %d / %d in 60 s. Extras wait.\n" % [
 				mini(d.merge_at, d.max_waiting), q.sabotage_last_minute(manager.clock), d.sabotage_per_minute] \
-			+ "Free command cooldown: %s s per viewer per platform, %s s across all chats.    Shield blocks: %d\n" % [
-				str(manager.rules.command_cooldown), str(d.command_global_gap), manager.stats.blocked] \
+			+ "Free commands: %s s per viewer per platform, %d per %s s across all chats.    Shield blocks: %d\n" % [
+				str(manager.rules.command_cooldown), d.max_running, str(d.command_window), manager.stats.blocked] \
 			+ "Trap checks %d (slowest %.1f ms)   moved %d   trimmed %d   sea parted %d   least room %s" % [
 				ev.checks, ev.check_ms_max, ev.moved, ev.trimmed, ev.rescues, room]

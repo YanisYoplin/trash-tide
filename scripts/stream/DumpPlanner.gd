@@ -44,7 +44,7 @@ static func check(counts: PackedByteArray, size: int, start: int, pass_limit: in
 	r.before = reach(counts, size, start, pass_limit, cap, visited, true)
 	for k: int in plans_cells.size():
 		var with_dump: PackedByteArray = counts.duplicate()
-		_apply(with_dump, plans_cells[k], plans_adds[k])
+		reserve(with_dump, plans_cells[k], plans_adds[k])
 		var area: int = reach(with_dump, size, start, pass_limit, cap)
 		if area >= r.before:
 			r.choice = k
@@ -64,7 +64,7 @@ static func check(counts: PackedByteArray, size: int, start: int, pass_limit: in
 				r.cells.append(i)
 				r.adds.append(adds[k])
 	var trimmed: PackedByteArray = counts.duplicate()
-	_apply(trimmed, r.cells, r.adds)
+	reserve(trimmed, r.cells, r.adds)
 	r.after = reach(trimmed, size, start, pass_limit, cap)
 	r.ms = float(Time.get_ticks_usec() - t0) / 1000.0
 	return r
@@ -115,8 +115,9 @@ static func reach(counts: PackedByteArray, size: int, start: int, pass_limit: in
 	return area
 
 
-static func _apply(counts: PackedByteArray, cells: PackedInt32Array, adds: PackedInt32Array) -> void:
-	for k: int in cells.size():
+## Include the unlanded part of an approved dump in a private planning map.
+static func reserve(counts: PackedByteArray, cells: PackedInt32Array, adds: PackedInt32Array, first: int = 0) -> void:
+	for k: int in range(first, cells.size()):
 		var i: int = cells[k]
 		if i >= 0 and i < counts.size():
 			counts[i] = mini(counts[i] + adds[k], TrashField.SLOTS)
@@ -137,14 +138,19 @@ class Job:
 	func start() -> void:
 		_task = WorkerThreadPool.add_task(_run, false, "Dump check")
 
+	## A world can close while a check is still in flight. Join it once.
+	func join() -> void:
+		if _task >= 0:
+			WorkerThreadPool.wait_for_task_completion(_task)
+			_task = -1
+
 	## True once the answer is in `result` (call every frame until then).
 	func done() -> bool:
 		if _task < 0:
 			return result != null
 		if not WorkerThreadPool.is_task_completed(_task):
 			return false
-		WorkerThreadPool.wait_for_task_completion(_task)
-		_task = -1
+		join()
 		return true
 
 	func _run() -> void:

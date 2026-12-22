@@ -11,7 +11,7 @@ extends Node3D
 ##   - "The sea parts!": after a dump, if you lost too much room anyway (you
 ##     sailed into it), a wave pushes the trash back from your boat
 ##   - name tags over the props, the Chat Shield bubble
-## Only one event of each kind runs at a time (their props are reused).
+## Each live act borrows its own set of props, even for simultaneous repeats.
 
 signal finished(e: Dictionary, pieces: int)
 
@@ -65,7 +65,7 @@ var ocean: Ocean
 var renderer: TrashRenderer
 var rng := RandomNumberGenerator.new()
 ## Pieces help events may still take this frame / dumps may still land
-## (shared by every running event, so even five at once never stutter).
+## (all running acts share these limits instead of multiplying the work).
 var take_budget: int = 0
 var land_budget: int = 0
 ## Times "The sea parts!" had to rescue you, and the smallest room you had
@@ -78,8 +78,11 @@ var trimmed: int = 0
 var moved: int = 0
 
 var _acts: Array[ChatAct] = []
+var _first_turn: int = 0
 var _props: Dictionary[String, Node3D] = {}
-var _busy: Dictionary[StringName, bool] = {}
+## The first instance uses the original prop names. Extra copies share the
+## same meshes but not transforms, animation, materials or visibility.
+var _prop_suffix: String = ""
 var _tags: Array[Label3D] = []
 var _tag_free := PackedByteArray()
 var _shield: MeshInstance3D
@@ -185,10 +188,22 @@ func _prebuild_props() -> void:
 	prebuild_ms = float(Time.get_ticks_usec() - t0) / 1000.0
 
 
-## Can this event start now? (Its props must be free, and you must be at sea.)
 func can_run(e: Dictionary) -> bool:
 	var d: StreamEventDef = def.event_for(StringName(String(e.get("kind", "help"))), int(e.get("tier", 1)))
-	return d != null and not _busy.get(d.id, false) and boat != null and field != null
+	return d != null and running() < def.max_running and boat != null and field != null
+
+
+## A shorter act can finish before an older copy. Reuse its slot without
+## borrowing a prop from a sibling that's still animating (even if hidden).
+func _free_copy(id: StringName) -> int:
+	var used: int = 0
+	for other: ChatAct in _acts:
+		if other.def.id == id:
+			used |= 1 << other.copy_index
+	var index: int = 0
+	while (used & (1 << index)) != 0:
+		index += 1
+	return index
 
 
 ## Starts an event (StreamManager checked can_run).
@@ -198,9 +213,12 @@ func run(e: Dictionary) -> void:
 	if act == null:
 		return
 	act.setup(self, e, d)
-	_busy[d.id] = true
+	act.copy_index = _free_copy(d.id)
 	_acts.append(act)
+	# Every act borrows all its props synchronously in begin().
+	_prop_suffix = "_%d" % act.copy_index if act.copy_index > 0 else ""
 	act.begin()
+	_prop_suffix = ""
 	# Main Character (Streamer keystone): every chat cleanup also spins up a
 	# whirlpool round your boat.
 	if d.kind == &"help" and GameState.progress != null and GameState.progress.perk(&"perk_main_character") \
@@ -263,16 +281,22 @@ func _process(delta: float) -> void:
 	take_budget = world.late_game.pieces_per_frame
 	land_budget = def.dump_per_frame
 	_update_falling(delta)
-	var k: int = 0
-	while k < _acts.size():
+	# Rotate first use of the shared frame budgets. A giant wave shouldn't
+	# take every turn while a second viewer's whale swims through trash.
+	var k: int = _first_turn if _first_turn < _acts.size() else 0
+	_first_turn = k + 1
+	for _turn: int in _acts.size():
+		if k >= _acts.size():
+			k = 0
 		var act: ChatAct = _acts[k]
 		if act.update(delta) and act.pending_falls == 0:
 			act.finish()
 			_acts.remove_at(k)
-			_busy.erase(act.def.id)
 			if act.dump != null:
-				_rescue_wait = def.rescue_check_seconds
-				_rescue_floor = mini(def.min_escape_area, act.dump.before)
+				# Nearby finishes share the earliest check and strongest safety floor.
+				if _rescue_wait < 0.0:
+					_rescue_wait = def.rescue_check_seconds
+				_rescue_floor = maxi(_rescue_floor, mini(def.min_escape_area, act.dump.before))
 			finished.emit(act.e, act.pieces)
 		else:
 			k += 1
@@ -406,29 +430,43 @@ func pay(act: ChatAct, types: PackedInt32Array, keys: PackedInt32Array, from: Ve
 # Sabotage: plan, check, land
 # =============================================================================
 
-## Starts the "can't trap you" check on a dump. `make` (offset: Vector2) ->
+## Prepares the "can't trap you" check on a dump. `make` (offset: Vector2) ->
 ## Dump builds the dump moved by `offset` m; it is tried where it is, then
 ## moved `away` (a direction) by StreamDef.relocate_step each try.
 func plan_dump(make: Callable, away: Vector2) -> Dump:
 	var first: Dump = make.call(Vector2.ZERO)
-	first.candidates.append(first)
 	# The backup spots are the same dump slid further away (cheap: no need
 	# to work out every cell again).
 	for k: int in def.relocate_tries:
 		first.candidates.append(_shifted(first, away * def.relocate_step * float(k + 1)))
-	var job := DumpPlanner.Job.new()
-	job.counts = field.count
-	job.size = field.size
-	var bc: Vector2i = field.world_to_cell(boat.global_position.x, boat.global_position.z)
-	job.start_cell = field.index_of(bc.clamp(Vector2i.ZERO, Vector2i(field.size - 1, field.size - 1)))
-	job.pass_limit = maxi(field.navigable_threshold, boat.boat_def.plough_max_cell)
-	job.cap = def.min_escape_area
-	for c: Dump in first.candidates:
+	return first
+
+
+## Only the safety decisions take turns, not the animations. Two harmless
+## half-rings could otherwise combine to trap the boat. Check each new plan
+## against the actual field plus all earlier trash that's still on its way.
+func _start_check(d: Dump) -> void:
+	for act: ChatAct in _acts:
+		if act.dump == d:
+			break
+		if act.dump != null and not act.dump.ready:
+			return
+	var job: DumpPlanner.Job = _boat_check()
+	job.counts = field.count.duplicate()
+	for act: ChatAct in _acts:
+		var other: Dump = act.dump
+		if other != null and other.ready:
+			DumpPlanner.reserve(job.counts, other.cells, other.adds, other.next)
+	for fall: Array in _falling:
+		var cell: int = int(fall[1])
+		job.counts[cell] = mini(job.counts[cell] + 1, TrashField.SLOTS)
+	job.plans_cells.append(d.cells)
+	job.plans_adds.append(d.adds)
+	for c: Dump in d.candidates:
 		job.plans_cells.append(c.cells)
 		job.plans_adds.append(c.adds)
-	first.job = job
+	d.job = job
 	job.start()
-	return first
 
 
 ## `src` slid `offset` metres (whole cells): cells off the map or too close
@@ -463,7 +501,10 @@ func _shifted(src: Dump, offset: Vector2) -> Dump:
 func dump_ready(d: Dump) -> bool:
 	if d.ready:
 		return true
-	if d.job == null or not d.job.done():
+	if d.job == null:
+		_start_check(d)
+		return false
+	if not d.job.done():
 		return false
 	var r: DumpPlanner.Result = d.job.result
 	d.job = null
@@ -472,7 +513,7 @@ func dump_ready(d: Dump) -> bool:
 	d.before = r.before
 	d.choice = r.choice
 	if r.choice > 0:
-		var c: Dump = d.candidates[r.choice]
+		var c: Dump = d.candidates[r.choice - 1]
 		d.cells = c.cells
 		d.adds = c.adds
 		d.keys = c.keys
@@ -599,8 +640,11 @@ func land(act: ChatAct, d: Dump, upto: float, from: Vector3, seen: int) -> int:
 	var count: int = 0
 	while d.next < d.cells.size() and d.keys[d.next] <= upto and land_budget > 0:
 		var i: int = d.cells[d.next]
-		var n: int = d.adds[d.next]
-		d.next += 1
+		var n: int = mini(d.adds[d.next], land_budget)
+		if n < d.adds[d.next]:
+			d.adds[d.next] -= n # Finish this cell on the next turn.
+		else:
+			d.next += 1
 		land_budget -= n
 		var cc: Vector2 = field.cell_center(field.cell_of_index(i))
 		if HullShape.distance_to_segment(cc, hull) < keep:
@@ -658,6 +702,8 @@ func _update_rescue(delta: float) -> void:
 		smallest_room = mini(smallest_room, room)
 		if room < _rescue_floor:
 			_part_the_sea()
+		if _rescue_wait < 0.0:
+			_rescue_floor = 0
 		return
 	if _rescue_wait < 0.0:
 		return
@@ -665,15 +711,27 @@ func _update_rescue(delta: float) -> void:
 	if _rescue_wait > 0.0:
 		return
 	_rescue_wait = -1.0
+	_rescue_job = _boat_check()
+	_rescue_job.counts = field.count.duplicate()
+	_rescue_job.start()
+
+
+func _boat_check() -> DumpPlanner.Job:
 	var job := DumpPlanner.Job.new()
-	job.counts = field.count
 	job.size = field.size
 	var bc: Vector2i = field.world_to_cell(boat.global_position.x, boat.global_position.z)
 	job.start_cell = field.index_of(bc.clamp(Vector2i.ZERO, Vector2i(field.size - 1, field.size - 1)))
 	job.pass_limit = maxi(field.navigable_threshold, boat.boat_def.plough_max_cell)
 	job.cap = def.min_escape_area
-	_rescue_job = job
-	job.start()
+	return job
+
+
+func _exit_tree() -> void:
+	if _rescue_job != null:
+		_rescue_job.join()
+	for act: ChatAct in _acts:
+		if act.dump != null and act.dump.job != null:
+			act.dump.job.join()
 
 
 ## Pushes the trash out of a circle round your boat big enough to move in
@@ -739,8 +797,9 @@ func kind_color(kind: StringName) -> Color:
 ## A MultiMesh of animals using the wildlife shader (the gulls, the whale),
 ## built once (`make` () -> ArrayMesh) and reused.
 func creature_multimesh(node_name: String, make: Callable, count: int, params: Dictionary) -> MultiMeshInstance3D:
-	if _props.has(node_name):
-		return _props[node_name] as MultiMeshInstance3D
+	var key_name: String = node_name + _prop_suffix
+	if _props.has(key_name):
+		return _props[key_name] as MultiMeshInstance3D
 	var mesh: Mesh = _mesh_cache[node_name] if _mesh_cache.has(node_name) else make.call()
 	var outline := ShaderMaterial.new()
 	outline.shader = CREATURE_OUTLINE
@@ -759,31 +818,32 @@ func creature_multimesh(node_name: String, make: Callable, count: int, params: D
 		mm.set_instance_transform(k, HIDDEN)
 	mm.custom_aabb = HUGE_AABB
 	var mmi := MultiMeshInstance3D.new()
-	mmi.name = node_name
+	mmi.name = key_name
 	mmi.multimesh = mm
 	mmi.material_override = mat
 	mmi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	mmi.top_level = true
 	mmi.visible = false
 	add_child(mmi)
-	_props[node_name] = mmi
+	_props[key_name] = mmi
 	return mmi
 
 
 ## A toon-shaded prop, built once by `make` (() -> Mesh) and reused by every
 ## later event of the same kind. Hidden until the act shows it.
 func prop(node_name: String, make: Callable, material: Material = null) -> MeshInstance3D:
-	if _props.has(node_name):
-		return _props[node_name] as MeshInstance3D
+	var key_name: String = node_name + _prop_suffix
+	if _props.has(key_name):
+		return _props[key_name] as MeshInstance3D
 	var mi := MeshInstance3D.new()
-	mi.name = node_name
+	mi.name = key_name
 	mi.mesh = _mesh_cache[node_name] if _mesh_cache.has(node_name) else make.call()
 	mi.material_override = material if material != null else ToonMaterials.toon_outlined()
 	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	mi.top_level = true
 	mi.visible = false
 	add_child(mi)
-	_props[node_name] = mi
+	_props[key_name] = mi
 	return mi
 
 

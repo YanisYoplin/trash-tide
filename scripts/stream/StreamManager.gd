@@ -7,7 +7,7 @@ extends Node
 ##      all at once if you like. Each event names its platform.
 ##   2. Every name is cleaned (ChatText) before anything shows it.
 ##   3. Events wait in a StreamQueue (tiers, flood merging, sabotage cap).
-##   4. One at a time they start: ChatEvents shows them in the world. A Chat
+##   4. Ready events start together: ChatEvents shows them in the world. A Chat
 ##      Shield (Streamer skill) blocks a sabotage instead.
 ##   5. When one is over, StreamStats credits the viewers (tug-of-war,
 ##      leaderboards).
@@ -122,8 +122,6 @@ func _process(delta: float) -> void:
 		if a.lost_connection:
 			a.lost_connection = false
 			EventBus.toast_requested.emit("Lost the %s chat connection. Reconnecting..." % a.label(), &"warning")
-	for e: Dictionary in _incoming:
-		push(e)
 	# The shield recharges while you play.
 	if GameState.simulation_running():
 		_shield_wait = maxf(_shield_wait - delta, 0.0)
@@ -131,10 +129,20 @@ func _process(delta: float) -> void:
 	if charged != _shield_was_ready:
 		_shield_was_ready = charged
 		EventBus.chat_shield_changed.emit(charged)
-	if not _may_start():
-		return
-	var e: Dictionary = queue.next(clock, _can_run)
-	if not e.is_empty():
+	# Fill free places before merging a flood. Only the requests that really
+	# have to wait should combine, even if a bridge delivered a whole batch.
+	_dispatch()
+	for e: Dictionary in _incoming:
+		push(e)
+		_dispatch()
+
+
+func _dispatch() -> void:
+	# A shield block spends a charge, not a place on the water.
+	while not queue.waiting.is_empty() and events.running() < def.max_running and _may_start():
+		var e: Dictionary = queue.next(clock, _can_run)
+		if e.is_empty():
+			break
 		_start(e)
 
 

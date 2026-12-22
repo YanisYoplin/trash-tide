@@ -28,7 +28,7 @@ var help_gifts := PackedStringArray()
 var gift_scale: float = 1.0
 
 var _last_command: Dictionary[String, float] = {}
-var _last_any_command: float = -1.0e9
+var _recent_commands := PackedFloat64Array()
 ## "Gift bombs" (keyed "platform:viewer"): a viewer gifting 10 subs sends one
 ## big notice and then ten small ones. We pay the big one and skip the rest.
 var _gifts_to_skip: Dictionary[String, int] = {}
@@ -64,8 +64,8 @@ func kind_from_text(text: String, fallback: StringName) -> StringName:
 
 ## A free event command on platform `source` from viewer
 ## `user_key` (their login: the same person always has the same key), at
-## clock time `now` (s). Each viewer cools down per platform; the short
-## global gap is shared by every chat (one busy chat can't drown the others).
+## clock time `now` (s). Each viewer cools down per platform. Across all
+## chats, accept a burst big enough to fill the stage, then limit spam.
 ## Returns the event, or {} if it isn't a command or is still cooling down.
 func command(source: String, user_key: String, display_name: String, text: String, now: float) -> Dictionary:
 	if not commands_enabled:
@@ -74,13 +74,15 @@ func command(source: String, user_key: String, display_name: String, text: Strin
 	var event: StreamEventDef = _commands.get(first)
 	if event == null:
 		return {}
-	if now - _last_any_command < def.command_global_gap:
+	while not _recent_commands.is_empty() and now - _recent_commands[0] >= def.command_window:
+		_recent_commands.remove_at(0)
+	if _recent_commands.size() >= def.max_running:
 		return {}
 	var who: String = source + ":" + user_key
 	if _last_command.has(who) and now - _last_command[who] < command_cooldown:
 		return {}
 	_last_command[who] = now
-	_last_any_command = now
+	_recent_commands.append(now)
 	# Request the chosen tier through the regular queue. The shield, spam
 	# limits and flood merging still apply, just as they do for other events.
 	var result: Dictionary = make_event(source, display_name, event.kind, def.command_amount, "command", text)

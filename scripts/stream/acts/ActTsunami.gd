@@ -44,9 +44,18 @@ func begin() -> void:
 func _choose_direction() -> void:
 	var home: Vector2 = ev.boat_xz()
 	var best: float = -INF
-	for k: int in 8:
-		var a: float = TAU * float(k) / 8.0
+	var lanes: int = maxi(8, ev.def.max_running)
+	for k: int in lanes:
+		var a: float = TAU * float(k) / float(lanes)
 		var d := Vector2(cos(a), sin(a))
+		# Two viewers can send waves together. Don't sweep the same lane twice.
+		var occupied: bool = false
+		for other: ChatAct in ev._acts:
+			if other is ActTsunami and other != self and (other as ActTsunami)._dir.is_equal_approx(d):
+				occupied = true
+				break
+		if occupied:
+			continue
 		var o: Vector2 = home + d * def.distance_min
 		var score: float = 0.0
 		for j: int in 4:

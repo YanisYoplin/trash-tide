@@ -2913,9 +2913,9 @@ func _test_chat_rules() -> void:
 	_check(String(e.get("kind", "")) == "help", "a cheer with neither word uses the default (help)")
 	# Commands and cooldowns.
 	var c1: Dictionary = rules.command("twitch", "ann", "Ann", "!clean please", 100.0)
-	var c2: Dictionary = rules.command("twitch", "ann", "Ann", "!clean", 100.0 + d.command_global_gap + 1.0)
-	var c3: Dictionary = rules.command("twitch", "bob", "Bob", "!dump", 100.0 + d.command_global_gap + 1.0)
-	var c4: Dictionary = rules.command("twitch", "ann", "Ann", "!dump", 131.0 + d.command_global_gap)
+	var c2: Dictionary = rules.command("twitch", "ann", "Ann", "!clean", 100.0 + d.command_window + 1.0)
+	var c3: Dictionary = rules.command("twitch", "bob", "Bob", "!dump", 100.0 + d.command_window + 1.0)
+	var c4: Dictionary = rules.command("twitch", "ann", "Ann", "!dump", 131.0 + d.command_window)
 	_check(String(c1.get("kind", "")) == "help" and c2.is_empty() and String(c3.get("kind", "")) == "sabotage"
 			and String(c4.get("kind", "")) == "sabotage", "!clean / !dump work, each viewer waits out their cooldown")
 	_check(rules.command("twitch", "cat", "Cat", "hello !clean", 500.0).is_empty(), "only a message starting with the command counts")
@@ -3079,13 +3079,17 @@ func _test_free_chat_commands() -> void:
 		_check(not picked.is_empty() and picked["raw_type"] == "command" and picked["amount"] == d.command_amount
 				and picked["kind"] == String(expected.kind) and picked["tier"] == expected.tier
 				and expected.chat_command == commands[k], "%s selects %s without Bits" % [commands[k], expected.display_name])
-		now += rules.command_cooldown + d.dispatch_gap
+		now += rules.command_cooldown
 	for bad: String in ["whale", "!whales", "!!whale", "please !whale", "!", ""]:
 		_check(rules.command("twitch", "ann", "Ann", bad, now).is_empty(), "ignore non-command '%s'" % bad)
 	_check(not rules.command("twitch", "ann", "Ann", "!trashnado", now).is_empty()
-			and rules.command("twitch", "bob", "Bob", "!tsunami", now).is_empty()
-			and rules.command("twitch", "ann", "Ann", "!bomb", now + d.command_global_gap).is_empty(),
-			"switching event or side cannot skip global and per-viewer cooldowns")
+			and rules.command("twitch", "ann", "Ann", "!bomb", now).is_empty()
+			and not rules.command("twitch", "bob", "Bob", "!tsunami", now).is_empty()
+			and not rules.command("tiktok", "cat", "Cat", "!tsunami", now).is_empty(),
+			"three viewers can start together; changing sides does not skip personal cooldowns")
+	_check(rules.command("kick", "dan", "Dan", "!bomb", now).is_empty()
+			and not rules.command("kick", "dan", "Dan", "!bomb", now + d.command_window).is_empty(),
+			"all chats share the burst limit; declined requests don't start personal cooldowns")
 	rules.commands_enabled = false
 	_check(rules.command("twitch", "bob", "Bob", "!tsunami", now + rules.command_cooldown).is_empty(),
 			"turning off chat commands also disables the strongest events")
@@ -3101,9 +3105,9 @@ func _test_stream_queue() -> void:
 	_check(int(q.waiting[0]["tier"]) == 1 and int(q.waiting[1]["tier"]) == 4, "each event gets its tier from its amount")
 	var first: Dictionary = q.next(0.0, any)
 	_check(String(first.get("user", "")) == "Ann", "events start in order")
-	_check(q.next(0.5, any).is_empty(), "one at a time: the next waits dispatch_gap")
 	var busy := func(e: Dictionary) -> bool: return String(e["kind"]) == "help"
-	_check(q.next(10.0, busy).is_empty() and q.waiting.size() == 1, "an event waits while the game can't show it")
+	_check(q.next(0.0, busy).is_empty() and q.waiting.size() == 1, "an event waits while the game can't show it")
+	_check(q.next(0.0, any).get("user") == "Bob", "a second event can start in the same frame")
 	# A flood melts together.
 	var q2 := StreamQueue.new(d)
 	for k: int in 30:
@@ -3117,15 +3121,14 @@ func _test_stream_queue() -> void:
 	# Sabotage per minute.
 	var q3 := StreamQueue.new(d)
 	var started: int = 0
-	var now: float = 0.0
-	var k_sent: int = 0
-	# One new dump request every gap for a whole minute.
-	while now < 59.0:
+	# A burst can spend, but never exceed, the rolling limit.
+	for k_sent: int in d.sabotage_per_minute + 1:
 		q3.push(ChatRules.make_event("t", "S%d" % k_sent, &"sabotage", 1, "command", ""))
-		k_sent += 1
-		if not q3.next(now, any).is_empty():
+		if not q3.next(0.0, any).is_empty():
 			started += 1
-		now += d.dispatch_gap + 0.01
+	q3.push(ChatRules.make_event("t", "Rescue", &"help", 1, "command", ""))
+	_check(q3.next(0.0, any).get("user") == "Rescue" and q3.next(59.9, any).is_empty()
+			and q3.next(60.0, any).get("kind") == "sabotage", "help skips capped dumps; dumps resume after a minute")
 	_check(started == d.sabotage_per_minute, "at most %d sabotage events a minute (%d started)" % [d.sabotage_per_minute, started])
 	# Who helped most.
 	var stats := StreamStats.new()
@@ -3159,6 +3162,14 @@ func _test_never_trapped() -> void:
 				blob_adds.append(30)
 	var r1: DumpPlanner.Result = DumpPlanner.check(counts, size, start, 8, 400, [ring], [ring_adds])
 	_check(r1.choice == -1 and r1.after >= r1.before, "a dump that would trap you is trimmed (room %d -> %d)" % [r1.before, r1.after])
+	# Either half alone is safe. Together they'd wall in the captain.
+	var reserved: PackedByteArray = counts.duplicate()
+	var split: int = ring.size() >> 1
+	DumpPlanner.reserve(reserved, ring.slice(0, split), ring_adds.slice(0, split))
+	var combined: DumpPlanner.Result = DumpPlanner.check(reserved, size, start, 8, 400,
+			[ring.slice(split)], [ring_adds.slice(split)])
+	_check(combined.before == 400 and combined.choice == -1 and combined.after == 400,
+			"a simultaneous second dump leaves an exit through a pending ring")
 	var r2: DumpPlanner.Result = DumpPlanner.check(counts, size, start, 8, 400, [ring, blob], [ring_adds, blob_adds])
 	_check(r2.choice == 1 and r2.after >= 400, "the planner moves the dump to a spot that leaves you room")
 	var job := DumpPlanner.Job.new()

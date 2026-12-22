@@ -2,7 +2,7 @@ class_name StreamQueue
 extends RefCounted
 ## The waiting line for chat events (spec section 13.1):
 ##   - each event gets its tier from its amount (StreamDef.tier_for)
-##   - they start one at a time, at least `dispatch_gap` seconds apart
+##   - the first eligible events fill all free places, even on the same frame
 ##   - when chat floods (more than `merge_at` waiting), the waiting events of
 ##     each kind melt into one bigger event: every viewer still gets credit,
 ##     and the merged event is stronger ("strength" grows with each one)
@@ -18,7 +18,6 @@ var def: StreamDef
 var waiting: Array[Dictionary] = []
 ## How many times a flood was merged (the F2 panel shows it).
 var merges: int = 0
-var _last_start: float = -1.0e9
 var _sabotage_starts := PackedFloat64Array()
 
 
@@ -67,10 +66,8 @@ func merge() -> void:
 
 ## The next event allowed to start now (`now` = seconds on any steady clock),
 ## or {} if none. `ready` (event -> bool) says whether the game can show that
-## event right now (its boat or plane may still be busy with the last one).
+## event right now. Several calls at the same time can fill several slots.
 func next(now: float, ready: Callable) -> Dictionary:
-	if now - _last_start < def.dispatch_gap:
-		return {}
 	while not _sabotage_starts.is_empty() and now - _sabotage_starts[0] >= 60.0:
 		_sabotage_starts.remove_at(0)
 	for k: int in waiting.size():
@@ -81,7 +78,6 @@ func next(now: float, ready: Callable) -> Dictionary:
 		if not ready.call(e):
 			continue
 		waiting.remove_at(k)
-		_last_start = now
 		if sabotage:
 			_sabotage_starts.append(now)
 		return e

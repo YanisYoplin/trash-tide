@@ -232,6 +232,16 @@ func tool_area() -> Rect2:
 	return area
 
 
+## Keep simultaneous alerts above the hotbar and the occupied corner on their side.
+func chat_alert_bottom(from_left: bool) -> float:
+	var bottom: float = _hotbar.get_global_rect().position.y
+	if from_left:
+		return minf(bottom, _hold_box.get_global_rect().position.y)
+	if _gust.visible:
+		return minf(bottom, _gust.get_global_rect().position.y)
+	return bottom
+
+
 ## Where the webcam sits (HUD units), or an empty rect without one.
 func webcam_rect() -> Rect2:
 	if not Settings.streamer_mode or Settings.webcam_corner == Settings.WebcamCorner.NONE:

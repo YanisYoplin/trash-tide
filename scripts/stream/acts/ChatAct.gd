@@ -3,8 +3,7 @@ extends RefCounted
 ## One chat event playing out in the world (the base of the ten acts in this
 ## folder). ChatEvents calls setup() and begin() once, then update(delta)
 ## every frame until it returns true (and no dumped piece is still falling),
-## then finish(). Acts reuse ChatEvents' props, so only one of each kind
-## runs at a time.
+## then finish(). Each copy of an act has its own props until it finishes.
 ##
 ## Help acts take trash with ChatEvents.take_circle / take_cells (they pay
 ## chat's share and show flights). Sabotage acts plan() a dump first: the
@@ -14,6 +13,8 @@ extends RefCounted
 var ev: ChatEvents
 var e: Dictionary
 var def: StreamEventDef
+## Lowest free copy of this particular event's props (zero for the first).
+var copy_index: int = 0
 var kind: StringName
 ## The (cleaned) viewer name shown on the props.
 var who: String = ""
@@ -122,7 +123,7 @@ func left() -> int:
 	return maxi(quota - pieces, 0)
 
 
-## Sabotage: starts the never-trapped check. `make` (offset: Vector2) ->
+## Sabotage: prepares the never-trapped check. `make` (offset: Vector2) ->
 ## ChatEvents.Dump builds the dump moved by `offset`; `away` points from your
 ## boat toward the dump (where it moves if it would trap you).
 func plan(make: Callable, away: Vector2) -> void:

@@ -179,8 +179,8 @@ func _add_stream_line(lines: PackedStringArray) -> void:
 	var per := PackedStringArray()
 	for platform: String in m.stats.by_platform:
 		per.append("%s %s" % [m.def.platform_tag(platform), Economy.group_digits(m.stats.by_platform[platform])])
-	lines.append("      got %d   waiting %d   merged %d   running %d   models built in %.0f ms   pieces by platform: %s" % [
-			m.received, m.queue.waiting.size(), m.queue.merges, ev.running(), ev.prebuild_ms,
+	lines.append("      got %d   waiting %d   merged %d   running %d/%d   models built in %.0f ms   pieces by platform: %s" % [
+			m.received, m.queue.waiting.size(), m.queue.merges, ev.running(), m.def.max_running, ev.prebuild_ms,
 			", ".join(per) if not per.is_empty() else "-"])
 	lines.append("      all oceans: helped %s  dumped %s  blocked %d   |   trap checks %d (max %.1f ms)  moved %d  trimmed %d  sea parted %d" % [
 			Economy.group_digits(m.stats.helped), Economy.group_digits(m.stats.dumped), m.stats.blocked,

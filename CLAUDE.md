@@ -402,11 +402,15 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
   - **`StreamManager`** (World child, process ALWAYS, group `stream_manager`): keeps `sources` (one
     adapter per chat switched on; `_sync_sources` rebuilds only the chats whose settings changed, so
     typing in one box doesn't drop the others), cleans names and `shown`, queues
-    (`StreamQueue`: tier from amount, one at a time `dispatch_gap`, floods over `merge_at` melt into one
+    (`StreamQueue`: tier from amount, up to `max_running` at once, floods over `merge_at` melt into one
     stronger event keeping each viewer's share, `sabotage_per_minute` cap), starts events only while
     PLAYING/SHOP and not `Settings.chat_paused`, recharges the **Chat Shield** (blocks a sabotage with a
     bubble), credits `StreamStats` (tug-of-war, leaderboards). It sets `GameState.features[&"streamer"]`
     (Streamer Mode or a live chat), which opens the Sea Chart's Streamer branch.
+  - Free commands: up to `max_running` per `command_window` across all chats, plus per-viewer
+    cooldowns. `--chat-trio` sends the F2 Trio (two whales and a Trashnado). Repeated acts use
+    separate prop copies. Dump checks include planned and falling pieces from other acts.
+    `tests/test_chat_overlap.gd` checks simultaneous starts, viewer credits, planning and the shield.
   - **`ChatEvents`** (World child, PAUSABLE) runs the ten acts (`scripts/stream/acts/Act*.gd`, base
     `ChatAct`; models in `StreamModels`, `tornado.gdshader`, `chat_shield.gdshader`). Help acts take
     trash with `take_circle` / `take_cells` under the late-game `pieces_per_frame` budget and pay

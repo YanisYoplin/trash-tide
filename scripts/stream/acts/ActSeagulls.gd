@@ -39,8 +39,10 @@ func begin() -> void:
 	var c: Vector2 = ev.boat_xz()
 	ev.field.cells_in_circle(c, def.radius * area_scale(), _cells)
 	var stride: int = maxi(floori(float(_cells.size()) / float(n * 6)), 1)
+	# Simultaneous flocks start at different points in the hunting circuit.
 	for k: int in range(0, _cells.size(), stride):
-		_spots.append(ev.field.cell_center(ev.field.cell_of_index(_cells[k])))
+		var index: int = (k + copy_index * n * stride) % _cells.size()
+		_spots.append(ev.field.cell_center(ev.field.cell_of_index(_cells[index])))
 	var a: float = rng.randf() * TAU
 	var from: Vector2 = c + Vector2(cos(a), sin(a)) * HORIZON
 	_home = Vector3(from.x, def.height, from.y)

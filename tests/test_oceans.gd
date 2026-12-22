@@ -205,12 +205,13 @@ func _test_second_win(main: Node, world: Node) -> void:
 	var field: TrashField = world.field
 	_state.set_percent(99.99)
 	world.milestone_show.skip_all()
-	# A local Cleanup Bomb is still in the air when the water goes clean.
-	world.stream.push({"source": "sim", "user": "Helper", "kind": "help", "forced_tier": 2})
+	# Two simultaneous Cleanup Bombs are still in the air when the water goes clean.
+	for viewer: String in ["Helper", "Friend"]:
+		world.stream.push({"source": "sim", "user": viewer, "kind": "help", "forced_tier": 2})
 	world.stream._process(0.0)
 	field.clear_nearest(Vector2.ZERO, field.total_trash, float(field.size))
 	world._physics_process(0.0)
-	_check(world.chat_events.running() == 1 and not _state.ocean_complete(), "wait for an active chat event")
+	_check(world.chat_events.running() == 2 and not _state.ocean_complete(), "wait for both active chat events")
 	world.stream.push({"source": "sim", "user": "Later", "kind": "sabotage"})
 	world.stream._process(10.0)
 	_check(world.stream.queue.waiting.size() == 1, "no new dumps at zero pieces")
@@ -218,7 +219,7 @@ func _test_second_win(main: Node, world: Node) -> void:
 	world.chat_events._process(5.0)
 	world._physics_process(0.0)
 	await process_frame
-	_check(world.stream.stats.help_events == 1 and world.wildlife.is_dancing(), "credit chat before the dance")
+	_check(world.stream.stats.help_events == 2 and world.wildlife.is_dancing(), "credit chat before the dance")
 	var session: Node = world.stream
 	var rules: ChatRules = session.rules
 	var clock: float = session.clock
@@ -243,6 +244,6 @@ func _test_second_win(main: Node, world: Node) -> void:
 			and next.recycler.def == shop.find(&"black_hole_recycler").grants_recycler, "held tool and machine restored")
 	_check(next.stream.queue.waiting.size() + next.chat_events.running() == 1, "queued chat gifts survive the swap")
 	_check(next.stream == session and next.stream.rules == rules and next.stream.clock >= clock
-			and next.stream.stats.help_events == 1, "session, leaderboard and cooldowns survive the swap")
+			and next.stream.stats.help_events == 2, "session, leaderboard and cooldowns survive the swap")
 	_check(next.stream.events == next.chat_events and get_first_node_in_group(&"stream_manager") == session,
 			"chat is attached to the new ocean and can still be found by Settings")

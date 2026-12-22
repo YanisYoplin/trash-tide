@@ -40,6 +40,7 @@ extends Node
 ##   --clean=PCT        clean the PCT% of the trash nearest the boat first
 ##   --skill-tree       open the sea chart before the screenshots (--mastery for its second page)
 ##   --queue-demo       with --chat-panel: mix two simulator floods into the waiting line
+##   --chat-trio        two whales and a Trashnado starting together (F2 Trio)
 ##   --crew-photos      after --buy=...: full ship and each hired sailor at their station
 ##   --milestone=N      play milestone number N (0 = 0.1%) and save milestone_NN.png
 ##   --wildlife         clean a big bay, bring every animal, photograph each one
@@ -376,6 +377,8 @@ func _run() -> void:
 		_world.skill_screen.open()
 		if OS.get_cmdline_user_args().has("--mastery"):
 			_world.skill_screen._show_page(true)
+	if OS.get_cmdline_user_args().has("--chat-trio"):
+		_world.stream_panel._trio()
 	if _chat_panel and OS.get_cmdline_user_args().has("--queue-demo"):
 		_world.stream_panel._flood(&"help")
 		_world.stream_panel._flood(&"sabotage")

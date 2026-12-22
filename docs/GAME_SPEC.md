@@ -296,7 +296,7 @@ Tune `balance.tres` to hit these targets for an average player. `GLOBAL_PACE` sc
   ```gdscript
   { "source": "twitch"|"tiktok"|"websocket"|"sim", "user": String, "kind": "help"|"sabotage", "amount": int, "raw_type": "bits"|"gift"|"command"|..., "message": String }
   ```
-- Maps `amount` to **event tiers** (`stream_events.tres`), queues events, and dispatches them one at a time, merging floods (10 small dumps become one bigger dump).
+- Maps `amount` to **event tiers** (`stream_events.tres`), fills up to three simultaneous event slots (including repeats), and merges waiting floods separately for help and sabotage.
 - **Adapters** (chosen in Settings → Stream):
   1. **SimulatorAdapter** (default): the `F2` panel has buttons for every tier, a fake username field, and a **Chaos Mode** auto-spammer.
   2. **TwitchAdapter:** uses Godot's `WebSocketPeer` to connect to Twitch chat (IRC over WebSocket) **anonymously, read-only**, with just a channel name. Parses chat commands (`!clean`, `!dump`, with per-user cooldowns) and **cheers/bits** from IRC message tags. A cheer message containing "clean" means help and "dump" means sabotage; otherwise use a configurable default.

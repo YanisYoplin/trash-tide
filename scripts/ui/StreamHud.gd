@@ -16,7 +16,10 @@ const INK := Color("2b1a0e")
 const CREAM := Color("fff4d8")
 const GOLD := Color("ffd23f")
 const PILL := Color(0.99, 0.93, 0.78, 0.94)
+## A shield block doesn't occupy a slot. Keep its alert alongside the three
+## live acts if they all started together.
 const MAX_CARDS: int = 3
+const SHIELD_CARD: int = 1
 const CARD_WIDTH: float = 470.0
 const CARD_GAP: float = 12.0
 ## The alert lane's top, as a share of the HUD's height.
@@ -41,6 +44,7 @@ class Card:
 	var panel: PanelContainer
 	var age: float = 0.0
 	var y: float = -1.0
+	var blocked: bool = false
 
 
 ## One leaderboard line: a platform tag, "1. Name" (shortened if long), and
@@ -282,6 +286,9 @@ func _place_column() -> void:
 
 
 func _update_cards(delta: float) -> void:
+	if _cards.is_empty():
+		_board.modulate.a = move_toward(_board.modulate.a, 1.0, delta * 5.0)
+		return
 	var view: Vector2 = hud.hud_size()
 	var cam: Rect2 = hud.webcam_rect()
 	var right: float = view.x - MARGIN
@@ -299,6 +306,20 @@ func _update_cards(delta: float) -> void:
 			lane_top = maxf(lane_top, under)
 		else:
 			fade_board = _cards.size() > 0
+	# A full burst needs three readable cards, even with a large streamer HUD.
+	var stack: float = 0.0
+	var widest: float = CARD_WIDTH
+	for card: Card in _cards:
+		stack += card.panel.size.y + CARD_GAP
+		widest = maxf(widest, card.panel.size.x)
+	# Leave the bottom row clear for cargo and tools, and keep the centre
+	# of the screen clear for aiming even on a narrow display.
+	var bottom: float = hud.chat_alert_bottom(from_left)
+	if stack + lane_top > bottom and not from_left:
+		lane_top = view.y * LANE_TOP
+		fade_board = not _cards.is_empty()
+	var fit: float = clampf((bottom - lane_top) / maxf(stack, 1.0), 0.0, 1.0)
+	fit = minf(fit, maxf(view.x * 0.5 - MARGIN * 2.0, 0.0) / widest)
 	_board.modulate.a = move_toward(_board.modulate.a, 0.0 if fade_board else 1.0, delta * 5.0)
 	var y: float = lane_top
 	var k: int = 0
@@ -317,11 +338,12 @@ func _update_cards(delta: float) -> void:
 			u = _back_out(c.age / slide)
 		elif c.age > life:
 			u = 1.0 - _back_in((c.age - life) / slide)
-		var w: float = c.panel.size.x
+		c.panel.scale = Vector2.ONE * fit
+		var w: float = c.panel.size.x * fit
 		var x: float = lerpf(-w - 20.0, MARGIN, u) if from_left else lerpf(view.x + 20.0, right - w, u)
 		c.y = y if c.y < 0.0 else lerpf(c.y, y, minf(delta * 10.0, 1.0))
 		c.panel.position = Vector2(x, c.y)
-		y += c.panel.size.y + CARD_GAP
+		y += (c.panel.size.y + CARD_GAP) * fit
 		k += 1
 
 
@@ -388,7 +410,15 @@ func _amount_text(e: Dictionary) -> String:
 
 
 func _add_card(user: String, platform: String, kind: StringName, shout: String, amount: String, blocked: bool) -> void:
-	while _cards.size() >= MAX_CARDS:
+	var limit: int = MAX_CARDS
+	if blocked:
+		limit += SHIELD_CARD
+	else:
+		for card: Card in _cards:
+			if card.blocked and card.age == 0.0:
+				limit += SHIELD_CARD
+				break
+	while _cards.size() >= limit:
 		_cards[0].panel.queue_free()
 		_cards.remove_at(0)
 	var color: Color = kind_color(kind)
@@ -438,6 +468,7 @@ func _add_card(user: String, platform: String, kind: StringName, shout: String, 
 	_lane.add_child(panel)
 	var c := Card.new()
 	c.panel = panel
+	c.blocked = blocked
 	_cards.append(c)
 
 
