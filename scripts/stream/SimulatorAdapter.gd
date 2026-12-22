@@ -1,0 +1,80 @@
+class_name SimulatorAdapter
+extends StreamAdapter
+## The pretend chat (spec section 13.1, the default): the F2 panel's buttons
+## send any tier as any name, and Chaos Mode spams random events from made-up
+## viewers so you can see how the game copes with a wild chat. It can
+## pretend to be any platform (or a mix), to try the platform tags.
+
+## `pretend` value: every event from a random real platform.
+const MIXED: String = "mixed"
+
+## Made-up viewers for Chaos Mode (original names, nobody real).
+const FAKE_NAMES: PackedStringArray = [
+	"BarnacleBob", "Captain_Crumbs", "SeaPickle", "TideTurner", "GullFriend42", "KelpMeKelpYou",
+	"DinghyDan", "SaltyPretzel", "BuoyOhBuoy", "PlanktonPal", "WaveyDavey", "ShellShocked",
+	"AnchorAnnie", "FlotsamFred", "JetsamJen", "SquidKid", "CoralQueen", "MrMackerel",
+	"PortSideSam", "StarboardSue", "BilgeRat9000", "NauticalNelly", "OctoPal", "DeepBlueDot",
+]
+
+var chaos: bool = false
+var chaos_per_minute: float = 24.0
+var chaos_sent: int = 0
+## The platform pretend events say they come from ("sim", "tiktok"... or MIXED).
+var pretend: String = "sim"
+var _chaos_wait: float = 1.0
+var _rng := RandomNumberGenerator.new()
+var _pending: Array[Dictionary] = []
+
+
+func _init(stream_def: StreamDef, chat_rules: ChatRules) -> void:
+	super(stream_def, chat_rules)
+	chaos_per_minute = def.chaos_per_minute
+	status = Status.CONNECTED
+	status_text = "Simulator (F2)"
+	_rng.randomize()
+
+
+func label() -> String:
+	return "Simulator"
+
+
+func start() -> void:
+	status = Status.CONNECTED
+
+
+## Sends one pretend event of a given tier (1..5) from `user`.
+func send(user: String, kind: StringName, tier: int) -> void:
+	var e: StreamEventDef = def.event_for(kind, tier)
+	var amount: int = e.min_amount if e != null else 1
+	var ev: Dictionary = ChatRules.make_event(_platform(), user, kind, amount, "simulated", "")
+	ev["forced_tier"] = tier
+	_pending.append(ev)
+
+
+## The platform for the next pretend event.
+func _platform() -> String:
+	if pretend != MIXED:
+		return pretend
+	var k: int = _rng.randi_range(0, def.platform_ids.size() - 1)
+	if def.platform_ids[k] == "sim":
+		k = (k + 1) % def.platform_ids.size()
+	return def.platform_ids[k]
+
+
+func poll(delta: float, _now: float, out: Array[Dictionary]) -> void:
+	for e: Dictionary in _pending:
+		out.append(e)
+	_pending.clear()
+	if not chaos or chaos_per_minute <= 0.0:
+		return
+	_chaos_wait -= delta
+	while _chaos_wait <= 0.0:
+		# Random gaps, about chaos_per_minute a minute on average.
+		_chaos_wait += _rng.randf_range(0.2, 1.8) * 60.0 / chaos_per_minute
+		var kind: StringName = &"sabotage" if _rng.randf() < def.chaos_sabotage_share else &"help"
+		var tier: int = 1 + _rng.rand_weighted(def.chaos_tier_weights)
+		var user: String = FAKE_NAMES[_rng.randi_range(0, FAKE_NAMES.size() - 1)]
+		var e: StreamEventDef = def.event_for(kind, tier)
+		var amount: int = e.min_amount if e != null else 1
+		out.append(ChatRules.make_event(_platform(), user, kind, amount + _rng.randi_range(0, amount), "chaos", ""))
+		chaos_sent += 1

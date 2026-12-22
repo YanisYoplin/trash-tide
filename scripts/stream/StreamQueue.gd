@@ -1,0 +1,128 @@
+class_name StreamQueue
+extends RefCounted
+## The waiting line for chat events (spec section 13.1):
+##   - each event gets its tier from its amount (StreamDef.tier_for)
+##   - they start one at a time, at least `dispatch_gap` seconds apart
+##   - when chat floods (more than `merge_at` waiting), the waiting events of
+##     each kind melt into one bigger event: every viewer still gets credit,
+##     and the merged event is stronger ("strength" grows with each one)
+##   - at most `sabotage_per_minute` sabotage events start in any minute;
+##     the rest wait (and merge)
+## Pure: no nodes, no autoloads (StreamManager owns one; the tests too).
+
+## How much stronger a merged event gets for each extra event in it, and the most.
+const MERGE_STRENGTH_STEP: float = 0.3
+const MERGE_STRENGTH_MAX: float = 3.0
+
+var def: StreamDef
+var waiting: Array[Dictionary] = []
+## How many times a flood was merged (the F2 panel shows it).
+var merges: int = 0
+var _last_start: float = -1.0e9
+var _sabotage_starts := PackedFloat64Array()
+
+
+func _init(stream_def: StreamDef) -> void:
+	def = stream_def
+
+
+## Adds a normalized event (ChatRules.make_event; the name already cleaned).
+func push(e: Dictionary) -> void:
+	var kind: StringName = &"sabotage" if String(e.get("kind", "help")) == "sabotage" else &"help"
+	var amount: int = maxi(int(e.get("amount", 1)), 1)
+	e["kind"] = String(kind)
+	e["amount"] = amount
+	e["tier"] = def.tier_for(kind, amount)
+	# Every viewer in an event: [name, amount, platform] (a merge keeps them all).
+	e["users"] = [[String(e.get("user", "")), amount, String(e.get("source", "chat"))]]
+	e["merged"] = 1
+	e["strength"] = 1.0
+	if not e.has("forced_tier"):
+		e["forced_tier"] = 0
+	elif int(e["forced_tier"]) > 0:
+		e["tier"] = clampi(int(e["forced_tier"]), 1, 5)
+	waiting.append(e)
+	if waiting.size() > def.merge_at or waiting.size() > def.max_waiting:
+		merge()
+
+
+## Melts every waiting event of each kind into one (see the top of the file).
+func merge() -> void:
+	for kind: String in ["help", "sabotage"]:
+		var first: int = -1
+		var k: int = 0
+		while k < waiting.size():
+			var e: Dictionary = waiting[k]
+			if String(e["kind"]) != kind:
+				k += 1
+				continue
+			if first < 0:
+				first = k
+				k += 1
+				continue
+			_absorb(waiting[first], e)
+			waiting.remove_at(k)
+	merges += 1
+
+
+## The next event allowed to start now (`now` = seconds on any steady clock),
+## or {} if none. `ready` (event -> bool) says whether the game can show that
+## event right now (its boat or plane may still be busy with the last one).
+func next(now: float, ready: Callable) -> Dictionary:
+	if now - _last_start < def.dispatch_gap:
+		return {}
+	while not _sabotage_starts.is_empty() and now - _sabotage_starts[0] >= 60.0:
+		_sabotage_starts.remove_at(0)
+	for k: int in waiting.size():
+		var e: Dictionary = waiting[k]
+		var sabotage: bool = String(e["kind"]) == "sabotage"
+		if sabotage and _sabotage_starts.size() >= def.sabotage_per_minute:
+			continue
+		if not ready.call(e):
+			continue
+		waiting.remove_at(k)
+		_last_start = now
+		if sabotage:
+			_sabotage_starts.append(now)
+		return e
+	return {}
+
+
+## How many sabotage events started in the last minute (the F2 panel).
+func sabotage_last_minute() -> int:
+	return _sabotage_starts.size()
+
+
+## `into` swallows `e`: amounts add up, each viewer keeps their share. The
+## same name on two platforms is two different viewers.
+func _absorb(into: Dictionary, e: Dictionary) -> void:
+	var users: Array = into["users"]
+	for pair: Array in e["users"]:
+		var found: bool = false
+		for mine: Array in users:
+			if String(mine[0]) == String(pair[0]) and String(mine[2]) == String(pair[2]):
+				mine[1] = int(mine[1]) + int(pair[1])
+				found = true
+				break
+		if not found:
+			users.append([String(pair[0]), int(pair[1]), String(pair[2])])
+	into["amount"] = int(into["amount"]) + int(e["amount"])
+	into["merged"] = int(into["merged"]) + int(e["merged"])
+	into["strength"] = minf(1.0 + MERGE_STRENGTH_STEP * float(int(into["merged"]) - 1), MERGE_STRENGTH_MAX)
+	var kind: StringName = StringName(String(into["kind"]))
+	var tier: int = maxi(def.tier_for(kind, int(into["amount"])), maxi(int(into["tier"]), int(e["tier"])))
+	into["tier"] = tier
+	into["raw_type"] = "merged"
+	into.erase("shown")
+	# The biggest giver's name (and platform) goes on the banner.
+	var best: int = 0
+	for k: int in users.size():
+		if int(users[k][1]) > int(users[best][1]):
+			best = k
+	into["user"] = String(users[best][0])
+	into["source"] = String(users[best][2])
+	# How many platforms joined in ("3 viewers from 2 platforms").
+	var seen: Dictionary[String, bool] = {}
+	for pair: Array in users:
+		seen[String(pair[2])] = true
+	into["platforms"] = seen.size()

@@ -1,0 +1,261 @@
+class_name StreamManager
+extends Node
+## The heart of streamer integration (spec section 13.1).
+##   1. Chat sources (StreamAdapter) hand it normalized events: the F2
+##      simulator always, plus every chat switched on in Settings > Stream
+##      (Twitch, TikTok, Social Stream Ninja, Streamer.bot, another bridge),
+##      all at once if you like. Each event names its platform.
+##   2. Every name is cleaned (ChatText) before anything shows it.
+##   3. Events wait in a StreamQueue (tiers, flood merging, sabotage cap).
+##   4. One at a time they start: ChatEvents shows them in the world. A Chat
+##      Shield (Streamer skill) blocks a sabotage instead.
+##   5. When one is over, StreamStats credits the viewers (tug-of-war,
+##      leaderboards).
+## Lives under World with process mode ALWAYS, so connections stay alive in
+## menus; events only start while you're playing (or shopping).
+
+var def: StreamDef
+var rules: ChatRules
+var queue: StreamQueue
+var stats := StreamStats.new()
+var simulator: SimulatorAdapter
+## The real chats switched on (empty = simulator only).
+var sources: Array[StreamAdapter] = []
+## Each source's settings when it was made (a change rebuilds only that one).
+var _source_keys := PackedStringArray()
+var events: ChatEvents
+## Steady clock (s) the queue runs on.
+var clock: float = 0.0
+## Events received so far (the F2 panel).
+var received: int = 0
+
+var _blocked_words := PackedStringArray()
+var _shield_wait: float = 0.0
+var _shield_was_ready: bool = false
+var _incoming: Array[Dictionary] = []
+var _can_run := Callable()
+
+
+func setup(stream_def: StreamDef, chat_events: ChatEvents) -> void:
+	def = stream_def
+	events = chat_events
+	name = "StreamManager"
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	rules = ChatRules.new(def)
+	queue = StreamQueue.new(def)
+	simulator = SimulatorAdapter.new(def, rules)
+	_can_run = events.can_run
+	events.finished.connect(_on_event_finished)
+	EventBus.settings_changed.connect(_on_settings_changed)
+	# The Settings menu's Stream page finds us here (status, Reconnect).
+	add_to_group(&"stream_manager")
+	_apply_settings(true)
+
+
+func _exit_tree() -> void:
+	for a: StreamAdapter in sources:
+		a.close()
+
+
+## A chat event from anywhere (adapters, tests): cleaned up and queued.
+func push(e: Dictionary) -> void:
+	received += 1
+	e["user"] = ChatText.clean_name(String(e.get("user", "")), def.name_max_length, _blocked_words,
+			def.anonymous_name)
+	# Messages are only read for "clean"/"dump"; never shown, but kept tidy.
+	e["message"] = String(e.get("message", "")).substr(0, 200)
+	# What the viewer gave ("sent 3 Roses") is shown: it gets the name rules.
+	if e.has("shown"):
+		e["shown"] = ChatText.clean_name(String(e["shown"]), def.shown_max_length, _blocked_words, "")
+	var platform: String = String(e.get("source", "")).to_lower().strip_edges()
+	e["source"] = platform if not platform.is_empty() else "chat"
+	queue.push(e)
+
+
+## The Chat Shield (Streamer skill): owned, and charged?
+func shield_owned() -> bool:
+	return GameState.progress != null and GameState.progress.perk(&"perk_chat_shield")
+
+
+func shield_ready() -> bool:
+	return shield_owned() and _shield_wait <= 0.0
+
+
+## 0..1 how charged the shield is (the HUD badge).
+func shield_charge() -> float:
+	if not shield_owned():
+		return 0.0
+	return 1.0 - clampf(_shield_wait / maxf(def.shield_recharge, 0.01), 0.0, 1.0)
+
+
+## The chats to show in the HUD pills and Settings: the real ones switched
+## on, or just the simulator.
+func status_adapters() -> Array[StreamAdapter]:
+	if sources.is_empty():
+		var only: Array[StreamAdapter] = [simulator]
+		return only
+	return sources
+
+
+func _process(delta: float) -> void:
+	clock += delta
+	_incoming.clear()
+	simulator.poll(delta, clock, _incoming)
+	for a: StreamAdapter in sources:
+		a.poll(delta, clock, _incoming)
+		if a.lost_connection:
+			a.lost_connection = false
+			EventBus.toast_requested.emit("Lost the %s chat connection. Reconnecting..." % a.label(), &"warning")
+	for e: Dictionary in _incoming:
+		push(e)
+	# The shield recharges while you play.
+	if GameState.is_playing() or GameState.state == GameState.State.SHOP:
+		_shield_wait = maxf(_shield_wait - delta, 0.0)
+	var charged: bool = shield_ready()
+	if charged != _shield_was_ready:
+		_shield_was_ready = charged
+		EventBus.chat_shield_changed.emit(charged)
+	if not _may_start():
+		return
+	var e: Dictionary = queue.next(clock, _can_run)
+	if not e.is_empty():
+		_start(e)
+
+
+func _may_start() -> bool:
+	if Settings.chat_paused or get_tree().paused:
+		return false
+	return GameState.state == GameState.State.PLAYING or GameState.state == GameState.State.SHOP
+
+
+func _start(e: Dictionary) -> void:
+	var kind: StringName = StringName(String(e["kind"]))
+	e["def"] = def.event_for(kind, int(e["tier"]))
+	e["blocked"] = false
+	if kind == &"sabotage" and shield_ready():
+		e["blocked"] = true
+		_shield_wait = def.shield_recharge
+		stats.blocked += 1
+		events.block(e)
+		EventBus.stream_event.emit(e)
+		EventBus.stream_stats_changed.emit()
+		return
+	events.run(e)
+	EventBus.stream_event.emit(e)
+
+
+func _on_event_finished(e: Dictionary, pieces: int) -> void:
+	stats.credit(e, pieces)
+	EventBus.stream_event_finished.emit(e, pieces)
+	EventBus.stream_stats_changed.emit()
+
+
+# =============================================================================
+# Settings > Stream
+# =============================================================================
+
+func _on_settings_changed(section: StringName, key: StringName) -> void:
+	if section == &"stream":
+		var reconnect: bool = key in [&"twitch_on", &"twitch_channel", &"tiktok_on", &"tiktok_url", &"social_on",
+				&"social_session", &"streamerbot_on", &"streamerbot_url", &"custom_on", &"custom_platform",
+				&"websocket_url", &"websocket_format", &"ws_user_field", &"ws_amount_field", &"ws_count_field",
+				&"ws_kind_field", &"ws_type_field", &"ws_message_field", &"ws_platform_field", &"sabotage_gifts",
+				&"gift_scale"]
+		_apply_settings(reconnect)
+
+
+## Copies the chat rules in, and (re)connects the chosen chat if needed.
+func _apply_settings(reconnect: bool) -> void:
+	rules.commands_enabled = Settings.chat_commands
+	rules.command_cooldown = Settings.command_cooldown
+	rules.default_kind = &"sabotage" if Settings.default_kind == 1 else &"help"
+	rules.sabotage_gifts = ChatText.parse_word_list(Settings.sabotage_gifts)
+	rules.gift_scale = Settings.gift_scale
+	_blocked_words = ChatText.parse_word_list(Settings.blocked_words)
+	# The Streamer branch of the Sea Chart opens with Streamer Mode or a real chat.
+	GameState.features[&"streamer"] = Settings.streamer_mode or Settings.any_chat_on()
+	if not reconnect:
+		return
+	_sync_sources(false)
+
+
+## The Reconnect button: drops every chat and connects again.
+func reconnect_now() -> void:
+	_sync_sources(true)
+
+
+## Makes `sources` match Settings: a chat switched off is closed, a new one
+## starts, and one whose settings changed is rebuilt. The others keep their
+## connection (changing TikTok's address never blips your Twitch chat).
+## `force` rebuilds them all.
+func _sync_sources(force: bool) -> void:
+	var wanted := PackedStringArray()
+	if Settings.twitch_on:
+		wanted.append("twitch|" + Settings.twitch_channel)
+	if Settings.tiktok_on:
+		wanted.append("tiktok|" + Settings.tiktok_url)
+	if Settings.social_on:
+		wanted.append("social|" + Settings.social_session)
+	if Settings.streamerbot_on:
+		wanted.append("streamerbot|" + Settings.streamerbot_url)
+	if Settings.custom_on:
+		wanted.append("|".join(PackedStringArray(["custom", Settings.websocket_url, str(Settings.websocket_format),
+				Settings.custom_platform, Settings.ws_user_field, Settings.ws_amount_field, Settings.ws_count_field,
+				Settings.ws_kind_field, Settings.ws_type_field, Settings.ws_message_field, Settings.ws_platform_field,
+				Settings.sabotage_gifts, str(Settings.gift_scale)])))
+	var kept: Array[StreamAdapter] = []
+	var kept_keys := PackedStringArray()
+	for k: int in sources.size():
+		if not force and wanted.has(_source_keys[k]):
+			kept.append(sources[k])
+			kept_keys.append(_source_keys[k])
+		else:
+			sources[k].close()
+	sources.clear()
+	_source_keys.clear()
+	for key: String in wanted:
+		var at: int = kept_keys.find(key)
+		var a: StreamAdapter = kept[at] if at >= 0 else _make_source(key.get_slice("|", 0))
+		if at < 0:
+			a.start()
+		sources.append(a)
+		_source_keys.append(key)
+	EventBus.stream_connection_changed.emit(&"chat", not sources.is_empty())
+
+
+## A new chat source of one kind, set up from Settings.
+func _make_source(kind: String) -> StreamAdapter:
+	match kind:
+		"twitch":
+			return TwitchAdapter.new(def, rules, Settings.twitch_channel)
+		"tiktok":
+			var tt := WebSocketAdapter.new(def, rules, Settings.tiktok_url, null, WebSocketAdapter.Format.TIKTOK, "TikTok")
+			tt.setup_hint = "Type your TikTok bridge app's address in Settings > Stream"
+			return tt
+		"social":
+			var sn := WebSocketAdapter.new(def, rules, social_stream_address(Settings.social_session), null,
+					WebSocketAdapter.Format.SOCIAL_STREAM, "Social Stream")
+			sn.setup_hint = "Paste your Social Stream Ninja session ID in Settings > Stream"
+			return sn
+		"streamerbot":
+			var sb := WebSocketAdapter.new(def, rules, Settings.streamerbot_url, null,
+					WebSocketAdapter.Format.STREAMER_BOT, "Streamer.bot")
+			sb.setup_hint = "Type Streamer.bot's WebSocket address in Settings > Stream"
+			return sb
+	var custom: Dictionary = {"user": Settings.ws_user_field, "amount": Settings.ws_amount_field,
+			"count": Settings.ws_count_field, "kind": Settings.ws_kind_field,
+			"type": Settings.ws_type_field, "message": Settings.ws_message_field,
+			"platform": Settings.ws_platform_field}
+	var map: ChatRules.JsonMap = WebSocketAdapter.map_for(Settings.websocket_format, custom,
+			ChatText.parse_word_list(Settings.sabotage_gifts), Settings.gift_scale, Settings.custom_platform)
+	var name_text: String = def.platform_name(map.platform) if map.platform != "chat" else "Bridge"
+	return WebSocketAdapter.new(def, rules, Settings.websocket_url, map, Settings.websocket_format, name_text)
+
+
+## Social Stream Ninja: a session ID becomes its relay address; a full
+## ws:// or wss:// address is used as typed.
+func social_stream_address(session: String) -> String:
+	var s: String = session.strip_edges()
+	if s.is_empty() or s.contains("://"):
+		return s
+	return def.social_stream_url % s.uri_encode()

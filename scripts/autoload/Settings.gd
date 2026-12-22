@@ -20,6 +20,9 @@ enum ScreenAA { OFF, FXAA, SMAA }
 enum Popups { ALL, BIG_ONLY, OFF }
 ## Phase 6: the day/night cycle, or one time of day held forever.
 enum TimeOfDay { CYCLE, DAY, SUNSET, NIGHT }
+## Phase 8: where chat events come from, and the Streamer Mode webcam corner.
+enum WsFormat { SIMPLE, TIKTOK, CUSTOM }
+enum WebcamCorner { NONE, TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
 
 const WINDOW_MODE_NAMES: PackedStringArray = ["Windowed", "Borderless Fullscreen", "Exclusive Fullscreen"]
 const VSYNC_NAMES: PackedStringArray = ["Off", "On", "Adaptive", "Mailbox"]
@@ -27,6 +30,11 @@ const UPSCALER_NAMES: PackedStringArray = ["Bilinear", "AMD FSR 1", "AMD FSR 2"]
 const MSAA_NAMES: PackedStringArray = ["Off", "2x", "4x", "8x"]
 const SCREEN_AA_NAMES: PackedStringArray = ["Off", "FXAA", "SMAA"]
 const POPUPS_NAMES: PackedStringArray = ["All", "Big moments only", "Off"]
+const WS_FORMAT_NAMES: PackedStringArray = ["Simple (user, kind, amount, platform)", "TikTok-style gift fields", "Custom fields"]
+const WEBCAM_NAMES: PackedStringArray = ["None", "Top left", "Top right", "Bottom left", "Bottom right"]
+const CAPTURE_SIZES: Array[Vector2i] = [Vector2i.ZERO, Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 1440)]
+const CAPTURE_NAMES: PackedStringArray = ["Off", "1280 x 720", "1920 x 1080", "2560 x 1440"]
+const KIND_NAMES: PackedStringArray = ["Help (chat cleans)", "Sabotage (chat dumps)"]
 const TIME_OF_DAY_NAMES: PackedStringArray = ["Day and night", "Always day", "Always sunset", "Always night"]
 ## Phase 6 graphics choices (spec 19): how many trash pieces are drawn up close,
 ## how many animals swim around, how detailed the foam is.
@@ -62,6 +70,13 @@ const SAVED_KEYS: Dictionary = {
 	&"audio": [&"volume_master", &"volume_music", &"volume_sfx", &"volume_ambient", &"mute_in_background"],
 	&"gameplay": [&"screen_shake", &"popups", &"colorblind_palette", &"pause_on_focus_loss",
 			&"mouse_sensitivity", &"invert_mouse_y", &"field_of_view", &"camera_sway"],
+	&"stream": [&"twitch_on", &"twitch_channel", &"tiktok_on", &"tiktok_url", &"social_on", &"social_session",
+			&"streamerbot_on", &"streamerbot_url", &"custom_on", &"custom_platform",
+			&"chat_commands", &"command_cooldown", &"default_kind",
+			&"websocket_url", &"websocket_format", &"ws_user_field", &"ws_amount_field", &"ws_count_field",
+			&"ws_kind_field", &"ws_type_field", &"ws_message_field", &"ws_platform_field", &"sabotage_gifts", &"gift_scale",
+			&"chat_paused", &"streamer_mode", &"streamer_hud_scale", &"webcam_corner", &"webcam_width",
+			&"webcam_height", &"capture_size", &"blocked_words", &"show_leaderboard"],
 }
 
 # --- Display ------------------------------------------------------------------
@@ -101,6 +116,61 @@ var volume_sfx: float = 0.8
 var volume_ambient: float = 0.7
 ## Go quiet while another window is in front (Phase 7).
 var mute_in_background: bool = true
+
+# --- Stream (Phase 8) -------------------------------------------------------------
+## Where chat events come from: any mix of these can be on at once (the F2
+## simulator always works too).
+## Twitch: the channel to read (read-only, no login needed).
+var twitch_on: bool = false
+var twitch_channel: String = ""
+## TikTok LIVE: a bridge app on this computer (TikTok-Live-Connector style).
+var tiktok_on: bool = false
+var tiktok_url: String = "ws://127.0.0.1:21213/"
+## Social Stream Ninja (YouTube, Kick, Facebook, TikTok... in one): your
+## session ID, or the whole wss:// address. Kept private (a password box).
+var social_on: bool = false
+var social_session: String = ""
+## Streamer.bot's local WebSocket server (YouTube and Kick).
+var streamerbot_on: bool = false
+var streamerbot_url: String = "ws://127.0.0.1:8080/"
+## Any other bridge (the fields below): what to call its viewers' platform
+## when a message doesn't say ("Facebook"...).
+var custom_on: bool = false
+var custom_platform: String = ""
+## Every chat: viewers can type !clean / !dump (each viewer waits command_cooldown s).
+var chat_commands: bool = true
+var command_cooldown: float = 30.0
+## What cheers, subs and gifts without "clean" or "dump" in them do (0 help, 1 sabotage).
+var default_kind: int = 0
+## The other bridge's address and message format.
+var websocket_url: String = "ws://127.0.0.1:8765/"
+var websocket_format: int = WsFormat.SIMPLE
+## Custom fields (dots go deeper: "data.nickname").
+var ws_user_field: String = "user"
+var ws_amount_field: String = "amount"
+var ws_count_field: String = ""
+var ws_kind_field: String = "kind"
+var ws_type_field: String = "type"
+var ws_message_field: String = "message"
+var ws_platform_field: String = ""
+## Gift names that count as sabotage (comma list); other gifts help.
+var sabotage_gifts: String = ""
+## Gift value x this = bits (1 TikTok coin / diamond is about 1 bit).
+var gift_scale: float = 1.0
+## Chat events wait while this is on (the streamer needs a break).
+var chat_paused: bool = false
+## Streamer Mode: bigger HUD text, a webcam-safe corner, no debug panels.
+var streamer_mode: bool = false
+var streamer_hud_scale: float = 1.25
+var webcam_corner: int = WebcamCorner.NONE
+## The webcam's share of the screen width and height.
+var webcam_width: float = 0.24
+var webcam_height: float = 0.3
+## Streamer Mode window: a borderless window of exactly this size (0 = off).
+var capture_size: int = 0
+## Names with these words in them show as "a viewer" (comma list).
+var blocked_words: String = ""
+var show_leaderboard: bool = true
 
 # --- Gameplay -------------------------------------------------------------------
 var screen_shake: float = 1.0
@@ -220,6 +290,9 @@ func set_value(section: StringName, key: StringName, value: Variant) -> void:
 			apply_display()
 		&"graphics":
 			apply_graphics()
+		&"stream":
+			if key == &"streamer_mode" or key == &"capture_size":
+				apply_display()
 	save()
 	EventBus.settings_changed.emit(section, key)
 
@@ -256,6 +329,17 @@ func apply_display() -> void:
 	var win := get_window()
 	if monitor >= 0 and monitor < DisplayServer.get_screen_count() and win.current_screen != monitor:
 		win.current_screen = monitor
+	# Streamer Mode capture window: borderless, exactly the size OBS records.
+	var capture: Vector2i = CAPTURE_SIZES[capture_size] if streamer_mode else Vector2i.ZERO
+	win.borderless = capture != Vector2i.ZERO and window_mode == WindowMode.WINDOWED
+	if win.borderless:
+		if win.mode != Window.MODE_WINDOWED:
+			win.mode = Window.MODE_WINDOWED
+		if win.size != capture:
+			win.size = capture
+			win.move_to_center()
+		DisplayServer.window_set_vsync_mode(_vsync_mode())
+		return
 	match window_mode:
 		WindowMode.BORDERLESS:
 			win.mode = Window.MODE_FULLSCREEN
@@ -325,6 +409,16 @@ func _sanitize() -> void:
 	mouse_sensitivity = clampf(mouse_sensitivity, 0.1, 3.0)
 	field_of_view = clampf(field_of_view, 60.0, 100.0)
 	camera_sway = clampf(camera_sway, 0.0, 1.0)
+	websocket_format = clampi(websocket_format, 0, WsFormat.size() - 1)
+	webcam_corner = clampi(webcam_corner, 0, WebcamCorner.size() - 1)
+	capture_size = clampi(capture_size, 0, CAPTURE_SIZES.size() - 1)
+	default_kind = clampi(default_kind, 0, 1)
+	command_cooldown = clampf(command_cooldown, 0.0, 600.0)
+	streamer_hud_scale = clampf(streamer_hud_scale, 1.0, 2.0)
+	webcam_width = clampf(webcam_width, 0.1, 0.5)
+	webcam_height = clampf(webcam_height, 0.1, 0.6)
+	gift_scale = clampf(gift_scale, 0.01, 1000.0)
+	twitch_channel = twitch_channel.strip_edges().trim_prefix("#").to_lower()
 	if not presets.is_empty() and not presets.has(preset_id):
 		preset_id = DEFAULT_PRESET
 
@@ -379,6 +473,33 @@ func load_from(path: String) -> bool:
 		for key: StringName in missing:
 			if PRESET_FIELDS.has(key):
 				set(key, presets[preset_id].get(PRESET_FIELDS[key]))
+	_upgrade_chat_source(cfg)
 	_effective = null
 	_sanitize()
 	return true
+
+
+## Settings saved before several chats could be on at once had one choice,
+## "chat_source" (0 simulator, 1 Twitch, 2 a WebSocket bridge): turn it into
+## the matching switch, once (the old key isn't saved again).
+func _upgrade_chat_source(cfg: ConfigFile) -> void:
+	if not cfg.has_section_key(&"stream", &"chat_source") or cfg.has_section_key(&"stream", &"twitch_on"):
+		return
+	var old: Variant = cfg.get_value(&"stream", &"chat_source")
+	if not (old is int):
+		return
+	match int(old):
+		1:
+			twitch_on = true
+		2:
+			if websocket_format == WsFormat.TIKTOK:
+				tiktok_on = true
+				tiktok_url = websocket_url
+				websocket_format = WsFormat.SIMPLE
+			else:
+				custom_on = true
+
+
+## True when any real chat (not just the F2 simulator) is switched on.
+func any_chat_on() -> bool:
+	return twitch_on or tiktok_on or social_on or streamerbot_on or custom_on

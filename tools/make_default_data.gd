@@ -116,6 +116,7 @@ func _initialize() -> void:
 	_phase_5()
 	_phase_6()
 	_phase_7()
+	_phase_8()
 	quit()
 
 
@@ -212,6 +213,60 @@ func _phase_4() -> void:
 
 
 ## Phase 5: the late game's shared numbers (drones, booms, big clears, Sonar).
+## Phase 8: the ten chat events (spec section 13.2 / 13.3) and the chat rules.
+func _phase_8() -> void:
+	var s := StreamDef.new()
+	var all_trash: Array[StringName] = [&"plastic_bottle", &"soda_can", &"plastic_bag", &"takeout_box", &"crate",
+			&"tire", &"oil_barrel", &"shopping_cart", &"fridge"]
+	s.help_events = [
+		_chat_event({"id": &"seagull_squad", "kind": &"help", "tier": 1, "display_name": "Seagull Squad",
+			"shout": "SEAGULL SQUAD!", "min_amount": 1, "pieces": 180, "radius": 26.0, "count": 12,
+			"per_cell": 4, "height": 22.0, "speed": 15.0, "duration": 12.0, "model_scale": 2.2}),
+		_chat_event({"id": &"cleanup_bomb", "kind": &"help", "tier": 2, "display_name": "Cleanup Bomb",
+			"shout": "CLEANUP BOMB!", "min_amount": 100, "pieces": 1800, "radius": 11.0, "height": 45.0,
+			"distance_min": 9.0, "distance_max": 34.0, "duration": 1.0}),
+		_chat_event({"id": &"hungry_whale", "kind": &"help", "tier": 3, "display_name": "Hungry Whale",
+			"shout": "HUNGRY WHALE!", "min_amount": 500, "pieces": 7500, "radius": 4.6, "length": 110.0,
+			"speed": 9.0, "distance_min": 12.0, "distance_max": 40.0, "model_scale": 2.6}),
+		_chat_event({"id": &"cleanup_fleet", "kind": &"help", "tier": 4, "display_name": "Cleanup Fleet",
+			"shout": "CLEANUP FLEET!", "min_amount": 1000, "pieces": 26000, "count": 5, "radius": 2.6,
+			"width": 9.0, "duration": 20.0, "speed": 6.5, "distance_min": 12.0, "distance_max": 24.0}),
+		_chat_event({"id": &"tsunami_of_clean", "kind": &"help", "tier": 5, "display_name": "Tsunami of Clean",
+			"shout": "TSUNAMI OF CLEAN!", "min_amount": 5000, "pieces": 70000, "width": 150.0, "length": 170.0,
+			"speed": 22.0, "height": 12.0, "distance_min": 14.0, "distance_max": 14.0}),
+	]
+	s.sabotage_events = [
+		_chat_event({"id": &"litterbug", "kind": &"sabotage", "tier": 1, "display_name": "Litterbug",
+			"shout": "LITTERBUG!", "min_amount": 1, "pieces": 160, "length": 70.0, "radius": 1.5, "per_cell": 2,
+			"height": 14.0, "speed": 16.0, "distance_min": 14.0, "distance_max": 40.0,
+			"trash_ids": [&"plastic_bottle"] as Array[StringName]}),
+		_chat_event({"id": &"garbage_truck", "kind": &"sabotage", "tier": 2, "display_name": "Garbage Truck Drop",
+			"shout": "GARBAGE TRUCK!", "min_amount": 100, "pieces": 900, "radius": 8.0, "per_cell": 5,
+			"height": 70.0, "distance_min": 16.0, "distance_max": 40.0,
+			"trash_ids": [&"plastic_bag", &"takeout_box", &"soda_can", &"plastic_bottle"] as Array[StringName]}),
+		_chat_event({"id": &"meteor_shower", "kind": &"sabotage", "tier": 3, "display_name": "Trash Meteor Shower",
+			"shout": "TRASH METEOR SHOWER!", "min_amount": 500, "pieces": 3200, "count": 9, "radius": 5.0,
+			"per_cell": 6, "height": 90.0, "duration": 6.0, "distance_min": 16.0, "distance_max": 60.0,
+			"trash_ids": [&"crate", &"tire", &"fridge", &"takeout_box", &"plastic_bag", &"soda_can"] as Array[StringName]}),
+		_chat_event({"id": &"cargo_spill", "kind": &"sabotage", "tier": 4, "display_name": "Cargo Ship Spill",
+			"shout": "CARGO SHIP SPILL!", "min_amount": 1000, "pieces": 9000, "length": 150.0, "width": 16.0,
+			"per_cell": 5, "speed": 9.0, "distance_min": 24.0, "distance_max": 45.0,
+			"trash_ids": [&"crate", &"oil_barrel", &"shopping_cart", &"tire", &"plastic_bottle"] as Array[StringName]}),
+		_chat_event({"id": &"trashnado", "kind": &"sabotage", "tier": 5, "display_name": "TRASHNADO",
+			"shout": "TRASHNADO!", "min_amount": 5000, "pieces": 22000, "radius": 9.0, "per_cell": 6,
+			"duration": 26.0, "speed": 5.5, "height": 34.0, "distance_min": 24.0, "distance_max": 55.0,
+			"trash_ids": all_trash}),
+	]
+	_save(s, "res://data/stream_events.tres")
+
+
+func _chat_event(spec: Dictionary) -> StreamEventDef:
+	var e := StreamEventDef.new()
+	for key: String in spec:
+		e.set(key, spec[key])
+	return e
+
+
 ## Phase 7: every synthesized sound effect (recipes in tools/sound_designs.gd).
 func _phase_7() -> void:
 	DirAccess.make_dir_recursive_absolute("res://data/audio")
@@ -370,32 +425,32 @@ var branch_specs: Array = [
 	{"angle": 198.0, "stops": [
 		{"id": &"hype_boost", "display_name": "Hype Boost", "icon": &"chat", "cost": 1,
 			"stat": &"chat_help_mult", "op": SkillNodeDef.Op.MULTIPLY, "value": 1.1, "as_percent": true,
-			"needs_feature": &"streamer", "needs_text": "Opens with Streamer Mode",
+			"needs_feature": &"streamer", "needs_text": "Opens with Streamer Mode or a live chat (Settings, Stream)",
 			"effect_text": "Chat's cleanups are %s stronger", "description": "Your chat believes in you."},
 		{"id": &"thick_skin", "display_name": "Thick Skin", "icon": &"shield", "cost": 1,
 			"stat": &"sabotage_mult", "op": SkillNodeDef.Op.MULTIPLY, "value": 0.9, "as_percent": true,
-			"needs_feature": &"streamer", "needs_text": "Opens with Streamer Mode",
+			"needs_feature": &"streamer", "needs_text": "Opens with Streamer Mode or a live chat (Settings, Stream)",
 			"effect_text": "Chat's sabotage is %s weaker", "description": "Nice try, chat."},
 		{"id": &"hype_boost_2", "display_name": "Hype Boost II", "icon": &"chat", "cost": 2,
 			"stat": &"chat_help_mult", "op": SkillNodeDef.Op.MULTIPLY, "value": 1.1, "as_percent": true,
-			"needs_feature": &"streamer", "needs_text": "Opens with Streamer Mode",
+			"needs_feature": &"streamer", "needs_text": "Opens with Streamer Mode or a live chat (Settings, Stream)",
 			"effect_text": "Chat's cleanups are %s stronger", "description": "LET'S GOOO!"},
 		{"id": &"chat_shield", "display_name": "Chat Shield", "icon": &"shield", "cost": 4,
 			"stat": &"perk_chat_shield", "value": 1.0,
-			"needs_feature": &"streamer", "needs_text": "Opens with Streamer Mode",
+			"needs_feature": &"streamer", "needs_text": "Opens with Streamer Mode or a live chat (Settings, Stream)",
 			"effect_text": "Blocks one sabotage, then recharges",
 			"description": "Not today."},
 		{"id": &"fan_club", "display_name": "Fan Club", "icon": &"heart", "cost": 5,
 			"stat": &"chat_coin_mult", "op": SkillNodeDef.Op.MULTIPLY, "value": 1.25, "as_percent": true,
-			"needs_feature": &"streamer", "needs_text": "Opens with Streamer Mode",
+			"needs_feature": &"streamer", "needs_text": "Opens with Streamer Mode or a live chat (Settings, Stream)",
 			"effect_text": "Chat events pay %s more coins", "description": "They brought snacks."},
 		{"id": &"thick_skin_2", "display_name": "Thick Skin II", "icon": &"shield", "cost": 2,
 			"stat": &"sabotage_mult", "op": SkillNodeDef.Op.MULTIPLY, "value": 0.9, "as_percent": true,
-			"needs_feature": &"streamer", "needs_text": "Opens with Streamer Mode",
+			"needs_feature": &"streamer", "needs_text": "Opens with Streamer Mode or a live chat (Settings, Stream)",
 			"effect_text": "Chat's sabotage is %s weaker", "description": "Unbothered."},
 		{"id": &"main_character", "display_name": "Main Character", "icon": &"star", "cost": 10,
 			"stat": &"perk_main_character", "value": 1.0,
-			"needs_feature": &"streamer", "needs_text": "Opens with Streamer Mode",
+			"needs_feature": &"streamer", "needs_text": "Opens with Streamer Mode or a live chat (Settings, Stream)",
 			"effect_text": "Every chat cleanup also spins up a whirlpool around your boat",
 			"description": "The whole sea is watching."},
 	]},

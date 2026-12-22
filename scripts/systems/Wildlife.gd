@@ -835,6 +835,19 @@ func _start_breach() -> bool:
 	return true
 
 
+## The flying-gull and whale shapes, so chat events can borrow them instead
+## of building copies (null if this sea has none).
+func shared_shape(kind: StringName) -> Mesh:
+	var mmi: MultiMeshInstance3D = null
+	if kind == &"gull_flying":
+		mmi = _gulls_flying
+	elif kind == &"whale":
+		mmi = _whale_mm
+	if mmi == null or mmi.multimesh == null:
+		return null
+	return mmi.multimesh.mesh
+
+
 func _build_whale() -> void:
 	_whale_mm = _multimesh("Humpback", CreatureModels.whale(), 1, {
 		&"swim_zone": Vector2(2.0, 7.0), &"swim_amp": 0.45, &"swim_freq": 2.0, &"swim_wave": 0.25,

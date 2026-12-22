@@ -473,7 +473,7 @@ value = 1.1
 effect_text = "Chat's cleanups are %s stronger"
 as_percent = true
 needs_feature = &"streamer"
-needs_text = "Opens with Streamer Mode"
+needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)"
 
 [sub_resource type="Resource" id="Resource_pmhwo"]
 script = ExtResource("1_r03fv")
@@ -491,7 +491,7 @@ value = 0.9
 effect_text = "Chat's sabotage is %s weaker"
 as_percent = true
 needs_feature = &"streamer"
-needs_text = "Opens with Streamer Mode"
+needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)"
 
 [sub_resource type="Resource" id="Resource_4145n"]
 script = ExtResource("1_r03fv")
@@ -510,7 +510,7 @@ value = 1.1
 effect_text = "Chat's cleanups are %s stronger"
 as_percent = true
 needs_feature = &"streamer"
-needs_text = "Opens with Streamer Mode"
+needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)"
 
 [sub_resource type="Resource" id="Resource_mk85p"]
 script = ExtResource("1_r03fv")
@@ -527,7 +527,7 @@ stat = &"perk_chat_shield"
 value = 1.0
 effect_text = "Blocks one sabotage, then recharges"
 needs_feature = &"streamer"
-needs_text = "Opens with Streamer Mode"
+needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)"
 
 [sub_resource type="Resource" id="Resource_t5h83"]
 script = ExtResource("1_r03fv")
@@ -546,7 +546,7 @@ value = 1.25
 effect_text = "Chat events pay %s more coins"
 as_percent = true
 needs_feature = &"streamer"
-needs_text = "Opens with Streamer Mode"
+needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)"
 
 [sub_resource type="Resource" id="Resource_n038v"]
 script = ExtResource("1_r03fv")
@@ -565,7 +565,7 @@ value = 0.9
 effect_text = "Chat's sabotage is %s weaker"
 as_percent = true
 needs_feature = &"streamer"
-needs_text = "Opens with Streamer Mode"
+needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)"
 
 [sub_resource type="Resource" id="Resource_1f0es"]
 script = ExtResource("1_r03fv")
@@ -582,7 +582,7 @@ stat = &"perk_main_character"
 value = 1.0
 effect_text = "Every chat cleanup also spins up a whirlpool around your boat"
 needs_feature = &"streamer"
-needs_text = "Opens with Streamer Mode"
+needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)"
 
 [resource]
 script = ExtResource("2_ign7e")

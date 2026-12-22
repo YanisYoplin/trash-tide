@@ -18,6 +18,14 @@ extends Resource
 ## Ploughing: trash shoved aside shows up in its new spot within this long
 ## (s). Shorter = snappier, longer = fewer uploads while you plough.
 @export var plough_upload_seconds: float = 0.2
+## Tidying (Phase 8): a near chunk whose lists hold this many gaps (pieces
+## taken) plus late arrivals (pieces dumped or shoved in)...
+@export var compact_min_waste: int = 300
+## ...and at least this share of its live pieces is rebuilt from the field,
+## so the GPU never draws piles of invisible leftovers.
+@export var compact_waste_share: float = 0.3
+## At most one chunk is tidied every this many seconds.
+@export var compact_gap: float = 0.25
 
 @export_group("Outlines")
 ## Ink outline thickness for small pieces (1 = same as boats).

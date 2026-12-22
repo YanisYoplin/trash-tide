@@ -80,6 +80,7 @@ Godot: `C:\Users\Wmcag\Godot\Godot_v4.8-stable_win64_console.exe` (call it `godo
 | Animal close-ups | `godot --path . --script res://tools/creature_studio.gd -- --out=<dir> [--only=dolphin,orca,whale]` (each animal alone, side/front/back/top/below/leap views, prints vertex counts; needs a window) |
 | Pace simulation | `godot --headless --path . --script res://tools/pace_sim.gd` (a bot plays the whole game to 100% and prints when it reached each spec section 12 target, plus how the late-game tools did; `-- --verbose --minutes=N`) |
 | Change a price | edit `base_cost` in `data/upgrades/<id>.tres` AND the matching line in `tools/make_default_data.gd`, then rerun the pace simulation |
+| Phase 8 captures | `--stream-events` (sends all 10 chat events, a chase camera follows each: `chat_NN_<id>_K.png`, prints pieces and trap checks; `--only-events=id,...`), `--chaos=SECONDS` (Chaos Mode while the boat wanders; `--chaos-rate=N` per minute; 30 s no-chat baseline first, then a line + `chaos_NN.png` every minute: events, merges, blocks, least room / squeezed seconds, drawn instances, chunks tidied, script / physics / GPU ms, fps / 1% low / worst frame (the screenshot frame is left out), objects / draw calls / triangles), `--streamer-mode`, `--webcam=0..4` (none, TL, TR, BL, BR), `--chat-panel` (opens F2), `--sim-platform=ID\|mixed` (what platform simulator viewers pretend to be on), `--fake-chats` (3 fake local bridges: TikTok, Social Stream, Streamer.bot; 8 messages from 5 platforms, then the TikTok bridge goes away and comes back: `fake_*.png`, prints events, pieces by platform, pills), `--chats-on` (every chat switch on, nothing reaches outside this PC) with `--menu --menu-tab=4 --menu-scroll=PX` |
 | Try a preset tweak | add `--tweak=FIELD:VALUE` (e.g. `msaa:0`, `trash_instance_budget:30000`) to a capture/bench run |
 
 Notes: in `--script` mode the autoloads join the tree *after* `_initialize()`, so tests run
@@ -305,6 +306,10 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
   our CPU copy (`_mm_bufs`) and `_flush_instances` re-uploads each changed MultiMesh once a
   frame. Never call `MultiMesh.set_instance_*` on a MultiMesh filled with `.buffer`: after
   every rebuild Godot reads the whole buffer back from the GPU first (a ~10 ms stall).
+  **Tidying** (Phase 8): removed pieces leave gaps in a chunk's buffers and added pieces
+  (ploughing, chat dumps) are appended, so a busy chunk grows. `ChunkData.waste` counts both;
+  `_compact` rebuilds the worst included chunk over `compact_min_waste` / `compact_waste_share`
+  at most every `compact_gap` s (`TrashLookDef`), then re-uploads that band (`stat_compactions`).
 - **Phase 6** (art & juice pass):
   - **ToonFx** (`scripts/systems/ToonFx.gd`, numbers in `data/fx.tres` = `FxDef`): pooled toon
     effects, `puff` / `smoke` / `boom` (kinds STEAM, SMOKE, SOOT, FIRE, DUST; banded puffs with
@@ -359,6 +364,68 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
     75% (`join_percent`); quieter and muffled in menus, ducked under shows, swells at 100%, and the
     win dance switches to a 4/4 tune at `dance_bpm`, locked to the animals' beat. Fanfare / win
     jingle are sound effects. F1 shows the bank time and the music+sea thread load.
+- **Streamer integration** (Phase 8; numbers in `data/stream_events.tres` = `StreamDef` with ten
+  `StreamEventDef`s; everything in `scripts/stream/`):
+  - **Events** are plain dictionaries `{source, user, kind "help"|"sabotage", amount, raw_type, message}`
+    plus an optional `shown` ("sent $5.00", "sent 3 Rose"); `source` is the viewer's **platform**
+    (`twitch`, `tiktok`, `youtube`, `kick`, `facebook`, `sim`...; `ChatRules.make_event`).
+    Sources (any number at once, plus the simulator): `SimulatorAdapter` (F2 `StreamPanel`, Chaos Mode,
+    always on; `pretend` = a platform or `MIXED`), `TwitchAdapter` (anonymous `justinfan` IRC over
+    WebSocket: bits, subs, gift bombs counted once), and `WebSocketAdapter` with a `Format`: TIKTOK (a
+    local TikTok LIVE bridge such as TikFinity, `ws://127.0.0.1:21213/`; `{event,data}` or bare; a gift
+    streak counts when it ends), SOCIAL_STREAM (Social Stream Ninja's relay
+    `StreamDef.social_stream_url` % session ID, an internet server: YouTube / Kick / Facebook / Twitch /
+    TikTok in one, `type` = platform, `donoValue` in USD; its pill never shows the address), STREAMER_BOT
+    (local `ws://127.0.0.1:8080/`, sends `ChatRules.streamerbot_subscribe()` first; YouTube + Kick),
+    SIMPLE / CUSTOM (`ChatRules.JsonMap` field paths, `platform_field` or a fixed platform). Readers:
+    `ChatRules.from_tiktok / from_social_stream / from_streamerbot / from_json`; cooldowns and gift-bomb
+    skips are keyed `platform:user`; `sabotage_gifts` / `help_gifts` pick a side by gift name, `gift_scale`
+    scales coins. All share `StreamAdapter` (`platform`, status pill text, reconnect with doubling
+    backoff, `lost_connection` -> toast). Pure parts the tests use directly: `ChatText` (name safety,
+    `strip_tags`, `first_number`), `TwitchIrc`, `ChatRules`, `StreamQueue`, `StreamStats`, `DumpPlanner`.
+    `LocalChatServer` (`scripts/dev/`, pure) is a fake bridge on 127.0.0.1 for tests and `--fake-chats`:
+    never test against a real channel or relay without asking the user.
+  - **Platforms**: `StreamDef` `platform_ids` / `platform_names` / `platform_tags` / `platform_colors`
+    (`platform_name/tag/color(id)`; unknown ids get a capitalised name and `platform_other_color`).
+    Alert cards show the full name in a coloured tag, leaderboard rows the short tag; `StreamQueue`
+    merges keep `[name, amount, platform]` per viewer ("N viewers on M platforms!"), `StreamStats` keys
+    boards by `platform\tname` and counts `by_platform` (F1).
+  - **`StreamManager`** (World child, process ALWAYS, group `stream_manager`): keeps `sources` (one
+    adapter per chat switched on; `_sync_sources` rebuilds only the chats whose settings changed, so
+    typing in one box doesn't drop the others), cleans names and `shown`, queues
+    (`StreamQueue`: tier from amount, one at a time `dispatch_gap`, floods over `merge_at` melt into one
+    stronger event keeping each viewer's share, `sabotage_per_minute` cap), starts events only while
+    PLAYING/SHOP and not `Settings.chat_paused`, recharges the **Chat Shield** (blocks a sabotage with a
+    bubble), credits `StreamStats` (tug-of-war, leaderboards). It sets `GameState.features[&"streamer"]`
+    (Streamer Mode or a live chat), which opens the Sea Chart's Streamer branch.
+  - **`ChatEvents`** (World child, PAUSABLE) runs the ten acts (`scripts/stream/acts/Act*.gd`, base
+    `ChatAct`; models in `StreamModels`, `tornado.gdshader`, `chat_shield.gdshader`). Help acts take
+    trash with `take_circle` / `take_cells` under the late-game `pieces_per_frame` budget and pay
+    `help_payout` (x0.5) through `BigTools.haul(..., pay_share)`. Sabotage acts **plan** first
+    (`plan_dump` -> `DumpPlanner.Job` on a worker thread checks every candidate spot; it keeps
+    `min_escape_area` cells of open water reachable from the boat, else trims the dump to cells the boat
+    can't reach), then `land` the pieces (`TrashField.add_piece`, `dump_per_frame`), never within
+    `keep_out()` (= `safe_radius` + hull half width) of the hull. % cleaned goes backwards (HUD flashes
+    red). After each dump a rescue check runs; if you're boxed in anyway the sea parts around you.
+    Backup spots are the first plan slid away (`_shifted`), not rebuilt; `dump_path` scans each stretch's
+    box once with a byte map (`_seen_mark`). Dumped pieces follow the sea's own mix
+    (`TrashType.rarity_weight`, `ChatAct.trash_type`): an even mix of fridges and carts doubled the GPU
+    load. Every act's shape is built at load (`_prebuild_props` -> `_mesh_cache`, ~60 ms, F1), so the first
+    cargo ship or tornado doesn't freeze the game for ~0.2 s; models join the world on first use, and the
+    gulls and whale borrow `Wildlife.shared_shape` (a second copy of those two shapes cost ~0.25 ms a
+    frame of GPU time even unused, cause unknown).
+  - **HUD** (`StreamHud`, Phase 8 part of the HUD): tug-of-war under the % plaque (`HUD.add_top_center`),
+    one status pill per chat (`status_adapters()`, cut to `PILL_CHARS`) + shield badge + leaderboard
+    (platform tag, name shortened, pieces never cut) under the minimap, alert cards (`HUD.add_layer`,
+    platform tag over the name) slide in
+    from the right under the leaderboard (from the left when a webcam is on the right). Colours from
+    `StreamDef` (colorblind pair with `Settings.colorblind_palette`), plus a "+" / "!" badge.
+  - **Streamer Mode** (`Settings` stream section, Settings > Stream page): `HUD.apply_streamer_layout`
+    scales the HUD CanvasLayer (`streamer_hud_scale`) and shifts the webcam corner's holder down by the
+    cam height; F1 and F3 are hidden; `capture_size` makes a borderless window of that exact size.
+    The Stream page has one switch per chat (Twitch, TikTok LIVE, Social Stream Ninja, Streamer.bot,
+    another bridge) with plain-English setup steps; the session ID box is `secret`. Old saves'
+    single `chat_source` moves to the matching switch once (`Settings._upgrade_chat_source`).
 - Rendering is vertex-bound (millions of trash triangles), so the **depth prepass is
   off** (`project.godot`): it doubled the vertex work for no visible gain.
 - Toon look: environment ambient is zeroed; every material's custom `light()`
@@ -394,7 +461,7 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
   class whose script uses an autoload (e.g. `DayCycle.NOON`), put such constants in a pure class
   (`DayMath.NOON`); list resource folders with `ResourceLoader.list_directory` (exported games
   store files renamed, so `DirAccess` misses them); a settings key saved as a StringName
-  (`&"potato"`) doesn't load into a String-typed check and vice versa.
+  (`&"potato"`) doesn't load into a String-typed check and vice versa; a `const` Transform3D can't call `Basis.from_scale` (use `Basis(x, y, z)`); a child class can't redeclare a parent's variable (`_wait`); local names `show`, `ready`, `round`, `color` shadow Node3D / Node / built-ins / base-class members; `JSON.parse_string` prints an engine error on bad input (use `JSON.new().parse()` for text from outside); a multi-line lambda as a call argument followed by more arguments doesn't parse (assign it to a var first); a local named `script` shadows `Object.script`; a `clip_text` Label in an HBox has no minimum width and collapses to nothing (give it `custom_minimum_size` or cut the text yourself); a `return [x]` into a typed `Array[T]` return needs a typed local first.
 
 ## Phase status
 - [x] Phase 0: Project & Toon Foundation
@@ -410,5 +477,7 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
 - [x] Phase 6.5: Revisions (user-approved: remodelled sea animals, much stronger tools,
       telescoping crane arm, coins pop at the Recycler, calmer late-game text)
 - [x] Phase 7: Audio (synthesized sound effects, adaptive sea-shanty band, live sea and wind)
-- [ ] Phase 8: Streamer Integration
+- [x] Phase 8: Streamer Integration (simulator, Twitch, TikTok LIVE, YouTube / Kick / Facebook via
+      Social Stream Ninja or Streamer.bot, all at once with platform tags; 10 chat events,
+      never-trapped dumps, alerts, tug-of-war, leaderboards, Chat Shield, Streamer Mode)
 - [ ] Phase 9: Ship It

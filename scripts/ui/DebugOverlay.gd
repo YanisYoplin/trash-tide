@@ -36,13 +36,20 @@ func _ready() -> void:
 	_graph_points.resize(GRAPH_FRAMES)
 	_build_ui()
 	visible = false
+	EventBus.settings_changed.connect(_on_settings_changed)
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	_last_usec = Time.get_ticks_usec()
 
 
+func _on_settings_changed(section: StringName, _key: StringName) -> void:
+	if section == &"stream" and Settings.streamer_mode:
+		visible = false
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"toggle_debug"):
-		visible = not visible
+		# Streamer Mode hides debug screens from the viewers.
+		visible = not visible and not Settings.streamer_mode
 		get_viewport().set_input_as_handled()
 
 
@@ -117,14 +124,15 @@ func _refresh_text() -> void:
 	var trash := get_tree().get_first_node_in_group(&"trash_renderer") as TrashRenderer
 	if trash != null and trash.field != null:
 		var f: TrashField = trash.field
-		lines.append("trash %s / %s pieces drawn   near %.0f m   chunks %d   dirty %d/frame" % [
+		lines.append("trash %s / %s pieces drawn   near %.0f m   chunks %d   dirty %d/frame   tidied %d" % [
 			Economy.group_digits(trash.stat_instances), Economy.group_digits(preset.trash_instance_budget),
-			trash.stat_near_radius, trash.stat_chunks, trash.stat_dirty_peak])
+			trash.stat_near_radius, trash.stat_chunks, trash.stat_dirty_peak, trash.stat_compactions])
 		lines.append("grid %s left   %s removed   %s cells with trash   %s" % [
 			Economy.group_digits(f.remaining), Economy.group_digits(f.removed),
 			Economy.group_digits(f.trash_cells), Economy.format_percent(f.removed, f.total_trash)])
 		trash.stat_dirty_peak = 0
 	_add_audio_line(lines)
+	_add_stream_line(lines)
 	_add_pace_lines(lines)
 	_label.text = "\n".join(lines)
 
@@ -146,6 +154,29 @@ func _add_audio_line(lines: PackedStringArray) -> void:
 	if world != null and world.music != null and world.music.band != null:
 		load_text = "%.1f%% of a core" % (world.music.thread_load() * 100.0)
 	lines.append("audio  sfx %s   played %d   music+sea thread %s" % [made, total, load_text])
+
+
+## Phase 8: the chat: where it comes from, the queue, events running, and the
+## never-trapped checks (how slow the slowest was, how much room was left).
+func _add_stream_line(lines: PackedStringArray) -> void:
+	var world := get_tree().get_first_node_in_group(&"world") as World
+	if world == null or world.stream == null:
+		return
+	var m: StreamManager = world.stream
+	var ev: ChatEvents = m.events
+	var chats := PackedStringArray()
+	for a: StreamAdapter in m.status_adapters():
+		chats.append("%s: %s" % [a.label(), a.status_text])
+	lines.append("chat  %s" % "  |  ".join(chats))
+	var per := PackedStringArray()
+	for platform: String in m.stats.by_platform:
+		per.append("%s %s" % [m.def.platform_tag(platform), Economy.group_digits(m.stats.by_platform[platform])])
+	lines.append("      got %d   waiting %d   merged %d   running %d   models built in %.0f ms   pieces by platform: %s" % [
+			m.received, m.queue.waiting.size(), m.queue.merges, ev.running(), ev.prebuild_ms,
+			", ".join(per) if not per.is_empty() else "-"])
+	lines.append("      helped %s  dumped %s  blocked %d   trap checks %d (max %.1f ms)  moved %d  trimmed %d  sea parted %d" % [
+			Economy.group_digits(m.stats.helped), Economy.group_digits(m.stats.dumped), m.stats.blocked,
+			ev.checks, ev.check_ms_max, ev.moved, ev.trimmed, ev.rescues])
 
 
 func _add_pace_lines(lines: PackedStringArray) -> void:

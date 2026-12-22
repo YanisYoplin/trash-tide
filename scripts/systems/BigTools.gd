@@ -87,12 +87,17 @@ func setup(late_def: LateGameDef, trash_field: TrashField, trash_renderer: Trash
 ## about where (for effects), `combo_weight` = how much each piece feeds the
 ## combo. The Recycler crunches them at its speed and pays in lumps.
 ## Returns the combo multiplier they were taken at.
-func haul(types: PackedInt32Array, from: Vector3, source: StringName, combo_weight: float) -> float:
+## `pay_share` >= 0 (chat help events, Phase 8): pays that share of the value,
+## without your combo, and the pieces don't count as ones you collected.
+func haul(types: PackedInt32Array, from: Vector3, source: StringName, combo_weight: float,
+		pay_share: float = -1.0) -> float:
 	var n: int = types.size()
 	if n == 0:
 		return 1.0
-	var combo: float = GameState.combo.add(combo_weight * float(n)) if combo_weight > 0.0 else GameState.combo.multiplier()
-	if combo_weight > 0.0:
+	var chat: bool = pay_share >= 0.0
+	var combo: float = pay_share if chat else (GameState.combo.add(combo_weight * float(n)) 
+			if combo_weight > 0.0 else GameState.combo.multiplier())
+	if combo_weight > 0.0 and not chat:
 		EventBus.combo_changed.emit(combo)
 	var value: float = 0.0
 	for ty: int in types:
@@ -101,7 +106,8 @@ func haul(types: PackedInt32Array, from: Vector3, source: StringName, combo_weig
 		if t.is_jackpot:
 			EventBus.jackpot_found.emit(ty, from)
 	recycler.accept_bulk(n, value * combo)
-	GameState.count_collected(n)
+	if not chat:
+		GameState.count_collected(n)
 	EventBus.bulk_collected.emit(from, n, source)
 	return combo
 

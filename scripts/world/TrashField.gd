@@ -935,6 +935,32 @@ func move_piece(i: int, slot: int, j: int) -> int:
 	return to
 
 
+## Chat sabotage (Phase 8): drops a brand-new piece of type `ty` into cell
+## `j`. The ocean now holds more trash (total_trash grows), so % cleaned ticks
+## backwards. Returns its slot, or -1 if the cell is full.
+func add_piece(j: int, ty: int) -> int:
+	if j < 0 or j >= count.size() or count[j] >= SLOTS:
+		return -1
+	var to: int = _lowest_zero(alive[j])
+	if to < 0:
+		return -1
+	alive[j] = _set_bit(alive[j], to)
+	type_override[j * SLOTS + to] = ty
+	if count[j] == 0:
+		trash_cells += 1
+	count[j] += 1
+	chunk_counts[chunk_of_index(j)] += 1
+	total_trash += 1
+	remaining += 1
+	pending_added.append(j * SLOTS + to)
+	pending_added_types.append(ty)
+	# Keeps pending_moves in step with pending_added: -1 = it came from the sky.
+	pending_moves.append(-1)
+	pending_moves.append(j * SLOTS + to)
+	_mark_dirty(j % size, j / size)
+	return to
+
+
 ## Ploughing: moves every piece of cell `i` out along `side` (a unit direction
 ## on the water) into the first cells with room whose centre is at least
 ## `keep_out` from the line `hull` (x0, z0, x1, z1), looking up to `max_cells`

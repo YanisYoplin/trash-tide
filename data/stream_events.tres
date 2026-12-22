@@ -1,0 +1,165 @@
+[gd_resource type="Resource" script_class="StreamDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/StreamEventDef.gd" id="1_gb5tc"]
+[ext_resource type="Script" path="res://scripts/resources/StreamDef.gd" id="2_l0471"]
+
+[sub_resource type="Resource" id="Resource_mjxji"]
+script = ExtResource("1_gb5tc")
+id = &"seagull_squad"
+display_name = "Seagull Squad"
+shout = "SEAGULL SQUAD!"
+pieces = 180
+radius = 26.0
+duration = 12.0
+count = 12
+speed = 15.0
+height = 22.0
+model_scale = 2.2
+
+[sub_resource type="Resource" id="Resource_e6x8x"]
+script = ExtResource("1_gb5tc")
+id = &"cleanup_bomb"
+tier = 2
+display_name = "Cleanup Bomb"
+shout = "CLEANUP BOMB!"
+min_amount = 100
+pieces = 1800
+radius = 11.0
+duration = 1.0
+distance_min = 9.0
+distance_max = 34.0
+height = 45.0
+
+[sub_resource type="Resource" id="Resource_1b7ws"]
+script = ExtResource("1_gb5tc")
+id = &"hungry_whale"
+tier = 3
+display_name = "Hungry Whale"
+shout = "HUNGRY WHALE!"
+min_amount = 500
+pieces = 7500
+radius = 4.6
+length = 110.0
+distance_min = 12.0
+distance_max = 40.0
+speed = 9.0
+model_scale = 2.6
+
+[sub_resource type="Resource" id="Resource_ygjaw"]
+script = ExtResource("1_gb5tc")
+id = &"cleanup_fleet"
+tier = 4
+display_name = "Cleanup Fleet"
+shout = "CLEANUP FLEET!"
+min_amount = 1000
+pieces = 26000
+radius = 2.6
+width = 9.0
+duration = 20.0
+count = 5
+distance_min = 12.0
+distance_max = 24.0
+speed = 6.5
+
+[sub_resource type="Resource" id="Resource_pf17w"]
+script = ExtResource("1_gb5tc")
+id = &"tsunami_of_clean"
+tier = 5
+display_name = "Tsunami of Clean"
+shout = "TSUNAMI OF CLEAN!"
+min_amount = 5000
+pieces = 70000
+length = 170.0
+width = 150.0
+distance_min = 14.0
+distance_max = 14.0
+speed = 22.0
+height = 12.0
+
+[sub_resource type="Resource" id="Resource_lv7bt"]
+script = ExtResource("1_gb5tc")
+id = &"litterbug"
+kind = &"sabotage"
+display_name = "Litterbug"
+shout = "LITTERBUG!"
+pieces = 160
+radius = 1.5
+length = 70.0
+per_cell = 2
+trash_ids = Array[StringName]([&"plastic_bottle"])
+distance_min = 14.0
+distance_max = 40.0
+speed = 16.0
+height = 14.0
+
+[sub_resource type="Resource" id="Resource_f5aso"]
+script = ExtResource("1_gb5tc")
+id = &"garbage_truck"
+kind = &"sabotage"
+tier = 2
+display_name = "Garbage Truck Drop"
+shout = "GARBAGE TRUCK!"
+min_amount = 100
+pieces = 900
+per_cell = 5
+trash_ids = Array[StringName]([&"plastic_bag", &"takeout_box", &"soda_can", &"plastic_bottle"])
+distance_min = 16.0
+distance_max = 40.0
+height = 70.0
+
+[sub_resource type="Resource" id="Resource_omrpm"]
+script = ExtResource("1_gb5tc")
+id = &"meteor_shower"
+kind = &"sabotage"
+tier = 3
+display_name = "Trash Meteor Shower"
+shout = "TRASH METEOR SHOWER!"
+min_amount = 500
+pieces = 3200
+radius = 5.0
+per_cell = 6
+trash_ids = Array[StringName]([&"crate", &"tire", &"fridge", &"takeout_box", &"plastic_bag", &"soda_can"])
+count = 9
+distance_min = 16.0
+distance_max = 60.0
+height = 90.0
+
+[sub_resource type="Resource" id="Resource_q5a6d"]
+script = ExtResource("1_gb5tc")
+id = &"cargo_spill"
+kind = &"sabotage"
+tier = 4
+display_name = "Cargo Ship Spill"
+shout = "CARGO SHIP SPILL!"
+min_amount = 1000
+pieces = 9000
+length = 150.0
+width = 16.0
+per_cell = 5
+trash_ids = Array[StringName]([&"crate", &"oil_barrel", &"shopping_cart", &"tire", &"plastic_bottle"])
+distance_min = 24.0
+speed = 9.0
+
+[sub_resource type="Resource" id="Resource_lh3xx"]
+script = ExtResource("1_gb5tc")
+id = &"trashnado"
+kind = &"sabotage"
+tier = 5
+display_name = "TRASHNADO"
+shout = "TRASHNADO!"
+min_amount = 5000
+pieces = 22000
+radius = 9.0
+per_cell = 6
+trash_ids = Array[StringName]([&"plastic_bottle", &"soda_can", &"plastic_bag", &"takeout_box", &"crate", &"tire", &"oil_barrel", &"shopping_cart", &"fridge"])
+duration = 26.0
+distance_min = 24.0
+distance_max = 55.0
+speed = 5.5
+height = 34.0
+
+[resource]
+script = ExtResource("2_l0471")
+help_events = Array[ExtResource("1_gb5tc")]([SubResource("Resource_mjxji"), SubResource("Resource_e6x8x"), SubResource("Resource_1b7ws"), SubResource("Resource_ygjaw"), SubResource("Resource_pf17w")])
+sabotage_events = Array[ExtResource("1_gb5tc")]([SubResource("Resource_lv7bt"), SubResource("Resource_f5aso"), SubResource("Resource_omrpm"), SubResource("Resource_q5a6d"), SubResource("Resource_lh3xx")])
+chaos_tier_weights = PackedFloat32Array(50, 24, 13, 8, 5)

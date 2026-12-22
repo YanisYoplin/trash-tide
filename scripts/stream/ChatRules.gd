@@ -1,0 +1,515 @@
+class_name ChatRules
+extends RefCounted
+## Turns things that happen in chat into the game's normalized events
+## (spec section 13.1):
+##   { "source": "twitch", "user": "Bob", "kind": "help", "amount": 100,
+##     "raw_type": "bits", "message": "clean it up!" }
+## "source" is the platform ("twitch", "tiktok", "youtube", "kick",
+## "facebook", "sim"...): every alert and leaderboard row shows it. An
+## optional "shown" text says what the viewer gave ("sent 3 Roses").
+## Readers for each kind of chat: Twitch IRC, TikTok bridges, Social Stream
+## Ninja, Streamer.bot and custom JSON (from_twitch, from_tiktok...).
+## It knows the chat commands (!clean, !dump) and their cooldowns, which
+## words make a cheer help or sabotage, and what subs are worth.
+## Pure: no nodes, no autoloads (the adapters and the tests share it).
+
+var def: StreamDef
+## Settings (copied in by StreamManager when they change).
+var commands_enabled: bool = true
+## Seconds before the same viewer's next command counts.
+var command_cooldown: float = 30.0
+## What a cheer, sub or gift without "clean" or "dump" in it counts as.
+var default_kind: StringName = &"help"
+## Gift names that always sabotage / help (Settings; matched by how they start,
+## so "Rose" also catches "roses").
+var sabotage_gifts := PackedStringArray()
+var help_gifts := PackedStringArray()
+## TikTok coins / diamonds x this = bits (1 coin is about a cent, like a bit).
+var gift_scale: float = 1.0
+
+var _last_command: Dictionary[String, float] = {}
+var _last_any_command: float = -1.0e9
+## "Gift bombs" (keyed "platform:viewer"): a viewer gifting 10 subs sends one
+## big notice and then ten small ones. We pay the big one and skip the rest.
+var _gifts_to_skip: Dictionary[String, int] = {}
+
+
+func _init(stream_def: StreamDef) -> void:
+	def = stream_def
+
+
+## A normalized event (see the top of this file).
+static func make_event(source: String, user: String, kind: StringName, amount: int, raw_type: String,
+		message: String) -> Dictionary:
+	return {"source": source, "user": user, "kind": String(kind), "amount": maxi(amount, 1),
+			"raw_type": raw_type, "message": message}
+
+
+## "help" if the text says clean, "sabotage" if it says dump, else `fallback`.
+func kind_from_text(text: String, fallback: StringName) -> StringName:
+	var low: String = text.to_lower()
+	var helps: bool = not def.help_word.is_empty() and low.contains(def.help_word.to_lower())
+	var dumps: bool = not def.sabotage_word.is_empty() and low.contains(def.sabotage_word.to_lower())
+	if helps and not dumps:
+		return &"help"
+	if dumps and not helps:
+		return &"sabotage"
+	return fallback
+
+
+## A typed command ("!clean" / "!dump") on platform `source` from viewer
+## `user_key` (their login: the same person always has the same key), at
+## clock time `now` (s). Each viewer cools down per platform; the short
+## global gap is shared by every chat (one busy chat can't drown the others).
+## Returns the event, or {} if it isn't a command or is still cooling down.
+func command(source: String, user_key: String, display_name: String, text: String, now: float) -> Dictionary:
+	if not commands_enabled:
+		return {}
+	var first: String = text.strip_edges().get_slice(" ", 0).to_lower()
+	var kind: StringName = &""
+	if first == def.help_command.to_lower():
+		kind = &"help"
+	elif first == def.sabotage_command.to_lower():
+		kind = &"sabotage"
+	else:
+		return {}
+	if now - _last_any_command < def.command_global_gap:
+		return {}
+	var who: String = source + ":" + user_key
+	if _last_command.has(who) and now - _last_command[who] < command_cooldown:
+		return {}
+	_last_command[who] = now
+	_last_any_command = now
+	return make_event(source, display_name, kind, def.command_amount, "command", text)
+
+
+## Twitch: one parsed chat line (TwitchIrc.parse) -> an event, or {}.
+func from_twitch(msg: Dictionary, now: float) -> Dictionary:
+	var tags: Dictionary = msg.get("tags", {})
+	var login: String = TwitchIrc.login_of(String(msg.get("prefix", "")))
+	if tags.has("login"):
+		login = String(tags["login"])
+	var shown: String = String(tags.get("display-name", ""))
+	if shown.is_empty():
+		shown = login
+	var text: String = String(msg.get("text", ""))
+	match String(msg.get("command", "")):
+		"PRIVMSG":
+			var bits: int = String(tags.get("bits", "0")).to_int()
+			if bits > 0:
+				return make_event("twitch", shown, kind_from_text(text, default_kind), bits, "bits", text)
+			return command("twitch", login, shown, text, now)
+		"USERNOTICE":
+			var kind: StringName = kind_from_text(text, default_kind)
+			match String(tags.get("msg-id", "")):
+				"sub", "resub":
+					return make_event("twitch", shown, kind, def.sub_amount, "sub", text)
+				"submysterygift":
+					var n: int = maxi(String(tags.get("msg-param-mass-gift-count", "1")).to_int(), 1)
+					_bomb("twitch", login, n)
+					return make_event("twitch", shown, kind, def.sub_amount * n, "gift", text)
+				"subgift":
+					if _skip_single_gift("twitch", login):
+						return {}
+					return make_event("twitch", shown, kind, def.sub_amount, "gift", text)
+	return {}
+
+
+# =============================================================================
+# Gifts (any platform)
+# =============================================================================
+
+## Help or sabotage for a gift: the gift lists in Settings first (a "Skull"
+## always sabotages), then "clean" / "dump" in its message, then the default.
+func gift_kind(gift: String, message: String) -> StringName:
+	var low: String = gift.to_lower()
+	if not low.is_empty():
+		for g: String in sabotage_gifts:
+			if low.begins_with(g.to_lower()):
+				return &"sabotage"
+		for g: String in help_gifts:
+			if low.begins_with(g.to_lower()):
+				return &"help"
+	return kind_from_text(message, default_kind)
+
+
+## Gift bombs on any platform: a viewer gifting `n` subs at once is paid once,
+## and the `n` single "gifted a sub" messages that follow are skipped.
+func _bomb(platform: String, user_key: String, n: int) -> void:
+	var k: String = platform + ":" + user_key
+	_gifts_to_skip[k] = _gifts_to_skip.get(k, 0) + n
+
+
+func _skip_single_gift(platform: String, user_key: String) -> bool:
+	var k: String = platform + ":" + user_key
+	var left: int = _gifts_to_skip.get(k, 0)
+	if left <= 0:
+		return false
+	_gifts_to_skip[k] = left - 1
+	return true
+
+
+# =============================================================================
+# TikTok LIVE (a bridge app forwarding TikTok-Live-Connector style events)
+# =============================================================================
+
+## One TikTok message -> an event, or {}. Understands
+##   {"event": "gift", "data": {"nickname": "Bob", "uniqueId": "bob1",
+##    "giftName": "Rose", "diamondCount": 1, "repeatCount": 5,
+##    "repeatEnd": true, "giftType": 1}}
+##   {"event": "chat", "data": {"uniqueId": "bob1", "comment": "!clean"}}
+##   {"event": "subscribe", "data": {...}}
+## and the same fields without the {"event", "data"} wrapper.
+## A gift streak (giftType 1) is counted once, when it ends.
+func from_tiktok(data: Variant, now: float) -> Dictionary:
+	if not (data is Dictionary):
+		return {}
+	var d: Dictionary = data
+	var p: Dictionary = d
+	if d.get("data") is Dictionary:
+		p = d["data"]
+	var ev: String = _text(d.get("event")).to_lower()
+	if ev.is_empty():
+		if p.has("giftName") or p.has("giftId"):
+			ev = "gift"
+		elif p.has("comment"):
+			ev = "chat"
+	var user: String = _first_text(p, ["nickname", "uniqueId", "user.nickname", "user.uniqueId"])
+	var key: String = _first_text(p, ["uniqueId", "userId", "user.uniqueId", "user.userId"])
+	if key.is_empty():
+		key = user.to_lower()
+	match ev:
+		"gift":
+			var streaky: bool = not p.has("giftType") or _text(p.get("giftType")) == "1"
+			if streaky and p.has("repeatEnd") and not _truthy(p.get("repeatEnd")):
+				return {}
+			var gift: String = _first_text(p, ["giftName", "extendedGiftInfo.name", "giftDetails.giftName"])
+			var each: float = _first_number(p, ["diamondCount", "extendedGiftInfo.diamond_count", "giftDetails.diamondCount"], 1.0)
+			var count: float = maxf(_first_number(p, ["repeatCount"], 1.0), 1.0)
+			var e: Dictionary = make_event("tiktok", user, gift_kind(gift, ""), roundi(each * count * gift_scale),
+					gift if not gift.is_empty() else "gift", "")
+			e["shown"] = ("sent %d %s" % [int(count), gift]) if not gift.is_empty() else ""
+			return e
+		"chat":
+			return command("tiktok", key, user, _text(p.get("comment")), now)
+		"subscribe":
+			return make_event("tiktok", user, default_kind, def.sub_amount, "sub", "")
+	return {}
+
+
+# =============================================================================
+# Social Stream Ninja (one app reading TikTok, YouTube, Kick, Facebook...)
+# =============================================================================
+
+## Its `event`s that never cost the viewer anything (ignored).
+const SOCIAL_IGNORED: PackedStringArray = ["joined", "liked", "likes_update", "followed", "new_follower",
+		"shared", "viewer_update", "user_banned", "stream_online", "stream_offline", "redirect", "raid",
+		"hype_train", "watch_streak", "reward", "giftredemption", "envelope", "powerup"]
+const SOCIAL_SUBS: PackedStringArray = ["new_subscriber", "resub", "sponsorship", "subscribe", "membermilestone"]
+const SOCIAL_GIFTED_SUBS: PackedStringArray = ["subscription_gift", "giftpurchase"]
+
+
+## One Social Stream Ninja message -> an event, or {}. Every message names
+## its platform in "type" ("tiktok", "youtube", "kick", "facebook"...):
+##   {"chatname": "Bob", "chatmessage": "hi", "type": "youtube",
+##    "event": "superchat", "hasDonation": "$5.00", "donoValue": 5}
+## Money uses donoValue (dollars) when it's there, else the number in
+## hasDonation ("500 bits", "3 roses", "100 KICKs"). Plain chat can type
+## !clean / !dump.
+func from_social_stream(data: Variant, now: float) -> Dictionary:
+	if not (data is Dictionary):
+		return {}
+	var d: Dictionary = data
+	if not d.has("chatname"):
+		# Some setups wrap the message once ({"overlayNinja": {...}}).
+		for wrap_key: String in ["overlayNinja", "contents", "content", "data"]:
+			if d.get(wrap_key) is Dictionary and (d[wrap_key] as Dictionary).has("chatname"):
+				return from_social_stream(d[wrap_key], now)
+		return {}
+	var platform: String = _text(d.get("type")).to_lower().strip_edges()
+	if platform.is_empty():
+		platform = "chat"
+	var user: String = ChatText.strip_tags(_text(d.get("chatname")))
+	var key: String = _text(d.get("userid"))
+	if key.is_empty():
+		key = user.to_lower()
+	var message: String = ChatText.strip_tags(_text(d.get("chatmessage")))
+	var ev_value: Variant = d.get("event")
+	var ev: String = _text(ev_value).to_lower() if ev_value is String else ""
+	if SOCIAL_IGNORED.has(ev):
+		return {}
+	var meta: Dictionary = d["meta"] if d.get("meta") is Dictionary else {}
+	if ev == "gift" and meta.has("repeatEnd") and not _truthy(meta["repeatEnd"]):
+		return {}
+	var shown: String = ChatText.strip_tags(_text(d.get("hasDonation")))
+	var usd: float = _number(d.get("donoValue"), 0.0)
+	var gift: String = _text(meta.get("giftName"))
+	var amount: float = 0.0
+	var raw: String = "gift"
+	if SOCIAL_SUBS.has(ev):
+		amount = def.sub_amount
+		raw = "sub"
+	elif SOCIAL_GIFTED_SUBS.has(ev):
+		amount = def.sub_amount * maxf(_first_number(meta, ["totalGifted", "count", "amount"], 1.0), 1.0)
+		raw = "gift"
+	elif usd > 0.0:
+		amount = usd * def.usd_amount
+	elif not shown.is_empty():
+		amount = _amount_from_text(shown, meta)
+	elif ev.is_empty():
+		return command(platform, key, user, message, now)
+	else:
+		return {}
+	# The gift's name decides help or sabotage ("3 roses" -> "roses").
+	var gift_word: String = gift if not gift.is_empty() else _after_number(shown)
+	if not shown.is_empty() and raw != "sub":
+		shown = "sent %s" % shown
+	var e: Dictionary = make_event(platform, user, gift_kind(gift_word, message), roundi(amount), raw, message)
+	e["shown"] = shown if raw != "sub" else ""
+	return e
+
+
+## "500 bits" -> 500, "$5.00" -> 500, "3 roses" (1 coin each) -> 3, "100 KICKs"
+## -> 100: most chat currencies are worth about a cent each.
+func _amount_from_text(text: String, meta: Dictionary) -> float:
+	var n: float = ChatText.first_number(text, 1.0)
+	var low: String = text.to_lower()
+	if low.contains("$") or low.contains("usd") or low.contains("€") or low.contains("£"):
+		return n * def.usd_amount
+	if low.contains("bit"):
+		return n
+	var each: float = _first_number(meta, ["coinsPerGift", "diamondsPerGift"], 0.0)
+	if each > 0.0:
+		return n * each * gift_scale
+	if low.contains("coin") or low.contains("diamond"):
+		return n * gift_scale
+	return n
+
+
+# =============================================================================
+# Streamer.bot (its local WebSocket server: YouTube and Kick)
+# =============================================================================
+
+## What we ask Streamer.bot for when we connect (it sends nothing until asked).
+## Twitch comes straight from the Twitch option instead (no double counting).
+const STREAMERBOT_EVENTS: Dictionary = {
+	"YouTube": ["Message", "SuperChat", "SuperSticker", "NewSponsor", "MembershipGift", "MemberMileStone"],
+	"Kick": ["ChatMessage", "Subscription", "Resubscription", "GiftSubscription", "MassGiftSubscription", "KicksGifted"],
+}
+
+
+## The "Subscribe" request sent right after connecting.
+static func streamerbot_subscribe() -> String:
+	return JSON.stringify({"request": "Subscribe", "id": "trash-tide", "events": STREAMERBOT_EVENTS})
+
+
+## One Streamer.bot message -> an event, or {}:
+##   {"event": {"source": "YouTube", "type": "SuperChat"},
+##    "data": {"user": {"name": "Bob"}, "decimalAmount": 5.0, "message": "..."}}
+## Field names differ between platforms, so a few common ones are tried.
+func from_streamerbot(data: Variant, now: float) -> Dictionary:
+	if not (data is Dictionary):
+		return {}
+	var d: Dictionary = data
+	if not (d.get("event") is Dictionary):
+		return {}
+	var info: Dictionary = d["event"]
+	var platform: String = _text(info.get("source")).to_lower()
+	var type: String = _text(info.get("type"))
+	var p: Dictionary = d["data"] if d.get("data") is Dictionary else {}
+	var gifting: bool = type in ["MembershipGift", "MassGiftSubscription", "GiftSubscription", "GiftBomb", "GiftSub"]
+	var user_paths: Array = ["user.name", "user.display", "user.displayName", "user.login", "userName",
+			"displayName", "username", "user", "sender.username", "sender.name"]
+	if gifting:
+		user_paths = ["gifter.name", "gifter.username", "gifter.displayName"] + user_paths
+	var user: String = _first_text(p, user_paths)
+	var key: String = _first_text(p, ["gifter.id", "user.id", "user.login", "userId", "sender.id"] if gifting
+			else ["user.id", "user.login", "userId", "sender.id"])
+	if key.is_empty():
+		key = user.to_lower()
+	var message: String = _first_text(p, ["message", "text", "message.message", "message.text", "content"])
+	match type:
+		"Message", "ChatMessage":
+			return command(platform, key, user, message, now)
+		"SuperChat", "SuperSticker":
+			var usd: float = _first_number(p, ["decimalAmount"], -1.0)
+			if usd < 0.0:
+				usd = _first_number(p, ["microAmount"], 0.0) / 1000000.0
+			var e: Dictionary = make_event(platform, user, kind_from_text(message, default_kind),
+					roundi(usd * def.usd_amount), "money", message)
+			var shown: String = _first_text(p, ["amount"])
+			e["shown"] = ("Super Chat %s" % shown) if not shown.is_empty() else ("Super Chat $%.2f" % usd)
+			return e
+		"KicksGifted":
+			var kicks: float = maxf(_first_number(p, ["kicks", "amount", "gift.amount", "count", "quantity"], 1.0), 1.0)
+			var e: Dictionary = make_event(platform, user, gift_kind(_first_text(p, ["gift.name", "giftName"]), message),
+					roundi(kicks), "gift", message)
+			e["shown"] = "sent %d KICKs" % int(kicks)
+			return e
+		"Subscription", "Resubscription", "NewSponsor", "MemberMileStone", "Sub", "ReSub":
+			return make_event(platform, user, kind_from_text(message, default_kind), def.sub_amount, "sub", message)
+		"MassGiftSubscription", "MembershipGift", "GiftBomb":
+			var n: int = maxi(roundi(_first_number(p, ["count", "gifts", "total", "quantity", "amount"], 1.0)), 1)
+			_bomb(platform, key, n)
+			return make_event(platform, user, kind_from_text(message, default_kind), def.sub_amount * n, "gift", message)
+		"GiftSubscription", "GiftSub":
+			if _skip_single_gift(platform, key):
+				return {}
+			return make_event(platform, user, kind_from_text(message, default_kind), def.sub_amount, "gift", message)
+	return {}
+
+
+# =============================================================================
+# Field helpers
+# =============================================================================
+
+## The first of `paths` that holds a plain value (text or number), as text.
+static func _first_text(data: Variant, paths: Array) -> String:
+	for path: String in paths:
+		var v: Variant = path_get(data, path)
+		if v is String or v is int or v is float:
+			var s: String = str(v).strip_edges()
+			if not s.is_empty():
+				return s
+	return ""
+
+
+## The first of `paths` that holds a number (or text that is one).
+static func _first_number(data: Variant, paths: Array, fallback: float) -> float:
+	for path: String in paths:
+		var v: Variant = path_get(data, path)
+		if v is int or v is float:
+			return float(v)
+		if v is String and String(v).is_valid_float():
+			return String(v).to_float()
+	return fallback
+
+
+## "3 roses" -> "roses", "$5.00" -> "" (what follows the first number).
+static func _after_number(text: String) -> String:
+	var i: int = 0
+	while i < text.length() and "0123456789.,$ ".contains(text[i]):
+		i += 1
+	return text.substr(i).strip_edges()
+
+
+## JSON true / 1 / "true" -> true.
+static func _truthy(v: Variant) -> bool:
+	if v is bool:
+		return v
+	if v is int or v is float:
+		return float(v) != 0.0
+	return _text(v).to_lower() == "true"
+
+
+
+
+# =============================================================================
+# Local WebSocket bridges (TikTok gifts and friends)
+# =============================================================================
+
+## Where to find each thing in a bridge's JSON message. Paths use dots:
+## "data.nickname" = message["data"]["nickname"]. Empty = not used.
+class JsonMap:
+	var user_field: String = "user"
+	## Used when user_field is missing or empty.
+	var user_backup_field: String = ""
+	var amount_field: String = "amount"
+	## Multiplies the amount (a gift sent 5 times in a row).
+	var count_field: String = ""
+	## "help"/"sabotage" (or "clean"/"dump") straight from the bridge.
+	var kind_field: String = "kind"
+	## The gift's name (and the event's raw_type).
+	var type_field: String = "type"
+	var message_field: String = "message"
+	## Only messages whose event_field equals event_value count ("gift").
+	var event_field: String = ""
+	var event_value: String = ""
+	## TikTok gift streaks: skip the in-between messages, count the last one.
+	var streak_end_field: String = ""
+	var streak_type_field: String = ""
+	## Amount x this = bits-like amount.
+	var amount_scale: float = 1.0
+	## Gift names that count as help / sabotage (lower case).
+	var help_gifts := PackedStringArray()
+	var sabotage_gifts := PackedStringArray()
+	## The platform each message names (e.g. "platform"), and the one to use
+	## when it names none (Settings: what the bridge is for, e.g. "facebook").
+	var platform_field: String = ""
+	var platform: String = "chat"
+
+
+## The value at a dotted path inside parsed JSON (null if it isn't there).
+static func path_get(data: Variant, path: String) -> Variant:
+	if path.is_empty():
+		return null
+	var cur: Variant = data
+	for key: String in path.split(".", false):
+		if cur is Dictionary:
+			var d: Dictionary = cur
+			if not d.has(key):
+				return null
+			cur = d[key]
+		elif cur is Array and key.is_valid_int():
+			var a: Array = cur
+			var k: int = key.to_int()
+			if k < 0 or k >= a.size():
+				return null
+			cur = a[k]
+		else:
+			return null
+	return cur
+
+
+## One message from a local bridge (already JSON-parsed) -> an event, or {}.
+func from_json(data: Variant, map: JsonMap) -> Dictionary:
+	if not (data is Dictionary):
+		return {}
+	if not map.event_field.is_empty():
+		var ev: Variant = path_get(data, map.event_field)
+		if ev == null or str(ev).to_lower() != map.event_value.to_lower():
+			return {}
+	if not map.streak_end_field.is_empty():
+		var ended: Variant = path_get(data, map.streak_end_field)
+		var streaky: bool = true
+		if not map.streak_type_field.is_empty():
+			streaky = str(path_get(data, map.streak_type_field)) == "1"
+		if streaky and ended != null and not bool(ended):
+			return {}
+	var user: String = _text(path_get(data, map.user_field))
+	if user.is_empty():
+		user = _text(path_get(data, map.user_backup_field))
+	var amount: float = _number(path_get(data, map.amount_field), 1.0)
+	if not map.count_field.is_empty():
+		amount *= maxf(_number(path_get(data, map.count_field), 1.0), 1.0)
+	amount *= map.amount_scale
+	var message: String = _text(path_get(data, map.message_field))
+	var gift: String = _text(path_get(data, map.type_field))
+	var kind: StringName = &""
+	var said: String = _text(path_get(data, map.kind_field)).to_lower()
+	if said == "help" or said == def.help_word.to_lower():
+		kind = &"help"
+	elif said == "sabotage" or said == def.sabotage_word.to_lower():
+		kind = &"sabotage"
+	elif map.sabotage_gifts.has(gift.to_lower()):
+		kind = &"sabotage"
+	elif map.help_gifts.has(gift.to_lower()):
+		kind = &"help"
+	else:
+		kind = kind_from_text(message, default_kind)
+	var from: String = _text(path_get(data, map.platform_field)).to_lower().strip_edges()
+	if from.is_empty():
+		from = map.platform if not map.platform.is_empty() else "chat"
+	return make_event(from, user, kind, roundi(amount), gift if not gift.is_empty() else "gift", message)
+
+
+static func _text(v: Variant) -> String:
+	return "" if v == null else str(v)
+
+
+static func _number(v: Variant, fallback: float) -> float:
+	if v is int or v is float:
+		return float(v)
+	if v is String and String(v).is_valid_float():
+		return String(v).to_float()
+	return fallback

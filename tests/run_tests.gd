@@ -56,6 +56,13 @@ func _run() -> void:
 	_test_win_dance()
 	_test_day_cycle()
 	_test_audio()
+	_test_stream_data()
+	_test_chat_names()
+	_test_chat_rules()
+	_test_stream_queue()
+	_test_never_trapped()
+	_test_stream_adapters()
+	_test_chat_platforms()
 	print("\n%d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -2505,3 +2512,444 @@ func _sea_rms(sea: AmbienceEngine, buf: PackedVector2Array, seconds: float) -> f
 			_band_nan = _band_nan or is_nan(v.x) or is_nan(v.y)
 		n += buf.size() * 2
 	return sqrt(sum / float(maxi(n, 1)))
+
+
+# -----------------------------------------------------------------------------
+# Phase 8: streamer integration
+# -----------------------------------------------------------------------------
+
+func _test_stream_data() -> void:
+	print("\n[Stream: event data]")
+	var d := load("res://data/stream_events.tres") as StreamDef
+	if d == null:
+		_check(false, "stream_events.tres loads")
+		return
+	_check(d.help_events.size() == 5 and d.sabotage_events.size() == 5, "5 help + 5 sabotage events")
+	var ids: Dictionary[StringName, bool] = {}
+	var tiers_ok: bool = true
+	for kind: StringName in [&"help", &"sabotage"]:
+		var last_min: int = 0
+		for k: int in 5:
+			var e: StreamEventDef = d.event_for(kind, k + 1)
+			if e == null or e.tier != k + 1 or e.min_amount <= last_min or e.pieces <= 0:
+				tiers_ok = false
+				continue
+			last_min = e.min_amount
+			ids[e.id] = true
+	_check(tiers_ok and ids.size() == 10, "tiers 1-5 of each kind, bigger amounts for bigger tiers")
+	_check(d.tier_for(&"help", 1) == 1 and d.tier_for(&"help", 1000000) == 5
+			and d.tier_for(&"sabotage", d.event_for(&"sabotage", 3).min_amount) == 3, "an amount picks its tier")
+	_check(is_equal_approx(d.help_payout, 0.5), "chat cleanups pay half the trash value (spec)")
+	_check(d.safe_radius > 0.0 and d.min_escape_area > 0 and d.sabotage_per_minute > 0, "never-trapped numbers set")
+
+
+func _test_chat_names() -> void:
+	print("\n[Stream: name safety]")
+	var blocked: PackedStringArray = ChatText.parse_word_list("badword, Rude ; meanie\nugh")
+	_check(blocked.size() == 4 and blocked[1] == "Rude", "the blocked-words box splits on commas, ; and new lines")
+	_check(ChatText.clean_name("  Sea   Pickle  ", 25, blocked, "a viewer") == "Sea Pickle", "spaces are tidied")
+	_check(ChatText.clean_name("[b]Bold[/b]<i>", 25, blocked, "a viewer") == "bBold/bi", "markup characters are removed")
+	_check(ChatText.clean_name("Zer\u200bo\u202eWidth\u0301\u0301", 25, blocked, "a viewer") == "ZeroWidth",
+			"invisible, right-to-left and stacked-accent characters are removed")
+	_check(ChatText.clean_name("x".repeat(60), 25, blocked, "a viewer").length() == 25, "long names are cut to 25")
+	_check(ChatText.clean_name("B.4-D w0rd fan", 25, blocked, "a viewer") == "a viewer", "l33t-speak can't sneak a blocked word past")
+	_check(ChatText.clean_name("RUDEdude", 25, blocked, "a viewer") == "a viewer", "blocked words ignore case")
+	_check(ChatText.clean_name("\u200b\u200b", 25, blocked, "a viewer") == "a viewer", "an empty name becomes 'a viewer'")
+	_check(ChatText.clean_name("Kelpie_92", 25, blocked, "a viewer") == "Kelpie_92", "normal names pass untouched")
+	_check(ChatText.clean_name("海の友達", 25, blocked, "a viewer") == "海の友達", "non-English names are kept")
+
+
+func _test_chat_rules() -> void:
+	print("\n[Stream: Twitch chat, commands, bits, subs, gifts]")
+	var d := load("res://data/stream_events.tres") as StreamDef
+	var rules := ChatRules.new(d)
+	rules.command_cooldown = 30.0
+	# Twitch IRC parsing.
+	var line: String = "@badge-info=;bits=250;display-name=Cheery\\sOne;login=cheery :cheery!cheery@cheery.tmi.twitch.tv PRIVMSG #chan :Cheer250 dump it all"
+	var msg: Dictionary = TwitchIrc.parse(line)
+	_check(String(msg["command"]) == "PRIVMSG" and String(msg["text"]) == "Cheer250 dump it all"
+			and String(msg["tags"]["display-name"]) == "Cheery One", "a tagged Twitch line parses (and unescapes tags)")
+	var e: Dictionary = rules.from_twitch(msg, 0.0)
+	_check(String(e.get("kind", "")) == "sabotage" and int(e.get("amount", 0)) == 250 and String(e.get("raw_type", "")) == "bits",
+			"a 250-bit cheer saying 'dump' = sabotage worth 250")
+	rules.default_kind = &"help"
+	e = rules.from_twitch(TwitchIrc.parse("@bits=100;display-name=Pat :pat!pat@pat PRIVMSG #chan :Cheer100 hi"), 0.0)
+	_check(String(e.get("kind", "")) == "help", "a cheer with neither word uses the default (help)")
+	# Commands and cooldowns.
+	var c1: Dictionary = rules.command("twitch", "ann", "Ann", "!clean please", 100.0)
+	var c2: Dictionary = rules.command("twitch", "ann", "Ann", "!clean", 100.0 + d.command_global_gap + 1.0)
+	var c3: Dictionary = rules.command("twitch", "bob", "Bob", "!dump", 100.0 + d.command_global_gap + 1.0)
+	var c4: Dictionary = rules.command("twitch", "ann", "Ann", "!dump", 131.0 + d.command_global_gap)
+	_check(String(c1.get("kind", "")) == "help" and c2.is_empty() and String(c3.get("kind", "")) == "sabotage"
+			and String(c4.get("kind", "")) == "sabotage", "!clean / !dump work, each viewer waits out their cooldown")
+	_check(rules.command("twitch", "cat", "Cat", "hello !clean", 500.0).is_empty(), "only a message starting with the command counts")
+	rules.commands_enabled = false
+	_check(rules.command("twitch", "dan", "Dan", "!clean", 900.0).is_empty(), "commands can be switched off")
+	rules.commands_enabled = true
+	# Subs and gift bombs (one event for the bomb, the single gifts that follow are skipped).
+	var sub: Dictionary = rules.from_twitch(TwitchIrc.parse("@msg-id=resub;display-name=Sam;login=sam :tmi.twitch.tv USERNOTICE #chan :keep cleaning"), 0.0)
+	_check(String(sub.get("raw_type", "")) == "sub" and int(sub.get("amount", 0)) == d.sub_amount and String(sub.get("kind", "")) == "help",
+			"a resub is an event worth sub_amount")
+	var bomb: Dictionary = rules.from_twitch(TwitchIrc.parse("@msg-id=submysterygift;msg-param-mass-gift-count=5;display-name=Gus;login=gus :tmi.twitch.tv USERNOTICE #chan"), 0.0)
+	var singles: int = 0
+	for k: int in 6:
+		var g: Dictionary = rules.from_twitch(TwitchIrc.parse("@msg-id=subgift;display-name=Gus;login=gus :tmi.twitch.tv USERNOTICE #chan"), 0.0)
+		if not g.is_empty():
+			singles += 1
+	_check(int(bomb.get("amount", 0)) == d.sub_amount * 5 and singles == 1,
+			"a 5-gift bomb is one big event, its 5 single gifts aren't counted twice")
+	# JSON bridges (TikTok gifts).
+	var tiktok: ChatRules.JsonMap = WebSocketAdapter.map_for(1, {}, PackedStringArray(["Skull"]), 1.0)
+	var rose: Dictionary = rules.from_json({"event": "gift", "data": {"nickname": "Rosa", "uniqueId": "rosa1",
+			"diamondCount": 1, "repeatCount": 30, "giftName": "Rose", "giftType": 1, "repeatEnd": true}}, tiktok)
+	var mid_streak: Dictionary = rules.from_json({"event": "gift", "data": {"nickname": "Rosa", "diamondCount": 1,
+			"repeatCount": 12, "giftName": "Rose", "giftType": 1, "repeatEnd": false}}, tiktok)
+	var skull: Dictionary = rules.from_json({"event": "gift", "data": {"uniqueId": "spooky", "diamondCount": 50,
+			"repeatCount": 1, "giftName": "Skull", "giftType": 2}}, tiktok)
+	var chat: Dictionary = rules.from_json({"event": "chat", "data": {"nickname": "x"}}, tiktok)
+	_check(int(rose.get("amount", 0)) == 30 and String(rose.get("kind", "")) == "help" and mid_streak.is_empty(),
+			"a TikTok gift streak counts once, when it ends (30 roses = 30)")
+	_check(String(skull.get("kind", "")) == "sabotage" and String(skull.get("user", "")) == "spooky" and chat.is_empty(),
+			"listed gifts sabotage; a missing nickname falls back to the id; non-gift messages are ignored")
+	var custom: ChatRules.JsonMap = WebSocketAdapter.map_for(2, {"user": "who.name", "amount": "value", "kind": "side"}, PackedStringArray(), 2.0)
+	var ce: Dictionary = rules.from_json({"who": {"name": "Deep"}, "value": "7", "side": "dump"}, custom)
+	_check(String(ce.get("user", "")) == "Deep" and int(ce.get("amount", 0)) == 14 and String(ce.get("kind", "")) == "sabotage",
+			"custom field paths with dots, text numbers and the gift scale")
+	_check(TwitchAdapter.is_valid_channel("cool_streamer9") and not TwitchAdapter.is_valid_channel("no spaces")
+			and not TwitchAdapter.is_valid_channel("ab"), "Twitch channel names are checked before connecting")
+
+
+func _test_chat_platforms() -> void:
+	print("\n[Stream: TikTok, YouTube, Kick, Facebook... and their tags]")
+	var d := load("res://data/stream_events.tres") as StreamDef
+	var rules := ChatRules.new(d)
+	rules.sabotage_gifts = PackedStringArray(["Skull", "Rose"])
+	# TikTok bridge (TikTok-Live-Connector style), wrapped and bare.
+	var t1: Dictionary = rules.from_tiktok({"event": "gift", "data": {"uniqueId": "reef1", "nickname": "Reef Rider",
+			"giftName": "Galaxy", "diamondCount": 1000, "repeatCount": 1, "giftType": 2}}, 0.0)
+	var t2: Dictionary = rules.from_tiktok({"giftName": "Rose", "diamondCount": 1, "repeatCount": 9, "repeatEnd": false,
+			"giftType": 1, "uniqueId": "r"}, 0.0)
+	var t3: Dictionary = rules.from_tiktok({"giftName": "Rose", "diamondCount": 1, "repeatCount": 9, "repeatEnd": true,
+			"giftType": 1, "uniqueId": "r"}, 0.0)
+	var t4: Dictionary = rules.from_tiktok({"event": "chat", "data": {"uniqueId": "tt_sailor", "nickname": "Sailor",
+			"comment": "!clean"}}, 100.0)
+	var t5: Dictionary = rules.from_tiktok({"event": "like", "data": {"uniqueId": "x", "likeCount": 15}}, 0.0)
+	_check(String(t1.get("source", "")) == "tiktok" and int(t1.get("amount", 0)) == 1000 and String(t1.get("user", "")) == "Reef Rider"
+			and String(t1.get("shown", "")) == "sent 1 Galaxy", "a TikTok gift: platform, value, name, 'sent 1 Galaxy'")
+	_check(t2.is_empty() and int(t3.get("amount", 0)) == 9 and String(t3.get("kind", "")) == "sabotage",
+			"bare TikTok messages work too; a streak counts when it ends; listed gifts sabotage")
+	_check(String(t4.get("raw_type", "")) == "command" and String(t4.get("source", "")) == "tiktok" and t5.is_empty(),
+			"!clean typed in TikTok chat counts; likes don't")
+	# Social Stream Ninja: one connection, every platform.
+	var s1: Dictionary = rules.from_social_stream({"chatname": "Tide <b>Watcher</b>", "chatmessage": "keep it clean!",
+			"type": "youtube", "event": "superchat", "hasDonation": "$5.00", "donoValue": 5}, 0.0)
+	var s2: Dictionary = rules.from_social_stream({"chatname": "KickKid", "chatmessage": "dump it all", "type": "kick",
+			"event": "gift", "hasDonation": "100 KICKs"}, 0.0)
+	var s3: Dictionary = rules.from_social_stream({"chatname": "Marina", "chatmessage": "<i>!dump</i>", "type": "facebook",
+			"userid": "fb77", "event": false}, 200.0)
+	var s4: Dictionary = rules.from_social_stream({"chatname": "Rosa", "type": "tiktok", "event": "gift",
+			"hasDonation": "12 roses", "meta": {"giftName": "Rose", "repeatEnd": false, "coinsPerGift": 1}}, 0.0)
+	var s5: Dictionary = rules.from_social_stream({"chatname": "Rosa", "type": "tiktok", "event": "gift",
+			"hasDonation": "30 roses", "meta": {"giftName": "Rose", "repeatEnd": true, "coinsPerGift": 1}}, 0.0)
+	var s6: Dictionary = rules.from_social_stream({"chatname": "Lurker", "type": "tiktok", "event": "joined"}, 0.0)
+	var s7: Dictionary = rules.from_social_stream({"chatname": "Member", "type": "youtube", "event": "sponsorship",
+			"membership": "MEMBERSHIP"}, 0.0)
+	var s8: Dictionary = rules.from_social_stream({"overlayNinja": {"chatname": "Wrapped", "type": "twitch",
+			"event": "cheer", "hasDonation": "500 bits", "chatmessage": "clean"}}, 0.0)
+	_check(String(s1.get("source", "")) == "youtube" and int(s1.get("amount", 0)) == roundi(5.0 * d.usd_amount)
+			and String(s1.get("kind", "")) == "help" and String(s1.get("shown", "")) == "sent $5.00",
+			"a $5 YouTube Super Chat = %d bits, help ('clean' in it), 'sent $5.00'" % roundi(5.0 * d.usd_amount))
+	_check(String(s2.get("source", "")) == "kick" and int(s2.get("amount", 0)) == 100 and String(s2.get("kind", "")) == "sabotage",
+			"100 KICKs = 100, 'dump' in the message sabotages")
+	_check(String(s3.get("raw_type", "")) == "command" and String(s3.get("kind", "")) == "sabotage" and String(s3.get("source", "")) == "facebook",
+			"a Facebook !dump (sent as web text) is a command")
+	_check(s4.is_empty() and int(s5.get("amount", 0)) == 30 and String(s5.get("kind", "")) == "sabotage" and s6.is_empty(),
+			"TikTok gifts through it count once per streak; joins are ignored")
+	_check(int(s7.get("amount", 0)) == d.sub_amount and String(s7.get("raw_type", "")) == "sub"
+			and String(s8.get("source", "")) == "twitch" and int(s8.get("amount", 0)) == 500,
+			"a YouTube membership = a sub; a wrapped Twitch cheer = 500 bits")
+	# Streamer.bot (YouTube and Kick).
+	var b1: Dictionary = rules.from_streamerbot({"timestamp": "x", "event": {"source": "YouTube", "type": "SuperChat"},
+			"data": {"user": {"name": "Deep Blue", "id": "yt1"}, "decimalAmount": 2.5, "amount": "$2.50", "message": "go"}}, 0.0)
+	var b2: Dictionary = rules.from_streamerbot({"event": {"source": "Kick", "type": "ChatMessage"},
+			"data": {"user": {"name": "KickKid", "id": "k9"}, "message": "!clean"}}, 300.0)
+	var b3: Dictionary = rules.from_streamerbot({"event": {"source": "Kick", "type": "MassGiftSubscription"},
+			"data": {"user": {"name": "Gifter", "id": "g1"}, "count": 3}}, 0.0)
+	var singles: int = 0
+	for k: int in 4:
+		var one: Dictionary = rules.from_streamerbot({"event": {"source": "Kick", "type": "GiftSubscription"},
+				"data": {"user": {"name": "Gifter", "id": "g1"}}}, 0.0)
+		if not one.is_empty():
+			singles += 1
+	var b4: Dictionary = rules.from_streamerbot({"status": "ok", "id": "trash-tide", "events": {}}, 0.0)
+	_check(String(b1.get("source", "")) == "youtube" and int(b1.get("amount", 0)) == roundi(2.5 * d.usd_amount)
+			and String(b1.get("shown", "")) == "Super Chat $2.50", "a Streamer.bot Super Chat: YouTube, $2.50")
+	_check(String(b2.get("source", "")) == "kick" and String(b2.get("raw_type", "")) == "command"
+			and int(b3.get("amount", 0)) == d.sub_amount * 3 and singles == 1 and b4.is_empty(),
+			"Kick !clean; a 3-gift bomb counts once (its singles skipped); the subscribe answer is ignored")
+	var sub: Dictionary = JSON.parse_string(ChatRules.streamerbot_subscribe()) as Dictionary
+	_check(String(sub.get("request", "")) == "Subscribe" and (sub.get("events", {}) as Dictionary).has("YouTube")
+			and (sub.get("events", {}) as Dictionary).has("Kick") and not (sub.get("events", {}) as Dictionary).has("Twitch"),
+			"asks Streamer.bot for YouTube and Kick (not Twitch: no double counting)")
+	# Cooldowns are per platform; the same name on two platforms is two viewers.
+	var r2 := ChatRules.new(d)
+	r2.command_cooldown = 30.0
+	var c1: Dictionary = r2.command("twitch", "sam", "Sam", "!clean", 0.0)
+	var c2: Dictionary = r2.command("tiktok", "sam", "Sam", "!clean", 2.0)
+	var c3: Dictionary = r2.command("tiktok", "sam", "Sam", "!clean", 10.0)
+	_check(not c1.is_empty() and not c2.is_empty() and c3.is_empty(), "each viewer's command cooldown is per platform")
+	var q := StreamQueue.new(d)
+	for k: int in d.merge_at + 1:
+		var e: Dictionary = ChatRules.make_event("twitch" if k % 2 == 0 else "tiktok", "Sam", &"help", 100, "bits", "")
+		q.push(e)
+	var merged: Dictionary = q.waiting[0]
+	_check(q.waiting.size() == 1 and (merged["users"] as Array).size() == 2 and int(merged.get("platforms", 0)) == 2,
+			"a merged flood keeps Sam on Twitch and Sam on TikTok apart (2 platforms)")
+	var stats := StreamStats.new()
+	stats.credit(merged, 1000)
+	var top: Array = stats.top(&"help", 5)
+	_check(top.size() == 2 and String(top[0][0]) == "Sam" and String(top[0][2]) != String(top[1][2])
+			and stats.by_platform.has("twitch") and stats.by_platform.has("tiktok"),
+			"the leaderboard has a row per platform, each with its tag")
+	_check(d.platform_name("tiktok") == "TikTok" and d.platform_tag("youtube") == "YT" and d.platform_name("instagram") == "Instagram"
+			and d.platform_color("rumble") == d.platform_other_color, "platform names, tags and colours (unknown ones work too)")
+	_check(ChatText.strip_tags("<b>hi</b> &amp; bye") == "hi & bye" and is_equal_approx(ChatText.first_number("1,000 KICKs", 0.0), 1000.0)
+			and is_equal_approx(ChatText.first_number("$5.50", 0.0), 5.5), "web text is cleaned; amounts are read from text")
+
+
+func _test_stream_queue() -> void:
+	print("\n[Stream: queue, merging, sabotage cap, leaderboards]")
+	var d := load("res://data/stream_events.tres") as StreamDef
+	var q := StreamQueue.new(d)
+	var any := func(_e: Dictionary) -> bool: return true
+	q.push(ChatRules.make_event("t", "Ann", &"help", 1, "command", ""))
+	q.push(ChatRules.make_event("t", "Bob", &"sabotage", d.event_for(&"sabotage", 4).min_amount, "bits", ""))
+	_check(int(q.waiting[0]["tier"]) == 1 and int(q.waiting[1]["tier"]) == 4, "each event gets its tier from its amount")
+	var first: Dictionary = q.next(0.0, any)
+	_check(String(first.get("user", "")) == "Ann", "events start in order")
+	_check(q.next(0.5, any).is_empty(), "one at a time: the next waits dispatch_gap")
+	var busy := func(e: Dictionary) -> bool: return String(e["kind"]) == "help"
+	_check(q.next(10.0, busy).is_empty() and q.waiting.size() == 1, "an event waits while the game can't show it")
+	# A flood melts together.
+	var q2 := StreamQueue.new(d)
+	for k: int in 30:
+		q2.push(ChatRules.make_event("t", "Viewer%d" % (k % 3), &"help", 100, "bits", ""))
+	_check(q2.waiting.size() <= d.merge_at and q2.merges > 0, "a flood of 30 merges into a few (%d waiting)" % q2.waiting.size())
+	var merged: Dictionary = q2.waiting[0]
+	var total: int = 0
+	for pair: Array in merged["users"]:
+		total += int(pair[1])
+	_check(total == int(merged["amount"]) and float(merged["strength"]) > 1.0, "a merged event keeps every viewer's share and hits harder")
+	# Sabotage per minute.
+	var q3 := StreamQueue.new(d)
+	var started: int = 0
+	var now: float = 0.0
+	var k_sent: int = 0
+	# One new dump request every gap for a whole minute.
+	while now < 59.0:
+		q3.push(ChatRules.make_event("t", "S%d" % k_sent, &"sabotage", 1, "command", ""))
+		k_sent += 1
+		if not q3.next(now, any).is_empty():
+			started += 1
+		now += d.dispatch_gap + 0.01
+	_check(started == d.sabotage_per_minute, "at most %d sabotage events a minute (%d started)" % [d.sabotage_per_minute, started])
+	# Who helped most.
+	var stats := StreamStats.new()
+	stats.credit({"kind": "help", "users": [["Ann", 300], ["Bob", 100]], "user": "Ann"}, 400)
+	stats.credit({"kind": "sabotage", "users": [["Cat", 1]], "user": "Cat"}, 50)
+	var top: Array = stats.top(&"help", 5)
+	_check(stats.helped == 400 and stats.dumped == 50 and top.size() == 2 and String(top[0][0]) == "Ann" and int(top[0][1]) == 300,
+			"pieces are shared out by what each viewer gave; leaderboard sorted")
+	_check(is_equal_approx(stats.help_share(), 400.0 / 450.0), "the tug-of-war share")
+
+
+func _test_never_trapped() -> void:
+	print("\n[Stream: never trapped]")
+	var size: int = 64
+	var counts := PackedByteArray()
+	counts.resize(size * size)
+	var start: int = 32 * size + 32
+	# A ring of thick trash all round the boat (a dump that would wall you in).
+	var ring := PackedInt32Array()
+	var ring_adds := PackedInt32Array()
+	var blob := PackedInt32Array()
+	var blob_adds := PackedInt32Array()
+	for z: int in size:
+		for x: int in size:
+			var r: float = Vector2(x - 32, z - 32).length()
+			if r > 7.0 and r < 9.5:
+				ring.append(z * size + x)
+				ring_adds.append(30)
+			if Vector2(x - 55, z - 55).length() < 4.0:
+				blob.append(z * size + x)
+				blob_adds.append(30)
+	var r1: DumpPlanner.Result = DumpPlanner.check(counts, size, start, 8, 400, [ring], [ring_adds])
+	_check(r1.choice == -1 and r1.after >= r1.before, "a dump that would trap you is trimmed (room %d -> %d)" % [r1.before, r1.after])
+	var r2: DumpPlanner.Result = DumpPlanner.check(counts, size, start, 8, 400, [ring, blob], [ring_adds, blob_adds])
+	_check(r2.choice == 1 and r2.after >= 400, "the planner moves the dump to a spot that leaves you room")
+	var job := DumpPlanner.Job.new()
+	job.counts = counts
+	job.size = size
+	job.start_cell = start
+	job.pass_limit = 8
+	job.cap = 400
+	job.plans_cells = [ring, blob]
+	job.plans_adds = [ring_adds, blob_adds]
+	job.start()
+	var t0: int = Time.get_ticks_msec()
+	while not job.done() and Time.get_ticks_msec() - t0 < 3000:
+		OS.delay_msec(2)
+	_check(job.done() and job.result != null and job.result.choice == 1, "the check also runs on a worker thread")
+	# Adding trash really adds it, and % cleaned goes backwards.
+	var b := load("res://data/balance.tres") as BalanceDef
+	var f := TrashField.new()
+	f.generate(b)
+	f.clear_nearest(Vector2.ZERO, 5000, 40.0)
+	var pct: float = f.percent_cleaned()
+	var total: int = f.total_trash
+	var j: int = f.index_of(f.world_to_cell(0.0, 0.0))
+	var added: int = 0
+	for k: int in 10:
+		if f.add_piece(j, 2) >= 0:
+			added += 1
+	_check(added == 10 and f.total_trash == total + 10 and f.count[j] == 10 and f.percent_cleaned() < pct,
+			"dumped trash adds to the ocean and %% cleaned ticks back (%.6f -> %.6f)" % [pct, f.percent_cleaned()])
+	var full: int = 0
+	for k: int in 40:
+		if f.add_piece(j, 2) >= 0:
+			full += 1
+	_check(f.count[j] == TrashField.SLOTS and full == TrashField.SLOTS - 10, "a full cell takes no more")
+
+
+## A tiny WebSocket server on this computer: the adapters talk to it like a
+## real chat (no internet).
+## Polls the adapter and the server until `until` is true (or 3 s).
+func _pump(a: StreamAdapter, s: LocalChatServer, out: Array[Dictionary], until: Callable) -> bool:
+	var t0: int = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 3000:
+		s.poll()
+		a.poll(0.01, float(Time.get_ticks_msec()) / 1000.0, out)
+		if until.call():
+			return true
+		OS.delay_msec(3)
+	return false
+
+
+func _test_stream_adapters() -> void:
+	print("\n[Stream: chat connections (local fake server)]")
+	var d := load("res://data/stream_events.tres") as StreamDef
+	var s := LocalChatServer.new()
+	if not s.listen():
+		_check(false, "a local test server can listen")
+		return
+	var out: Array[Dictionary] = []
+	# WebSocket bridge: TikTok-style gifts.
+	var ws := WebSocketAdapter.new(d, ChatRules.new(d), "ws://127.0.0.1:%d/" % s.port,
+			WebSocketAdapter.map_for(1, {}, PackedStringArray(), 1.0))
+	ws.start()
+	var opened := func() -> bool: return s.is_open() and ws.status == StreamAdapter.Status.CONNECTED
+	_check(_pump(ws, s, out, opened), "the WebSocket source connects")
+	s.peer.send_text(JSON.stringify([{"event": "gift", "data": {"nickname": "Tik", "diamondCount": 5, "repeatCount": 2,
+			"giftName": "Heart", "giftType": 2}}, {"event": "like", "data": {}}]))
+	var one := func() -> bool: return out.size() >= 1
+	_check(_pump(ws, s, out, one) and out.size() == 1 and int(out[0]["amount"]) == 10 and String(out[0]["user"]) == "Tik",
+			"a gift message becomes one event (worth 5 x 2)")
+	ws.poll(0.01, 0.0, out)
+	s.peer.send_text("{not json")
+	_pump_for(ws, s, out, 0.2)
+	_check(out.size() == 1, "broken messages are ignored, no crash")
+	# The bridge closes: retry with a growing wait, a "lost" flag for the toast.
+	s.drop()
+	var retrying := func() -> bool: return ws.status == StreamAdapter.Status.RETRYING
+	_check(_pump(ws, s, out, retrying) and ws.lost_connection, "a lost connection is noticed (friendly toast flag)")
+	ws.lost_connection = false
+	ws.poll(d.reconnect_min + 0.1, 0.0, out)
+	_check(_pump(ws, s, out, opened), "it reconnects by itself")
+	ws.close()
+	s.drop()
+	# Twitch: anonymous login, JOIN, PING -> PONG, a cheer.
+	var tw := TwitchAdapter.new(d, ChatRules.new(d), "#Test_Channel")
+	tw.url = "ws://127.0.0.1:%d/" % s.port
+	tw.start()
+	var joined := func() -> bool: return s.got.size() >= 4
+	_check(_pump(tw, s, out, joined), "the Twitch source connects and logs in")
+	var said: String = "\n".join(s.got)
+	_check(said.contains("JOIN #test_channel") and said.contains("NICK justinfan") and not said.to_lower().contains("oauth"),
+			"read-only guest login (no password, no posting) and joins the channel")
+	out.clear()
+	s.got.clear()
+	s.peer.send_text(":tmi.twitch.tv 366 justinfan1 #test_channel :End of /NAMES list\r\nPING :tmi.twitch.tv\r\n"
+			+ "@bits=500;display-name=Big;login=big :big!big@big.tmi.twitch.tv PRIVMSG #test_channel :Cheer500 clean the sea\r\n")
+	var pong := func() -> bool: return s.got.size() >= 1 and out.size() >= 1
+	_check(_pump(tw, s, out, pong) and s.got[0].begins_with("PONG") and int(out[0]["amount"]) == 500
+			and String(out[0]["kind"]) == "help" and tw.status_text.contains("#test_channel"),
+			"answers PING, reads a 500-bit cheer, shows 'Reading #channel'")
+	var bad := TwitchAdapter.new(d, ChatRules.new(d), "")
+	bad.start()
+	_check(bad.status == StreamAdapter.Status.NEEDS_SETUP, "no channel typed = a friendly 'needs setup', no connection")
+	tw.close()
+	s.stop()
+	# Several chats at once: TikTok, Social Stream Ninja and Streamer.bot.
+	var srv: Array[LocalChatServer] = []
+	for k: int in 3:
+		var spare := LocalChatServer.new()
+		if not spare.listen():
+			_check(false, "three local test servers can listen")
+			return
+		srv.append(spare)
+	var r3 := ChatRules.new(d)
+	var srcs: Array[WebSocketAdapter] = [
+		WebSocketAdapter.new(d, r3, srv[0].address(), null, WebSocketAdapter.Format.TIKTOK, "TikTok"),
+		WebSocketAdapter.new(d, r3, srv[1].address(), null, WebSocketAdapter.Format.SOCIAL_STREAM, "Social Stream"),
+		WebSocketAdapter.new(d, r3, srv[2].address(), null, WebSocketAdapter.Format.STREAMER_BOT, "Streamer.bot"),
+	]
+	for a: WebSocketAdapter in srcs:
+		a.start()
+	var many: Array[Dictionary] = []
+	var t_end: int = Time.get_ticks_msec() + 3000
+	var all_open: bool = false
+	while Time.get_ticks_msec() < t_end and not all_open:
+		all_open = true
+		for k: int in 3:
+			srv[k].poll()
+			srcs[k].poll(0.01, 0.0, many)
+			all_open = all_open and srv[k].is_open() and srcs[k].status == StreamAdapter.Status.CONNECTED
+		OS.delay_msec(3)
+	_check(all_open, "three chats connect at the same time")
+	for k: int in 20:
+		srv[2].poll()
+		OS.delay_msec(2)
+	_check(srv[2].got.size() >= 1 and srv[2].got[0].contains("\"Subscribe\""), "Streamer.bot gets its Subscribe request first")
+	srv[0].send({"event": "gift", "data": {"uniqueId": "a", "nickname": "Ana", "giftName": "Lion", "diamondCount": 29999, "repeatCount": 1, "giftType": 2}})
+	srv[1].send({"chatname": "Bea", "type": "kick", "event": "gift", "hasDonation": "500 KICKs"})
+	srv[2].send({"event": {"source": "YouTube", "type": "SuperChat"}, "data": {"user": {"name": "Cy"}, "decimalAmount": 1.0}})
+	t_end = Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < t_end and many.size() < 3:
+		for k: int in 3:
+			srv[k].poll()
+			srcs[k].poll(0.01, 0.0, many)
+		OS.delay_msec(3)
+	var seen: Dictionary[String, String] = {}
+	for e: Dictionary in many:
+		seen[String(e["user"])] = String(e["source"])
+	_check(many.size() == 3 and seen.get("Ana", "") == "tiktok" and seen.get("Bea", "") == "kick" and seen.get("Cy", "") == "youtube",
+			"one event from each, each tagged with its platform")
+	var sn_status: String = srcs[1].status_text
+	_check(not sn_status.contains(str(srv[1].port)) and srcs[0].label() == "TikTok",
+			"the Social Stream pill never prints its address (it holds the private session ID)")
+	for k: int in 3:
+		srcs[k].close()
+		srv[k].stop()
+	var nothing := WebSocketAdapter.new(d, r3, "", null, WebSocketAdapter.Format.SOCIAL_STREAM, "Social Stream")
+	nothing.setup_hint = "Paste your session ID"
+	nothing.start()
+	_check(nothing.status == StreamAdapter.Status.NEEDS_SETUP and nothing.status_text == "Paste your session ID",
+			"no address yet = a friendly setup hint, no connection")
+
+
+func _pump_for(a: StreamAdapter, s: LocalChatServer, out: Array[Dictionary], seconds: float) -> void:
+	var t0: int = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < int(seconds * 1000.0):
+		s.poll()
+		a.poll(0.01, 0.0, out)
+		OS.delay_msec(3)

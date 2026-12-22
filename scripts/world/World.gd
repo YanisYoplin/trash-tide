@@ -45,6 +45,9 @@ const CLOUD_PATTERN_PERIOD: float = 256.0
 @export var fx_def: FxDef
 ## Day and night: sunsets, stars, the moon, deck lanterns.
 @export var day_def: DayCycleDef
+@export_group("Phase 8")
+## Chat events: tiers, sizes, queue, never-trapped rules (data/stream_events.tres).
+@export var stream_def: StreamDef
 
 @onready var _world_env: WorldEnvironment = $WorldEnvironment
 @onready var _sun: DirectionalLight3D = $Sun
@@ -99,11 +102,17 @@ var sonar: Sonar
 var minimap: MiniMap
 var sounds: SoundDirector
 var music: MusicDirector
+## Phase 8: chat events in the world, and the manager that queues them.
+var chat_events: ChatEvents
+var stream: StreamManager
+var stream_hud: StreamHud
+var stream_panel: StreamPanel
 var _recycler_confetti: ConfettiBurst
 var _wildlife_amount: float = -1.0
 ## The win dance moved the camera out of first person: go back after it.
 var _dance_from_first_person: bool = false
 var _counted_removed: int = -1
+var _counted_total: int = -1
 ## Where the boat started (the "first sail" milestone counts from here).
 var _start_xz := Vector2.ZERO
 var _crane_boat: BoatDef
@@ -163,8 +172,10 @@ func _physics_process(delta: float) -> void:
 	if field != null:
 		_physics_process_milestones()
 		# Passing 0.1%, 1%, 5%... hands out Eco Points and starts the show.
-		if field.removed != _counted_removed:
+		# Chat dumps (Phase 8) add trash, so the total can change too.
+		if field.removed != _counted_removed or field.total_trash != _counted_total:
 			_counted_removed = field.removed
+			_counted_total = field.total_trash
 			GameState.set_percent(field.percent_cleaned())
 
 
@@ -389,6 +400,7 @@ func _setup_cleanup() -> void:
 	music.name = "MusicDirector"
 	add_child(music)
 	music.setup(self)
+	_setup_phase_8()
 	# F3 cheats, for testing (debug builds only).
 	if CheatPanel.allowed():
 		var cheats := CheatPanel.new()
@@ -457,6 +469,34 @@ func _setup_phase_5() -> void:
 	_recycler_confetti.setup(120)
 	EventBus.recycler_changed.connect(_on_recycler_changed)
 	EventBus.skills_changed.connect(_refresh_late_gear)
+
+
+## Phase 8: chat can help or sabotage you (spec section 13). The F2 panel
+## fakes chat; Settings > Stream connects a real one.
+func _setup_phase_8() -> void:
+	if stream_def == null:
+		stream_def = StreamDef.new()
+	chat_events = ChatEvents.new()
+	add_child(chat_events)
+	chat_events.setup(stream_def, self)
+	stream = StreamManager.new()
+	add_child(stream)
+	stream.setup(stream_def, chat_events)
+	stream_hud = StreamHud.new()
+	add_child(stream_hud)
+	stream_hud.setup(stream_def, stream, hud, minimap)
+	stream_panel = StreamPanel.new()
+	add_child(stream_panel)
+	stream_panel.setup(stream, view)
+
+
+## The boat and the sea, for systems built in code (chat events).
+func boat_node() -> Boat:
+	return _boat
+
+
+func ocean_node() -> Ocean:
+	return _ocean
 
 
 ## Drones and booms match what you own (and what your boat can carry).

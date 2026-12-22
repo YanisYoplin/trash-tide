@@ -1,0 +1,575 @@
+class_name StreamHud
+extends Node
+## Chat on the HUD (spec sections 13.4 and 17):
+##   - alert cards slide in from the right: the viewer's name in huge text,
+##     the event and the amount; teal = help, toxic orange = sabotage (or the
+##     colorblind pair), and a "+" or "!" badge so colour is never the only clue
+##   - the tug-of-war under the % plaque: CHAT HELPED vs CHAT DUMPED
+##   - Top Helpers / Top Saboteurs on the right, under the minimap
+##   - a pill for each connected chat (Twitch, TikTok...) and the Chat Shield
+##   - every alert and leaderboard row carries its platform's tag ("TikTok",
+##     "YT"...), so a streamer on several platforms sees who is where
+## It stays out of the way until chat does something (or Streamer Mode or a
+## real chat is on). Alerts never cover the webcam corner.
+
+const INK := Color("2b1a0e")
+const CREAM := Color("fff4d8")
+const GOLD := Color("ffd23f")
+const PILL := Color(0.99, 0.93, 0.78, 0.94)
+const MAX_CARDS: int = 3
+const CARD_WIDTH: float = 470.0
+const CARD_GAP: float = 12.0
+## The alert lane's top, as a share of the HUD's height.
+const LANE_TOP: float = 0.33
+## Alerts start under the chat column (leaderboard) unless that is lower than
+## this share of the screen; then the leaderboard fades while they show.
+const LANE_LOWEST: float = 0.55
+const MARGIN: float = 24.0
+const TUG_WIDTH: float = 520.0
+## Each leaderboard column, and the least room a name gets in it (px).
+const BOARD_COLUMN_WIDTH: float = 230.0
+const BOARD_NAME_WIDTH: float = 96.0
+## The status dot colours.
+const DOT_OK := Color("4bd66a")
+const DOT_WAIT := Color("ffc93c")
+const DOT_BAD := Color("ff5a3c")
+## Longest status line in a pill (characters).
+const PILL_CHARS: int = 34
+
+## One sliding alert.
+class Card:
+	var panel: PanelContainer
+	var age: float = 0.0
+	var y: float = -1.0
+
+
+## One leaderboard line: a platform tag, "1. Name" (shortened if long), and
+## the pieces (never cut off).
+class BoardRow:
+	var box: HBoxContainer
+	var tag: PanelContainer
+	var tag_text: Label
+	var text: Label
+	var pieces: Label
+
+
+## One chat's status pill: a dot, the platform tag and its status line.
+class StatusPill:
+	var panel: PanelContainer
+	var dot: Panel
+	var tag: PanelContainer
+	var tag_text: Label
+	var text: Label
+
+var def: StreamDef
+var manager: StreamManager
+var hud: HUD
+var minimap: Control
+
+var _tug_box: VBoxContainer
+var _tug_bar: TugBar
+var _help_label: Label
+var _dump_label: Label
+var _column: VBoxContainer
+var _status_list: VBoxContainer
+var _pills: Array[StatusPill] = []
+var _shield: ShieldBadge
+var _board: PanelContainer
+var _help_rows: Array[BoardRow] = []
+var _dump_rows: Array[BoardRow] = []
+var _lane: Control
+var _cards: Array[Card] = []
+var _status_wait: float = 0.0
+
+
+func setup(stream_def: StreamDef, stream_manager: StreamManager, the_hud: HUD, the_minimap: Control) -> void:
+	def = stream_def
+	manager = stream_manager
+	hud = the_hud
+	minimap = the_minimap
+	name = "StreamHud"
+	process_mode = Node.PROCESS_MODE_PAUSABLE
+	_build()
+	EventBus.stream_event.connect(_on_stream_event)
+	EventBus.stream_event_finished.connect(_on_event_finished)
+	EventBus.stream_stats_changed.connect(_refresh_stats)
+	EventBus.chat_shield_changed.connect(_on_shield_changed)
+	EventBus.settings_changed.connect(_on_settings_changed)
+	_refresh_colors()
+	_refresh_stats()
+	_refresh_visibility()
+
+
+## Help or sabotage colour (the colorblind palette swaps them).
+func kind_color(kind: StringName) -> Color:
+	if Settings.colorblind_palette:
+		return def.help_color_colorblind if kind == &"help" else def.sabotage_color_colorblind
+	return def.help_color if kind == &"help" else def.sabotage_color
+
+
+## Is anything chat-related worth showing yet?
+func is_active() -> bool:
+	return Settings.streamer_mode or Settings.any_chat_on() or manager.received > 0 \
+			or manager.simulator.chaos
+
+
+# =============================================================================
+# Building
+# =============================================================================
+
+func _build() -> void:
+	# --- Tug-of-war, under the % plaque --------------------------------------
+	_tug_box = VBoxContainer.new()
+	_tug_box.name = "TugOfWar"
+	_tug_box.add_theme_constant_override(&"separation", 4)
+	_tug_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tug_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var labels := HBoxContainer.new()
+	labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tug_box.add_child(labels)
+	_help_label = _label(UiTheme.display_font(), 22, CREAM, 8)
+	_help_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	labels.add_child(_help_label)
+	_dump_label = _label(UiTheme.display_font(), 22, CREAM, 8)
+	_dump_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_dump_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	labels.add_child(_dump_label)
+	_tug_bar = TugBar.new()
+	_tug_bar.custom_minimum_size = Vector2(TUG_WIDTH, 18.0)
+	_tug_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tug_box.add_child(_tug_bar)
+	hud.add_top_center(_tug_box)
+
+	# --- Right column: status pill + shield, then the leaderboard -------------
+	_column = VBoxContainer.new()
+	_column.name = "ChatColumn"
+	_column.add_theme_constant_override(&"separation", 10)
+	_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_column.alignment = BoxContainer.ALIGNMENT_BEGIN
+	hud.add_top_right(_column)
+	var status_row := HBoxContainer.new()
+	status_row.alignment = BoxContainer.ALIGNMENT_END
+	status_row.add_theme_constant_override(&"separation", 8)
+	status_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_column.add_child(status_row)
+	_shield = ShieldBadge.new()
+	_shield.visible = false
+	_shield.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	status_row.add_child(_shield)
+	# One pill per chat, stacked (made as chats are switched on).
+	_status_list = VBoxContainer.new()
+	_status_list.add_theme_constant_override(&"separation", 4)
+	_status_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	status_row.add_child(_status_list)
+	_board = PanelContainer.new()
+	_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := UiTheme.panel_box(Color(0.1, 0.07, 0.04, 0.72), Color("8e5a2e"), 3, 14)
+	sb.content_margin_left = 14.0
+	sb.content_margin_right = 14.0
+	sb.content_margin_top = 8.0
+	sb.content_margin_bottom = 10.0
+	_board.add_theme_stylebox_override(&"panel", sb)
+	_column.add_child(_board)
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override(&"separation", 18)
+	cols.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_board.add_child(cols)
+	_help_rows = _board_column(cols, "TOP HELPERS")
+	_dump_rows = _board_column(cols, "TOP SABOTEURS")
+
+	# --- Alerts lane ------------------------------------------------------------
+	_lane = Control.new()
+	_lane.name = "ChatAlerts"
+	_lane.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_layer(_lane)
+
+
+func _board_column(parent: HBoxContainer, title: String) -> Array[BoardRow]:
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override(&"separation", 1)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.custom_minimum_size = Vector2(BOARD_COLUMN_WIDTH, 0.0)
+	parent.add_child(col)
+	var head: Label = _label(UiTheme.display_font(), 18, GOLD, 6)
+	head.text = title
+	col.add_child(head)
+	var rows: Array[BoardRow] = []
+	for k: int in def.leaderboard_size:
+		var r := BoardRow.new()
+		r.box = HBoxContainer.new()
+		r.box.add_theme_constant_override(&"separation", 6)
+		r.box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.add_child(r.box)
+		r.tag = _tag(13)
+		r.tag_text = r.tag.get_child(0) as Label
+		r.tag.visible = false
+		r.box.add_child(r.tag)
+		r.text = _label(UiTheme.body_font(800), 16, CREAM, 5)
+		r.text.clip_text = true
+		r.text.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		r.text.custom_minimum_size = Vector2(BOARD_NAME_WIDTH, 0.0)
+		r.text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r.box.add_child(r.text)
+		r.pieces = _label(UiTheme.body_font(800), 16, CREAM, 5)
+		r.pieces.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		r.box.add_child(r.pieces)
+		rows.append(r)
+	return rows
+
+
+## A small rounded platform tag (its colour and text are set later).
+func _tag(font_size: int) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var sb := StyleBoxFlat.new()
+	sb.set_corner_radius_all(6)
+	sb.border_color = INK
+	sb.set_border_width_all(2)
+	sb.content_margin_left = 6.0
+	sb.content_margin_right = 6.0
+	sb.content_margin_top = 0.0
+	sb.content_margin_bottom = 1.0
+	p.add_theme_stylebox_override(&"panel", sb)
+	var l: Label = _label(UiTheme.body_font(800), font_size, Color.WHITE, 3)
+	p.add_child(l)
+	return p
+
+
+## Paints a tag for platform `id` (`long` = full name, else the short tag).
+func _paint_tag(tag: PanelContainer, text: Label, id: String, long: bool) -> void:
+	var sb := tag.get_theme_stylebox(&"panel") as StyleBoxFlat
+	var c: Color = def.platform_color(id)
+	if sb != null and sb.bg_color != c:
+		sb.bg_color = c
+	var t: String = def.platform_name(id) if long else def.platform_tag(id)
+	if text.text != t:
+		text.text = t
+
+
+# =============================================================================
+# Every frame
+# =============================================================================
+
+func _process(delta: float) -> void:
+	_place_column()
+	_update_cards(delta)
+	_status_wait -= delta
+	if _status_wait <= 0.0:
+		_status_wait = 0.25
+		_refresh_status()
+	if _shield.visible:
+		_shield.charge = manager.shield_charge()
+		_shield.ready_now = manager.shield_ready()
+
+
+## Keeps the chat column right under the minimap.
+func _place_column() -> void:
+	var w: float = maxf(_column.size.x, 1.0)
+	var top: float = MARGIN
+	if minimap != null and minimap.visible:
+		top = minimap.position.y + minimap.size.y + 12.0
+	_column.position = Vector2(-w - MARGIN, top)
+
+
+func _update_cards(delta: float) -> void:
+	var view: Vector2 = hud.hud_size()
+	var cam: Rect2 = hud.webcam_rect()
+	var right: float = view.x - MARGIN
+	var lane_top: float = view.y * LANE_TOP
+	# A webcam on the right pushes the minimap and leaderboard down there, so
+	# the alerts slide in from the left instead (never over the webcam).
+	var from_left: bool = cam.size != Vector2.ZERO and cam.position.x > view.x * 0.5
+	var fade_board: bool = false
+	if not from_left:
+		# Under the leaderboard when there's room; otherwise the board steps aside.
+		var under: float = view.y * LANE_TOP
+		if _column.visible:
+			under = _column.get_global_rect().end.y - _lane.get_global_rect().position.y + CARD_GAP
+		if under <= view.y * LANE_LOWEST:
+			lane_top = maxf(lane_top, under)
+		else:
+			fade_board = _cards.size() > 0
+	_board.modulate.a = move_toward(_board.modulate.a, 0.0 if fade_board else 1.0, delta * 5.0)
+	var y: float = lane_top
+	var k: int = 0
+	while k < _cards.size():
+		var c: Card = _cards[k]
+		c.age += delta
+		var life: float = def.alert_seconds
+		var slide: float = def.alert_slide_seconds
+		if c.age >= life + slide:
+			c.panel.queue_free()
+			_cards.remove_at(k)
+			continue
+		# Slide in with a little overshoot, slide out the same way.
+		var u: float = 1.0
+		if c.age < slide:
+			u = _back_out(c.age / slide)
+		elif c.age > life:
+			u = 1.0 - _back_in((c.age - life) / slide)
+		var w: float = c.panel.size.x
+		var x: float = lerpf(-w - 20.0, MARGIN, u) if from_left else lerpf(view.x + 20.0, right - w, u)
+		c.y = y if c.y < 0.0 else lerpf(c.y, y, minf(delta * 10.0, 1.0))
+		c.panel.position = Vector2(x, c.y)
+		y += c.panel.size.y + CARD_GAP
+		k += 1
+
+
+static func _back_out(u: float) -> float:
+	var s: float = 1.6
+	var v: float = u - 1.0
+	return 1.0 + v * v * ((s + 1.0) * v + s)
+
+
+static func _back_in(u: float) -> float:
+	var s: float = 1.6
+	return u * u * ((s + 1.0) * u - s)
+
+
+# =============================================================================
+# Events
+# =============================================================================
+
+func _on_stream_event(e: Dictionary) -> void:
+	var kind: StringName = StringName(String(e.get("kind", "help")))
+	var d: StreamEventDef = e.get("def")
+	var blocked: bool = bool(e.get("blocked", false))
+	_add_card(String(e.get("user", "")), String(e.get("source", "")), kind, d.shout if d != null else "?",
+			_amount_text(e), blocked)
+	AudioBus.play(&"alert_help" if kind == &"help" else &"alert_sabotage")
+	_tug_bar.tug(kind == &"help")
+	_refresh_visibility()
+
+
+func _on_event_finished(_e: Dictionary, _pieces: int) -> void:
+	_refresh_stats()
+
+
+## "500 bits", "gifted 5 subs", "typed !clean", "7 viewers"...
+func _amount_text(e: Dictionary) -> String:
+	var amount: int = int(e.get("amount", 1))
+	var merged: int = int(e.get("merged", 1))
+	var digits: String = Economy.group_digits(amount)
+	# What the bridge says they gave ("sent 3 Roses", "Super Chat $5.00").
+	var shown: String = String(e.get("shown", ""))
+	if not shown.is_empty() and String(e.get("raw_type", "")) != "merged":
+		return shown
+	match String(e.get("raw_type", "")):
+		"bits":
+			return "cheered %s bits" % digits
+		"sub":
+			return "subscribed!"
+		"gift":
+			return "sent %s" % digits if amount > 1 else "sent a gift"
+		"command":
+			return "typed %s" % (def.help_command if String(e.get("kind", "")) == "help" else def.sabotage_command)
+		"merged":
+			var platforms: int = int(e.get("platforms", 1))
+			if platforms > 1:
+				return "%d viewers on %d platforms! (%s)" % [merged, platforms, digits]
+			return "%d viewers at once! (%s)" % [merged, digits]
+		"money":
+			return "sent %s bits' worth" % digits
+		"simulated", "chaos":
+			return "x%s" % digits
+	return "x%s" % digits
+
+
+func _add_card(user: String, platform: String, kind: StringName, shout: String, amount: String, blocked: bool) -> void:
+	while _cards.size() >= MAX_CARDS:
+		_cards[0].panel.queue_free()
+		_cards.remove_at(0)
+	var color: Color = kind_color(kind)
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StoryBox.make(color.darkened(0.15), INK, 5, 18, false)
+	sb.content_margin_left = 16.0
+	sb.content_margin_right = 22.0
+	sb.content_margin_top = 10.0
+	sb.content_margin_bottom = 12.0
+	panel.add_theme_stylebox_override(&"panel", sb)
+	panel.custom_minimum_size = Vector2(CARD_WIDTH, 0.0)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 14)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(row)
+	# The badge: + for help, ! for sabotage (readable without colour).
+	var badge: Label = _label(UiTheme.display_font(), 54, CREAM, 12)
+	badge.text = "+" if kind == &"help" else "!"
+	badge.custom_minimum_size = Vector2(40.0, 0.0)
+	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(badge)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override(&"separation", 0)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(col)
+	# The platform it came from, as a small tag over the name.
+	var tag: PanelContainer = _tag(16)
+	tag.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_paint_tag(tag, tag.get_child(0) as Label, platform, true)
+	col.add_child(tag)
+	var who: Label = _label(UiTheme.display_font(), 46, CREAM, 12)
+	who.text = user
+	who.clip_text = true
+	who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	col.add_child(who)
+	var what: Label = _label(UiTheme.display_font(), 28, GOLD if kind == &"help" else Color("fff0a8"), 9)
+	what.text = shout
+	col.add_child(what)
+	var how: Label = _label(UiTheme.body_font(800), 18, CREAM, 6)
+	how.text = "BLOCKED BY THE CHAT SHIELD!" if blocked else amount
+	if blocked:
+		how.add_theme_color_override(&"font_color", Color("b8f6ff"))
+	col.add_child(how)
+	_lane.add_child(panel)
+	var c := Card.new()
+	c.panel = panel
+	_cards.append(c)
+
+
+func _refresh_stats() -> void:
+	var st: StreamStats = manager.stats
+	_help_label.text = "CHAT HELPED: %s" % Economy.group_digits(st.helped)
+	_dump_label.text = "CHAT DUMPED: %s" % Economy.group_digits(st.dumped)
+	_tug_bar.share = st.help_share()
+	var helpers: Array = st.top(&"help", def.leaderboard_size)
+	var dumpers: Array = st.top(&"sabotage", def.leaderboard_size)
+	for k: int in _help_rows.size():
+		_fill_row(_help_rows[k], helpers, k)
+	for k: int in _dump_rows.size():
+		_fill_row(_dump_rows[k], dumpers, k)
+	_refresh_visibility()
+
+
+## One leaderboard line from rows [[name, pieces, platform], ...].
+func _fill_row(r: BoardRow, rows: Array, k: int) -> void:
+	if k >= rows.size():
+		r.tag.visible = false
+		r.text.text = "-" if k == 0 else ""
+		r.pieces.text = ""
+		return
+	var row: Array = rows[k]
+	r.tag.visible = true
+	_paint_tag(r.tag, r.tag_text, String(row[2]), false)
+	r.text.text = "%d. %s" % [k + 1, String(row[0])]
+	r.pieces.text = Economy.group_digits(int(row[1]))
+
+
+## One pill per chat: a coloured dot (green connected, yellow trying, red
+## needs setup), the platform tag and a short status line.
+func _refresh_status() -> void:
+	var list: Array[StreamAdapter] = manager.status_adapters()
+	while _pills.size() < list.size():
+		_pills.append(_make_status_pill())
+	for k: int in _pills.size():
+		var p: StatusPill = _pills[k]
+		p.panel.visible = k < list.size()
+		if k >= list.size():
+			continue
+		var a: StreamAdapter = list[k]
+		var text: String = a.status_text
+		var dot: Color = DOT_OK
+		match a.status:
+			StreamAdapter.Status.CONNECTING, StreamAdapter.Status.RETRYING:
+				dot = DOT_WAIT
+			StreamAdapter.Status.NEEDS_SETUP, StreamAdapter.Status.OFF:
+				dot = DOT_BAD
+		if a == manager.simulator and manager.simulator.chaos:
+			text = "CHAOS MODE"
+		if Settings.chat_paused:
+			text = "Chat paused"
+			dot = DOT_WAIT
+		# Single-platform chats show their platform's tag; the others their name.
+		p.tag.visible = not a.platform.is_empty() and a != manager.simulator
+		if p.tag.visible:
+			_paint_tag(p.tag, p.tag_text, a.platform, true)
+		var line: String = text if p.tag.visible else "%s: %s" % [a.label(), text]
+		if line.length() > PILL_CHARS:
+			line = line.substr(0, PILL_CHARS - 1) + "…"
+		if p.text.text != line:
+			p.text.text = line
+		var sb: StyleBoxFlat = p.dot.get_theme_stylebox(&"panel") as StyleBoxFlat
+		if sb != null and sb.bg_color != dot:
+			sb.bg_color = dot
+
+
+func _make_status_pill() -> StatusPill:
+	var p := StatusPill.new()
+	p.panel = _pill()
+	p.panel.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_status_list.add_child(p.panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.panel.add_child(row)
+	p.dot = Panel.new()
+	p.dot.custom_minimum_size = Vector2(14.0, 14.0)
+	p.dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	p.dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var dot_box := StyleBoxFlat.new()
+	dot_box.bg_color = DOT_WAIT
+	dot_box.set_corner_radius_all(7)
+	dot_box.border_color = INK
+	dot_box.set_border_width_all(2)
+	p.dot.add_theme_stylebox_override(&"panel", dot_box)
+	row.add_child(p.dot)
+	p.tag = _tag(14)
+	p.tag_text = p.tag.get_child(0) as Label
+	row.add_child(p.tag)
+	p.text = _label(UiTheme.body_font(800), 18, Color("5a3618"), 0)
+	row.add_child(p.text)
+	return p
+
+
+func _on_shield_changed(ready_now: bool) -> void:
+	_shield.visible = manager.shield_owned()
+	if ready_now:
+		AudioBus.play(&"shield_up")
+
+
+func _on_settings_changed(section: StringName, key: StringName) -> void:
+	if section == &"stream" or key == &"colorblind_palette":
+		_refresh_colors()
+		_refresh_visibility()
+
+
+func _refresh_colors() -> void:
+	_tug_bar.help_color = kind_color(&"help")
+	_tug_bar.sabotage_color = kind_color(&"sabotage")
+	_tug_bar.queue_redraw()
+
+
+func _refresh_visibility() -> void:
+	var on: bool = is_active()
+	_tug_box.visible = on
+	_status_list.visible = on
+	var any: bool = manager.stats.help_events + manager.stats.sabotage_events > 0
+	_board.visible = on and Settings.show_leaderboard and any
+	_shield.visible = manager.shield_owned()
+
+
+func _pill() -> PanelContainer:
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := UiTheme.panel_box(PILL, Color("8e5a2e"), 3, 14)
+	sb.content_margin_left = 12.0
+	sb.content_margin_right = 14.0
+	sb.content_margin_top = 5.0
+	sb.content_margin_bottom = 5.0
+	p.add_theme_stylebox_override(&"panel", sb)
+	return p
+
+
+func _label(font: Font, font_size: int, color: Color, outline: int) -> Label:
+	var l := Label.new()
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_font_override(&"font", font)
+	l.add_theme_font_size_override(&"font_size", font_size)
+	l.add_theme_color_override(&"font_color", color)
+	if outline > 0:
+		l.add_theme_color_override(&"font_outline_color", INK)
+		l.add_theme_constant_override(&"outline_size", outline)
+	return l

@@ -59,6 +59,9 @@ class ChunkData:
 	## Per type: how many of this chunk's pieces the MultiMesh has right now.
 	## Pieces shoved in after that (ploughing) wait for the next re-upload.
 	var shown := PackedInt32Array()
+	## Gaps (removed pieces) + pieces appended since it was built. Too many =
+	## time to rebuild it (_compact).
+	var waste: int = 0
 
 
 var field: TrashField
@@ -143,6 +146,9 @@ var _upload: bool = false
 var _reupload := PackedByteArray()
 var _reupload_any: bool = false
 var _reupload_timer: float = 0.0
+var _compact_timer: float = 0.0
+## Chunks tidied so far (F1).
+var stat_compactions: int = 0
 var _bounds := AABB()
 
 
@@ -292,6 +298,7 @@ func _process(delta: float) -> void:
 	stat_dirty_chunks = 0
 	_apply_field_changes()
 	_apply_field_additions(delta)
+	_compact(delta)
 	_collect_cleaned()
 	_burst *= maxf(1.0 - delta * BURST_DECAY, 0.0)
 	_age_fresh(delta)
@@ -357,6 +364,7 @@ func _apply_field_changes() -> void:
 		for j: int in 12:
 			buf[local * STRIDE + j] = 0.0
 		data.buffers[ty] = buf
+		data.waste += 1
 		if _included.has(chunk) and local < _shown(data, ty):
 			_zero_instance(data.band * types.size() + ty, data.offsets[ty] + local)
 	stat_dirty_chunks = _touched.size()
@@ -381,7 +389,7 @@ func _apply_field_additions(delta: float) -> void:
 	for k: int in n:
 		var key: int = field.pending_added[k]
 		var ty: int = field.pending_added_types[k]
-		if k * 2 + 1 < moves.size() and piece_shoved.has_connections():
+		if k * 2 + 1 < moves.size() and moves[k * 2] >= 0 and piece_shoved.has_connections():
 			var from_key: int = moves[k * 2]
 			var a: Vector2 = field.slot_position(from_key / TrashField.SLOTS, from_key % TrashField.SLOTS)
 			var b: Vector2 = field.slot_position(key / TrashField.SLOTS, key % TrashField.SLOTS)
@@ -403,6 +411,7 @@ func _apply_field_additions(delta: float) -> void:
 		buf.resize(at + STRIDE)
 		_write_piece(buf, at, key, ty)
 		data.buffers[ty] = buf
+		data.waste += 1
 		if _included.has(chunk):
 			_reupload[data.band * types.size() + ty] = 1
 			_reupload_any = true
@@ -421,6 +430,41 @@ func _apply_field_additions(delta: float) -> void:
 				stat_instances -= _mm[mi].instance_count
 				_upload_one(band, ty, _bounds)
 	_reapply_hover()
+
+
+## Removed pieces leave invisible gaps in a chunk's lists, and dumped or
+## shoved pieces are appended. Where lots happens in one place (chat floods,
+## a parked boat with every tool running) the gaps pile up and the GPU still
+## draws them. This rebuilds the worst chunk from the field (one at a time,
+## at most every compact_gap seconds) and re-uploads its band.
+func _compact(delta: float) -> void:
+	_compact_timer -= delta
+	if _compact_timer > 0.0 or _has_pending:
+		return
+	var worst: int = -1
+	var worst_waste: int = 0
+	for chunk: int in _included:
+		var data: ChunkData = _chunks[chunk]
+		var limit: int = maxi(look.compact_min_waste, int(float(field.chunk_counts[chunk]) * look.compact_waste_share))
+		if data.waste >= limit and data.waste > worst_waste:
+			worst = chunk
+			worst_waste = data.waste
+	if worst < 0:
+		return
+	_compact_timer = look.compact_gap
+	stat_compactions += 1
+	var band: int = _chunks[worst].band
+	var fresh: ChunkData = _build_chunk(worst)
+	fresh.band = band
+	_chunks[worst] = fresh
+	for ty: int in types.size():
+		var mi: int = band * types.size() + ty
+		stat_instances -= _mm[mi].instance_count
+		_upload_one(band, ty, _bounds)
+		_reupload[mi] = 0
+	_reapply_hover()
+	if not _jackpot_types.is_empty():
+		_rebuild_sparkles()
 
 
 ## How many of a chunk's pieces of one type the MultiMesh holds right now.

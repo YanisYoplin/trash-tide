@@ -54,7 +54,8 @@ func setup(trash_field: TrashField, the_boat: Boat, the_hud: HUD, fx: SailingFx,
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"toggle_cheats"):
-		visible = not visible
+		# Streamer Mode hides debug screens from the viewers.
+		visible = not visible and not Settings.streamer_mode
 		get_viewport().set_input_as_handled()
 
 

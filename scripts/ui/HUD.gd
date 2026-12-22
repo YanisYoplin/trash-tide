@@ -74,6 +74,14 @@ var _gust: GustBadge
 var _in_flight: float = 0.0
 var _shown_coins: int = -1
 var _shown_removed: int = -1
+var _shown_total: int = -1
+## Seconds left of the red "going backwards" flash on % cleaned (chat dumps).
+var _percent_red: float = 0.0
+## Phase 8 (Streamer Mode): the column under the % plaque, and the four
+## corners (they slide out of the way of a webcam).
+var _root: Control
+var _top_col: VBoxContainer
+var _corners: Array[Control] = []
 ## When each counter last bumped (ms), so a busy one doesn't wobble non-stop.
 var _bumped_at: Dictionary[Control, int] = {}
 var _hint: Hint = Hint.NONE
@@ -110,6 +118,9 @@ func setup(trash_field: TrashField, game_feel: FeelDef) -> void:
 	EventBus.eco_points_changed.connect(_on_eco_points_changed)
 	EventBus.skills_changed.connect(_refresh_eco)
 	EventBus.hotbar_changed.connect(_refresh_eco)
+	EventBus.settings_changed.connect(_on_hud_settings_changed)
+	get_viewport().size_changed.connect(apply_streamer_layout)
+	apply_streamer_layout()
 	_refresh_eco()
 	_refresh_percent(false)
 	_refresh_coins(false)
@@ -163,12 +174,61 @@ func track_recycler(recycler: Recycler) -> void:
 ## Puts a widget in the top-right corner (the mini-map, Phase 5). Its
 ## position is relative to the screen's right edge (use negative x).
 func add_top_right(c: Control) -> void:
-	var corner := Control.new()
-	corner.name = "TopRight"
-	corner.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	get_node(^"HUDRoot").add_child(corner)
-	corner.add_child(c)
+	_corners[1].add_child(c)
+
+
+## Phase 8: something under the % plaque (the chat tug-of-war).
+func add_top_center(c: Control) -> void:
+	_top_col.add_child(c)
+
+
+## Phase 8: a full-screen layer of the HUD (chat alerts), drawn on top.
+func add_layer(c: Control) -> void:
+	_root.add_child(c)
+
+
+## The HUD's size in its own units (bigger text in Streamer Mode = fewer units).
+func hud_size() -> Vector2:
+	return _root.size
+
+
+## Where the webcam sits (HUD units), or an empty rect without one.
+func webcam_rect() -> Rect2:
+	if not Settings.streamer_mode or Settings.webcam_corner == Settings.WebcamCorner.NONE:
+		return Rect2()
+	var s: Vector2 = _root.size
+	var cam := Vector2(s.x * Settings.webcam_width, s.y * Settings.webcam_height)
+	match Settings.webcam_corner:
+		Settings.WebcamCorner.TOP_RIGHT:
+			return Rect2(Vector2(s.x - cam.x, 0.0), cam)
+		Settings.WebcamCorner.BOTTOM_LEFT:
+			return Rect2(Vector2(0.0, s.y - cam.y), cam)
+		Settings.WebcamCorner.BOTTOM_RIGHT:
+			return Rect2(s - cam, cam)
+	return Rect2(Vector2.ZERO, cam)
+
+
+## Streamer Mode (spec section 13.4): bigger HUD, and the corner holding the
+## webcam slides its HUD bits down (top corners) or up (bottom corners).
+func apply_streamer_layout() -> void:
+	var k: float = Settings.streamer_hud_scale if Settings.streamer_mode else 1.0
+	scale = Vector2(k, k)
+	var view: Vector2 = get_viewport().get_visible_rect().size
+	_root.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_root.position = Vector2.ZERO
+	_root.size = view / k
+	var cam: Rect2 = webcam_rect()
+	for c: int in _corners.size():
+		var shift: float = 0.0
+		if cam.size != Vector2.ZERO and c == int(Settings.webcam_corner) - 1:
+			shift = cam.size.y if c < 2 else -cam.size.y
+		_corners[c].offset_top = shift
+		_corners[c].offset_bottom = shift
+
+
+func _on_hud_settings_changed(section: StringName, _key: StringName) -> void:
+	if section == &"stream":
+		apply_streamer_layout()
 
 
 ## Coins that are on their way (already counted in GameState, not shown yet).
@@ -232,9 +292,20 @@ func _process(delta: float) -> void:
 # =============================================================================
 
 func _refresh_percent(bump: bool) -> void:
-	if field == null or field.removed == _shown_removed:
+	if field == null:
 		return
+	if _percent_red > 0.0:
+		_percent_red = maxf(_percent_red - get_process_delta_time(), 0.0)
+		_percent_label.add_theme_color_override(&"font_color", CREAM.lerp(WARN_RED, minf(_percent_red * 2.0, 1.0)))
+	if field.removed == _shown_removed and field.total_trash == _shown_total:
+		return
+	# Chat dumped trash (Phase 8): the % ticks backwards, in red. That's drama.
+	var went_back: bool = _shown_total >= 0 and field.total_trash > _shown_total
 	_shown_removed = field.removed
+	_shown_total = field.total_trash
+	if went_back:
+		_percent_red = 1.2
+		bump = true
 	_percent_label.text = Economy.format_percent(field.removed, field.total_trash)
 	_left_label.text = "%s pieces left" % Economy.group_digits(field.remaining)
 	_rope.fraction = float(field.removed) / float(maxi(field.total_trash, 1))
@@ -457,6 +528,16 @@ func _build() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = UiTheme.get_theme()
 	add_child(root)
+	_root = root
+	# Phase 8: one holder per corner (top left, top right, bottom left, bottom
+	# right, the order of Settings.WebcamCorner minus NONE).
+	for preset: int in [Control.PRESET_TOP_LEFT, Control.PRESET_TOP_RIGHT, Control.PRESET_BOTTOM_LEFT,
+			Control.PRESET_BOTTOM_RIGHT]:
+		var corner := Control.new()
+		corner.set_anchors_preset(preset)
+		corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(corner)
+		_corners.append(corner)
 
 	# --- Top center: the % plaque ------------------------------------------
 	var top := CenterContainer.new()
@@ -475,7 +556,12 @@ func _build() -> void:
 	wood.content_margin_top = 8.0
 	wood.content_margin_bottom = 14.0
 	_plaque.add_theme_stylebox_override(&"panel", wood)
-	top.add_child(_plaque)
+	_plaque.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_top_col = VBoxContainer.new()
+	_top_col.add_theme_constant_override(&"separation", 6)
+	_top_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(_top_col)
+	_top_col.add_child(_plaque)
 	var col := VBoxContainer.new()
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.add_theme_constant_override(&"separation", 2)
@@ -504,7 +590,7 @@ func _build() -> void:
 	# --- Top left: coins -----------------------------------------------------
 	_coins_box = _pill()
 	_coins_box.position = Vector2(24, 24)
-	root.add_child(_coins_box)
+	_corners[0].add_child(_coins_box)
 	var coins_row := HBoxContainer.new()
 	coins_row.add_theme_constant_override(&"separation", 10)
 	coins_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -521,7 +607,7 @@ func _build() -> void:
 	_eco_box = _pill()
 	_eco_box.position = Vector2(24.0, 98.0)
 	_eco_box.visible = false
-	root.add_child(_eco_box)
+	_corners[0].add_child(_eco_box)
 	var eco_row := HBoxContainer.new()
 	eco_row.add_theme_constant_override(&"separation", 8)
 	eco_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -537,7 +623,7 @@ func _build() -> void:
 	var nudge_holder := Control.new() # a plain Control, so the tag can slide freely
 	nudge_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	nudge_holder.position = Vector2(24.0, 98.0)
-	root.add_child(nudge_holder)
+	_corners[0].add_child(nudge_holder)
 	_eco_nudge = _label(UiTheme.display_font(), 22, Color("c8f5ff"), 8)
 	_eco_nudge.text = "Press K for the Sea Chart!"
 	_eco_nudge.position = Vector2(90.0, 13.0)
@@ -545,10 +631,7 @@ func _build() -> void:
 	nudge_holder.add_child(_eco_nudge)
 
 	# --- Bottom left: the hold -------------------------------------------------
-	var bottom_left := Control.new()
-	bottom_left.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	bottom_left.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(bottom_left)
+	var bottom_left: Control = _corners[2]
 	_hold_box = _pill()
 	bottom_left.add_child(_hold_box)
 	var hold_col := VBoxContainer.new()
@@ -647,12 +730,9 @@ func _build() -> void:
 	_combo = ComboMeter.new()
 	_combo.setup(feel)
 	_combo.position = Vector2(30.0, 168.0)
-	root.add_child(_combo)
+	_corners[0].add_child(_combo)
 	# Bottom right: the Nitro Gust button (once you own it).
-	var gust_area := Control.new()
-	gust_area.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	gust_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(gust_area)
+	var gust_area: Control = _corners[3]
 	_gust = GustBadge.new()
 	_gust.position = Vector2(-GustBadge.SIZE - 30.0, -GustBadge.SIZE - 46.0)
 	gust_area.add_child(_gust)

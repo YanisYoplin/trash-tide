@@ -1,0 +1,177 @@
+class_name StreamPanel
+extends CanvasLayer
+## The chat simulator (F2; spec section 13.1): try every chat event without a
+## real stream. Type a pretend viewer name, press any help or sabotage tier,
+## send a flood of small ones (they merge into one bigger event), or switch on
+## Chaos Mode to have made-up viewers spam random events. "Pretend platform"
+## tags the events as Twitch, TikTok, YouTube... (or a random mix) to try the
+## platform tags. Live numbers at the bottom show the queue, merges, the
+## shield and the never-trapped checks.
+
+const FLOOD_SIZE: int = 10
+const RATES: Array[float] = [12.0, 24.0, 60.0, 120.0]
+
+var manager: StreamManager
+var view: FirstPersonCamera
+
+var _panel: PanelContainer
+var _name_box: LineEdit
+var _chaos_button: Button
+var _rate_buttons: Array[Button] = []
+var _platform_pick: OptionButton
+## The ids behind _platform_pick's items.
+var _platform_ids := PackedStringArray()
+var _info: Label
+var _info_wait: float = 0.0
+
+
+func setup(stream_manager: StreamManager, first_person: FirstPersonCamera) -> void:
+	manager = stream_manager
+	view = first_person
+	name = "StreamPanel"
+	layer = 91
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_build()
+	visible = false
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"toggle_stream_sim"):
+		visible = not visible
+		if visible and view != null:
+			view.release_mouse()
+		get_viewport().set_input_as_handled()
+
+
+func _build() -> void:
+	_panel = PanelContainer.new()
+	_panel.theme = UiTheme.get_theme()
+	_panel.add_theme_stylebox_override(&"panel", UiTheme.panel_box())
+	_panel.position = Vector2(24, 200)
+	add_child(_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override(&"separation", 6)
+	_panel.add_child(box)
+	box.add_child(_text("Chat simulator (F2)", UiTheme.display_font(), 26))
+	var name_row := HBoxContainer.new()
+	box.add_child(name_row)
+	name_row.add_child(_text("Viewer:", UiTheme.body_font(800), 18))
+	_name_box = LineEdit.new()
+	_name_box.text = "TestViewer"
+	_name_box.max_length = 40
+	_name_box.custom_minimum_size = Vector2(240, 0)
+	name_row.add_child(_name_box)
+	var random := Button.new()
+	random.text = "Random"
+	random.focus_mode = Control.FOCUS_NONE
+	random.pressed.connect(_random_name)
+	name_row.add_child(random)
+	var plat_row := HBoxContainer.new()
+	box.add_child(plat_row)
+	plat_row.add_child(_text("Pretend platform:", UiTheme.body_font(800), 18))
+	_platform_pick = OptionButton.new()
+	_platform_pick.focus_mode = Control.FOCUS_NONE
+	for k: int in manager.def.platform_ids.size():
+		_platform_ids.append(manager.def.platform_ids[k])
+		_platform_pick.add_item(manager.def.platform_name(manager.def.platform_ids[k]))
+	_platform_ids.append(SimulatorAdapter.MIXED)
+	_platform_pick.add_item("A random mix")
+	_platform_pick.select(maxi(_platform_ids.find(manager.simulator.pretend), 0))
+	_platform_pick.item_selected.connect(_on_platform)
+	plat_row.add_child(_platform_pick)
+	box.add_child(_text("Chat helps:", UiTheme.body_font(800), 18))
+	_tier_row(box, &"help")
+	box.add_child(_text("Chat sabotages:", UiTheme.body_font(800), 18))
+	_tier_row(box, &"sabotage")
+	var flood := HBoxContainer.new()
+	flood.add_theme_constant_override(&"separation", 6)
+	box.add_child(flood)
+	_button(flood, "Flood: %d small helps" % FLOOD_SIZE, _flood.bind(&"help"))
+	_button(flood, "Flood: %d small dumps" % FLOOD_SIZE, _flood.bind(&"sabotage"))
+	var chaos := HBoxContainer.new()
+	chaos.add_theme_constant_override(&"separation", 6)
+	box.add_child(chaos)
+	_chaos_button = _button(chaos, "Chaos Mode: OFF", _toggle_chaos)
+	for r: float in RATES:
+		_rate_buttons.append(_button(chaos, "%d/min" % int(r), _set_rate.bind(r)))
+	_info = _text("", UiTheme.body_font(600), 16)
+	box.add_child(_info)
+	_refresh_chaos()
+
+
+func _tier_row(parent: Container, kind: StringName) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 6)
+	parent.add_child(row)
+	for d: StreamEventDef in manager.def.events_of(kind):
+		var b: Button = _button(row, "%d %s" % [d.tier, d.display_name], _send.bind(kind, d.tier))
+		b.tooltip_text = "Tier %d (%s+)" % [d.tier, Economy.group_digits(d.min_amount)]
+
+
+func _button(parent: Container, text: String, action: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(action)
+	parent.add_child(b)
+	return b
+
+
+func _text(text: String, font: Font, font_size: int) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_override(&"font", font)
+	l.add_theme_font_size_override(&"font_size", font_size)
+	l.add_theme_color_override(&"font_color", UiTheme.INK)
+	return l
+
+
+func _send(kind: StringName, tier: int) -> void:
+	manager.simulator.send(_name_box.text, kind, tier)
+
+
+func _flood(kind: StringName) -> void:
+	for k: int in FLOOD_SIZE:
+		var who: String = SimulatorAdapter.FAKE_NAMES[(k * 7 + Time.get_ticks_msec()) % SimulatorAdapter.FAKE_NAMES.size()]
+		manager.simulator.send(who, kind, 1)
+
+
+func _on_platform(index: int) -> void:
+	manager.simulator.pretend = _platform_ids[index]
+
+
+func _random_name() -> void:
+	_name_box.text = SimulatorAdapter.FAKE_NAMES[randi() % SimulatorAdapter.FAKE_NAMES.size()]
+
+
+func _toggle_chaos() -> void:
+	manager.simulator.chaos = not manager.simulator.chaos
+	_refresh_chaos()
+
+
+func _set_rate(r: float) -> void:
+	manager.simulator.chaos_per_minute = r
+	_refresh_chaos()
+
+
+func _refresh_chaos() -> void:
+	_chaos_button.text = "Chaos Mode: %s" % ("ON" if manager.simulator.chaos else "OFF")
+	for k: int in _rate_buttons.size():
+		_rate_buttons[k].disabled = is_equal_approx(RATES[k], manager.simulator.chaos_per_minute)
+
+
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	_info_wait -= delta
+	if _info_wait > 0.0:
+		return
+	_info_wait = 0.25
+	var ev: ChatEvents = manager.events
+	var q: StreamQueue = manager.queue
+	var st: StreamStats = manager.stats
+	var room: String = "-" if ev.smallest_room >= 1 << 30 else str(ev.smallest_room)
+	_info.text = "Received %d   waiting %d   merged %d   running %d\n" % [manager.received, q.waiting.size(), q.merges, ev.running()] \
+			+ "Sabotage in the last minute: %d / %d   shield blocks: %d\n" % [q.sabotage_last_minute(), manager.def.sabotage_per_minute, st.blocked] \
+			+ "Trap checks %d (slowest %.1f ms)   moved %d   trimmed %d   sea parted %d   least room %s" % [
+				ev.checks, ev.check_ms_max, ev.moved, ev.trimmed, ev.rescues, room]

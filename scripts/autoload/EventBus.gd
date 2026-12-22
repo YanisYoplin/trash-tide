@@ -123,7 +123,20 @@ signal big_tool_fired(kind: StringName, world_position: Vector3, radius: float)
 signal sonar_pinged(clumps: int)
 
 # --- Stream (Phase 8) -----------------------------------------------------------
+## A chat event starts (StreamManager): the alert banner, sounds. The event
+## is a normalized event (ChatRules) plus "tier", "users", "merged",
+## "strength", "def" (its StreamEventDef) and "blocked" (the Chat Shield
+## stopped it).
 @warning_ignore("unused_signal")
 signal stream_event(event: Dictionary)
+## A chat event is over: `pieces` were cleaned (help) or dumped (sabotage).
+@warning_ignore("unused_signal")
+signal stream_event_finished(event: Dictionary, pieces: int)
+## The tug-of-war totals or the leaderboards changed.
+@warning_ignore("unused_signal")
+signal stream_stats_changed()
+## The Chat Shield charged up (true) or was used (false).
+@warning_ignore("unused_signal")
+signal chat_shield_changed(ready: bool)
 @warning_ignore("unused_signal")
 signal stream_connection_changed(adapter: StringName, connected: bool)

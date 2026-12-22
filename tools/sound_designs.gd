@@ -602,6 +602,90 @@ static func specs() -> Array[Dictionary]:
 			{"wave": NOISE, "filter": BP, "cutoff": 700.0, "resonance": 0.6, "tremolo": 0.5, "tremolo_rate": 0.889, "volume": 0.6},
 			{"wave": SINE, "frequency": 340.0, "vibrato": 1.2, "vibrato_rate": 0.889, "volume": 0.08},
 		]},
+		# ------------------------------------------------------------------
+		# Phase 8: chat events
+		# ------------------------------------------------------------------
+		{"id": &"alert_help", "volume_db": -7.0, "max_voices": 1, "min_gap": 0.4, "echo": 0.18, "echo_feedback": 0.25, "tail": 0.5, "layers": [
+			# A bright "ta-da" arpeggio up G major with a sparkle on top.
+			{"wave": TRI, "frequency": 784.0, "attack": 0.004, "decay": 0.25, "volume": 0.7},
+			{"wave": TRI, "frequency": 987.8, "start": 0.07, "attack": 0.004, "decay": 0.25, "volume": 0.7},
+			{"wave": TRI, "frequency": 1174.7, "start": 0.14, "attack": 0.004, "decay": 0.3, "volume": 0.7},
+			{"wave": TRI, "frequency": 1568.0, "start": 0.21, "attack": 0.004, "hold": 0.1, "decay": 0.5, "volume": 0.8},
+			{"wave": NOISE, "filter": HP, "cutoff": 7000.0, "start": 0.21, "attack": 0.01, "decay": 0.5, "tremolo": 0.9, "tremolo_rate": 29.0, "volume": 0.2},
+		]},
+		{"id": &"alert_sabotage", "volume_db": -6.0, "max_voices": 1, "min_gap": 0.4, "layers": [
+			# A cartoon "uh-oh": two buzzy notes sliding down.
+			{"wave": SQUARE, "duty": 0.35, "frequency": 330.0, "frequency_end": 311.0, "filter": LP, "cutoff": 1800.0, "attack": 0.01, "hold": 0.12, "decay": 0.08, "vibrato": 0.1, "vibrato_rate": 9.0},
+			{"wave": SQUARE, "duty": 0.35, "frequency": 247.0, "frequency_end": 196.0, "glide_curve": 0.7, "filter": LP, "cutoff": 1500.0, "start": 0.24, "attack": 0.01, "hold": 0.25, "decay": 0.25, "vibrato": 0.2, "vibrato_rate": 7.0},
+			{"wave": SAW, "frequency": 123.5, "frequency_end": 98.0, "filter": LP, "cutoff": 700.0, "start": 0.24, "attack": 0.02, "hold": 0.25, "decay": 0.25, "volume": 0.4},
+		]},
+		{"id": &"bomb_whistle", "volume_db": -9.0, "max_voices": 2, "min_gap": 0.3,
+				"positional": true, "near_distance": 15.0, "far_distance": 160.0, "layers": [
+			# The classic falling-bomb whistle.
+			{"wave": SINE, "frequency": 2200.0, "frequency_end": 600.0, "glide_curve": 0.8, "vibrato": 0.05, "vibrato_rate": 11.0, "attack": 0.05, "hold": 0.8, "decay": 0.15},
+			{"wave": NOISE, "filter": BP, "cutoff": 2400.0, "cutoff_end": 700.0, "resonance": 0.5, "attack": 0.1, "hold": 0.7, "decay": 0.15, "volume": 0.25},
+		]},
+		{"id": &"bubble_boom", "volume_db": -4.0, "max_voices": 2, "min_gap": 0.2,
+				"positional": true, "near_distance": 12.0, "far_distance": 160.0, "layers": [
+			# A soft boom, then a fizz of bubbles popping upward.
+			{"wave": SINE, "frequency": 90.0, "frequency_end": 40.0, "attack": 0.003, "decay": 0.6},
+			{"wave": NOISE, "filter": LP, "cutoff": 3000.0, "cutoff_end": 300.0, "attack": 0.003, "decay": 0.5, "volume": 0.6},
+			{"wave": SINE, "frequency": 400.0, "frequency_end": 1400.0, "glide_curve": 0.4, "start": 0.1, "attack": 0.01, "hold": 0.6, "decay": 0.4, "tremolo": 1.0, "tremolo_rate": 17.0, "volume": 0.3},
+			{"wave": SINE, "frequency": 650.0, "frequency_end": 1900.0, "glide_curve": 0.4, "start": 0.18, "attack": 0.01, "hold": 0.5, "decay": 0.4, "tremolo": 1.0, "tremolo_rate": 23.0, "volume": 0.25},
+		]},
+		{"id": &"whale_gulp", "volume_db": -5.0, "pitch_random": 2.0, "max_voices": 2, "min_gap": 0.4,
+				"positional": true, "near_distance": 12.0, "far_distance": 140.0, "layers": [
+			# A huge watery GULP.
+			{"wave": SINE, "frequency": 210.0, "frequency_end": 55.0, "glide_curve": 0.6, "attack": 0.01, "hold": 0.08, "decay": 0.35},
+			{"wave": NOISE, "filter": LP, "cutoff": 1400.0, "cutoff_end": 200.0, "attack": 0.01, "decay": 0.4, "volume": 0.5},
+			{"wave": SINE, "frequency": 120.0, "frequency_end": 300.0, "start": 0.22, "attack": 0.01, "decay": 0.15, "volume": 0.35},
+		]},
+		{"id": &"tsunami_roar", "loop": true, "volume_db": -3.0, "max_voices": 1,
+				"positional": true, "near_distance": 25.0, "far_distance": 260.0, "layers": [
+			{"wave": RUMBLE, "filter": LP, "cutoff": 500.0, "tremolo": 0.3, "tremolo_rate": 0.889},
+			{"wave": NOISE, "filter": LP, "cutoff": 2200.0, "tremolo": 0.35, "tremolo_rate": 1.78, "volume": 0.7},
+			{"wave": NOISE, "filter": HP, "cutoff": 5000.0, "tremolo": 0.6, "tremolo_rate": 3.56, "volume": 0.2},
+		]},
+		{"id": &"seaplane", "loop": true, "volume_db": -9.0, "max_voices": 1,
+				"positional": true, "near_distance": 12.0, "far_distance": 180.0, "layers": [
+			# A little propeller engine: a buzzy drone chopped by the blades.
+			{"wave": SAW, "frequency": 92.0, "filter": LP, "cutoff": 1200.0, "tremolo": 0.5, "tremolo_rate": 28.0, "drive": 0.4},
+			{"wave": SQUARE, "duty": 0.3, "frequency": 184.0, "filter": LP, "cutoff": 900.0, "tremolo": 0.5, "tremolo_rate": 28.0, "volume": 0.35},
+			{"wave": NOISE, "filter": BP, "cutoff": 1600.0, "resonance": 0.3, "tremolo": 0.6, "tremolo_rate": 28.0, "volume": 0.25},
+		]},
+		{"id": &"truck_crash", "volume_db": -2.0, "max_voices": 1, "min_gap": 0.5,
+				"positional": true, "near_distance": 15.0, "far_distance": 200.0, "layers": [
+			# Splash + crunching metal + a clang that rings on.
+			{"wave": SINE, "frequency": 75.0, "frequency_end": 35.0, "attack": 0.002, "decay": 0.8},
+			{"wave": NOISE, "filter": LP, "cutoff": 8000.0, "cutoff_end": 600.0, "attack": 0.002, "decay": 0.9, "drive": 0.8},
+			{"wave": SQUARE, "duty": 0.2, "frequency": 233.0, "frequency_end": 180.0, "filter": BP, "cutoff": 1600.0, "resonance": 0.5, "attack": 0.002, "decay": 0.6, "drive": 0.6, "volume": 0.4},
+			{"wave": TRI, "frequency": 1245.0, "start": 0.05, "attack": 0.001, "decay": 1.2, "vibrato": 0.3, "vibrato_rate": 6.0, "volume": 0.2},
+			{"wave": NOISE, "filter": HP, "cutoff": 3000.0, "start": 0.2, "attack": 0.02, "decay": 0.8, "tremolo": 0.9, "tremolo_rate": 19.0, "volume": 0.3},
+		]},
+		{"id": &"cargo_horn", "volume_db": -4.0, "max_voices": 1, "min_gap": 2.0, "echo": 0.45, "echo_feedback": 0.3, "tail": 1.4,
+				"positional": true, "near_distance": 40.0, "far_distance": 400.0, "layers": [
+			# A ship's foghorn: two deep notes a fifth apart, long and buzzy.
+			{"wave": SAW, "frequency": 65.4, "vibrato": 0.03, "vibrato_rate": 4.0, "filter": LP, "cutoff": 600.0, "attack": 0.15, "hold": 1.8, "decay": 0.7, "drive": 0.4},
+			{"wave": SAW, "frequency": 98.0, "vibrato": 0.03, "vibrato_rate": 4.3, "filter": LP, "cutoff": 700.0, "attack": 0.15, "hold": 1.8, "decay": 0.7, "volume": 0.7, "drive": 0.4},
+			{"wave": SQUARE, "duty": 0.45, "frequency": 130.8, "filter": LP, "cutoff": 500.0, "attack": 0.2, "hold": 1.7, "decay": 0.7, "volume": 0.3},
+		]},
+		{"id": &"shield_up", "volume_db": -10.0, "max_voices": 1, "min_gap": 1.0, "layers": [
+			# The Chat Shield is charged: a shimmering rise.
+			{"wave": SINE, "frequency": 523.3, "frequency_end": 1046.5, "glide_curve": 0.5, "attack": 0.02, "hold": 0.15, "decay": 0.4, "tremolo": 0.4, "tremolo_rate": 18.0},
+			{"wave": TRI, "frequency": 1568.0, "start": 0.15, "attack": 0.01, "decay": 0.5, "volume": 0.4},
+		]},
+		{"id": &"shield_block", "volume_db": -4.0, "max_voices": 1, "min_gap": 0.4, "echo": 0.2, "echo_feedback": 0.3, "tail": 0.5, "layers": [
+			# A big springy "BWOING" as the sabotage bounces off.
+			{"wave": SINE, "frequency": 180.0, "frequency_end": 720.0, "glide_curve": 0.4, "vibrato": 0.6, "vibrato_rate": 14.0, "attack": 0.003, "hold": 0.15, "decay": 0.6},
+			{"wave": TRI, "frequency": 360.0, "frequency_end": 1440.0, "glide_curve": 0.4, "vibrato": 0.6, "vibrato_rate": 14.0, "attack": 0.003, "hold": 0.15, "decay": 0.6, "volume": 0.4},
+			{"wave": NOISE, "filter": HP, "cutoff": 3000.0, "attack": 0.001, "decay": 0.2, "volume": 0.4},
+		]},
+		{"id": &"sea_parts", "volume_db": -5.0, "max_voices": 1, "min_gap": 1.0, "echo": 0.3, "echo_feedback": 0.3, "tail": 1.0, "layers": [
+			# A rushing whoosh and a rising "aaah".
+			{"wave": NOISE, "filter": BP, "cutoff": 300.0, "cutoff_end": 3000.0, "resonance": 0.3, "attack": 0.3, "hold": 0.5, "decay": 0.8},
+			{"wave": SAW, "frequency": 293.7, "frequency_end": 392.0, "filter": LP, "cutoff": 1500.0, "vibrato": 0.2, "vibrato_rate": 5.0, "attack": 0.4, "hold": 0.6, "decay": 0.8, "volume": 0.3},
+			{"wave": SAW, "frequency": 370.0, "frequency_end": 493.9, "filter": LP, "cutoff": 1500.0, "vibrato": 0.2, "vibrato_rate": 5.3, "attack": 0.4, "hold": 0.6, "decay": 0.8, "volume": 0.25},
+		]},
 	]
 
 

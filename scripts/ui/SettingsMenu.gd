@@ -16,6 +16,9 @@ var _display_grid: GridContainer
 var _graphics_grid: GridContainer
 var _controls_grid: GridContainer
 var _audio_grid: GridContainer
+var _stream_grid: GridContainer
+var _stream_status: Label
+var _status_wait: float = 0.0
 var _is_open: bool = false
 ## The game state before the menu opened (restored when it closes).
 var _state_before: GameState.State = GameState.State.PLAYING
@@ -28,6 +31,15 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build()
 	_root.visible = false
+
+
+func _process(delta: float) -> void:
+	if not _is_open:
+		return
+	_status_wait -= delta
+	if _status_wait <= 0.0:
+		_status_wait = 0.5
+		_update_stream_status()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -116,6 +128,7 @@ func _build() -> void:
 	_graphics_grid = _make_tab(tabs, "Graphics")
 	_audio_grid = _make_tab(tabs, "Audio")
 	_controls_grid = _make_tab(tabs, "Controls")
+	_stream_grid = _make_tab(tabs, "Stream")
 
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -162,7 +175,8 @@ func _make_tab(tabs: TabContainer, tab_title: String) -> GridContainer:
 
 
 func _rebuild_rows() -> void:
-	for grid: GridContainer in [_display_grid, _graphics_grid, _audio_grid, _controls_grid]:
+	_stream_status = null
+	for grid: GridContainer in [_display_grid, _graphics_grid, _audio_grid, _controls_grid, _stream_grid]:
 		for child: Node in grid.get_children():
 			grid.remove_child(child)
 			child.queue_free()
@@ -170,6 +184,7 @@ func _rebuild_rows() -> void:
 	_build_graphics_rows()
 	_build_audio_rows()
 	_build_controls_rows()
+	_build_stream_rows()
 
 
 func _build_display_rows() -> void:
@@ -304,6 +319,174 @@ func _build_controls_rows() -> void:
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	g.add_child(Control.new())
 	g.add_child(note)
+
+
+## Phase 8: which chats to read (any mix, all at once), the chat rules, and
+## Streamer Mode. Each chat that is on shows its setup steps.
+func _build_stream_rows() -> void:
+	var g := _stream_grid
+	_add_note(g, "Switch on every chat you stream to: they all work at once, and each alert and leaderboard row shows the viewer's platform.")
+	# --- Twitch (read straight from Twitch) --------------------------------------
+	_add_check(g, "Twitch", Settings.twitch_on, _on_check.bind(&"stream", &"twitch_on"))
+	if Settings.twitch_on:
+		_add_line(g, "Twitch channel", Settings.twitch_channel, "your channel name",
+				_on_text.bind(&"stream", &"twitch_channel"))
+		_add_note(g, "Reads your chat anonymously: no login, nothing is ever posted. Cheers, subs, gift subs and !clean / !dump all count.")
+	# --- TikTok LIVE (through a bridge app) --------------------------------------
+	_add_check(g, "TikTok LIVE", Settings.tiktok_on, _on_check.bind(&"stream", &"tiktok_on"))
+	if Settings.tiktok_on:
+		_add_line(g, "TikTok bridge address", Settings.tiktok_url, "ws://127.0.0.1:21213/",
+				_on_text.bind(&"stream", &"tiktok_url"))
+		_add_note(g, "How to set it up:\n"
+				+ "1. On this PC, run a TikTok LIVE app that passes your live events on through a WebSocket (TikFinity's desktop app does, or use Social Stream Ninja below).\n"
+				+ "2. Turn on its WebSocket API and connect it to your TikTok name.\n"
+				+ "3. Copy the address it shows into the box above (TikFinity's is usually ws://127.0.0.1:21213/).\n"
+				+ "4. Go live: gifts (a gift streak counts once, when it ends), subs and !clean / !dump typed in your TikTok chat reach the sea.")
+	# --- Social Stream Ninja (many platforms in one) -----------------------------
+	_add_check(g, "YouTube, Kick, Facebook... (Social Stream Ninja)", Settings.social_on,
+			_on_check.bind(&"stream", &"social_on"))
+	if Settings.social_on:
+		var session: LineEdit = _add_line(g, "Session ID", Settings.social_session, "the part after session= in its links",
+				_on_text.bind(&"stream", &"social_session"))
+		session.secret = true
+		_add_note(g, "How to set it up:\n"
+				+ "1. Install Social Stream Ninja (free) and open your live chats in it: TikTok, YouTube, Kick, Facebook, Instagram...\n"
+				+ "2. In its settings turn on \"Enable remote API control of extension\" and \"Send chat messages to API server\".\n"
+				+ "3. Copy your session ID (the part after session= in its dock link) into the box above. Keep it private: it's a key to your chat feed.\n"
+				+ "This one goes through Social Stream Ninja's relay on the internet. Super Chats, gifts, donations, members and !clean / !dump all count.")
+	# --- Streamer.bot (YouTube and Kick) -----------------------------------------
+	_add_check(g, "YouTube & Kick (Streamer.bot)", Settings.streamerbot_on, _on_check.bind(&"stream", &"streamerbot_on"))
+	if Settings.streamerbot_on:
+		_add_line(g, "Streamer.bot address", Settings.streamerbot_url, "ws://127.0.0.1:8080/",
+				_on_text.bind(&"stream", &"streamerbot_url"))
+		_add_note(g, "How to set it up:\n"
+				+ "1. In Streamer.bot, connect your YouTube and/or Kick account.\n"
+				+ "2. Under Servers/Clients > WebSocket Server, start the server (it starts at 127.0.0.1, port 8080).\n"
+				+ "3. Keep the address above unless you changed it there.\n"
+				+ "Super Chats, Super Stickers, memberships, Kicks, subs and !clean / !dump come through. Twitch comes from the Twitch switch, so nothing counts twice.")
+	# --- Any other bridge ----------------------------------------------------------
+	_add_check(g, "Another bridge app", Settings.custom_on, _on_check.bind(&"stream", &"custom_on"))
+	if Settings.custom_on:
+		_add_line(g, "Bridge address", Settings.websocket_url, "ws://127.0.0.1:8765/",
+				_on_text.bind(&"stream", &"websocket_url"))
+		_add_line(g, "Its platform", Settings.custom_platform, "e.g. Facebook",
+				_on_text.bind(&"stream", &"custom_platform"))
+		_add_option(g, "Message format", Settings.WS_FORMAT_NAMES, Settings.websocket_format,
+				_on_option.bind(&"stream", &"websocket_format"))
+		if Settings.websocket_format == Settings.WsFormat.CUSTOM:
+			for field: Array in [["Viewer name field", &"ws_user_field"], ["Amount field", &"ws_amount_field"],
+					["Repeat count field", &"ws_count_field"], ["Help/sabotage field", &"ws_kind_field"],
+					["Gift name field", &"ws_type_field"], ["Message field", &"ws_message_field"],
+					["Platform field", &"ws_platform_field"]]:
+				_add_line(g, field[0], str(Settings.get(field[1])), "(not used)", _on_text.bind(&"stream", field[1]))
+		_add_note(g, "Any app that sends JSON over a WebSocket. Simple format: {\"user\": \"Bob\", \"kind\": \"help\", \"amount\": 100, \"platform\": \"facebook\"}. Fields with dots go deeper: data.nickname. Messages that don't name a platform get the one typed above.")
+	# --- Rules for every chat ------------------------------------------------------
+	if Settings.any_chat_on():
+		_add_check(g, "!clean and !dump commands", Settings.chat_commands,
+				_on_check.bind(&"stream", &"chat_commands"))
+		_add_slider(g, "Each viewer waits", 0.0, 300.0, 5.0, Settings.command_cooldown, "%d s",
+				_on_value.bind(&"stream", &"command_cooldown"))
+		_add_option(g, "Gifts with no \"clean\" or \"dump\"", Settings.KIND_NAMES, Settings.default_kind,
+				_on_option.bind(&"stream", &"default_kind"))
+		_add_line(g, "Gifts that sabotage", Settings.sabotage_gifts, "e.g. Skull, Rose",
+				_on_text.bind(&"stream", &"sabotage_gifts"))
+		_add_line(g, "Gift coins x", str(Settings.gift_scale), "1", _on_number.bind(&"stream", &"gift_scale"))
+		_add_note(g, "A typed command, \"clean\" or \"dump\" in the message, or a gift on the list picks a side. What it is worth: 100 bits = 100 TikTok coins = 100 KICKs = $1 (tier 2), $5 = tier 3, $10 = tier 4, $50 = the biggest.")
+		_row_label(g, "Connections")
+		var row := HBoxContainer.new()
+		row.custom_minimum_size = Vector2(CONTROL_WIDTH, 0)
+		_stream_status = Label.new()
+		_stream_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(_stream_status)
+		var again := Button.new()
+		again.text = "Reconnect"
+		again.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		again.pressed.connect(_on_reconnect)
+		row.add_child(again)
+		g.add_child(row)
+		_update_stream_status()
+	else:
+		_add_note(g, "No chat switched on: press F2 in the game to send pretend chat events (and try Chaos Mode).")
+	_add_check(g, "Pause chat events", Settings.chat_paused, _on_check.bind(&"stream", &"chat_paused"))
+	_add_line(g, "Blocked words in names", Settings.blocked_words, "comma, separated",
+			_on_text.bind(&"stream", &"blocked_words"))
+	_add_check(g, "Top helpers / saboteurs", Settings.show_leaderboard,
+			_on_check.bind(&"stream", &"show_leaderboard"))
+	_add_check(g, "Colorblind-friendly colours", Settings.colorblind_palette,
+			_on_check.bind(&"gameplay", &"colorblind_palette"))
+	_add_check(g, "Streamer Mode", Settings.streamer_mode, _on_check.bind(&"stream", &"streamer_mode"))
+	if Settings.streamer_mode:
+		_add_slider(g, "Bigger HUD", 100.0, 200.0, 5.0, Settings.streamer_hud_scale * 100.0, "%d%%",
+				_on_percent.bind(&"stream", &"streamer_hud_scale"))
+		_add_option(g, "Keep clear for a webcam", Settings.WEBCAM_NAMES, Settings.webcam_corner,
+				_on_option.bind(&"stream", &"webcam_corner"))
+		if Settings.webcam_corner != Settings.WebcamCorner.NONE:
+			_add_slider(g, "Webcam width", 10.0, 50.0, 1.0, Settings.webcam_width * 100.0, "%d%%",
+					_on_percent.bind(&"stream", &"webcam_width"))
+			_add_slider(g, "Webcam height", 10.0, 60.0, 1.0, Settings.webcam_height * 100.0, "%d%%",
+					_on_percent.bind(&"stream", &"webcam_height"))
+		_add_option(g, "Capture window", Settings.CAPTURE_NAMES, Settings.capture_size,
+				_on_option.bind(&"stream", &"capture_size"))
+	_add_note(g, "Streamer Mode: bigger HUD text, a corner kept free for your webcam, debug panels hidden, and an optional borderless window exactly the size your recorder captures.")
+
+
+## The chat connection's state ("Connected to #channel", "Retrying in 8 s"...).
+func _update_stream_status() -> void:
+	if _stream_status == null or not is_instance_valid(_stream_status):
+		return
+	var m := get_tree().get_first_node_in_group(&"stream_manager") as StreamManager
+	if m == null:
+		_stream_status.text = "Not running"
+		return
+	var lines := PackedStringArray()
+	for a: StreamAdapter in m.status_adapters():
+		lines.append("%s: %s" % [a.label(), a.status_text])
+	_stream_status.text = "\n".join(lines)
+
+
+func _on_reconnect() -> void:
+	var m := get_tree().get_first_node_in_group(&"stream_manager") as StreamManager
+	if m != null:
+		m.reconnect_now()
+	_update_stream_status()
+
+
+## A text box: the setting changes when you press Enter or click away.
+func _add_line(grid: GridContainer, text: String, value: String, hint: String, on_commit: Callable) -> LineEdit:
+	_row_label(grid, text)
+	var le := LineEdit.new()
+	le.text = value
+	le.placeholder_text = hint
+	le.custom_minimum_size = Vector2(CONTROL_WIDTH, 0)
+	var commit := func() -> void: on_commit.call(le.text)
+	var submitted := func(_t: String) -> void: commit.call()
+	le.text_submitted.connect(submitted)
+	le.focus_exited.connect(commit)
+	grid.add_child(le)
+	return le
+
+
+## A small wrapped note across the right column.
+func _add_note(grid: GridContainer, text: String) -> void:
+	var note := Label.new()
+	note.theme_type_variation = &"SmallLabel"
+	note.text = text
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.custom_minimum_size = Vector2(CONTROL_WIDTH, 0)
+	grid.add_child(Control.new())
+	grid.add_child(note)
+
+
+func _on_text(value: String, section: StringName, key: StringName) -> void:
+	if str(Settings.get(key)) == value:
+		return
+	Settings.set_value(section, key, value)
+
+
+func _on_number(value: String, section: StringName, key: StringName) -> void:
+	if not value.is_valid_float() or is_equal_approx(float(Settings.get(key)), value.to_float()):
+		return
+	Settings.set_value(section, key, value.to_float())
 
 
 func _refresh_later() -> void:

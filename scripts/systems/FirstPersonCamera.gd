@@ -132,7 +132,9 @@ func _input(event: InputEvent) -> void:
 	if not _active or get_tree().paused or not GameState.is_playing():
 		return
 	var button := event as InputEventMouseButton
-	if button != null and button.pressed and not _captured and capture_allowed:
+	# A click on a panel's button (F2 chat simulator, F3 cheats) is for the button.
+	if button != null and button.pressed and not _captured and capture_allowed \
+			and get_viewport().gui_get_hovered_control() == null:
 		# This click only grabs the mouse (it shouldn't also grab trash).
 		_capture()
 		get_viewport().set_input_as_handled()
@@ -151,6 +153,11 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_resume_capture = false
 		_release()
+
+
+## Gives the mouse pointer back (a panel opened); a click takes it again.
+func release_mouse() -> void:
+	_release()
 
 
 func _capture() -> void:

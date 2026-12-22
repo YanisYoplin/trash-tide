@@ -3436,6 +3436,583 @@ near_distance = 15.0
 far_distance = 150.0
 loop = true
 
+[sub_resource type="Resource" id="Resource_t38dc"]
+script = ExtResource("3_nmqp8")
+wave = 1
+volume = 0.7
+frequency = 784.0
+attack = 0.004
+decay = 0.25
+
+[sub_resource type="Resource" id="Resource_uyr86"]
+script = ExtResource("3_nmqp8")
+wave = 1
+start = 0.07
+volume = 0.7
+frequency = 987.8
+attack = 0.004
+decay = 0.25
+
+[sub_resource type="Resource" id="Resource_4fgmn"]
+script = ExtResource("3_nmqp8")
+wave = 1
+start = 0.14
+volume = 0.7
+frequency = 1174.7
+attack = 0.004
+decay = 0.3
+
+[sub_resource type="Resource" id="Resource_2132v"]
+script = ExtResource("3_nmqp8")
+wave = 1
+start = 0.21
+volume = 0.8
+frequency = 1568.0
+attack = 0.004
+hold = 0.1
+decay = 0.5
+
+[sub_resource type="Resource" id="Resource_1ene6"]
+script = ExtResource("3_nmqp8")
+wave = 4
+start = 0.21
+volume = 0.2
+attack = 0.01
+decay = 0.5
+tremolo = 0.9
+tremolo_rate = 29.0
+filter = 2
+cutoff = 7000.0
+
+[sub_resource type="Resource" id="Resource_8v11j"]
+script = ExtResource("2_m82ne")
+id = &"alert_help"
+layers = Array[ExtResource("3_nmqp8")]([SubResource("Resource_t38dc"), SubResource("Resource_uyr86"), SubResource("Resource_4fgmn"), SubResource("Resource_2132v"), SubResource("Resource_1ene6")])
+volume_db = -7.0
+max_voices = 1
+min_gap = 0.4
+echo = 0.18
+echo_feedback = 0.25
+tail = 0.5
+
+[sub_resource type="Resource" id="Resource_8pfuq"]
+script = ExtResource("3_nmqp8")
+wave = 3
+frequency = 330.0
+frequency_end = 311.0
+vibrato = 0.1
+vibrato_rate = 9.0
+attack = 0.01
+hold = 0.12
+decay = 0.08
+duty = 0.35
+filter = 1
+cutoff = 1800.0
+
+[sub_resource type="Resource" id="Resource_btcty"]
+script = ExtResource("3_nmqp8")
+wave = 3
+start = 0.24
+frequency = 247.0
+frequency_end = 196.0
+glide_curve = 0.7
+vibrato = 0.2
+vibrato_rate = 7.0
+attack = 0.01
+hold = 0.25
+decay = 0.25
+duty = 0.35
+filter = 1
+cutoff = 1500.0
+
+[sub_resource type="Resource" id="Resource_38frf"]
+script = ExtResource("3_nmqp8")
+wave = 2
+start = 0.24
+volume = 0.4
+frequency = 123.5
+frequency_end = 98.0
+attack = 0.02
+hold = 0.25
+decay = 0.25
+filter = 1
+cutoff = 700.0
+
+[sub_resource type="Resource" id="Resource_xa18e"]
+script = ExtResource("2_m82ne")
+id = &"alert_sabotage"
+layers = Array[ExtResource("3_nmqp8")]([SubResource("Resource_8pfuq"), SubResource("Resource_btcty"), SubResource("Resource_38frf")])
+volume_db = -6.0
+max_voices = 1
+min_gap = 0.4
+
+[sub_resource type="Resource" id="Resource_vfcix"]
+script = ExtResource("3_nmqp8")
+frequency = 2200.0
+frequency_end = 600.0
+glide_curve = 0.8
+vibrato = 0.05
+vibrato_rate = 11.0
+attack = 0.05
+hold = 0.8
+
+[sub_resource type="Resource" id="Resource_tfybd"]
+script = ExtResource("3_nmqp8")
+wave = 4
+volume = 0.25
+attack = 0.1
+hold = 0.7
+filter = 3
+cutoff = 2400.0
+cutoff_end = 700.0
+resonance = 0.5
+
+[sub_resource type="Resource" id="Resource_67noy"]
+script = ExtResource("2_m82ne")
+id = &"bomb_whistle"
+layers = Array[ExtResource("3_nmqp8")]([SubResource("Resource_vfcix"), SubResource("Resource_tfybd")])
+volume_db = -9.0
+max_voices = 2
+min_gap = 0.3
+positional = true
+near_distance = 15.0
+far_distance = 160.0
+
+[sub_resource type="Resource" id="Resource_k8ayp"]
+script = ExtResource("3_nmqp8")
+frequency = 90.0
+frequency_end = 40.0
+attack = 0.003
+decay = 0.6
+
+[sub_resource type="Resource" id="Resource_scpok"]
+script = ExtResource("3_nmqp8")
+wave = 4
+volume = 0.6
+attack = 0.003
+decay = 0.5
+filter = 1
+cutoff = 3000.0
+cutoff_end = 300.0
+
+[sub_resource type="Resource" id="Resource_uqlww"]
+script = ExtResource("3_nmqp8")
+start = 0.1
+volume = 0.3
+frequency = 400.0
+frequency_end = 1400.0
+glide_curve = 0.4
+attack = 0.01
+hold = 0.6
+decay = 0.4
+tremolo = 1.0
+tremolo_rate = 17.0
+
+[sub_resource type="Resource" id="Resource_bw8oy"]
+script = ExtResource("3_nmqp8")
+start = 0.18
+volume = 0.25
+frequency = 650.0
+frequency_end = 1900.0
+glide_curve = 0.4
+attack = 0.01
+hold = 0.5
+decay = 0.4
+tremolo = 1.0
+tremolo_rate = 23.0
+
+[sub_resource type="Resource" id="Resource_2ihy5"]
+script = ExtResource("2_m82ne")
+id = &"bubble_boom"
+layers = Array[ExtResource("3_nmqp8")]([SubResource("Resource_k8ayp"), SubResource("Resource_scpok"), SubResource("Resource_uqlww"), SubResource("Resource_bw8oy")])
+volume_db = -4.0
+max_voices = 2
+min_gap = 0.2
+positional = true
+near_distance = 12.0
+far_distance = 160.0
+
+[sub_resource type="Resource" id="Resource_yaf54"]
+script = ExtResource("3_nmqp8")
+frequency = 210.0
+frequency_end = 55.0
+glide_curve = 0.6
+attack = 0.01
+hold = 0.08
+decay = 0.35
+
+[sub_resource type="Resource" id="Resource_qk1qb"]
+script = ExtResource("3_nmqp8")
+wave = 4
+volume = 0.5
+attack = 0.01
+decay = 0.4
+filter = 1
+cutoff = 1400.0
+cutoff_end = 200.0
+
+[sub_resource type="Resource" id="Resource_3axpt"]
+script = ExtResource("3_nmqp8")
+start = 0.22
+volume = 0.35
+frequency = 120.0
+frequency_end = 300.0
+attack = 0.01
+
+[sub_resource type="Resource" id="Resource_e77go"]
+script = ExtResource("2_m82ne")
+id = &"whale_gulp"
+layers = Array[ExtResource("3_nmqp8")]([SubResource("Resource_yaf54"), SubResource("Resource_qk1qb"), SubResource("Resource_3axpt")])
+volume_db = -5.0
+pitch_random = 2.0
+max_voices = 2
+min_gap = 0.4
+positional = true
+near_distance = 12.0
+far_distance = 140.0
+
+[sub_resource type="Resource" id="Resource_r3lq1"]
+script = ExtResource("3_nmqp8")
+wave = 5
+attack = 0.0
+hold = 2.25
+decay = 0.0
+release = 0.0001
+tremolo = 0.3
+tremolo_rate = 0.889
+filter = 1
+cutoff = 500.0
+
+[sub_resource type="Resource" id="Resource_is0ce"]
+script = ExtResource("3_nmqp8")
+wave = 4
+volume = 0.7
+attack = 0.0
+hold = 2.25
+decay = 0.0
+release = 0.0001
+tremolo = 0.35
+tremolo_rate = 1.78
+filter = 1
+cutoff = 2200.0
+
+[sub_resource type="Resource" id="Resource_5f3yn"]
+script = ExtResource("3_nmqp8")
+wave = 4
+volume = 0.2
+attack = 0.0
+hold = 2.25
+decay = 0.0
+release = 0.0001
+tremolo = 0.6
+tremolo_rate = 3.56
+filter = 2
+cutoff = 5000.0
+
+[sub_resource type="Resource" id="Resource_8aaya"]
+script = ExtResource("2_m82ne")
+id = &"tsunami_roar"
+layers = Array[ExtResource("3_nmqp8")]([SubResource("Resource_r3lq1"), SubResource("Resource_is0ce"), SubResource("Resource_5f3yn")])
+volume_db = -3.0
+max_voices = 1
+positional = true
+near_distance = 25.0
+far_distance = 260.0
+loop = true
+
+[sub_resource type="Resource" id="Resource_xvtrd"]
+script = ExtResource("3_nmqp8")
+wave = 2
+frequency = 92.0
+attack = 0.0
+hold = 2.25
+decay = 0.0
+release = 0.0001
+tremolo = 0.5
+tremolo_rate = 28.0
+filter = 1
+cutoff = 1200.0
+drive = 0.4
+
+[sub_resource type="Resource" id="Resource_spl3g"]
+script = ExtResource("3_nmqp8")
+wave = 3
+volume = 0.35
+frequency = 184.0
+attack = 0.0
+hold = 2.25
+decay = 0.0
+release = 0.0001
+tremolo = 0.5
+tremolo_rate = 28.0
+duty = 0.3
+filter = 1
+cutoff = 900.0
+
+[sub_resource type="Resource" id="Resource_j2bwm"]
+script = ExtResource("3_nmqp8")
+wave = 4
+volume = 0.25
+attack = 0.0
+hold = 2.25
+decay = 0.0
+release = 0.0001
+tremolo = 0.6
+tremolo_rate = 28.0
+filter = 3
+cutoff = 1600.0
+resonance = 0.3
+
+[sub_resource type="Resource" id="Resource_bk6nt"]
+script = ExtResource("2_m82ne")
+id = &"seaplane"
+layers = Array[ExtResource("3_nmqp8")]([SubResource("Resource_xvtrd"), SubResource("Resource_spl3g"), SubResource("Resource_j2bwm")])
+volume_db = -9.0
+max_voices = 1
+positional = true
+near_distance = 12.0
+far_distance = 180.0
+loop = true
+
+[sub_resource type="Resource" id="Resource_xmy3t"]
+script = ExtResource("3_nmqp8")
+frequency = 75.0
+frequency_end = 35.0
+attack = 0.002
+decay = 0.8
+
+[sub_resource type="Resource" id="Resource_om3ko"]
+script = ExtResource("3_nmqp8")
+wave = 4
+attack = 0.002
+decay = 0.9
+filter = 1
+cutoff = 8000.0
+cutoff_end = 600.0
+drive = 0.8
+
+[sub_resource type="Resource" id="Resource_4r2sd"]
+script = ExtResource("3_nmqp8")
+wave = 3
+volume = 0.4
+frequency = 233.0
+frequency_end = 180.0
+attack = 0.002
+decay = 0.6
+duty = 0.2
+filter = 3
+cutoff = 1600.0
+resonance = 0.5
+drive = 0.6
+
+[sub_resource type="Resource" id="Resource_icxqh"]
+script = ExtResource("3_nmqp8")
+wave = 1
+start = 0.05
+volume = 0.2
+frequency = 1245.0
+vibrato = 0.3
+attack = 0.001
+decay = 1.2
+
+[sub_resource type="Resource" id="Resource_foay1"]
+script = ExtResource("3_nmqp8")
+wave = 4
+start = 0.2
+volume = 0.3
+attack = 0.02
+decay = 0.8
+tremolo = 0.9
+tremolo_rate = 19.0
+filter = 2
+cutoff = 3000.0
+
+[sub_resource type="Resource" id="Resource_pjy35"]
+script = ExtResource("2_m82ne")
+id = &"truck_crash"
+layers = Array[ExtResource("3_nmqp8")]([SubResource("Resource_xmy3t"), SubResource("Resource_om3ko"), SubResource("Resource_4r2sd"), SubResource("Resource_icxqh"), SubResource("Resource_foay1")])
+volume_db = -2.0
+max_voices = 1
+min_gap = 0.5
+positional = true
+near_distance = 15.0
+far_distance = 200.0
+
+[sub_resource type="Resource" id="Resource_ajoae"]
+script = ExtResource("3_nmqp8")
+wave = 2
+frequency = 65.4
+vibrato = 0.03
+vibrato_rate = 4.0
+attack = 0.15
+hold = 1.8
+decay = 0.7
+filter = 1
+cutoff = 600.0
+drive = 0.4
+
+[sub_resource type="Resource" id="Resource_7hdbs"]
+script = ExtResource("3_nmqp8")
+wave = 2
+volume = 0.7
+frequency = 98.0
+vibrato = 0.03
+vibrato_rate = 4.3
+attack = 0.15
+hold = 1.8
+decay = 0.7
+filter = 1
+cutoff = 700.0
+drive = 0.4
+
+[sub_resource type="Resource" id="Resource_cfcw3"]
+script = ExtResource("3_nmqp8")
+wave = 3
+volume = 0.3
+frequency = 130.8
+attack = 0.2
+hold = 1.7
+decay = 0.7
+duty = 0.45
+filter = 1
+cutoff = 500.0
+
+[sub_resource type="Resource" id="Resource_yhxfr"]
+script = ExtResource("2_m82ne")
+id = &"cargo_horn"
+layers = Array[ExtResource("3_nmqp8")]([SubResource("Resource_ajoae"), SubResource("Resource_7hdbs"), SubResource("Resource_cfcw3")])
+volume_db = -4.0
+max_voices = 1
+min_gap = 2.0
+positional = true
+near_distance = 40.0
+far_distance = 400.0
+echo = 0.45
+echo_feedback = 0.3
+tail = 1.4
+
+[sub_resource type="Resource" id="Resource_y0lpj"]
+script = ExtResource("3_nmqp8")
+frequency = 523.3
+frequency_end = 1046.5
+glide_curve = 0.5
+attack = 0.02
+hold = 0.15
+decay = 0.4
+tremolo = 0.4
+tremolo_rate = 18.0
+
+[sub_resource type="Resource" id="Resource_s1dg6"]
+script = ExtResource("3_nmqp8")
+wave = 1
+start = 0.15
+volume = 0.4
+frequency = 1568.0
+attack = 0.01
+decay = 0.5
+
+[sub_resource type="Resource" id="Resource_0xlot"]
+script = ExtResource("2_m82ne")
+id = &"shield_up"
+layers = Array[ExtResource("3_nmqp8")]([SubResource("Resource_y0lpj"), SubResource("Resource_s1dg6")])
+volume_db = -10.0
+max_voices = 1
+min_gap = 1.0
+
+[sub_resource type="Resource" id="Resource_06ng5"]
+script = ExtResource("3_nmqp8")
+frequency = 180.0
+frequency_end = 720.0
+glide_curve = 0.4
+vibrato = 0.6
+vibrato_rate = 14.0
+attack = 0.003
+hold = 0.15
+decay = 0.6
+
+[sub_resource type="Resource" id="Resource_wlfl2"]
+script = ExtResource("3_nmqp8")
+wave = 1
+volume = 0.4
+frequency = 360.0
+frequency_end = 1440.0
+glide_curve = 0.4
+vibrato = 0.6
+vibrato_rate = 14.0
+attack = 0.003
+hold = 0.15
+decay = 0.6
+
+[sub_resource type="Resource" id="Resource_2dc2g"]
+script = ExtResource("3_nmqp8")
+wave = 4
+volume = 0.4
+attack = 0.001
+decay = 0.2
+filter = 2
+cutoff = 3000.0
+
+[sub_resource type="Resource" id="Resource_wn5jo"]
+script = ExtResource("2_m82ne")
+id = &"shield_block"
+layers = Array[ExtResource("3_nmqp8")]([SubResource("Resource_06ng5"), SubResource("Resource_wlfl2"), SubResource("Resource_2dc2g")])
+volume_db = -4.0
+max_voices = 1
+min_gap = 0.4
+echo = 0.2
+echo_feedback = 0.3
+tail = 0.5
+
+[sub_resource type="Resource" id="Resource_lsssu"]
+script = ExtResource("3_nmqp8")
+wave = 4
+attack = 0.3
+hold = 0.5
+decay = 0.8
+filter = 3
+cutoff = 300.0
+cutoff_end = 3000.0
+resonance = 0.3
+
+[sub_resource type="Resource" id="Resource_ncdjk"]
+script = ExtResource("3_nmqp8")
+wave = 2
+volume = 0.3
+frequency = 293.7
+frequency_end = 392.0
+vibrato = 0.2
+vibrato_rate = 5.0
+attack = 0.4
+hold = 0.6
+decay = 0.8
+filter = 1
+cutoff = 1500.0
+
+[sub_resource type="Resource" id="Resource_33s4l"]
+script = ExtResource("3_nmqp8")
+wave = 2
+volume = 0.25
+frequency = 370.0
+frequency_end = 493.9
+vibrato = 0.2
+vibrato_rate = 5.3
+attack = 0.4
+hold = 0.6
+decay = 0.8
+filter = 1
+cutoff = 1500.0
+
+[sub_resource type="Resource" id="Resource_xv3gf"]
+script = ExtResource("2_m82ne")
+id = &"sea_parts"
+layers = Array[ExtResource("3_nmqp8")]([SubResource("Resource_lsssu"), SubResource("Resource_ncdjk"), SubResource("Resource_33s4l")])
+volume_db = -5.0
+max_voices = 1
+min_gap = 1.0
+echo = 0.3
+echo_feedback = 0.3
+tail = 1.0
+
 [resource]
 script = ExtResource("1_mqede")
-sounds = Array[ExtResource("2_m82ne")]([SubResource("Resource_7ahkm"), SubResource("Resource_ar03j"), SubResource("Resource_y2vi5"), SubResource("Resource_ii3yv"), SubResource("Resource_rbjxk"), SubResource("Resource_j8m74"), SubResource("Resource_46htt"), SubResource("Resource_vim1x"), SubResource("Resource_7h2cj"), SubResource("Resource_fr0a0"), SubResource("Resource_u7lm5"), SubResource("Resource_m2paq"), SubResource("Resource_hbuc8"), SubResource("Resource_1x5fc"), SubResource("Resource_pldpc"), SubResource("Resource_h6ueu"), SubResource("Resource_lsjfb"), SubResource("Resource_wt1u1"), SubResource("Resource_yyvqe"), SubResource("Resource_vqjlk"), SubResource("Resource_pw7uf"), SubResource("Resource_wb15n"), SubResource("Resource_ndl8c"), SubResource("Resource_a7n6p"), SubResource("Resource_clh4e"), SubResource("Resource_yibqy"), SubResource("Resource_vc2mb"), SubResource("Resource_6yajw"), SubResource("Resource_67y0a"), SubResource("Resource_7canb"), SubResource("Resource_bimpw"), SubResource("Resource_sxm3a"), SubResource("Resource_hr20s"), SubResource("Resource_j1jev"), SubResource("Resource_du8uq"), SubResource("Resource_onjlj"), SubResource("Resource_7q610"), SubResource("Resource_xdu2s"), SubResource("Resource_i34oy"), SubResource("Resource_pd3en"), SubResource("Resource_8r5x2"), SubResource("Resource_pv47a"), SubResource("Resource_vrepc"), SubResource("Resource_d1v6n"), SubResource("Resource_hh7bo"), SubResource("Resource_20iqx"), SubResource("Resource_8s0jq"), SubResource("Resource_ujhsc"), SubResource("Resource_ugfm4"), SubResource("Resource_wqmn8"), SubResource("Resource_ydqk2"), SubResource("Resource_nve4b"), SubResource("Resource_cxvpg"), SubResource("Resource_lbmf1"), SubResource("Resource_aegs7"), SubResource("Resource_cft30"), SubResource("Resource_pgwil"), SubResource("Resource_oqpx3"), SubResource("Resource_q2km5"), SubResource("Resource_6s17v"), SubResource("Resource_mahwr"), SubResource("Resource_nljyh"), SubResource("Resource_cosj7"), SubResource("Resource_fel3d"), SubResource("Resource_ppyf3"), SubResource("Resource_lvyk6"), SubResource("Resource_jofel"), SubResource("Resource_0fii5"), SubResource("Resource_1nbhp"), SubResource("Resource_6htax"), SubResource("Resource_gocxx"), SubResource("Resource_i7mep"), SubResource("Resource_a4g7d"), SubResource("Resource_or6qm"), SubResource("Resource_83urm"), SubResource("Resource_b2j1q"), SubResource("Resource_ox53t"), SubResource("Resource_nqkxc"), SubResource("Resource_1g17i"), SubResource("Resource_01ma4"), SubResource("Resource_efe1p"), SubResource("Resource_7rf1q"), SubResource("Resource_yowns"), SubResource("Resource_hv5sc"), SubResource("Resource_wucb7"), SubResource("Resource_bvg30"), SubResource("Resource_k72s6")])
+sounds = Array[ExtResource("2_m82ne")]([SubResource("Resource_7ahkm"), SubResource("Resource_ar03j"), SubResource("Resource_y2vi5"), SubResource("Resource_ii3yv"), SubResource("Resource_rbjxk"), SubResource("Resource_j8m74"), SubResource("Resource_46htt"), SubResource("Resource_vim1x"), SubResource("Resource_7h2cj"), SubResource("Resource_fr0a0"), SubResource("Resource_u7lm5"), SubResource("Resource_m2paq"), SubResource("Resource_hbuc8"), SubResource("Resource_1x5fc"), SubResource("Resource_pldpc"), SubResource("Resource_h6ueu"), SubResource("Resource_lsjfb"), SubResource("Resource_wt1u1"), SubResource("Resource_yyvqe"), SubResource("Resource_vqjlk"), SubResource("Resource_pw7uf"), SubResource("Resource_wb15n"), SubResource("Resource_ndl8c"), SubResource("Resource_a7n6p"), SubResource("Resource_clh4e"), SubResource("Resource_yibqy"), SubResource("Resource_vc2mb"), SubResource("Resource_6yajw"), SubResource("Resource_67y0a"), SubResource("Resource_7canb"), SubResource("Resource_bimpw"), SubResource("Resource_sxm3a"), SubResource("Resource_hr20s"), SubResource("Resource_j1jev"), SubResource("Resource_du8uq"), SubResource("Resource_onjlj"), SubResource("Resource_7q610"), SubResource("Resource_xdu2s"), SubResource("Resource_i34oy"), SubResource("Resource_pd3en"), SubResource("Resource_8r5x2"), SubResource("Resource_pv47a"), SubResource("Resource_vrepc"), SubResource("Resource_d1v6n"), SubResource("Resource_hh7bo"), SubResource("Resource_20iqx"), SubResource("Resource_8s0jq"), SubResource("Resource_ujhsc"), SubResource("Resource_ugfm4"), SubResource("Resource_wqmn8"), SubResource("Resource_ydqk2"), SubResource("Resource_nve4b"), SubResource("Resource_cxvpg"), SubResource("Resource_lbmf1"), SubResource("Resource_aegs7"), SubResource("Resource_cft30"), SubResource("Resource_pgwil"), SubResource("Resource_oqpx3"), SubResource("Resource_q2km5"), SubResource("Resource_6s17v"), SubResource("Resource_mahwr"), SubResource("Resource_nljyh"), SubResource("Resource_cosj7"), SubResource("Resource_fel3d"), SubResource("Resource_ppyf3"), SubResource("Resource_lvyk6"), SubResource("Resource_jofel"), SubResource("Resource_0fii5"), SubResource("Resource_1nbhp"), SubResource("Resource_6htax"), SubResource("Resource_gocxx"), SubResource("Resource_i7mep"), SubResource("Resource_a4g7d"), SubResource("Resource_or6qm"), SubResource("Resource_83urm"), SubResource("Resource_b2j1q"), SubResource("Resource_ox53t"), SubResource("Resource_nqkxc"), SubResource("Resource_1g17i"), SubResource("Resource_01ma4"), SubResource("Resource_efe1p"), SubResource("Resource_7rf1q"), SubResource("Resource_yowns"), SubResource("Resource_hv5sc"), SubResource("Resource_wucb7"), SubResource("Resource_bvg30"), SubResource("Resource_k72s6"), SubResource("Resource_8v11j"), SubResource("Resource_xa18e"), SubResource("Resource_67noy"), SubResource("Resource_2ihy5"), SubResource("Resource_e77go"), SubResource("Resource_8aaya"), SubResource("Resource_bk6nt"), SubResource("Resource_pjy35"), SubResource("Resource_yhxfr"), SubResource("Resource_0xlot"), SubResource("Resource_wn5jo"), SubResource("Resource_xv3gf")])

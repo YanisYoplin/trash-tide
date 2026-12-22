@@ -73,6 +73,11 @@ var _bench_seconds: float = 0.0
 var _show_overlay: bool = false
 var _show_menu: bool = false
 var _menu_tab: int = 0
+## --menu-scroll=PX: scrolls the open settings page down (long pages).
+var _menu_scroll: int = 0
+## --chats-on: switches every chat on (Twitch without a channel and Social
+## Stream without a session ID, so nothing connects outside this computer).
+var _chats_on: bool = false
 var _look_prompt: bool = false
 var _autoplay: bool = false
 var _third_person: bool = false
@@ -117,6 +122,19 @@ var _rough: float = 1.0
 var _time_of_day: float = -1.0
 var _auto_index: int = 0
 var _world: World
+## Phase 8 flags.
+var _stream_events: bool = false
+var _only_events: PackedStringArray = []
+var _chaos_seconds: float = 0.0
+var _chaos_rate: float = 0.0
+var _streamer_mode: bool = false
+var _webcam: int = -1
+var _chat_panel: bool = false
+## --sim-platform=ID|mixed: pretend chat events come from this platform.
+var _sim_platform: String = ""
+## --fake-chats: connects Twitch-free fake chats (local test servers for
+## TikTok, Social Stream Ninja and Streamer.bot) and sends a few events.
+var _fake_chats: bool = false
 
 
 func _ready() -> void:
@@ -150,6 +168,10 @@ func _parse_args() -> void:
 		elif arg.begins_with("--menu-tab="):
 			_show_menu = true
 			_menu_tab = arg.trim_prefix("--menu-tab=").to_int()
+		elif arg.begins_with("--menu-scroll="):
+			_menu_scroll = arg.trim_prefix("--menu-scroll=").to_int()
+		elif arg == "--chats-on":
+			_chats_on = true
 		elif arg == "--look-prompt":
 			_look_prompt = true
 		elif arg == "--autoplay":
@@ -217,6 +239,24 @@ func _parse_args() -> void:
 			_time_of_day = clampf(arg.trim_prefix("--time=").to_float(), 0.0, 1.0)
 		elif arg.begins_with("--rough="):
 			_rough = maxf(arg.trim_prefix("--rough=").to_float(), 0.0)
+		elif arg == "--stream-events":
+			_stream_events = true
+		elif arg.begins_with("--only-events="):
+			_only_events = arg.trim_prefix("--only-events=").split(",", false)
+		elif arg.begins_with("--chaos="):
+			_chaos_seconds = maxf(arg.trim_prefix("--chaos=").to_float(), 1.0)
+		elif arg.begins_with("--chaos-rate="):
+			_chaos_rate = arg.trim_prefix("--chaos-rate=").to_float()
+		elif arg == "--streamer-mode":
+			_streamer_mode = true
+		elif arg.begins_with("--webcam="):
+			_webcam = clampi(arg.trim_prefix("--webcam=").to_int(), 0, 4)
+		elif arg.begins_with("--chat-panel"):
+			_chat_panel = true
+		elif arg.begins_with("--sim-platform="):
+			_sim_platform = arg.trim_prefix("--sim-platform=")
+		elif arg == "--fake-chats":
+			_fake_chats = true
 		elif arg.begins_with("--tweak="):
 			tweaks.append(arg.trim_prefix("--tweak="))
 	_apply_tweaks(tweaks)
@@ -275,6 +315,14 @@ func _run() -> void:
 		var overlay := get_tree().root.find_child("DebugOverlay", true, false) as CanvasLayer
 		if overlay != null:
 			overlay.visible = true
+	if _streamer_mode:
+		Settings.set_value(&"stream", &"streamer_mode", true)
+	if _webcam >= 0:
+		Settings.set_value(&"stream", &"webcam_corner", _webcam)
+	if _chat_panel:
+		_world.stream_panel.visible = true
+	if not _sim_platform.is_empty() and _world.stream != null:
+		_world.stream.simulator.pretend = _sim_platform
 	await _frames(WARMUP_FRAMES)
 	await _apply_buys()
 	if _coins > 0.0:
@@ -293,6 +341,11 @@ func _run() -> void:
 	if _show_shop:
 		_world.shop_screen.show_tab(_shop_tab)
 		_world.shop_screen.open()
+	if _chats_on:
+		Settings.set_value(&"stream", &"twitch_channel", "")
+		Settings.set_value(&"stream", &"social_session", "")
+		for key: StringName in [&"twitch_on", &"tiktok_on", &"social_on", &"streamerbot_on", &"custom_on"]:
+			Settings.set_value(&"stream", key, true)
 	if _show_menu:
 		var menu: Node = get_tree().root.find_child("SettingsMenu", true, false)
 		if menu != null and menu.has_method(&"open"):
@@ -301,6 +354,15 @@ func _run() -> void:
 			if not found.is_empty():
 				var tabs := found[0] as TabContainer
 				tabs.current_tab = clampi(_menu_tab, 0, tabs.get_tab_count() - 1)
+				if _menu_scroll > 0:
+					await _frames(3)
+					var page: Control = tabs.get_current_tab_control()
+					var scroll := page as ScrollContainer
+					if scroll == null:
+						var inner: Array[Node] = page.find_children("*", "ScrollContainer", true, false)
+						scroll = inner[0] as ScrollContainer if not inner.is_empty() else null
+					if scroll != null:
+						scroll.scroll_vertical = _menu_scroll
 	if _shots.is_empty():
 		var d: FirstPersonDef = _world.first_person_def
 		_shots.append(Vector3(d.yaw_default, d.pitch_default, -1.0))
@@ -343,6 +405,12 @@ func _run() -> void:
 		await _run_fx()
 	if _sail and _out_dir != "":
 		await _run_sail()
+	if _fake_chats and _out_dir != "":
+		await _run_fake_chats()
+	if _stream_events and _out_dir != "":
+		await _run_stream_events()
+	if _chaos_seconds > 0.0 and _out_dir != "":
+		await _run_chaos()
 	if _bench_seconds > 0.0:
 		_view(_shots[0])
 		if _bench_plough:
@@ -1607,3 +1675,331 @@ func _grant_quietly(id: StringName, levels: int = 1) -> void:
 		await _frames(2)
 		_world.showcase.skip()
 	await _frames(SETTLE_FRAMES)
+
+
+# =============================================================================
+# Phase 8: chat events
+# =============================================================================
+
+## --stream-events: seconds after each chat event starts when it's photographed.
+const CHAT_SHOTS: Array[float] = [0.9, 2.6, 5.5]
+## Most seconds to wait for one event to finish.
+const CHAT_EVENT_MAX: float = 45.0
+## Pretend viewers for the screenshots.
+const CHAT_NAMES: PackedStringArray = ["SeaPickle", "TideTurner", "KelpMeKelpYou", "BuoyOhBuoy", "CoralQueen",
+		"BilgeRat9000", "FlotsamFred", "SaltyPretzel", "OctoPal", "DinghyDan"]
+## --chaos: seconds between progress lines and screenshots, and the steering
+## changes of the wandering boat.
+const CHAOS_REPORT: float = 60.0
+## The bay cleared round the boat first (m), how it circles in it, and how
+## often its open water is measured (s).
+const CHAOS_BAY: float = 30.0
+const CHAOS_THROTTLE: float = 0.55
+const CHAOS_STEER: float = 0.6
+const CHAOS_ROOM_CHECK: float = 1.0
+
+var _chat_results: PackedStringArray = []
+
+
+func _on_chat_finished(e: Dictionary, pieces: int) -> void:
+	var d: StreamEventDef = e.get("def")
+	_chat_results.append("%s by %s: %s pieces" % [String(d.id) if d != null else "?", String(e.get("user", "")),
+			Economy.group_digits(pieces)])
+
+
+## --fake-chats: the whole multi-platform path in the real game, offline.
+## Three pretend bridges start on this computer (TikTok, Social Stream Ninja,
+## Streamer.bot), Settings > Stream is pointed at them, and they send gifts,
+## Super Chats, KICKs and typed commands from five platforms. Saves the HUD
+## (one pill per chat, platform tags on alerts and leaderboard), then hangs up
+## on TikTok to show the friendly "reconnecting" pill and toast.
+func _run_fake_chats() -> void:
+	var m: StreamManager = _world.stream
+	var servers: Array[LocalChatServer] = []
+	for k: int in 3:
+		var s := LocalChatServer.new()
+		if not s.listen():
+			print("[DevCapture] fake chats: no free local port")
+			return
+		servers.append(s)
+	# Dev runs never save settings (Settings.persist is false), and Twitch stays
+	# off: nothing here leaves this computer.
+	Settings.set_value(&"stream", &"tiktok_url", servers[0].address())
+	Settings.set_value(&"stream", &"social_session", servers[1].address())
+	Settings.set_value(&"stream", &"streamerbot_url", servers[2].address())
+	Settings.set_value(&"stream", &"sabotage_gifts", "Skull")
+	Settings.set_value(&"stream", &"tiktok_on", true)
+	Settings.set_value(&"stream", &"social_on", true)
+	Settings.set_value(&"stream", &"streamerbot_on", true)
+	var pump := func() -> void:
+		for s: LocalChatServer in servers:
+			s.poll()
+	var t0: int = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 5000:
+		pump.call()
+		var ready_count: int = 0
+		for a: StreamAdapter in m.sources:
+			if a.status == StreamAdapter.Status.CONNECTED:
+				ready_count += 1
+		if ready_count == servers.size() and servers[2].got.size() > 0:
+			break
+		await get_tree().process_frame
+	print("[DevCapture] fake chats: %d of 3 connected, Streamer.bot was asked: %s" % [
+			m.sources.filter(func(a: StreamAdapter) -> bool: return a.status == StreamAdapter.Status.CONNECTED).size(),
+			servers[2].got[0].substr(0, 60) if servers[2].got.size() > 0 else "(nothing)"])
+	var received0: int = m.received
+	# Made-up viewers, one or two messages each.
+	var messages: Array = [
+		[0, {"event": "gift", "data": {"uniqueId": "reefrider", "nickname": "ReefRider", "giftName": "Galaxy",
+				"diamondCount": 1000, "repeatCount": 1, "giftType": 2}}],
+		[1, {"chatname": "TideWatcher", "chatmessage": "keep it clean!", "type": "youtube", "event": "superchat",
+				"hasDonation": "$5.00", "donoValue": 5}],
+		[1, {"chatname": "KickKid", "chatmessage": "dump it all", "type": "kick", "event": "gift", "hasDonation": "100 KICKs"}],
+		[2, {"event": {"source": "YouTube", "type": "SuperChat"}, "data": {"user": {"name": "Deep Blue"},
+				"decimalAmount": 10.0, "amount": "$10.00", "message": "clean please"}}],
+		[1, {"chatname": "MarinaFB", "chatmessage": "!clean", "type": "facebook", "userid": "fb1", "event": false}],
+		[0, {"event": "gift", "data": {"uniqueId": "spooky", "nickname": "SpookyFin", "giftName": "Skull",
+				"diamondCount": 600, "repeatCount": 1, "giftType": 2}}],
+		[2, {"event": {"source": "Kick", "type": "ChatMessage"}, "data": {"user": {"name": "KickKid"}, "message": "!dump"}}],
+		[1, {"chatname": "PixelPirate", "type": "twitch", "event": "cheer", "hasDonation": "500 bits", "chatmessage": "clean"}],
+	]
+	var shot: int = 0
+	for k: int in messages.size():
+		var row: Array = messages[k]
+		servers[int(row[0])].send(row[1])
+		var wait_end: int = Time.get_ticks_msec() + 2600
+		while Time.get_ticks_msec() < wait_end:
+			pump.call()
+			await get_tree().process_frame
+		if k % 2 == 1:
+			_save("fake_%02d.png" % shot)
+			shot += 1
+	var end_wait: int = Time.get_ticks_msec() + 12000
+	while Time.get_ticks_msec() < end_wait:
+		pump.call()
+		await get_tree().process_frame
+	_save("fake_%02d_board.png" % shot)
+	shot += 1
+	# The TikTok bridge goes away: its pill turns yellow ("reconnecting") and a
+	# toast says so. Then it comes back and the game reconnects by itself.
+	servers[0].stop()
+	var drop_end: int = Time.get_ticks_msec() + 1800
+	while Time.get_ticks_msec() < drop_end:
+		pump.call()
+		await get_tree().process_frame
+	_save("fake_%02d_dropped.png" % shot)
+	print("[DevCapture] fake chats: TikTok bridge gone, its pill says: %s" % m.sources[0].status_text)
+	servers[0].listen_again()
+	var back_end: int = Time.get_ticks_msec() + 8000
+	while Time.get_ticks_msec() < back_end and m.sources[0].status != StreamAdapter.Status.CONNECTED:
+		pump.call()
+		await get_tree().process_frame
+	print("[DevCapture] fake chats: TikTok bridge back after %.1f s: %s" % [
+			float(Time.get_ticks_msec() - drop_end + 1800) / 1000.0, m.sources[0].status_text])
+	var per := PackedStringArray()
+	for platform: String in m.stats.by_platform:
+		per.append("%s %d" % [platform, m.stats.by_platform[platform]])
+	var pills := PackedStringArray()
+	for a: StreamAdapter in m.status_adapters():
+		pills.append("%s: %s" % [a.label(), a.status_text])
+	print("[DevCapture] fake chats: %d events received (sent %d), pieces by platform: %s" % [m.received - received0,
+			messages.size(), ", ".join(per)])
+	print("[DevCapture] fake chats pills: %s" % " | ".join(pills))
+	for s: LocalChatServer in servers:
+		s.stop()
+
+
+func _run_stream_events() -> void:
+	var m: StreamManager = _world.stream
+	var ev: ChatEvents = _world.chat_events
+	EventBus.stream_event_finished.connect(_on_chat_finished)
+	_view(Vector3(0.0, 38.0, 46.0))
+	await _seconds(0.3)
+	# A camera of its own that follows each event from behind your boat.
+	var cam: Camera3D = _closeup_camera()
+	var boat: Boat = _world.player_control.boat
+	var n: int = 0
+	for kind: StringName in [&"help", &"sabotage"]:
+		for d: StreamEventDef in m.def.events_of(kind):
+			if _only_events.size() > 0 and not _only_events.has(String(d.id)):
+				continue
+			var percent0: float = _world.field.percent_cleaned()
+			m.simulator.send(CHAT_NAMES[n % CHAT_NAMES.size()], kind, d.tier)
+			var t0: int = Time.get_ticks_msec()
+			while ev.running() == 0 and Time.get_ticks_msec() - t0 < 6000:
+				await get_tree().process_frame
+			var start: int = Time.get_ticks_msec()
+			var shot: int = 0
+			var big: bool = d.tier >= 4
+			var back: float = 52.0 if big else 26.0
+			var up: float = 30.0 if big else 13.0
+			var aim: Vector3 = ev.focus()
+			while (ev.running() > 0 or shot < CHAT_SHOTS.size()) and Time.get_ticks_msec() - start < int(CHAT_EVENT_MAX * 1000.0):
+				aim = aim.lerp(ev.focus(), 0.08)
+				var flat := Vector3(aim.x - boat.global_position.x, 0.0, aim.z - boat.global_position.z)
+				var away: Vector3 = flat.normalized() if flat.length() > 1.0 else Vector3.BACK
+				cam.global_position = aim - away * back + Vector3.UP * up
+				cam.look_at(aim + Vector3.DOWN * 3.0, Vector3.UP)
+				await get_tree().process_frame
+				if shot < CHAT_SHOTS.size() and Time.get_ticks_msec() - start >= int(CHAT_SHOTS[shot] * 1000.0):
+					_save("chat_%02d_%s_%d.png" % [n, d.id, shot])
+					shot += 1
+			print("[DevCapture] chat %s took %.1f s, %% cleaned %.4f -> %.4f" % [d.id,
+					float(Time.get_ticks_msec() - start) / 1000.0, percent0, _world.field.percent_cleaned()])
+			n += 1
+			await _seconds(2.5)
+	cam.queue_free()
+	_view(Vector3(0.0, 38.0, 46.0))
+	for line: String in _chat_results:
+		print("[DevCapture] chat result: ", line)
+	print("[DevCapture] chat checks %d (slowest %.1f ms), moved %d, trimmed %d, sea parted %d" % [ev.checks,
+			ev.check_ms_max, ev.moved, ev.trimmed, ev.rescues])
+
+
+## --chaos=SECONDS: Chaos Mode (spec: "10 minutes of Chaos Mode with no
+## softlocks, crashes, or frame drops below target"). The boat circles in a
+## cleared bay, so any squeeze on its open water comes from the chat. Prints a
+## line and saves a screenshot every minute.
+func _run_chaos() -> void:
+	var m: StreamManager = _world.stream
+	var ev: ChatEvents = _world.chat_events
+	var boat: Boat = _world.player_control.boat
+	var field: TrashField = _world.field
+	var renderer: TrashRenderer = _world.trash_renderer
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	field.clear_nearest(Vector2(boat.global_position.x, boat.global_position.z), 1 << 30, CHAOS_BAY)
+	_view(Vector3(0.0, 40.0, 50.0))
+	boat.read_input = false
+	boat.throttle = CHAOS_THROTTLE
+	boat.steer = CHAOS_STEER
+	await _seconds(2.0)
+	var pass_limit: int = maxi(field.navigable_threshold, boat.boat_def.plough_max_cell)
+	var visited := PackedByteArray()
+	var start_room: int = _room(field, boat, pass_limit, m.def.min_escape_area, visited)
+	# Half a minute without chat first, to compare frame times against.
+	var base_ms: PackedFloat32Array = await _sail_for(30.0)
+	m.simulator.chaos = true
+	if _chaos_rate > 0.0:
+		m.simulator.chaos_per_minute = _chaos_rate
+	var all_ms := PackedFloat32Array()
+	var minute_ms := PackedFloat32Array()
+	var t0: int = Time.get_ticks_msec()
+	var next_report: float = CHAOS_REPORT
+	var min_room: int = 1 << 30
+	var squeezed: float = 0.0
+	var room_wait: float = 0.0
+	var last := Time.get_ticks_usec()
+	var report: int = 0
+	var percent_low: float = 100.0
+	var percent_high: float = 0.0
+	var peak_instances: int = 0
+	var rid: RID = get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(rid, true)
+	var cpu_sum: float = 0.0
+	var cpu_max: float = 0.0
+	var phys_sum: float = 0.0
+	var gpu_sum: float = 0.0
+	var gpu_max: float = 0.0
+	var skip_frames: int = 0
+	while float(Time.get_ticks_msec() - t0) / 1000.0 < _chaos_seconds:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		var dt: float = float(now - last) / 1e6
+		last = now
+		if skip_frames > 0:
+			# Saving the minute's screenshot stalls this test tool for a moment
+			# (reading the picture back and writing the file): not the game's
+			# time. The timing monitors lag a frame, so two frames are left out.
+			skip_frames -= 1
+			continue
+		all_ms.append(dt * 1000.0)
+		minute_ms.append(dt * 1000.0)
+		var cpu: float = Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+		var gpu: float = RenderingServer.viewport_get_measured_render_time_gpu(rid)
+		cpu_sum += cpu
+		cpu_max = maxf(cpu_max, cpu)
+		phys_sum += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+		gpu_sum += gpu
+		gpu_max = maxf(gpu_max, gpu)
+		peak_instances = maxi(peak_instances, renderer.stat_instances)
+		room_wait -= dt
+		if room_wait <= 0.0:
+			room_wait = CHAOS_ROOM_CHECK
+			var room: int = _room(field, boat, pass_limit, m.def.min_escape_area, visited)
+			min_room = mini(min_room, room)
+			if room < mini(start_room, m.def.min_escape_area):
+				squeezed += CHAOS_ROOM_CHECK
+		var pct: float = field.percent_cleaned()
+		percent_low = minf(percent_low, pct)
+		percent_high = maxf(percent_high, pct)
+		var secs: float = float(Time.get_ticks_msec() - t0) / 1000.0
+		if secs >= next_report:
+			next_report += CHAOS_REPORT
+			_save("chaos_%02d.png" % report)
+			skip_frames = 2
+			report += 1
+			print("[DevCapture] chaos %3.0f s: got %d, merged %d, helped %s, dumped %s, blocked %d, running %d, waiting %d, sea parted %d, least room %d, drawn %s (peak %s), tidied %d, scripts %.1f ms (worst %.0f), physics %.1f ms, GPU %.1f ms (worst %.0f), this minute %s" % [
+					secs, m.received, m.queue.merges, Economy.group_digits(m.stats.helped),
+					Economy.group_digits(m.stats.dumped), m.stats.blocked, ev.running(), m.queue.waiting.size(), ev.rescues,
+					min_room, Economy.group_digits(renderer.stat_instances), Economy.group_digits(peak_instances),
+					renderer.stat_compactions, cpu_sum / float(maxi(minute_ms.size(), 1)), cpu_max,
+					phys_sum / float(maxi(minute_ms.size(), 1)), gpu_sum / float(maxi(minute_ms.size(), 1)), gpu_max,
+					_fps_text(minute_ms)])
+			print("[DevCapture] chaos counts: nodes %d, objects in view %d, draw calls %d, triangles %s" % [
+					get_tree().get_node_count(), int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
+					int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+					Economy.group_digits(int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))])
+			minute_ms.clear()
+			cpu_sum = 0.0
+			cpu_max = 0.0
+			phys_sum = 0.0
+			gpu_sum = 0.0
+			gpu_max = 0.0
+	m.simulator.chaos = false
+	boat.throttle = 0.0
+	boat.steer = 0.0
+	print("[DevCapture] chaos baseline (no chat): %s; event models built at load in %.0f ms" % [_fps_text(base_ms), ev.prebuild_ms])
+	print("[DevCapture] chaos done: %.0f s, %d events (%d sent), %d merges, %d help / %d sabotage / %d blocked, room at start %d, least room %d (goal %d), squeezed %.0f s, sea parted %d, trap checks %d (slowest %.1f ms), moved %d, trimmed %d, cleaned %.4f..%.4f%%, chunks tidied %d, whole run %s" % [
+			_chaos_seconds, m.received, m.simulator.chaos_sent, m.queue.merges, m.stats.help_events,
+			m.stats.sabotage_events, m.stats.blocked, start_room, min_room, mini(start_room, m.def.min_escape_area),
+			squeezed, ev.rescues, ev.checks, ev.check_ms_max, ev.moved, ev.trimmed, percent_low, percent_high,
+			renderer.stat_compactions, _fps_text(all_ms)])
+
+
+## How much open water the boat can reach (cells, counting up to `cap`).
+static func _room(field: TrashField, boat: Boat, pass_limit: int, cap: int, visited: PackedByteArray) -> int:
+	var bc: Vector2i = field.world_to_cell(boat.global_position.x, boat.global_position.z)
+	var start: int = field.index_of(bc.clamp(Vector2i.ZERO, Vector2i(field.size - 1, field.size - 1)))
+	return DumpPlanner.reach(field.count, field.size, start, pass_limit, cap, visited)
+
+
+## Lets `seconds` go by, returning every frame's time (ms).
+func _sail_for(seconds: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var t0: int = Time.get_ticks_msec()
+	var last := Time.get_ticks_usec()
+	while float(Time.get_ticks_msec() - t0) / 1000.0 < seconds:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		out.append(float(now - last) / 1000.0)
+		last = now
+	return out
+
+
+## "avg 84 fps, 1% low 61 fps, worst 25 ms, 0.3% slower than 60 fps".
+static func _fps_text(ms: PackedFloat32Array) -> String:
+	if ms.size() < 10:
+		return "-"
+	var sorted: PackedFloat32Array = ms.duplicate()
+	sorted.sort()
+	var total: float = 0.0
+	var slow: int = 0
+	for v: float in ms:
+		total += v
+		if v > 1000.0 / 60.0:
+			slow += 1
+	var low_ms: float = sorted[mini(int(float(sorted.size()) * 0.99), sorted.size() - 1)]
+	return "avg %.0f fps, 1%% low %.0f fps, worst %.1f ms, %.2f%% of frames slower than 60 fps" % [
+			1000.0 * float(ms.size()) / total, 1000.0 / low_ms, sorted[sorted.size() - 1],
+			100.0 * float(slow) / float(ms.size())]

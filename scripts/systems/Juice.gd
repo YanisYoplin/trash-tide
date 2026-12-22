@@ -324,6 +324,27 @@ func launch_hop(type_index: int, paint: float, seed_value: float, piece_scale: f
 	_place_flight(f, 0.0)
 
 
+## A piece dumped by chat (Phase 8) falls from `from` (a plane, a truck, a
+## meteor) to its spot `to` on the water, after `delay` seconds. Just for show:
+## the caller adds it to the trash field when it lands. Nothing happens when
+## the pool is busy.
+func launch_fall(type_index: int, paint: float, seed_value: float, piece_scale: float,
+		from: Vector3, to: Vector3, delay: float, duration: float, arc: float) -> void:
+	var f: Flight = _free_flight()
+	if f == null:
+		return
+	_prepare(f, type_index, paint, seed_value, piece_scale)
+	f.goal = Goal.WATER
+	f.start_world = from
+	f.start_node = null
+	f.end_world = to
+	f.delay = delay
+	f.duration = duration
+	f.arc = arc
+	f.end_scale = piece_scale
+	_place_flight(f, 0.0)
+
+
 ## How many flights are free right now (big tools send fewer when busy).
 func free_flights() -> int:
 	var n: int = 0
