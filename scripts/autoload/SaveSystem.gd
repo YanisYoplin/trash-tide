@@ -38,6 +38,13 @@ var _next_save: int = 0
 var _notice: String = ""
 
 
+## Main asks enabled() while the game's nodes are still joining, before any
+## _ready() has run. Decided later, the answer was "no", and the first voyage
+## started (and saved) behind the title screen.
+func _enter_tree() -> void:
+	_normal_game = _is_normal_game()
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS # save even behind a pause menu
 	GameState.features[&"saves"] = true

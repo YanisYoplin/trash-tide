@@ -45,6 +45,9 @@ func _ready() -> void:
 	await _until(func() -> bool: return _on_title() and _button("Quit") != null, 40.0)
 	await _wait(1.6)
 	_say("the title screen is up", _on_title())
+	# Opening the game and looking at the title must not start a voyage.
+	_say("nothing sails or saves behind the title", SaveSystem.defer_until_play and not SaveSystem._playing
+			and _world()._at_port and (not first or not SaveSystem.has_save()))
 	await _picture("flow_title.png")
 	if not first:
 		_say("Continue is offered (second start)", _button("Continue") != null)
