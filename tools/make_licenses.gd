@@ -1,6 +1,7 @@
 extends SceneTree
 ## Writes LICENSES.txt: the notices that must travel with the game (Godot and
-## the free software inside it, and the two fonts). The build script runs it.
+## the free software inside it, and the two fonts), and thanks to everyone whose
+## recordings are in the sound effects. The build script runs it.
 ##   godot --headless --path . --script res://tools/make_licenses.gd
 
 func _initialize() -> void:
@@ -11,6 +12,8 @@ func _initialize() -> void:
 	out.append("\n=== Fonts (SIL Open Font License 1.1) ===\n")
 	for f: String in ["res://fonts/OFL-LilitaOne.txt", "res://fonts/OFL-Nunito.txt"]:
 		out.append(FileAccess.get_file_as_string(f))
+	out.append("\n=== Sound recordings (CC0 1.0, public domain) ===\n")
+	out.append(FileAccess.get_file_as_string("res://audio/SOUND_CREDITS.txt"))
 	out.append("\n=== Software inside the Godot Engine ===\n")
 	for part: Dictionary in Engine.get_copyright_info():
 		out.append("- %s" % part["name"])

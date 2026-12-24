@@ -9,8 +9,9 @@ and the wildlife comes back (and dances).
 A full clean-up takes about 3.5 to 4 hours. Streamers can let their chat help, or make it
 much worse.
 
-Made with [Godot 4.8](https://godotengine.org). All the art is made in code and every sound
-and note of music is synthesized by the game itself. Fonts: Lilita One and Nunito (SIL Open
+Made with [Godot 4.8](https://godotengine.org). All the art is made in code, and the
+music, sea and wind are played live by the game itself. The sound effects are mixed from real
+recordings that their makers gave away for free (CC0). Fonts: Lilita One and Nunito (SIL Open
 Font License). See `LICENSES.txt`.
 
 **By YanisYoplin & Jaishun** (and also by Jaishun & YanisYoplin).

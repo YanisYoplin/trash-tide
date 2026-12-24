@@ -2678,33 +2678,36 @@ func _test_audio() -> void:
 			missing.append("%s (%s)" % [id, asked[id]])
 	_check(asked.size() >= 60 and missing.is_empty(), "all %d sounds the game plays exist%s" % [
 			asked.size(), "" if missing.is_empty() else ": missing " + ", ".join(missing)])
-	for need: StringName in [&"plip", &"clunk", &"crunch", &"coin", &"ka_ching", &"bump", &"splash_small", &"gull",
+	for need: StringName in [&"plip", &"clunk", &"crush_can", &"coin", &"ka_ching", &"bump", &"splash_small", &"gull",
 			&"whale_song", &"meteor_whoosh", &"meteor_boom", &"tornado", &"fanfare", &"win_jingle"]:
 		_check(ids.has(need), "spec 16 sound '%s' is in the bank" % need)
+	# Every kind of trash has its three sounds: in your hands, in the hopper,
+	# in the grinder.
+	var balance := load("res://data/balance.tres") as BalanceDef
+	var voiceless: PackedStringArray = []
+	for t: TrashType in balance.trash_types:
+		for moment: String in ["grab_", "drop_", "crush_"]:
+			if not ids.has(StringName(moment + t.sound)):
+				voiceless.append(moment + t.sound)
+	_check(voiceless.is_empty(), "all %d kinds of trash can be heard when grabbed, dropped and crushed%s" % [
+			balance.trash_types.size(), "" if voiceless.is_empty() else ": missing " + ", ".join(voiceless)])
+	_test_sound_files(bank)
+	_test_sound_ladders(bank)
+	_test_sounds_really_play()
 	# The synth: same recipe + seed = the same sound; never NaN; peak as asked.
-	var plip: SoundDef = bank.find(&"plip")
-	var a: PackedFloat32Array = Synth.render(plip, bank.mix_rate, bank.peak, 3)
-	var b: PackedFloat32Array = Synth.render(plip, bank.mix_rate, bank.peak, 3)
+	var chirp := SoundDef.new()
+	var voice := SoundLayer.new()
+	voice.frequency = 300.0
+	voice.frequency_end = 900.0
+	voice.noise_mix = 0.3
+	chirp.layers = [voice]
+	var a: PackedFloat32Array = Synth.render(chirp, bank.mix_rate, bank.peak, 3)
+	var b: PackedFloat32Array = Synth.render(chirp, bank.mix_rate, bank.peak, 3)
 	_check(a == b, "the synth is repeatable (same seed, same samples)")
-	var bad: int = 0
-	var worst: float = 0.0
-	var t0: int = Time.get_ticks_usec()
-	for s: SoundDef in bank.sounds:
-		var pcm: PackedFloat32Array = Synth.render(s, bank.mix_rate, bank.peak, 1)
-		var top: float = 0.0
-		for v: float in pcm:
-			if is_nan(v) or is_inf(v):
-				bad += 1
-				break
-			top = maxf(top, absf(v))
-		worst = maxf(worst, absf(top - bank.peak))
-		if s.loop:
-			# A loop must flow from its end straight back to its start.
-			var jump: float = absf(pcm[pcm.size() - 1] - pcm[0])
-			_check(jump < 0.25, "loop '%s' has no click at its seam (jump %.3f)" % [s.id, jump])
-	_check(bad == 0, "no sound has broken (NaN) samples")
-	_check(worst < 0.001, "every sound peaks right at the bank level (off by %.4f)" % worst)
-	print("        (all %d sounds made on one thread in %.0f ms)" % [bank.sounds.size(), float(Time.get_ticks_usec() - t0) / 1000.0])
+	var top: float = 0.0
+	for v: float in a:
+		top = maxf(top, absf(v))
+	_check(absf(top - bank.peak) < 0.001, "a synth sound peaks right at the bank level (%.3f)" % top)
 	# Pitch: a 440 Hz sine crosses zero 880 times a second.
 	var tone := SoundDef.new()
 	var layer := SoundLayer.new()
@@ -2726,6 +2729,137 @@ func _test_audio() -> void:
 			"sounds pack into 16-bit looping streams")
 	_test_shanty()
 	_test_band_and_sea()
+
+
+## Every sound has its files; nothing is silent, broken or too hot, one-shots
+## start at once (or they'd feel late) and loops have no click at the seam.
+func _test_sound_files(bank: SoundBankDef) -> void:
+	var made := SoundBank.new(bank)
+	made.build_now()
+	_check(made.is_ready() and made.takes.size() == bank.sounds.size(), "the sound bank gets all %d sounds ready (%d recordings, %.0f ms)" % [
+			bank.sounds.size(), made.take_count(), made.build_ms])
+	var empty: PackedStringArray = []
+	var silent: PackedStringArray = []
+	var hot: PackedStringArray = []
+	var late: PackedStringArray = []
+	var seams: PackedStringArray = []
+	var loops: int = 0
+	# These build up on purpose (a whoosh, a wave, a wheel spinning up...).
+	var swells: Array[StringName] = [&"swallow", &"whale_song", &"sea_parts", &"whirlpool", &"laser_charge", &"meteor_whoosh",
+			&"perk_whoosh", &"grab_swish", &"gull", &"boat_horn", &"cargo_horn", &"steam_whistle", &"drone_launch",
+			&"firework_launch", &"bomb_whistle", &"orca", &"creak", &"chart_open", &"nitro", &"jackpot", &"shield_up", &"new_tool"]
+	for s: SoundDef in bank.sounds:
+		if s.clips.is_empty():
+			empty.append(s.id)
+			continue
+		for i: int in s.clips.size():
+			var c: AudioStreamWAV = s.clips[i]
+			var seconds: float = c.get_length() + (0.2 if s.loop else 0.0)
+			var pcm: PackedFloat32Array = _listen(c, seconds)
+			var top: float = 0.0
+			for v: float in pcm:
+				top = maxf(top, absf(v))
+			var where: String = "%s_%d" % [s.id, i + 1]
+			if not (top > 0.02):
+				silent.append(where)
+				continue
+			if linear_to_db(top) + s.volume_db > 0.5:
+				hot.append(where)
+			if s.loop:
+				loops += 1
+				# Compare the jump at the seam with how much the sound moves anyway.
+				var seam: int = int(round(c.get_length() * float(AudioServer.get_mix_rate())))
+				var here: float = 0.0
+				var usual: float = 0.0
+				for k: int in range(1, pcm.size()):
+					var jump: float = absf(pcm[k] - pcm[k - 1])
+					usual = maxf(usual, jump) if absi(k - seam) > 40 else usual
+					here = maxf(here, jump) if absi(k - seam) <= 40 else here
+				if here > usual * 1.05 or seam + 100 > pcm.size() or absf(_loudest(pcm, seam + 100, pcm.size())) < 0.005:
+					seams.append("%s (%.3f, usual %.3f)" % [where, here, usual])
+			elif not swells.has(s.id):
+				var first: int = 0
+				while first < pcm.size() and absf(pcm[first]) < top * 0.12:
+					first += 1
+				if float(first) / float(AudioServer.get_mix_rate()) > 0.03:
+					late.append("%s (%.0f ms)" % [where, 1000.0 * float(first) / float(AudioServer.get_mix_rate())])
+	_check(empty.is_empty(), "every sound has its files%s" % _list(empty))
+	_check(silent.is_empty(), "no recording is silent or broken%s" % _list(silent))
+	_check(hot.is_empty(), "no recording is too loud%s" % _list(hot))
+	_check(late.is_empty(), "every hit lands at once (under 30 ms)%s" % _list(late))
+	_check(loops >= 10 and seams.is_empty(), "all %d loops run on with no click at the seam%s" % [loops, _list(seams)])
+
+
+## Grabs, coins and bells climb: each file of a "climbing" sound is a higher
+## note than the one before, and a long streak keeps moving at the top.
+func _test_sound_ladders(bank: SoundBankDef) -> void:
+	var climbing: int = 0
+	for s: SoundDef in bank.sounds:
+		if s.climbs:
+			climbing += 1
+			_check(s.clips.size() >= 8, "'%s' climbs %d notes" % [s.id, s.clips.size()])
+	_check(climbing >= 4, "%d sounds climb a scale" % climbing)
+	var bus: GDScript = load("res://scripts/autoload/AudioBus.gd")
+	var ok: bool = true
+	var last: int = -1
+	var lowest_after: int = 99
+	for step: int in 60:
+		var note: int = bus.call(&"climb", step, 11)
+		ok = ok and note >= 0 and note <= 10 and note != last and (step > 10 or note == step)
+		if step > 10:
+			lowest_after = mini(lowest_after, note)
+		last = note
+	_check(ok, "a streak goes straight up the scale, then never repeats a note twice in a row")
+	_check(lowest_after == 6, "...wandering among the top five notes (lowest %d)" % lowest_after)
+	_check(int(bus.call(&"climb", 5, 1)) == 0, "a one-note sound just plays its note")
+
+
+## Asking for a sound really starts one: pops and coins (flat), a crunch (at a
+## spot in the world), and one that's due in a moment.
+func _test_sounds_really_play() -> void:
+	var bus: Node = get_root().get_node(^"AudioBus")
+	var sounds: SoundBank = bus.get(&"bank")
+	sounds.start()
+	bus.call(&"_process", 0.016)
+	_check(bus.call(&"is_ready"), "the sound player switches on once the sounds are there")
+	if not bus.call(&"is_ready"):
+		return
+	var voices: Dictionary = bus.get(&"_flat_voices")
+	bus.call(&"play_step", &"coin", 3)
+	_check(voices[&"coin"].size() == 1, "a coin rings")
+	bus.call(&"play_soon", 0.05, &"plip", 2)
+	_check(voices[&"plip"].is_empty(), "a pop that's due in a moment waits...")
+	bus.call(&"_process", 0.1)
+	_check(voices[&"plip"].size() == 1, "...and then plays")
+	bus.call(&"play_at", &"crush_can", Vector3.ZERO)
+	var played: Dictionary = bus.get(&"played")
+	var busy: int = 0
+	for p: AudioStreamPlayer3D in bus.get(&"_players_3d"):
+		busy += 1 if p.playing else 0
+	_check(busy == 1 and played[&"crush_can"] == 1, "a crushed can crunches at its spot")
+
+
+## What a recording sounds like coming out of the game's player (left ear).
+func _listen(c: AudioStreamWAV, seconds: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var play: AudioStreamPlayback = c.instantiate_playback()
+	play.start(0.0)
+	var frames: PackedVector2Array = play.mix_audio(1.0, int(seconds * AudioServer.get_mix_rate()))
+	out.resize(frames.size())
+	for i: int in frames.size():
+		out[i] = frames[i].x
+	return out
+
+
+func _loudest(pcm: PackedFloat32Array, from: int, to: int) -> float:
+	var top: float = 0.0
+	for i: int in range(from, to):
+		top = maxf(top, absf(pcm[i]))
+	return top
+
+
+func _list(names: PackedStringArray) -> String:
+	return "" if names.is_empty() else ": " + ", ".join(names)
 
 
 func _gd_files(dir: String) -> PackedStringArray:

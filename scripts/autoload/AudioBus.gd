@@ -1,16 +1,21 @@
 extends Node
 ## AudioBus: the mixer buses (Master / Music / SFX / Ambient, volumes from
-## Settings) and every sound effect the game plays (Phase 7).
+## Settings) and every sound effect the game plays.
 ##
-## Sound effects are made by the synthesizer while the boot splash shows
-## (SoundBank; until then requests are quietly skipped). Then:
+## The sounds are files in res://audio/sfx/, listed with their settings in
+## res://data/audio/sound_bank.tres (SoundBank gets them ready). Then:
 ##   play(id)               a flat sound (menus, coins, the "plip")
+##   play_step(id, step)    one note of a sound that climbs (SoundDef.climbs):
+##                          0 = the lowest, and past the top it wanders
 ##   play_at(id, position)  a sound at a spot in the world (louder up close,
 ##                          left/right from where it is)
+##   play_soon(delay, id)   any of these a moment from now (runs of pops,
+##                          "crunch... ding!")
 ##   make_loop(id, node)    a looping sound (the vacuum, a Recycler's hum);
 ##                          set_loop(handle, level) fades it in and out
 ## Each SoundDef says how many copies may overlap, how soon it may repeat and
 ## how much its pitch wobbles, so a hundred grabs at once never turn into noise.
+## Sounds with several takes never play the same one twice in a row.
 ##
 ## Music and ambience live in MusicPlayer / Ambience (World nodes).
 
@@ -24,6 +29,14 @@ const BANK_PATH: String = "res://data/audio/sound_bank.tres"
 const MUFFLE_OPEN_HZ: float = 12000.0
 ## Loops quieter than this share of full volume are stopped.
 const LOOP_OFF: float = 0.001
+## A sound with crowd_db gets quieter up to this many repeats...
+const CROWD_MAX: float = 4.0
+## ...and forgets this many of them per second.
+const CROWD_FORGET: float = 4.0
+## A climbing sound past its top note wanders between this many top notes.
+const TOP_NOTES: int = 5
+## Most sounds that can be waiting in play_soon at once.
+const MAX_WAITING: int = 64
 
 ## Fired once every sound effect is ready.
 signal bank_ready
@@ -39,6 +52,11 @@ var _next_handle: int = 1
 var _defs: Dictionary[StringName, SoundDef] = {}
 ## When each sound last started (ms), for SoundDef.min_gap.
 var _last_play: Dictionary[StringName, int] = {}
+## Which take of each sound played last, and how crowded it is (crowd_db).
+var _last_take: Dictionary[StringName, int] = {}
+var _crowd: Dictionary[StringName, float] = {}
+## Sounds waiting for their moment (play_soon). Reused, never thrown away.
+var _waiting: Array[Later] = []
 ## Flat sounds: one player mixing many voices ("polyphonic").
 var _flat_player: AudioStreamPlayer
 var _flat: AudioStreamPlaybackPolyphonic
@@ -72,8 +90,21 @@ class Loop:
 	var base_db: float = 0.0
 
 
+## A sound that plays a moment from now. `left` < 0 = this slot is free.
+class Later:
+	var id: StringName
+	var left: float = -1.0
+	var step: int = -1
+	var semitones: float = 0.0
+	var volume_db: float = 0.0
+	var placed: bool = false
+	var at: Vector3 = Vector3.ZERO
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	for i: int in MAX_WAITING:
+		_waiting.append(Later.new())
 	_ensure_buses()
 	apply_volumes()
 	EventBus.settings_changed.connect(_on_settings_changed)
@@ -88,6 +119,8 @@ func _ready() -> void:
 		_defs[s.id] = s
 		_flat_voices[s.id] = []
 		_last_play[s.id] = -1000000
+		_last_take[s.id] = -1
+		_crowd[s.id] = 0.0
 		played[s.id] = 0
 	_build_players()
 	bank = SoundBank.new(bank_def)
@@ -97,23 +130,58 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	# Never quit with sounds still being made on other threads.
+	# Never quit with sounds still being made on other threads, or playing.
 	if bank != null:
 		bank.wait()
+	if _flat_player != null:
+		_flat_player.stop()
+		_flat = null
+	for p: AudioStreamPlayer3D in _players_3d:
+		p.stop()
 
 
 # ----------------------------------------------------------------------------
 # Playing sounds
 # ----------------------------------------------------------------------------
 
-## True once the sound effects are made (before that, play() does nothing).
+## True once the sound effects are ready (before that, play() does nothing).
 func is_ready() -> bool:
-	return bank != null and bank.is_ready()
+	return bank != null and bank.is_ready() and _flat != null
 
 
 ## Plays a flat sound. `semitones` shifts the pitch (12 = an octave up);
 ## `volume_db` adds to the sound's own volume.
 func play(id: StringName, semitones: float = 0.0, volume_db: float = 0.0) -> void:
+	_play_flat(id, -1, semitones, volume_db)
+
+
+## Plays note number `step` of a climbing sound (0 = the lowest). Past the top
+## it wanders up and down among the highest few, so a long streak stays a tune
+## instead of the same shrill note over and over.
+func play_step(id: StringName, step: int, volume_db: float = 0.0) -> void:
+	_play_flat(id, step, 0.0, volume_db)
+
+
+## Plays a sound `delay` seconds from now (see play and play_step; step -1 =
+## any take). It waits while the game is paused.
+func play_soon(delay: float, id: StringName, step: int = -1, volume_db: float = 0.0, semitones: float = 0.0) -> void:
+	_wait_with(delay, id, step, volume_db, semitones)
+
+
+## Like play_soon, at a point in the world.
+func play_soon_at(delay: float, id: StringName, at: Vector3, volume_db: float = 0.0, semitones: float = 0.0) -> void:
+	var w: Later = _wait_with(delay, id, -1, volume_db, semitones)
+	if w != null:
+		w.placed = true
+		w.at = at
+
+
+## How many notes a climbing sound has.
+func steps_of(id: StringName) -> int:
+	return bank.takes[id].size() if is_ready() and bank.takes.has(id) else 1
+
+
+func _play_flat(id: StringName, step: int, semitones: float, volume_db: float) -> void:
 	var s: SoundDef = _may_start(id)
 	if s == null or _flat == null:
 		return
@@ -122,7 +190,7 @@ func play(id: StringName, semitones: float = 0.0, volume_db: float = 0.0) -> voi
 	if voices.size() >= s.max_voices:
 		_flat.stop_stream(voices[0])
 		voices.remove_at(0)
-	var voice: int = _flat.play_stream(bank.streams[id], 0.0, s.volume_db + volume_db,
+	var voice: int = _flat.play_stream(_take(id, step), 0.0, s.volume_db + volume_db + _crowd_db(s),
 			_pitch(s, semitones), AudioServer.PLAYBACK_TYPE_DEFAULT, SFX)
 	if voice != AudioStreamPlaybackPolyphonic.INVALID_ID:
 		voices.append(voice)
@@ -139,10 +207,10 @@ func play_at(id: StringName, at: Vector3, semitones: float = 0.0, volume_db: flo
 	if s == null:
 		return
 	var p: AudioStreamPlayer3D = _player_3d_for(id, s.max_voices)
-	p.stream = bank.streams[id]
+	p.stream = _take(id, -1)
 	p.unit_size = s.near_distance
 	p.max_distance = s.far_distance
-	p.volume_db = s.volume_db + volume_db
+	p.volume_db = s.volume_db + volume_db + _crowd_db(s)
 	p.pitch_scale = _pitch(s, semitones)
 	p.global_position = at
 	p.play()
@@ -172,8 +240,8 @@ func make_loop(id: StringName, node: Node3D = null) -> int:
 		p2.bus = SFX
 		_world_root.add_child(p2)
 		loop.player = p2
-	if is_ready():
-		loop.player.set(&"stream", bank.streams.get(id))
+	if is_ready() and bank.takes.has(id):
+		loop.player.set(&"stream", bank.takes[id][0])
 	var handle: int = _next_handle
 	_next_handle += 1
 	_loops[handle] = loop
@@ -203,6 +271,8 @@ func free_loop(handle: int) -> void:
 func free_all_loops() -> void:
 	for handle: int in _loops.keys():
 		free_loop(handle)
+	for w: Later in _waiting:
+		w.left = -1.0
 	_has_focus = false
 
 
@@ -240,12 +310,45 @@ func go_underwater() -> void:
 # ----------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
-	if bank != null and not bank.is_ready() and bank.poll():
+	if bank != null and _flat == null and bank.poll():
 		_on_bank_ready()
+	_update_waiting(delta)
 	_update_loops(delta)
 	_update_listener()
 	_update_underwater(delta)
 	_update_music_muffle(delta)
+
+
+## Plays the waiting sounds whose moment has come. (Slow motion doesn't
+## stretch them: the shop's bells keep time.)
+func _update_waiting(delta: float) -> void:
+	if get_tree().paused:
+		return
+	var step: float = delta / maxf(Engine.time_scale, 0.01)
+	for w: Later in _waiting:
+		if w.left < 0.0:
+			continue
+		w.left -= step
+		if w.left > 0.0:
+			continue
+		w.left = -1.0
+		if w.placed:
+			play_at(w.id, w.at, w.semitones, w.volume_db)
+		else:
+			_play_flat(w.id, w.step, w.semitones, w.volume_db)
+
+
+func _wait_with(delay: float, id: StringName, step: int, volume_db: float, semitones: float) -> Later:
+	for w: Later in _waiting:
+		if w.left < 0.0:
+			w.id = id
+			w.left = maxf(delay, 0.0)
+			w.step = step
+			w.semitones = semitones
+			w.volume_db = volume_db
+			w.placed = false
+			return w
+	return null
 
 
 func _update_loops(delta: float) -> void:
@@ -319,14 +422,49 @@ func _may_start(id: StringName) -> SoundDef:
 	if not is_ready():
 		return null
 	var s: SoundDef = _defs.get(id)
-	if s == null or not bank.streams.has(id):
+	if s == null or not bank.takes.has(id):
 		return null
 	var now: int = Time.get_ticks_msec()
-	if float(now - _last_play[id]) < s.min_gap * 1000.0:
+	var since: float = float(now - _last_play[id]) / 1000.0
+	if since < s.min_gap:
 		return null
+	_crowd[id] = maxf(_crowd[id] - since * CROWD_FORGET, 0.0)
 	_last_play[id] = now
 	played[id] += 1
 	return s
+
+
+## The recording to play: note `step` of a climbing sound, else any take but
+## the last one.
+func _take(id: StringName, step: int) -> AudioStreamWAV:
+	var list: Array = bank.takes[id]
+	var pick: int = 0
+	if step >= 0 and _defs[id].climbs:
+		pick = climb(step, list.size())
+	elif list.size() > 1:
+		pick = _rng.randi() % (list.size() - 1)
+		if pick >= _last_take[id]:
+			pick += 1 # skip the one that just played
+	_last_take[id] = pick
+	return list[pick]
+
+
+## Which of `notes` notes to play for step number `step`: straight up to the
+## top, then back and forth between the highest TOP_NOTES.
+static func climb(step: int, notes: int) -> int:
+	if step < notes:
+		return maxi(step, 0)
+	var span: int = mini(TOP_NOTES, notes) - 1
+	if span <= 0:
+		return notes - 1
+	return notes - 1 - absi(posmod(step - (notes - 1) + span, span * 2) - span)
+
+
+## How much quieter this repeat is (SoundDef.crowd_db); counts it too.
+func _crowd_db(s: SoundDef) -> float:
+	var crowd: float = _crowd[s.id]
+	_crowd[s.id] = minf(crowd + 1.0, CROWD_MAX)
+	return -s.crowd_db * crowd
 
 
 func _pitch(s: SoundDef, semitones: float) -> float:
@@ -370,7 +508,23 @@ func _player_3d_for(id: StringName, max_voices: int) -> AudioStreamPlayer3D:
 	return _players_3d[pick]
 
 
+## The sound effects' own squeeze: crackles stay clear next to booms, and a
+## busy ship glues together instead of piling up.
+func _add_squeeze() -> void:
+	var sfx: int = AudioServer.get_bus_index(SFX)
+	if AudioServer.get_bus_effect_count(sfx) > 0:
+		return
+	var squeeze := AudioEffectCompressor.new()
+	squeeze.threshold = def.squeeze_from_db
+	squeeze.ratio = def.squeeze_ratio
+	squeeze.gain = def.squeeze_gain_db
+	squeeze.attack_us = 6000.0 # lets the first click of each hit through
+	squeeze.release_ms = 110.0
+	AudioServer.add_bus_effect(sfx, squeeze)
+
+
 func _build_players() -> void:
+	_add_squeeze()
 	# Flat sounds go through one player that can mix many voices at once. It
 	# runs while the game is paused (menu clicks).
 	var poly := AudioStreamPolyphonic.new()
@@ -400,9 +554,9 @@ func _on_bank_ready() -> void:
 	_flat = _flat_player.get_stream_playback() as AudioStreamPlaybackPolyphonic
 	for handle: int in _loops:
 		var loop: Loop = _loops[handle]
-		if is_instance_valid(loop.player):
-			loop.player.set(&"stream", bank.streams.get(loop.id))
-	print("AudioBus: %d sound effects made in %.0f ms" % [bank.streams.size(), bank.build_ms])
+		if is_instance_valid(loop.player) and bank.takes.has(loop.id):
+			loop.player.set(&"stream", bank.takes[loop.id][0])
+	print("AudioBus: %d sound effects (%d recordings) ready in %.0f ms" % [bank.takes.size(), bank.take_count(), bank.build_ms])
 	bank_ready.emit()
 
 

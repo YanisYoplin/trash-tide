@@ -153,7 +153,7 @@ func _refresh_text() -> void:
 func _add_audio_line(lines: PackedStringArray) -> void:
 	var made: String = "making..."
 	if AudioBus.is_ready():
-		made = "%d made in %.0f ms" % [AudioBus.bank.streams.size(), AudioBus.bank.build_ms]
+		made = "%d (%d takes) in %.0f ms" % [AudioBus.bank.takes.size(), AudioBus.bank.take_count(), AudioBus.bank.build_ms]
 	var total: int = 0
 	for id: StringName in AudioBus.played:
 		total += AudioBus.played[id]

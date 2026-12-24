@@ -9,6 +9,7 @@ display_name = "Golden Rubber Duck"
 value = 500.0
 rarity_weight = 0.03
 mesh_builder = &"golden_duck"
+sound = &"duck"
 paint_primary = PackedColorArray(1, 1, 1, 1)
 paint_secondary = PackedColorArray(1, 1, 1, 1)
 scale_range = Vector2(1, 1)

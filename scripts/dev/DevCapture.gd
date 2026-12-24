@@ -22,6 +22,8 @@ extends Node
 ##   --tweak=FIELD:VAL  change one field of the active quality preset (e.g. msaa:0)
 ##   --autoplay         play a scripted look -> grab -> carry -> drop -> coins
 ##                      sequence and save auto_00.png ... (needs --capture)
+##   --record=FILE.wav  record what the speakers get during the run (SoundShow)
+##   --sound-show=DIR   play and record the satisfying sounds, one .wav each
 ##   --third-person     run --autoplay with the camera behind the boat instead
 ##   --sail             clear a lane, sail down it (first person, then V to the
 ##                      camera behind), turn, bump the end, show a flapping sail;
@@ -86,6 +88,10 @@ var _menu_scroll: int = 0
 ## --chats-on: switches every chat on (Twitch without a channel and Social
 ## Stream without a session ID, so nothing connects outside this computer).
 var _chats_on: bool = false
+## --record=FILE.wav and --sound-show=FOLDER: see SoundShow.
+var _record: String = ""
+var _sound_show: String = ""
+var _sounds: SoundShow
 var _look_prompt: bool = false
 var _autoplay: bool = false
 var _third_person: bool = false
@@ -191,6 +197,10 @@ func _parse_args() -> void:
 			_menu_scroll = arg.trim_prefix("--menu-scroll=").to_int()
 		elif arg == "--chats-on":
 			_chats_on = true
+		elif arg.begins_with("--record="):
+			_record = arg.trim_prefix("--record=")
+		elif arg.begins_with("--sound-show="):
+			_sound_show = arg.trim_prefix("--sound-show=")
 		elif arg == "--look-prompt":
 			_look_prompt = true
 		elif arg == "--autoplay":
@@ -439,6 +449,14 @@ func _run() -> void:
 			_save("shot_%02d.png" % i)
 	if _out_dir != "" and OS.get_cmdline_user_args().has("--crew-photos"):
 		await _run_crew_photos()
+	if _record != "" or _sound_show != "":
+		while not AudioBus.is_ready():
+			await get_tree().process_frame
+		_sounds = SoundShow.new()
+		add_child(_sounds)
+		_sounds.setup(_world, _record)
+		if _sound_show != "":
+			await _sounds.run(_sound_show)
 	if _autoplay and _out_dir != "":
 		if _third_person:
 			await _run_autoplay_overview()
@@ -495,6 +513,8 @@ func _run() -> void:
 			_world.walker.take_tiller(true)
 			_world.walker.toggle_tiller()
 		await _bench()
+	if _sounds != null:
+		_sounds.finish()
 	print("[DevCapture] sounds played: ", AudioBus.played_summary())
 	get_tree().quit()
 

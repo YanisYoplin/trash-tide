@@ -20,3 +20,7 @@ desktop.ini
 
 # Temporary strict-warning settings used by tools/check_scripts.gd
 override.cfg
+
+# The raw recordings the sound effects are cooked from (84 MB; LICENSES.txt says
+# where each one comes from). The finished sounds are in audio/sfx/.
+sound_sources/

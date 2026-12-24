@@ -9,6 +9,7 @@ display_name = "Takeout Box"
 value = 2.0
 rarity_weight = 16.0
 mesh_builder = &"takeout_box"
+sound = &"box"
 paint_primary = PackedColorArray(0.972549, 0.95686275, 0.9098039, 1, 0.9529412, 0.9019608, 0.78431374, 1, 0.972549, 0.95686275, 0.9098039, 1, 0.9372549, 0.90588236, 0.8392157, 1)
 paint_secondary = PackedColorArray(0.9490196, 0.7882353, 0.36078432, 1, 0.9411765, 0.5411765, 0.3647059, 1, 0.60784316, 0.81960785, 0.41960785, 1, 0.9490196, 0.7882353, 0.36078432, 1)
 scale_range = Vector2(0.9, 1.1)

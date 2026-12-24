@@ -120,6 +120,8 @@ class Coin:
 
 var feel: FeelDef
 var renderer: TrashRenderer
+## Each trash type's sound for landing in the Recycler (TrashType.sound).
+var _drop_sounds: Array[StringName] = []
 var pile: HoldPile
 var recycler: Recycler
 var hud: HUD
@@ -160,6 +162,8 @@ func setup(game_feel: FeelDef, trash_renderer: TrashRenderer, hold_pile: HoldPil
 		the_recycler: Recycler, the_hud: HUD) -> void:
 	feel = game_feel
 	renderer = trash_renderer
+	for t: TrashType in renderer.types:
+		_drop_sounds.append(StringName("drop_" + t.sound))
 	pile = hold_pile
 	recycler = the_recycler
 	hud = the_hud
@@ -501,18 +505,10 @@ func _arrive(f: Flight) -> void:
 		AudioBus.play(&"pile_drop")
 	elif f.goal == Goal.HOPPER:
 		recycler.accept(f.type_index, f.combo)
-		AudioBus.play_at(landing_sound(f.type_index), recycler.hopper_world_position())
+		AudioBus.play_at(_drop_sounds[f.type_index], recycler.hopper_world_position())
 	elif f.goal == Goal.SUCK:
 		AudioBus.play(&"vacuum_thup")
 
-
-## The sound of a piece of this type dropping into the Recycler: a tin can
-## clinks, small plastic goes "tok", big things clunk.
-func landing_sound(type_index: int) -> StringName:
-	var t: TrashType = renderer.types[type_index]
-	if t.is_metal and t.is_small:
-		return &"clink"
-	return &"tok" if t.is_small else &"clunk"
 
 
 # =============================================================================
@@ -680,7 +676,6 @@ func pop_coins(from: Vector3, amount: float, count: int, lift: float = 1.0, spre
 		return
 	var start: Vector2 = cam.unproject_position(from)
 	var n: int = maxi(count, 1)
-	AudioBus.play(&"coin", _rng.randf_range(-1.0, 2.0))
 	var share: float = amount / float(n)
 	var thrown: float = 0.0
 	for i: int in n:

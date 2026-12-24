@@ -10,8 +10,9 @@ The full design spec is `docs/GAME_SPEC.md`. Follow it exactly.
 - Every phase leaves the game runnable. Never break earlier features.
 - **Tunables live in `.tres` resources under `data/`** (classes in `scripts/resources/`).
   No magic numbers in gameplay scripts. Shader art constants are OK inside shaders.
-- Original art only (procedural meshes, synthesized audio). Fonts are the only external
-  assets (OFL, in `fonts/`). Ask before adding any other asset, plugin or dependency.
+- Original art only (procedural meshes). The external assets are the fonts (OFL, in `fonts/`)
+  and CC0 sound recordings (user request, 2026-12-24; CC0 only, list each one in
+  `audio/SOUND_CREDITS.txt`). Ask before adding any other asset, plugin or dependency.
 - Wind Waker-*inspired* look only; no Nintendo names/characters/assets, no real brands.
 - 144 fps target: MultiMesh, pools, no per-frame allocations, fixed 60 Hz sim with
   physics interpolation, uncapped rendering.
@@ -44,6 +45,9 @@ The full design spec is `docs/GAME_SPEC.md`. Follow it exactly.
   tally, popup cap, one announcement at a time, hints retire, popups All/Big only/Off);
   whirlpool really sucks trash in; no water through decks; drones search ~45 m (+ Drone
   Range) and all take off; at 100% every animal dances in sync around the boat.
+- **Real recorded sounds (requested 2026-12-24).** "Much more satisfying" audio, above all
+  picking up, the grinder and upgrades, from free sound libraries instead of code. The spec's
+  "all audio synthesized" rule no longer applies to sound effects (music and sea are still live).
 - **Phase 6.5 revisions (approved 2026-12-21).** The user's notes after Phase 6: remodel
   the dolphins, orcas and whale (real tails, clean markings); mid-to-late tools much
   stronger so lots of trash comes in at once (the vacuum most of all); the crane arm must
@@ -74,9 +78,11 @@ Godot: `C:\Users\Wmcag\Godot\Godot_v4.8-stable_win64_console.exe` (call it `godo
 | Phase 6 captures | `--fx` (effects kit: puffs, booms, flashes, streaks, then a big clear rolling to blue; `fx_*.png`), `--time=X` (hold the time of day: 0 = sunrise, 0.31 noon, ~0.6 sunset, 0.8 night, 0.97 dawn), `--splash` (photographs the boot splash, prints the shader warm-up time; `splash_*.png`), `--list-draws` (prints every visible 3D object, for hunting extra draw calls). F3 has Time: sunset / Night / Dawn / Day buttons |
 | Scripted tool use | `godot --path . -- --capture=<dir> --buy=... --tools` (uses every owned tool for real in first person, then lets the conveyor work; saves `tool_NN_*.png`, prints what each tool took) |
 | Phase 6.5 captures | `--busy` (full late kit from the deck: booms, drones, charges, cranes, vacuum; `busy_*.png` every 2 s, prints pieces/s and coins/s), `--crane-reach` (a deck crane near / middle / full reach, `crane_*.png`; buy a Trawler + `claw_crane`) |
-| Sound lab (Phase 7) | `godot --headless --path . --script res://tools/sound_lab.gd -- --out=<dir> [--only=id,...]` (renders every sound effect to WAV + a spectrogram PNG, prints secs / peak / rms / brightness) |
+| Cook the sounds | `godot --headless --path . --script res://tools/cook_sounds.gd -- --from=sound_sources [--only=id,...] [--list]` (mixes the raw recordings into `audio/sfx/<id>_<take>.wav`, prints loudness / squash / peak per sound, "TOO HOT" = clips). `sound_sources/` is gitignored (84 MB); on another PC fetch the numbers in `audio/SOUND_CREDITS.txt` first |
+| Sound lab | `godot --headless --path . --script res://tools/sound_lab.gd -- --out=<dir> [--only=id,...]` (every finished sound as the game plays it: WAV + spectrogram PNG, prints secs / peak / rms / brightness) |
 | Music lab (Phase 7) | `godot --headless --path . --script res://tools/music_lab.gd -- --out=<dir> [--seconds=20]` (records the band at 0/25/50/75% and the dance tune, plus the sea still / sailing, to WAV + spectrogram; prints the theme's notes and ms of CPU per second of sound) |
-| Change a sound | edit its recipe in `tools/sound_designs.gd` (`specs()`, the band in `music()`), delete `data/audio/*.tres`, rerun the data maker, check it with the sound lab. F3 has a sound test and the band at each %. |
+| Change a sound | Easiest: replace the `.wav` in `audio/sfx/` (same name) and reopen the project. Or edit its recipe in `tools/sound_recipes.gd` (recordings) / `tools/sound_designs.gd` (synth ones, the band in `music()`), cook it with `--only=`, run `--import`, delete `data/audio/sound_bank.tres`, rerun the data maker. F3 has a sound test and the band at each %. |
+| Record the real mix | add `--record=FILE.wav` to any capture run, or `--sound-show=<dir>` (grab combo, net, every Recycler eating, buying, jackpot: one WAV each). The speakers stay silent; don't use `--audio-driver Dummy`, it blurs quick runs together |
 | Animal close-ups | `godot --path . --script res://tools/creature_studio.gd -- --out=<dir> [--only=dolphin,orca,whale]` (each animal alone, side/front/back/top/below/leap views, prints vertex counts; needs a window) |
 | Pace simulation | `godot --headless --path . --script res://tools/pace_sim.gd` (a bot plays the whole game to 100% and prints when it reached each spec section 12 target, plus how the late-game tools did; `-- --verbose --minutes=N`) |
 | Change a price | edit `base_cost` in `data/upgrades/<id>.tres` AND the matching line in `tools/make_default_data.gd`, then rerun the pace simulation |
@@ -347,16 +353,26 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
     `FirstPersonCamera.kick` (0 = off). Soft shadow filter per preset (`shadow_filter`).
   - Hands: `HandModels` uses smooth shading (MeshKit `smooth_shading`); decks have ribs,
     stripes and nails (`BoatModels._interior_trim`).
-- **Audio** (Phase 7; everything synthesized, no sound files):
-  - **Sound effects**: recipes are `SoundDef`s (layers of `SoundLayer`: wave, pitch glide, ADSR,
-    filter sweep, drive, crush, echo) in `data/audio/sound_bank.tres` (`SoundBankDef`), written by
-    `tools/sound_designs.gd`. `Synth` (pure, static) renders one to samples; `SoundBank` renders
-    them all on `WorkerThreadPool` at startup, longest first (~1.3-2.3 s, behind the boot splash;
-    headless runs skip it). Loops fold their tail over their start (no click at the seam).
+- **Audio** (Phase 7, sound effects rebuilt from real recordings in Phase 12):
+  - **Sound effects** are finished files in `audio/sfx/` (`<id>_<take>.wav`), listed in `data/audio/sound_bank.tres`
+    (`SoundBankDef` of `SoundDef`: `clips`, `climbs` = the takes are notes going up, `crowd_db` = quieter when repeated).
+    They're cooked offline by `SoundKitchen` (`tools/`) from the recipes in `tools/sound_recipes.gd`: layers of recordings
+    (`"rec": ["name@seconds"]`, tuning, scatter, `"glock"` = the nearest real glockenspiel note) and synth layers, balanced by
+    ear loudness; every file comes out equally loud (-17 dB), so `volume_db` is the mix. Whales, laser, sonar, fanfares and two
+    hums are still synth recipes (`tools/sound_designs.gd`), cooked the same way. `SoundBank` falls back to rendering `layers`
+    with `Synth` at startup for a sound without clips. Loops must be imported uncompressed (`cook_sounds` writes that into the
+    `.import`): Godot's QOA plays a wrong sample at the loop point; `SoundBank._set_looping` also pads the end.
+  - **The satisfying part** (`SoundDirector`; numbers in `AudioDef` "Game sounds" / "Buying things"): `TrashType.sound` names a
+    material with three sounds: `grab_<m>`, `drop_<m>` (Juice, into the hopper), `crush_<m>`. A grab = a `plip` pop climbing
+    G major pentatonic per combo + the material; a net plays a run of pops (`grab_run_gap`), bare hands pop when the fingers
+    touch it (`DeckhandHands.touched`). The Recycler = `crush_<m>` + this model's bite (`BITES`), its hum dips
+    (`hum_bite_pitch`), then `coin` climbs while money keeps coming (`coin_streak_time`; lumps ding at most every
+    `coin_lump_gap`). Buying = `upgrade_hit` / `upgrade_max` / `new_tool` / `new_recycler` + register + `chime` bells up a G
+    chord, starting higher near the last level.
   - **`AudioBus`** (autoload): buses Master (muffle low-pass for overboard + hard limiter) /
-    Music (low-pass for menus + light reverb) / SFX / Ambient. `play(id, semitones, db)` = one
+    Music (low-pass for menus + light reverb) / SFX / Ambient. `play(id, semitones, db)`, `play_step(id, step)` (a climbing sound's note), `play_soon(delay, id...)` = one
     `AudioStreamPolyphonic` player with a voice cap per sound (oldest stolen) and `min_gap`;
-    `play_at(id, pos)` = pool of `AudioStreamPlayer3D` under a PAUSABLE node; `make_loop` /
+    A light compressor sits on SFX. `play_at(id, pos)` = pool of `AudioStreamPlayer3D` under a PAUSABLE node; `make_loop` /
     `set_loop` / `free_loop` = faded loop handles. Mixer and ambience numbers: `data/audio/audio.tres`
     (`AudioDef`). `played` counts every sound (DevCapture prints it at the end of a run).
   - **`SoundDirector`** (World child) turns EventBus signals and gear state into sounds and loops
@@ -564,3 +580,4 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
       export templates (ask the user before downloading: 1.35 GB).
 - [x] Phase 10: Live shop, stable Recycler, Captain's Mastery, gear evolutions, two crew ships,
       hired deckhands, shared chat queue readout and voyage v3.
+- [x] Phase 12: Real sounds (user request: satisfying pick-ups, grinder and upgrades from CC0 recordings)

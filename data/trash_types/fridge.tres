@@ -9,6 +9,7 @@ display_name = "Fridge"
 value = 50.0
 rarity_weight = 0.5
 mesh_builder = &"fridge"
+sound = &"fridge"
 paint_primary = PackedColorArray(0.95686275, 0.9372549, 0.8862745, 1, 0.62352943, 0.84705883, 0.7764706, 1, 0.9647059, 0.84313726, 0.48235294, 1, 0.9490196, 0.654902, 0.627451, 1)
 paint_secondary = PackedColorArray(0.7882353, 0.827451, 0.8627451, 1, 0.9137255, 0.7058824, 0.29803923, 1, 0.7882353, 0.827451, 0.8627451, 1, 0.7882353, 0.827451, 0.8627451, 1)
 scale_range = Vector2(0.95, 1.05)

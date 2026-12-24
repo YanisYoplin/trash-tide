@@ -1,43 +1,45 @@
 class_name SoundBank
 extends RefCounted
-## Builds every sound effect from res://data/audio/sound_bank.tres (Phase 7).
+## Every sound effect, ready to play (res://data/audio/sound_bank.tres).
 ##
-## `start()` hands one sound to each free CPU core (Godot's WorkerThreadPool)
-## and returns at once; `poll()` (called every frame) says when they're all
-## done. Sounds asked for before then just don't play. Tests and tools that
-## can't wait use `build_now()`.
+## Most sounds are finished files (SoundDef.clips) and are ready at once. A
+## sound that only has a synthesizer recipe is rendered when the game starts:
+## `start()` hands one to each free CPU core (Godot's WorkerThreadPool) and
+## returns right away; `poll()` (called every frame) says when all are done.
+## Sounds asked for before then just don't play. Tests and tools that can't
+## wait use `build_now()`.
+
+## Samples of a loop's start copied after its end.
+const LOOP_PAD: int = 64
 
 var def: SoundBankDef
-## Finished sounds by id.
-var streams: Dictionary[StringName, AudioStreamWAV] = {}
-## How long the build took (ms), for the F1 overlay and the boot log.
+## Every take of each sound, by id.
+var takes: Dictionary[StringName, Array] = {}
+## How long getting them ready took (ms), for the F1 overlay and the boot log.
 var build_ms: float = 0.0
 
+## Which sounds have to be rendered, and the results.
+var _to_make: Array[SoundDef] = []
 var _made: Array[AudioStreamWAV] = []
-## Which sound each worker job makes (longest first).
-var _order: Array[int] = []
 var _lock := Mutex.new()
 var _task: int = -1
 var _started_usec: int = 0
+var _done: bool = false
 
 
 func _init(bank: SoundBankDef) -> void:
 	def = bank
 
 
-## Starts rendering every sound on worker threads (the longest first, so the
-## whole bank is done sooner).
+## Collects the files and starts rendering the rest on worker threads.
 func start() -> void:
-	if _task >= 0 or def == null:
+	if _task >= 0 or _done:
 		return
-	_made.clear()
-	_made.resize(def.sounds.size())
-	_order.clear()
-	for i: int in def.sounds.size():
-		_order.append(i)
-	_order.sort_custom(func(a: int, b: int) -> bool: return _work(def.sounds[a]) > _work(def.sounds[b]))
-	_started_usec = Time.get_ticks_usec()
-	_task = WorkerThreadPool.add_group_task(_render_nth, def.sounds.size(), -1, false, "SoundBank")
+	_prepare()
+	if _to_make.is_empty():
+		_collect()
+		return
+	_task = WorkerThreadPool.add_group_task(_render_one, _to_make.size(), -1, false, "SoundBank")
 
 
 ## Blocks until a started build is done (quitting mid-build).
@@ -49,42 +51,69 @@ func wait() -> void:
 
 ## True once every sound is ready (call once a frame until it says so).
 func poll() -> bool:
-	if _task < 0:
-		return not streams.is_empty() or def == null or def.sounds.is_empty()
-	if not WorkerThreadPool.is_group_task_completed(_task):
-		return false
-	WorkerThreadPool.wait_for_group_task_completion(_task)
-	_task = -1
-	_collect()
-	return true
+	if _task >= 0 and WorkerThreadPool.is_group_task_completed(_task):
+		WorkerThreadPool.wait_for_group_task_completion(_task)
+		_task = -1
+		_collect()
+	return _done
 
 
-## Renders everything right here and now (tests, tools, headless runs).
+## Gets everything ready right here and now (tests, tools).
 func build_now() -> void:
-	_started_usec = Time.get_ticks_usec()
-	_made.clear()
-	_made.resize(def.sounds.size())
-	for i: int in def.sounds.size():
+	_prepare()
+	for i: int in _to_make.size():
 		_render_one(i)
 	_collect()
 
 
 func is_ready() -> bool:
-	return _task < 0 and not streams.is_empty()
+	return _done
 
 
-## Roughly how much work a sound is (its length times its layers).
-static func _work(s: SoundDef) -> float:
-	return s.length() * float(s.layers.size())
+## How many sound files / rendered sounds there are.
+func take_count() -> int:
+	var n: int = 0
+	for id: StringName in takes:
+		n += takes[id].size()
+	return n
 
 
-func _render_nth(n: int) -> void:
-	_render_one(_order[n])
+func _prepare() -> void:
+	_started_usec = Time.get_ticks_usec()
+	takes.clear()
+	_to_make.clear()
+	for s: SoundDef in def.sounds:
+		var clips: Array[AudioStreamWAV] = []
+		for c: AudioStreamWAV in s.clips:
+			if c != null:
+				clips.append(c)
+				if s.loop:
+					_set_looping(c)
+		if clips.is_empty() and not s.layers.is_empty():
+			_to_make.append(s)
+		elif not clips.is_empty():
+			takes[s.id] = clips
+	_made.clear()
+	_made.resize(_to_make.size())
 
 
-## Runs on a worker thread: one sound, start to finish.
+## A loop file plays from its very end straight back to its start. Godot peeks
+## a few samples past the end while it blends, so a copy of the start goes
+## there (without it, every round has a tiny tick).
+static func _set_looping(c: AudioStreamWAV) -> void:
+	if c.loop_mode == AudioStreamWAV.LOOP_FORWARD:
+		return # done before
+	c.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	c.loop_begin = 0
+	c.loop_end = int(round(c.get_length() * float(c.mix_rate)))
+	if c.format == AudioStreamWAV.FORMAT_16_BITS:
+		var frame: int = 4 if c.stereo else 2 # bytes per sample
+		c.data = c.data + c.data.slice(0, LOOP_PAD * frame)
+
+
+## Runs on a worker thread: one synthesized sound, start to finish.
 func _render_one(index: int) -> void:
-	var s: SoundDef = def.sounds[index]
+	var s: SoundDef = _to_make[index]
 	var pcm: PackedFloat32Array = Synth.render(s, def.mix_rate, def.peak, index + 1)
 	var wav: AudioStreamWAV = Synth.to_stream(pcm, def.mix_rate, s.loop)
 	_lock.lock()
@@ -93,9 +122,9 @@ func _render_one(index: int) -> void:
 
 
 func _collect() -> void:
-	streams.clear()
-	for i: int in def.sounds.size():
+	for i: int in _to_make.size():
 		if _made[i] != null:
-			streams[def.sounds[i].id] = _made[i]
+			takes[_to_make[i].id] = [_made[i]]
 	_made.clear()
+	_done = true
 	build_ms = float(Time.get_ticks_usec() - _started_usec) / 1000.0

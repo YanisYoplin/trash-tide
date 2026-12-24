@@ -38,7 +38,7 @@ extends Resource
 @export_range(0.0, 1.0, 0.01) var drums_volume: float = 0.5
 @export_range(0.0, 1.0, 0.01) var fiddle_volume: float = 0.3
 ## The whole band's loudness (0..1), before the Music volume setting.
-@export_range(0.0, 1.0, 0.01) var band_volume: float = 0.8
+@export_range(0.0, 1.0, 0.01) var band_volume: float = 0.6
 
 @export_group("Squeezebox (accordion pad)")
 ## Its tone: higher = brighter and reedier (Hz).

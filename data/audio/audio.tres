@@ -4,4 +4,3 @@
 
 [resource]
 script = ExtResource("1_wj1oi")
-plip_steps = PackedFloat32Array(0, 2, 5, 7, 9, 12, 14, 17, 19, 21, 24)

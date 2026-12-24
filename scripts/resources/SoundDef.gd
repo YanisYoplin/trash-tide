@@ -1,11 +1,20 @@
 class_name SoundDef
 extends Resource
-## One sound effect (Phase 7): a stack of SoundLayers plus how the game plays
-## it. Lives in res://data/audio/sound_bank.tres (made by
-## tools/make_default_data.gd); Synth renders it when the game starts.
+## One sound effect: its recordings (files in res://audio/sfx/) plus how the game
+## plays it. Lives in res://data/audio/sound_bank.tres (made by
+## tools/make_default_data.gd). To use a sound of your own, open the bank in
+## the Inspector, find the sound and drop your .wav into its Clips.
 
 ## The name the game asks for (e.g. &"splash", &"coin").
 @export var id: StringName = &""
+## The finished sound files. More than one = "takes" of the same sound: each
+## play picks another one, so it never sounds like a machine gun.
+@export var clips: Array[AudioStreamWAV] = []
+## True = the clips are the same sound on higher and higher notes, and the
+## game climbs them (grab after grab, coin after coin).
+@export var climbs: bool = false
+## A synthesizer recipe instead (used only when there are no clips): Synth
+## renders it when the game starts.
 @export var layers: Array[SoundLayer] = []
 
 @export_group("Playing it")
@@ -20,6 +29,10 @@ extends Resource
 @export_range(1, 32) var max_voices: int = 4
 ## Seconds before the same sound may start again (extra requests are skipped).
 @export var min_gap: float = 0.03
+## When it plays many times in a row, each repeat gets this many decibels
+## quieter (up to four steps), and it recovers in about a second. Keeps a
+## busy ship from turning into noise. 0 = always the same.
+@export_range(0.0, 6.0, 0.1) var crowd_db: float = 0.0
 ## True = it plays at a spot in the world (louder when you're close, and
 ## from the left or right speaker depending on where it is).
 @export var positional: bool = false

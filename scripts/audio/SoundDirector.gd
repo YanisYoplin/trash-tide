@@ -1,6 +1,6 @@
 class_name SoundDirector
 extends Node
-## Decides which sound plays when (Phase 7). It listens to the EventBus and
+## Decides which sound plays when. It listens to the EventBus and
 ## to the world's gear and asks AudioBus to play things. Some sounds belong
 ## so tightly to one moment that they're played right where it happens
 ## instead (footsteps in DeckWalker, splashes and coins in Juice, depth
@@ -12,7 +12,15 @@ extends Node
 ## what that machine is doing. And the little life of the sea: gulls, the
 ## dolphins' whistles, whale song, trash knocking against the hull.
 ##
-## Numbers live in res://data/audio/audio.tres (AudioDef, "Game sounds").
+## The satisfying part, in short:
+##   grab     a pop that climbs a scale, plus the thing itself (crinkle, clink)
+##   grinder  the thing being crushed + this machine's own bite, then a coin
+##            that climbs its scale while the money keeps coming
+##   shop     a hammer blow, the cash register, and bells that start higher
+##            the closer the upgrade is to its last level
+##
+## Numbers live in res://data/audio/audio.tres (AudioDef, "Game sounds" and
+## "Buying things").
 
 ## Each Recycler model's hum (RecyclerDef.id -> sound id).
 const HUMS: Dictionary[StringName, StringName] = {
@@ -22,6 +30,16 @@ const HUMS: Dictionary[StringName, StringName] = {
 	&"plasma_recycler": &"hum_plasma",
 	&"black_hole_recycler": &"hum_black_hole",
 }
+## ...and the bite it adds to everything it crushes.
+const BITES: Dictionary[StringName, StringName] = {
+	&"rusty_compactor": &"bite_rusty",
+	&"shredder": &"bite_shredder",
+	&"steam_recycler": &"bite_steam",
+	&"plasma_recycler": &"bite_plasma",
+	&"black_hole_recycler": &"swallow",
+}
+## The shop's bells play a G chord going up: these notes of the "chime" ladder.
+const CHORD: Array[int] = [0, 2, 3, 5, 7, 8, 10]
 ## The sound a hand tool makes when it strikes (ToolDef.kind -> sound id).
 const STRIKES: Dictionary[StringName, StringName] = {
 	&"stick": &"stick_snap",
@@ -36,7 +54,7 @@ const PERKS: Dictionary[StringName, StringName] = {
 	&"whirlpool": &"perk_whoosh",
 	&"ram": &"bump",
 	&"grinder": &"combo_up",
-	&"bonus_coins": &"ka_ching",
+	&"bonus_coins": &"coin_pour",
 }
 ## Old wooden boats creak and flap; the big steel ships don't.
 const WOODEN_TIERS: int = 3
@@ -54,7 +72,22 @@ var _booms: int = 0
 var _plough: int = 0
 var _plough_level: float = 0.0
 var _crane_loops: Dictionary[DeckCrane, int] = {}
+## Each trash type's sounds in your hands and in the grinder.
+var _grab_sounds: Array[StringName] = []
+var _crush_sounds: Array[StringName] = []
+var _bite_sound: StringName = &"bite_rusty"
+## Just bitten (1) .. recovered (0): drags the machine's hum down.
+var _bite: float = 0.0
+## What was grabbed this frame (trash type indices), and the kinds in it.
+var _grabbed := PackedInt32Array()
+var _kinds := PackedInt32Array()
+## Bare hands: the pop waits until the fingers close on the thing.
+var _reach_frame: int = -1
+## Grabs in a row (this combo) and coins in a row: how high the notes are.
 var _plip_step: int = 0
+var _coin_step: int = 0
+var _coin_quiet: float = 0.0
+var _lump_quiet: float = 0.0
 var _combo_whole: int = 1
 var _rng := RandomNumberGenerator.new()
 ## Countdown timers (seconds) for the random sea sounds.
@@ -73,6 +106,9 @@ func setup(audio_def: AudioDef, the_world: World) -> void:
 	_drones = AudioBus.make_loop(&"drone_buzz")
 	_booms = AudioBus.make_loop(&"booms_swish")
 	_plough = AudioBus.make_loop(&"plough")
+	for t: TrashType in world.trash_renderer.types:
+		_grab_sounds.append(StringName("grab_" + t.sound))
+		_crush_sounds.append(StringName("crush_" + t.sound))
 	_set_hum(world.recycler.def)
 	EventBus.boat_bumped.connect(_on_bumped)
 	EventBus.boat_ploughed.connect(func(_at: Vector3, _n: int) -> void: _plough_level = 1.0)
@@ -98,7 +134,8 @@ func setup(audio_def: AudioDef, the_world: World) -> void:
 	EventBus.toast_requested.connect(func(_t: String, _k: StringName) -> void: AudioBus.play(&"toast"))
 	world.walker.fell_overboard.connect(_on_overboard)
 	world.walker.tiller_changed.connect(func(_on: bool) -> void: AudioBus.play(&"tiller"))
-	world.hands.reach_started.connect(func(_at: Vector3) -> void: AudioBus.play(&"grab_swish"))
+	world.hands.reach_started.connect(_on_reach_started)
+	world.hands.touched.connect(_on_hand_touched)
 	world.tool_hands.struck.connect(_on_tool_struck)
 
 
@@ -116,6 +153,10 @@ func _process(delta: float) -> void:
 	if world == null:
 		return
 	AudioBus.set_listener_focus(world.get_node(^"Boat").global_position)
+	_coin_quiet += delta
+	_lump_quiet += delta
+	if _coin_quiet > def.coin_streak_time:
+		_coin_step = 0
 	_update_machines(delta)
 	_update_sea(delta)
 
@@ -127,7 +168,9 @@ func _process(delta: float) -> void:
 func _update_machines(delta: float) -> void:
 	var r: Recycler = world.recycler
 	var busy: bool = r.is_busy()
-	AudioBus.set_loop(_hum, 1.0 if busy else def.hum_idle, def.hum_busy_pitch if busy else 1.0)
+	_bite = move_toward(_bite, 0.0, def.hum_bite_recover * delta)
+	AudioBus.set_loop(_hum, 1.0 if busy else def.hum_idle,
+			lerpf(def.hum_busy_pitch if busy else 1.0, def.hum_bite_pitch, _bite * _bite))
 	AudioBus.set_loop(_vacuum, 1.0 if world.tool_hands.is_sucking() else 0.0)
 	var flying: int = world.drones.busy_count() if world.drones != null else 0
 	AudioBus.set_loop(_drones, minf(float(flying) * def.drone_level_each, 1.0))
@@ -160,6 +203,7 @@ func _update_cranes() -> void:
 
 func _set_hum(r: RecyclerDef) -> void:
 	var id: StringName = HUMS.get(r.id, &"hum_rusty")
+	_bite_sound = BITES.get(r.id, &"bite_rusty")
 	if id == _hum_id:
 		return
 	AudioBus.free_loop(_hum)
@@ -255,18 +299,51 @@ func _on_bumped(at: Vector3, strength: float) -> void:
 		AudioBus.play_at(&"creak", at)
 
 
-## The grab "plip": each grab in a combo climbs one note higher.
-func _on_trash_collected(_cell: Vector2i, _type_index: int, _count: int) -> void:
-	var steps: PackedFloat32Array = def.plip_steps
-	var semis: float = steps[mini(_plip_step, steps.size() - 1)] if not steps.is_empty() else 0.0
-	AudioBus.play(&"plip", semis)
+func _on_reach_started(_at: Vector3) -> void:
+	_reach_frame = Engine.get_process_frames()
+	AudioBus.play(&"grab_swish")
+
+
+## Something was grabbed. A net announces every piece at once, so collect them
+## and play the lot when this frame's grabbing is done.
+func _on_trash_collected(_cell: Vector2i, type_index: int, _count: int) -> void:
+	if _reach_frame == Engine.get_process_frames():
+		return # your hand is still on its way: _on_hand_touched
+	if _grabbed.is_empty():
+		_play_grabs.call_deferred()
+	_grabbed.append(type_index)
+
+
+func _on_hand_touched(type_index: int, _where: Vector3) -> void:
+	_grabbed.append(type_index)
+	_play_grabs()
+
+
+## Pop-pop-pop! One pop per piece in a quick upward run, and the rarest kinds
+## in the catch rattle. Each grab of a combo starts a note higher.
+func _play_grabs() -> void:
+	if _grabbed.is_empty():
+		return
+	var pops: int = mini(_grabbed.size(), def.grab_run_max)
+	var first: int = _plip_step
+	if pops > 1: # leave room above for the run to climb
+		first = mini(first, maxi(AudioBus.steps_of(&"plip") - AudioBus.TOP_NOTES, 0))
+	for i: int in pops:
+		AudioBus.play_soon(float(i) * def.grab_run_gap, &"plip", first + i)
 	_plip_step += 1
+	_grabbed.sort() # the types are listed from common to rare
+	_kinds.clear()
+	for i: int in range(_grabbed.size() - 1, -1, -1):
+		if not _kinds.has(_grabbed[i]) and _kinds.size() < def.grab_kinds_max:
+			AudioBus.play_soon(float(_kinds.size()) * def.grab_run_gap * 1.5, _grab_sounds[_grabbed[i]])
+			_kinds.append(_grabbed[i])
+	_grabbed.clear()
 
 
 func _on_combo_changed(multiplier: float) -> void:
 	var whole: int = int(multiplier)
 	if whole > _combo_whole:
-		AudioBus.play(&"combo_up", float(mini(whole - 2, 7)))
+		AudioBus.play_step(&"combo_up", mini(maxi(whole - 2, 0), 7))
 	_combo_whole = whole
 
 
@@ -275,22 +352,52 @@ func _on_combo_ended(_best: float) -> void:
 	_combo_whole = 1
 
 
-func _on_piece_recycled(_type_index: int, _coins: float, where: Vector3, _combo: float) -> void:
-	_chew(where)
+func _on_piece_recycled(type_index: int, _coins: float, where: Vector3, _combo: float) -> void:
+	_chew(type_index, where, 0.0)
+	_ding(1)
 
 
-func _on_bulk_recycled(_pieces: int, _coins: float, where: Vector3) -> void:
-	_chew(where)
+## A fast Recycler pays in lumps: crunch something typical of the sea.
+func _on_bulk_recycled(pieces: int, _coins: float, where: Vector3) -> void:
+	_chew(_typical_type(), where, def.lump_crush_db)
+	_coin_quiet = 0.0 # the streak goes on, even when this one is silent
+	if _lump_quiet >= def.coin_lump_gap:
+		_lump_quiet = 0.0
+		_ding(mini(pieces, def.coin_run_max))
+	if pieces >= def.coin_pour_pieces:
+		AudioBus.play_soon(def.coin_wait, &"coin_pour")
 	if _hum_id == &"hum_steam":
 		AudioBus.play_at(&"steam_whistle", where)
 
 
-## The Recycler eats something: a crunch (the black hole swallows instead).
-func _chew(where: Vector3) -> void:
-	if world.recycler.is_black_hole():
-		AudioBus.play_at(&"swallow", where)
-	else:
-		AudioBus.play_at(&"crunch", where, 3.0 if _hum_id == &"hum_plasma" else 0.0)
+## The Recycler eats something: the thing itself being crushed, this machine's
+## own bite, and its motor groans for a moment.
+func _chew(type_index: int, where: Vector3, volume_db: float) -> void:
+	AudioBus.play_at(_crush_sounds[type_index], where, 0.0, volume_db)
+	AudioBus.play_at(_bite_sound, where)
+	_bite = 1.0
+
+
+## Coins! Right after the crunch, one note higher each time.
+func _ding(coins: int) -> void:
+	_coin_quiet = 0.0
+	for i: int in coins:
+		AudioBus.play_soon(def.coin_wait + float(i) * def.coin_run_gap, &"coin", _coin_step)
+		_coin_step += 1
+
+
+## A trash type picked as often as the sea holds it.
+func _typical_type() -> int:
+	var types: Array[TrashType] = world.trash_renderer.types
+	var total: float = 0.0
+	for t: TrashType in types:
+		total += t.rarity_weight
+	var left: float = _rng.randf() * total
+	for i: int in types.size():
+		left -= types[i].rarity_weight
+		if left <= 0.0:
+			return i
+	return 0
 
 
 func _on_bulk_collected(where: Vector3, _pieces: int, source: StringName) -> void:
@@ -304,10 +411,26 @@ func _on_tool_struck(where: Vector3) -> void:
 		AudioBus.play_at(id, where)
 
 
-func _on_upgrade_purchased(u: UpgradeDef, _levels: int, _cost: float) -> void:
+## Bought! The bigger the news, the bigger the sound.
+func _on_upgrade_purchased(u: UpgradeDef, levels: int, _cost: float) -> void:
 	# A new boat has its own big moment (the horn in the NEW BOAT! show).
-	if u.grants_boat == null:
-		AudioBus.play(&"ka_ching")
+	if u.grants_boat != null:
+		return
+	AudioBus.play(&"ka_ching", 0.0, def.register_db)
+	if u.grants_recycler != null:
+		return # the machine makes its own entrance: _on_recycler_changed
+	if u.grants_tool != null or u.is_one_time():
+		AudioBus.play(&"new_tool")
+	elif GameState.progress.is_maxed(u):
+		AudioBus.play(&"upgrade_max")
+	else:
+		AudioBus.play(&"upgrade_hit")
+		# Bells run up a chord; more of them when you buy many levels at once.
+		var bells: int = mini(def.chime_notes + levels - 1, def.chime_notes_max)
+		var share: float = float(GameState.progress.level(u.id)) / float(maxi(u.max_level, 1))
+		var first: int = mini(roundi(share * float(def.chime_climb)), CHORD.size() - bells)
+		for i: int in bells:
+			AudioBus.play_soon(def.chime_wait + float(i) * def.chime_gap, &"chime", CHORD[maxi(first, 0) + i])
 
 
 func _on_eco_points(_total: int, delta: int) -> void:
@@ -337,8 +460,8 @@ func _on_new_boat_show(_boat_def: BoatDef, started: bool) -> void:
 
 func _on_recycler_changed(r: RecyclerDef) -> void:
 	_set_hum(r)
-	AudioBus.play(&"confetti_pop")
-	AudioBus.play_at(&"clunk", world.recycler.hopper_world_position())
+	AudioBus.play(&"new_recycler")
+	AudioBus.play_soon(1.3, &"confetti_pop") # with its final chord
 
 
 func _on_big_tool_fired(kind: StringName, where: Vector3, _radius: float) -> void:

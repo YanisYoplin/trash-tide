@@ -1,6 +1,7 @@
 extends SceneTree
-## Sound lab (Phase 7): renders every sound effect to a WAV file you can play,
-## plus a spectrogram picture of it, and prints how long and loud each one is.
+## Sound lab: checks every finished sound effect the way the game plays it
+## (after import): a WAV file you can play, a spectrogram picture of it, and
+## how long, loud and bright each take is.
 ##
 ##   godot --headless --path . --script res://tools/sound_lab.gd -- --out=<folder> [--only=id,id]
 ##
@@ -36,27 +37,44 @@ func _initialize() -> void:
 		return
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	var bank := load("res://data/audio/sound_bank.tres") as SoundBankDef
-	var rate: int = bank.mix_rate
-	print("sound            secs   peak dB  rms dB  bright Hz")
+	print("sound              secs   peak dB  rms dB  bright Hz")
 	var n: int = 0
 	for s: SoundDef in bank.sounds:
 		if not only.is_empty() and not only.has(String(s.id)):
 			continue
-		var pcm: PackedFloat32Array = Synth.render(s, rate, bank.peak, n + 1)
-		var wav: AudioStreamWAV = Synth.to_stream(pcm, rate, false)
-		wav.save_to_wav("%s/%02d_%s.wav" % [out_dir, n, s.id])
-		var gain: float = db_to_linear(s.volume_db)
-		var peak: float = 0.0
-		for v: float in pcm:
-			peak = maxf(peak, absf(v))
-		var img: Image = spectrogram(pcm, rate)
-		img.save_png("%s/%02d_%s.png" % [out_dir, n, s.id])
-		print("%-15s %5.2f  %7.1f  %6.1f  %8.0f" % [s.id, float(pcm.size()) / float(rate),
-				linear_to_db(peak * gain), linear_to_db(maxf(Synth.rms(pcm) * gain, 0.00001)),
-				brightness(pcm, rate)])
-		n += 1
-	print("sound_lab: %d sounds written to %s" % [n, out_dir])
+		for take: int in maxi(s.clips.size(), 1):
+			var rate: int = bank.mix_rate
+			var pcm: PackedFloat32Array
+			if s.clips.is_empty():
+				pcm = Synth.render(s, rate, bank.peak, n + 1)
+			else:
+				rate = int(AudioServer.get_mix_rate())
+				pcm = played(s.clips[take])
+			var title: String = "%s_%d" % [s.id, take + 1]
+			Synth.to_stream(pcm, rate, false).save_to_wav("%s/%s.wav" % [out_dir, title])
+			var gain: float = db_to_linear(s.volume_db)
+			var peak: float = 0.0
+			for v: float in pcm:
+				peak = maxf(peak, absf(v))
+			spectrogram(pcm, rate).save_png("%s/%s.png" % [out_dir, title])
+			print("%-17s %5.2f  %7.1f  %6.1f  %8.0f" % [title, float(pcm.size()) / float(rate),
+					linear_to_db(maxf(peak * gain, 0.00001)), linear_to_db(maxf(Synth.rms(pcm) * gain, 0.00001)),
+					brightness(pcm, rate)])
+			n += 1
+	print("sound_lab: %d recordings written to %s" % [n, out_dir])
 	quit()
+
+
+## A recording as the game's player puts it out (left ear).
+static func played(clip: AudioStreamWAV) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var player: AudioStreamPlayback = clip.instantiate_playback()
+	player.start(0.0)
+	var frames: PackedVector2Array = player.mix_audio(1.0, int(clip.get_length() * AudioServer.get_mix_rate()))
+	out.resize(frames.size())
+	for i: int in frames.size():
+		out[i] = frames[i].x
+	return out
 
 
 ## A spectrogram image of `pcm` (see the top of this file).

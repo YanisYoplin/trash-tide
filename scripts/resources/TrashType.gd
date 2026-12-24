@@ -13,6 +13,9 @@ extends Resource
 @export var rarity_weight: float = 40.0
 ## Which procedural model to build (see scripts/entities/TrashModels.gd).
 @export var mesh_builder: StringName = &"plastic_bottle"
+## What it sounds like: "can" means the sounds grab_can (picked up), drop_can
+## (landing in the hopper) and crush_can (in the grinder).
+@export var sound: StringName = &"bottle"
 
 @export_group("Look")
 ## Paint variants: each piece picks one variant. "Primary" and "secondary" are

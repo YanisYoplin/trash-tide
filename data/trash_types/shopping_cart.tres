@@ -9,6 +9,7 @@ display_name = "Shopping Cart"
 value = 25.0
 rarity_weight = 1.2
 mesh_builder = &"shopping_cart"
+sound = &"cart"
 paint_primary = PackedColorArray(0.9098039, 0.26666668, 0.22745098, 1, 0.23529412, 0.49803922, 0.8509804, 1, 0.9529412, 0.6039216, 0.16862746, 1, 0.24705882, 0.68235296, 0.3529412, 1)
 paint_secondary = PackedColorArray(0.7647059, 0.8, 0.8392157, 1)
 scale_range = Vector2(0.95, 1.05)

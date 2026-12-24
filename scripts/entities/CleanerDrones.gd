@@ -290,7 +290,7 @@ func _update_beam(d: Drone, delta: float) -> void:
 			d.beam.visible = true
 			Pull.show_pickup(juice, _pickup, d.bag, Evolution.DEF.beam_flights, d.beam_left)
 			ocean.add_ripple(d.beam_hit)
-			AudioBus.play_at(&"plip", d.beam_hit)
+			AudioBus.play_at(&"plip", d.beam_hit, 0.0, AudioBus.def.drone_pop_db)
 	if d.beam_left > 0.0:
 		var span: Vector3 = d.bag.global_position - d.beam_hit
 		var width: float = Evolution.DEF.beam_width * d.beam_left / Evolution.DEF.beam_seconds
