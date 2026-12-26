@@ -15,12 +15,17 @@ extends RefCounted
 ##   4. Fiddle: a slower line on the beats, high up, on chord notes that
 ##      differ from the melody, with a little run up every fourth bar.
 ##
+## A "minor" tune uses the same scale but lives on its sad chord (vi), like the
+## old sailors' work songs. A "calm" one (for the night) sings longer notes.
+##
 ## Notes are scale steps ("degrees": 0 = the key's home note, 7 = an octave
 ## up) until `to_midi` turns them into MIDI note numbers.
 
 ## The major scale, in semitones above the home note.
 const MAJOR: Array[int] = [0, 2, 4, 5, 7, 9, 11]
 const BARS: int = 8
+## A minor tune's home note, as a scale degree of its major key.
+const HOME_MINOR: int = 5
 ## Chord progressions, one chord per bar (0 = I, 3 = IV, 4 = V, 5 = vi, 1 = ii).
 ## "A" sections come home at the end; "B" sections end on V, leading back in.
 const PROGRESSIONS_A: Array[Array] = [
@@ -35,12 +40,32 @@ const PROGRESSIONS_B: Array[Array] = [
 	[5, 1, 4, 0, 5, 3, 4, 4],
 	[3, 4, 0, 5, 3, 4, 1, 4],
 ]
+## The same for minor tunes: home is vi (5).
+const PROGRESSIONS_A_MINOR: Array[Array] = [
+	[5, 5, 4, 4, 5, 5, 4, 5],
+	[5, 3, 4, 5, 5, 3, 4, 5],
+	[5, 1, 5, 4, 5, 1, 4, 5],
+	[5, 0, 4, 5, 3, 0, 4, 5],
+]
+const PROGRESSIONS_B_MINOR: Array[Array] = [
+	[0, 4, 5, 5, 0, 4, 1, 4],
+	[3, 0, 4, 5, 3, 0, 1, 4],
+	[0, 0, 4, 4, 5, 3, 1, 4],
+	[1, 5, 1, 4, 3, 0, 1, 4],
+]
 ## Rhythm patterns (lengths in quick steps): 6 steps a bar (6/8) or 8 (4/4).
 const RHYTHMS_6: Array[Array] = [
 	[3, 3], [2, 1, 2, 1], [1, 1, 1, 3], [2, 1, 3], [3, 2, 1], [1, 1, 1, 1, 1, 1], [3, 1, 1, 1], [2, 1, 1, 1, 1],
 ]
 const RHYTHMS_8: Array[Array] = [
 	[2, 2, 2, 2], [1, 1, 2, 2, 2], [2, 1, 1, 2, 2], [3, 1, 2, 2], [1, 1, 1, 1, 2, 2], [4, 2, 2], [2, 2, 4], [2, 1, 1, 1, 1, 2],
+]
+## Calm tunes: long notes with room to breathe.
+const RHYTHMS_CALM_6: Array[Array] = [
+	[6], [3, 3], [3, 2, 1], [2, 1, 3], [4, 2], [3, 3],
+]
+const RHYTHMS_CALM_8: Array[Array] = [
+	[4, 4], [2, 2, 4], [4, 2, 2], [6, 2], [3, 1, 4], [8],
 ]
 const CADENCE_6: Array[int] = [3, 3]
 const CADENCE_8: Array[int] = [2, 2, 4]
@@ -72,12 +97,15 @@ class Section:
 ## Writes one 8-bar section. `steps` = quick steps a bar (6 = 6/8, 8 = 4/4).
 ## `ending_home` = the last bar lands on the home note (else on V).
 static func compose(seed_value: int, steps: int, ending_home: bool, key_root: int,
-		melody_low: int, melody_high: int, fiddle_low: int, fiddle_high: int) -> Section:
+		melody_low: int, melody_high: int, fiddle_low: int, fiddle_high: int,
+		minor: bool = false, calm: bool = false) -> Section:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var sec := Section.new()
 	sec.steps = steps
 	var progs: Array[Array] = PROGRESSIONS_A if ending_home else PROGRESSIONS_B
+	if minor:
+		progs = PROGRESSIONS_A_MINOR if ending_home else PROGRESSIONS_B_MINOR
 	var prog: Array = progs[rng.randi() % progs.size()]
 	for c: int in prog:
 		sec.chords.append(c)
@@ -85,6 +113,8 @@ static func compose(seed_value: int, steps: int, ending_home: bool, key_root: in
 	var hi: int = to_degree(melody_high, key_root)
 	# Pick four rhythms for the plan slots.
 	var pool: Array[Array] = RHYTHMS_6 if steps == 6 else RHYTHMS_8
+	if calm:
+		pool = RHYTHMS_CALM_6 if steps == 6 else RHYTHMS_CALM_8
 	var rhythms: Array[Array] = []
 	for k: int in 4:
 		rhythms.append(pool[rng.randi() % pool.size()])
@@ -100,7 +130,7 @@ static func compose(seed_value: int, steps: int, ending_home: bool, key_root: in
 		if COPY_FROM[bar] >= 0:
 			notes = _reuse(shapes[COPY_FROM[bar]], chord, (prev + aim) >> 1, pattern, steps, lo, hi)
 		elif COPY_FROM[bar] == -2:
-			notes = _ending(chord, prev, pattern, ending_home, lo, hi)
+			notes = _ending(chord, prev, pattern, (HOME_MINOR if minor else 0) if ending_home else 4, lo, hi)
 		else:
 			notes = _fresh(rng, chord, prev, aim, pattern, steps, lo, hi)
 		var rel := PackedInt32Array()
@@ -212,10 +242,10 @@ static func _reuse(shape: PackedInt32Array, chord: int, prev: int, pattern: Arra
 	return out
 
 
-## The last bar: a chord note, then home (or V, to lead back in), held long.
-static func _ending(chord: int, prev: int, pattern: Array, home: bool, lo: int, hi: int) -> PackedInt32Array:
+## The last bar: a chord note, then the scale degree `goal_rel` (home, or V to
+## lead back in), held long.
+static func _ending(chord: int, prev: int, pattern: Array, goal_rel: int, lo: int, hi: int) -> PackedInt32Array:
 	var out := PackedInt32Array()
-	var goal_rel: int = 0 if home else 4
 	var goal: int = prev
 	var best: int = 999
 	for d: int in range(lo, hi + 1):

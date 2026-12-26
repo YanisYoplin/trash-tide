@@ -24,6 +24,7 @@ extends Node
 ##                      sequence and save auto_00.png ... (needs --capture)
 ##   --record=FILE.wav  record what the speakers get during the run (SoundShow)
 ##   --sound-show=DIR   play and record the satisfying sounds, one .wav each
+##                      (--show-only=1,3_eating_4 = just those moments)
 ##   --third-person     run --autoplay with the camera behind the boat instead
 ##   --sail             clear a lane, sail down it (first person, then V to the
 ##                      camera behind), turn, bump the end, show a flapping sail;

@@ -19,6 +19,7 @@ extends RefCounted
 ##   semi    pitch shift in semitones      wobble  random +- semitones per take
 ##   tune    slide the pitch so the note rings at exactly this many Hz
 ##   tune_lo / tune_hi  where to look for the recording's own note (Hz)
+##   own     ...or just say it: the note (Hz) of each recording in "rec"
 ##   notes   [[seconds, Hz, db], ...]: play the cut once per note (with tune)
 ##   in/out  fade in / fade out (seconds)  decay   dies away: -60 dB after this
 ##   hp/lp   cut everything below / above this many Hz
@@ -30,6 +31,12 @@ extends RefCounted
 ##   trem    [times per second, depth 0..1]: pulse the loudness
 ##   tile    (loops) seconds to repeat, for recordings shorter than the loop
 ##   snap    false = cut exactly at the time given (steady sounds)
+##   spread  (stereo sounds) how many seconds apart the two ears listen
+##
+## A recipe can also say "stereo": true with "pan" [[from, to], ...] (-1 left,
+## 1 right), "half_rate": true (soft sounds: half the file size), and for a
+## climbing "ladder", "variants": how many different versions of every note.
+## The third kind of layer is a bass that goes wub-wub: see _add_wub.
 
 const RATE: int = 44100
 ## Every finished sound is this loud to the ear (its loudest tenth of a
@@ -56,6 +63,9 @@ var notes: PackedStringArray = []
 ## Everything about one finished take.
 class Dish:
 	var pcm := PackedFloat32Array()
+	## True = pcm holds left, right, left, right...
+	var stereo: bool = false
+	var rate: int = RATE
 	var squash_db: float = 0.0
 	var loud_db: float = 0.0
 
@@ -94,6 +104,52 @@ func load_tape(rec: String) -> void:
 
 ## Cooks take number `take` (0, 1, 2...) of `spec`.
 func cook(spec: Dictionary, take: int) -> Dish:
+	var looping: bool = spec.get("loop", false)
+	var dish := Dish.new()
+	if spec.get("stereo", false):
+		_cook_stereo(spec, take, dish)
+		return dish
+	var out: PackedFloat32Array = _mix_layers(spec, take, 0.0)
+	_master(out, looping, dish)
+	if not looping:
+		_trim(out)
+	dish.pcm = out
+	return dish
+
+
+## Two versions of the same moment, one per ear: each ear hears a slightly
+## different bit of the recording ("spread" seconds apart), which is what makes
+## real water sound wide. "pan" [[from, to], ...] moves each take across, so a
+## wave can roll from one side to the other (-1 = left, 1 = right).
+func _cook_stereo(spec: Dictionary, take: int, dish: Dish) -> void:
+	var looping: bool = spec.get("loop", false)
+	var l: PackedFloat32Array = _mix_layers(spec, take, -1.0)
+	var r: PackedFloat32Array = _mix_layers(spec, take, 1.0)
+	var n: int = mini(l.size(), r.size())
+	var pans: Array = spec.get("pan", [[0.0, 0.0]])
+	var pan: Array = pans[take % pans.size()]
+	var both := PackedFloat32Array()
+	both.resize(n * 2)
+	for i: int in n:
+		var p: float = (lerpf(float(pan[0]), float(pan[1]), float(i) / float(n)) + 1.0) * PI * 0.25
+		both[i] = l[i] * cos(p) * 1.414
+		both[n + i] = r[i] * sin(p) * 1.414
+	_master(both, looping, dish) # one after the other: both ears get the same gain
+	var skip: int = 2 if spec.get("half_rate", false) else 1 # soft sounds need no treble: half the size
+	@warning_ignore("integer_division")
+	var frames: int = n / skip
+	dish.pcm.resize(frames * 2)
+	for i: int in frames:
+		dish.pcm[i * 2] = both[i * skip]
+		dish.pcm[i * 2 + 1] = both[n + i * skip]
+	dish.stereo = true
+	@warning_ignore("integer_division")
+	dish.rate = RATE / skip
+
+
+## All the layers of one take, mixed together (before the final loudness).
+## `side` is -1 / 1 for the left / right ear of a stereo sound, else 0.
+func _mix_layers(spec: Dictionary, take: int, side: float) -> PackedFloat32Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(String(spec["id"]) + str(take))
 	var looping: bool = spec.get("loop", false)
@@ -113,7 +169,12 @@ func cook(spec: Dictionary, take: int) -> Dish:
 	out.resize(int((seconds + tail) * RATE) + 1)
 	for k: int in layers.size():
 		var l: Dictionary = layers[k]
-		if l.has("rec"):
+		if side != 0.0:
+			l = l.duplicate()
+			l["side"] = side
+		if l.has("wub"):
+			_add_wub(out, l, take, seconds if looping else 0.0)
+		elif l.has("rec"):
 			_add_recording(out, l, take, rng, seconds if looping else 0.0)
 		else:
 			_add_synth(out, l, hash(String(spec["id"])) % 9973 + take * 131 + k * 17, seconds if looping else 0.0)
@@ -130,12 +191,7 @@ func cook(spec: Dictionary, take: int) -> Dish:
 		_drive(out, spec["glue"])
 	if looping:
 		out = _fold_loop(out, int(LOOP_FADE * RATE))
-	var dish := Dish.new()
-	_master(out, looping, dish)
-	if not looping:
-		_trim(out)
-	dish.pcm = out
-	return dish
+	return out
 
 
 ## A "ladder" sound has one take per note, climbing. "step" in a layer means
@@ -163,6 +219,11 @@ static func _on_step(layers: Array, note_hz: float) -> Array:
 
 
 static func _layer_end(l: Dictionary) -> float:
+	if l.has("wub"):
+		var longest: float = 0.0
+		for w: Array in l["wub"]:
+			longest = maxf(longest, float(w[2]))
+		return float(l.get("at", 0.0)) + longest
 	if l.has("rec"):
 		var last: float = l.get("at", 0.0)
 		if l.has("notes"):
@@ -182,7 +243,7 @@ static func _synth_layer(l: Dictionary, loop_seconds: float) -> SoundLayer:
 		layer.decay = 0.0
 		layer.release = 0.0001
 	for key: String in l:
-		if key not in ["db", "step", "step_end", "fold"]:
+		if key not in ["db", "step", "step_end", "fold", "side"]:
 			layer.set(key, l[key])
 	return layer
 
@@ -231,6 +292,63 @@ func _add_recording(out: PackedFloat32Array, l: Dictionary, take: int, rng: Rand
 		_mix_in(out, one, int(when * RATE), _gain_for(one, steady > 0.0) * db_to_linear(db + quieter))
 
 
+## "Wub-wub": a fat bass (five saws a hair out of tune, plus a deep pure tone)
+## behind a filter that opens and shuts like a mouth saying "wow".
+## "wub": [[Hz, wubs, seconds, how far it opens (Hz)], ...], one per take.
+func _add_wub(out: PackedFloat32Array, l: Dictionary, take: int, loop_seconds: float) -> void:
+	var all: Array = l["wub"]
+	var w: Array = all[take % all.size()]
+	var hz: float = w[0]
+	var wubs: float = w[1]
+	var secs: float = float(w[2])
+	var open_hz: float = w[3]
+	var rate: float = wubs / secs # wubs a second
+	if loop_seconds > 0.0:
+		secs = loop_seconds
+	var n: int = int(secs * RATE)
+	var one := PackedFloat32Array()
+	one.resize(n)
+	var phase := PackedFloat64Array([0.0, 0.21, 0.47, 0.68, 0.9])
+	var tune := PackedFloat64Array([1.0, 1.006, 0.9935, 1.0125, 0.988])
+	var sub: float = 0.0
+	# Two filters in a row (each a "state-variable filter").
+	var a1: float = 0.0
+	var a2: float = 0.0
+	var b1: float = 0.0
+	var b2: float = 0.0
+	var shut_hz: float = l.get("shut", 130.0)
+	var damp: float = 1.0 / float(l.get("squelch", 2.6))
+	for i: int in n:
+		var t: float = float(i) / RATE
+		var u: float = fposmod(t * rate, 1.0)
+		# Opens fast, shuts slower: "wUb".
+		var open: float = pow(sin(PI * pow(u, 0.72)), 1.5)
+		var s: float = 0.0
+		for v: int in 5:
+			var dt: float = hz * tune[v] / RATE
+			phase[v] = fposmod(phase[v] + dt, 1.0)
+			s += 2.0 * phase[v] - 1.0
+		s *= 0.2
+		var g: float = tan(PI * minf(shut_hz * pow(open_hz / shut_hz, open), 16000.0) / RATE)
+		var k: float = 1.0 / (1.0 + g * (g + damp))
+		var x3: float = s - a2
+		var x1: float = k * a1 + g * k * x3
+		var x2: float = a2 + g * x1
+		a1 = 2.0 * x1 - a1
+		a2 = 2.0 * x2 - a2
+		x3 = x2 - b2
+		var y1: float = k * b1 + g * k * x3
+		var y2: float = b2 + g * y1
+		b1 = 2.0 * y1 - b1
+		b2 = 2.0 * y2 - b2
+		# Squash it warmly, and lay the deep tone under it.
+		sub = fposmod(sub + hz / RATE, 1.0)
+		one[i] = tanh(y2 * 3.2) * (0.3 + 0.7 * open) + sin(TAU * sub) * 0.55 * (0.25 + 0.75 * open)
+	if loop_seconds <= 0.0:
+		_fades(one, 0.004, 0.05, 0.0)
+	_mix_in(out, one, int(float(l.get("at", 0.0)) * RATE), _gain_for(one, loop_seconds > 0.0) * db_to_linear(float(l.get("db", 0.0))))
+
+
 ## Real glockenspiel notes (recorded by cabled_mess): MIDI note -> recordings.
 const GLOCK: Dictionary[int, Array] = {
 	86: ["348870", "348872", "348873", "348874", "348875"], 88: ["348871", "348876", "348877", "348879"],
@@ -265,7 +383,13 @@ func _cut(l: Dictionary, rec: String, rng: RandomNumberGenerator, tune: float, l
 	var semi: float = float(l.get("semi", 0.0)) + rng.randf_range(-wobble, wobble)
 	if l.get("snap", loop_seconds <= 0.0):
 		start = _find_onset(tape, start)
-	if tune > 0.0:
+	if l.has("side"):
+		start += float(l["side"]) * float(l.get("spread", 0.12))
+		semi += float(l["side"]) * 0.2
+	if tune > 0.0 and l.has("own"):
+		# The cook already knows the note this recording sings.
+		semi = 12.0 * log(tune / float(l["own"][maxi((l["rec"] as Array).find(rec), 0)])) / log(2.0)
+	elif tune > 0.0:
 		var own: float = find_note(_read(tape, start + 0.012, 0.25, 1.0), l.get("tune_lo", 200.0), l.get("tune_hi", 6000.0))
 		if own > 0.0:
 			semi = 12.0 * log(tune / own) / log(2.0)

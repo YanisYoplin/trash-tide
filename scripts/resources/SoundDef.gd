@@ -13,6 +13,10 @@ extends Resource
 ## True = the clips are the same sound on higher and higher notes, and the
 ## game climbs them (grab after grab, coin after coin).
 @export var climbs: bool = false
+## A climbing sound can have several versions of every note, so the same note
+## never sounds quite the same twice. The clips are all the notes, then all of
+## them again, and so on, this many times.
+@export_range(1, 8) var variants: int = 1
 ## A synthesizer recipe instead (used only when there are no clips): Synth
 ## renders it when the game starts.
 @export var layers: Array[SoundLayer] = []
@@ -42,6 +46,9 @@ extends Resource
 @export var far_distance: float = 70.0
 ## Loops forever (motors, hums, the vacuum) until the game stops it.
 @export var loop: bool = false
+## True = it's part of the sea, so the "Sea and wind" volume sets its loudness
+## (instead of "Sound effects").
+@export var ambient: bool = false
 
 @export_group("Echo")
 ## Seconds between echoes (0 = no echo). Long = a big space; short = a pipe.

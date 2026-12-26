@@ -2,8 +2,17 @@ extends SceneTree
 ## Automated checks. Run from the project folder:
 ##   godot --headless --path . --script res://tests/run_tests.gd
 ## Prints PASS/FAIL per check and exits with code 1 if anything failed.
+##
+## To finish sooner, run it as several programs at once, each doing its share:
+##   ... --script res://tests/run_tests.gd -- --part=1/4      (then 2/4, 3/4, 4/4)
+## or only the tests with a word in their name:  -- --only=audio,shop
 
 const PRESET_IDS: Array[StringName] = [&"potato", &"low", &"medium", &"high", &"ultra"]
+
+## A test that takes longer than this says so (milliseconds)...
+const SLOW_MS: int = 1500
+## ...and the slowest are listed here, so --part can share them out fairly.
+const SLOWEST: Array[String] = ["_test_ploughing", "_test_audio", "_test_deck_walking", "_test_autopilot", "_test_trash_field"]
 
 var _passed: int = 0
 var _failed: int = 0
@@ -17,64 +26,108 @@ func _initialize() -> void:
 
 func _run() -> void:
 	print("Trash Tide tests")
-	_test_data_resources()
-	_test_wave_math()
-	_test_settings_round_trip()
-	_test_input_actions()
-	_test_trash_data()
-	_test_trash_field()
-	_test_trash_renderer()
-	_test_economy()
-	_test_live_rates()
-	_test_hold_and_recycler()
-	_test_look_math()
-	_test_first_person_data()
-	_test_first_person_play()
-	_test_wind()
-	_test_hull_shape()
-	_test_sailing()
-	_test_shop_data()
-	_test_progress()
-	_test_combo()
-	_test_tools()
-	_test_buy_flow()
-	_test_boat_models()
-	_test_skill_data()
-	_test_skill_tree()
-	_test_milestones()
-	_test_time_scale()
-	_test_perk_effects()
-	_test_wildlife_and_deckhand()
-	_test_big_clears()
-	_test_late_game_data()
-	_test_late_game_progress()
-	_test_recycler_bulk()
-	_test_every_tool_pays()
-	_test_deck_walking()
-	_test_ploughing()
-	_test_autopilot()
-	_test_level_caps()
-	_test_charges_and_cranes()
-	_test_win_dance()
-	_test_day_cycle()
-	_test_audio()
-	_test_stream_data()
-	_test_chat_names()
-	_test_chat_rules()
-	_test_free_chat_commands()
-	_test_stream_queue()
-	_test_never_trapped()
-	_test_stream_adapters()
-	_test_chat_platforms()
-	_test_save_codec()
-	_test_field_save()
-	_test_offline_and_new_ocean()
-	_test_credits()
-	_test_rebinding()
-	_test_speed_test()
-	_test_fireworks()
+	var tests: Array[Callable] = [
+		_test_data_resources,
+		_test_wave_math,
+		_test_settings_round_trip,
+		_test_input_actions,
+		_test_trash_data,
+		_test_trash_field,
+		_test_trash_renderer,
+		_test_economy,
+		_test_live_rates,
+		_test_hold_and_recycler,
+		_test_look_math,
+		_test_first_person_data,
+		_test_first_person_play,
+		_test_wind,
+		_test_hull_shape,
+		_test_sailing,
+		_test_shop_data,
+		_test_progress,
+		_test_combo,
+		_test_tools,
+		_test_buy_flow,
+		_test_boat_models,
+		_test_skill_data,
+		_test_skill_tree,
+		_test_milestones,
+		_test_time_scale,
+		_test_perk_effects,
+		_test_wildlife_and_deckhand,
+		_test_big_clears,
+		_test_late_game_data,
+		_test_late_game_progress,
+		_test_recycler_bulk,
+		_test_every_tool_pays,
+		_test_deck_walking,
+		_test_ploughing,
+		_test_autopilot,
+		_test_level_caps,
+		_test_charges_and_cranes,
+		_test_win_dance,
+		_test_day_cycle,
+		_test_audio,
+		_test_stream_data,
+		_test_chat_names,
+		_test_chat_rules,
+		_test_free_chat_commands,
+		_test_stream_queue,
+		_test_never_trapped,
+		_test_stream_adapters,
+		_test_chat_platforms,
+		_test_save_codec,
+		_test_field_save,
+		_test_offline_and_new_ocean,
+		_test_credits,
+		_test_rebinding,
+		_test_speed_test,
+		_test_fireworks,
+	]
+	for test: Callable in _share_of(tests):
+		var before: int = Time.get_ticks_msec()
+		test.call()
+		var took: int = Time.get_ticks_msec() - before
+		if took > SLOW_MS:
+			print("  (%s took %.1f s)" % [test.get_method(), float(took) / 1000.0])
 	print("\n%d passed, %d failed" % [_passed, _failed])
+	# Hush the sounds the tests started and let the mixer put them away first.
+	var bus: Node = get_root().get_node(^"AudioBus")
+	bus.process_mode = Node.PROCESS_MODE_DISABLED
+	bus.call(&"_exit_tree")
+	await create_timer(0.3).timeout
 	quit(1 if _failed > 0 else 0)
+
+
+## The tests this run should do: all of them, or what --part / --only ask for.
+func _share_of(tests: Array[Callable]) -> Array[Callable]:
+	var out: Array[Callable] = tests
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--only="):
+			var words: PackedStringArray = arg.substr(7).split(",", false)
+			out = tests.filter(func(test: Callable) -> bool:
+				for word: String in words:
+					if test.get_method().contains(word):
+						return true
+				return false)
+		elif arg.begins_with("--part="):
+			var part: int = arg.substr(7).get_slice("/", 0).to_int()
+			var parts: int = maxi(arg.get_slice("/", 1).to_int(), 1)
+			# The slow ones are dealt out first, one to each part, then the rest.
+			var order: Array[Callable] = []
+			for slow: String in SLOWEST:
+				for test: Callable in tests:
+					if test.get_method() == slow:
+						order.append(test)
+			for test: Callable in tests:
+				if not order.has(test):
+					order.append(test)
+			var mine: Array[Callable] = []
+			for i: int in order.size():
+				if i % parts == part - 1:
+					mine.append(order[i])
+			out = tests.filter(func(test: Callable) -> bool: return mine.has(test)) # in the usual order
+	return out
 
 
 func _check(ok: bool, what: String) -> void:
@@ -2728,7 +2781,9 @@ func _test_audio() -> void:
 	_check(wav.data.size() == pcm440.size() * 2 and wav.loop_mode == AudioStreamWAV.LOOP_FORWARD,
 			"sounds pack into 16-bit looping streams")
 	_test_shanty()
-	_test_band_and_sea()
+	_test_song_book()
+	_test_band()
+	_test_sea(bank)
 
 
 ## Every sound has its files; nothing is silent, broken or too hot, one-shots
@@ -2747,7 +2802,8 @@ func _test_sound_files(bank: SoundBankDef) -> void:
 	# These build up on purpose (a whoosh, a wave, a wheel spinning up...).
 	var swells: Array[StringName] = [&"swallow", &"whale_song", &"sea_parts", &"whirlpool", &"laser_charge", &"meteor_whoosh",
 			&"perk_whoosh", &"grab_swish", &"gull", &"boat_horn", &"cargo_horn", &"steam_whistle", &"drone_launch",
-			&"firework_launch", &"bomb_whistle", &"orca", &"creak", &"chart_open", &"nitro", &"jackpot", &"shield_up", &"new_tool"]
+			&"firework_launch", &"bomb_whistle", &"orca", &"creak", &"chart_open", &"nitro", &"jackpot", &"shield_up", &"new_tool",
+			&"sea_wave", &"net_scoop", &"void_pay"]
 	for s: SoundDef in bank.sounds:
 		if s.clips.is_empty():
 			empty.append(s.id)
@@ -2797,7 +2853,8 @@ func _test_sound_ladders(bank: SoundBankDef) -> void:
 	for s: SoundDef in bank.sounds:
 		if s.climbs:
 			climbing += 1
-			_check(s.clips.size() >= 8, "'%s' climbs %d notes" % [s.id, s.clips.size()])
+			_check(s.clips.size() % s.variants == 0 and s.clips.size() >= 8 * s.variants, "'%s' climbs %d notes%s" % [
+					s.id, floori(float(s.clips.size()) / float(s.variants)), "" if s.variants == 1 else ", %d versions of each" % s.variants])
 	_check(climbing >= 4, "%d sounds climb a scale" % climbing)
 	var bus: GDScript = load("res://scripts/autoload/AudioBus.gd")
 	var ok: bool = true
@@ -2812,6 +2869,15 @@ func _test_sound_ladders(bank: SoundBankDef) -> void:
 	_check(ok, "a streak goes straight up the scale, then never repeats a note twice in a row")
 	_check(lowest_after == 6, "...wandering among the top five notes (lowest %d)" % lowest_after)
 	_check(int(bus.call(&"climb", 5, 1)) == 0, "a one-note sound just plays its note")
+	# 11 notes in 4 versions: whatever played last, the next is another version.
+	var fresh: bool = true
+	var heard: Dictionary[int, bool] = {}
+	for last_clip: int in range(-1, 44):
+		for dice: int in 12:
+			var version: int = bus.call(&"other_variant", last_clip, 11, 4, dice)
+			heard[version] = true
+			fresh = fresh and version >= 0 and version < 4 and (last_clip < 0 or version != floori(last_clip / 11.0))
+	_check(fresh and heard.size() == 4, "a pop is never the same version twice in a row, and all four get their turn")
 
 
 ## Asking for a sound really starts one: pops and coins (flat), a crunch (at a
@@ -2837,6 +2903,12 @@ func _test_sounds_really_play() -> void:
 	for p: AudioStreamPlayer3D in bus.get(&"_players_3d"):
 		busy += 1 if p.playing else 0
 	_check(busy == 1 and played[&"crush_can"] == 1, "a crushed can crunches at its spot")
+	# The sea has a player of its own, so the "Sea and wind" volume moves it.
+	bus.call(&"play", &"sea_wave")
+	var sea_player: AudioStreamPlayer = bus.get(&"_sea_player")
+	var sea_voices: AudioStreamPlaybackPolyphonic = bus.get(&"_sea_flat")
+	_check(sea_player.bus == &"Ambient" and voices[&"sea_wave"].size() == 1 and sea_voices.is_stream_playing(voices[&"sea_wave"][0]),
+			"a wave rolls in on the sea's own volume")
 
 
 ## What a recording sounds like coming out of the game's player (left ear).
@@ -2913,9 +2985,82 @@ func _test_shanty() -> void:
 	_check(s1.melody != s3.melody, "a new seed writes a new tune")
 
 
-func _test_band_and_sea() -> void:
+## Every tune in the song book: well made, in tune with the pops and coins.
+func _test_song_book() -> void:
 	var music := load("res://data/audio/music.tres") as MusicDef
-	var audio := load("res://data/audio/audio.tres") as AudioDef
+	var days: int = 0
+	var nights: int = 0
+	var titles: Dictionary[String, bool] = {}
+	var themes: Dictionary[PackedInt32Array, bool] = {}
+	var wrong: PackedStringArray = []
+	for song: ShantyDef in music.songs:
+		titles[song.title] = true
+		if song.night:
+			nights += 1
+		else:
+			days += 1
+		# The pops and coins play G A B D E: all five must fit the tune's key.
+		for note: int in [7, 9, 11, 2, 4]:
+			if not ShantyComposer.MAJOR.has(posmod(note - song.key_root, 12)):
+				wrong.append("%s clashes with the pops" % song.title)
+		for variant: int in 4:
+			var sec: ShantyComposer.Section = MusicEngine.write_section(music, song, variant, variant == 0)
+			if variant == 0:
+				themes[sec.melody] = true
+			var next_start: int = 0
+			for k: int in sec.note_count():
+				if sec.melody[k * 3] != next_start or not ShantyComposer.MAJOR.has(posmod(sec.melody[k * 3 + 2] - song.key_root, 12)):
+					wrong.append("%s part %d note %d" % [song.title, variant, k])
+				next_start += sec.melody[k * 3 + 1]
+			var ends_on: int = posmod(sec.melody[sec.melody.size() - 1] - song.key_root, 12)
+			var should: int = 7 if variant > 0 else (9 if song.minor else 0)
+			if next_start != song.steps * ShantyComposer.BARS or ends_on != should:
+				wrong.append("%s part %d ends wrong" % [song.title, variant])
+	_check(days >= 6 and nights >= 3, "the band knows %d day tunes and %d calm night tunes" % [days, nights])
+	_check(titles.size() == music.songs.size() and themes.size() == music.songs.size(), "every tune has its own name and its own melody")
+	_check(wrong.is_empty(), "every tune is in key, fills its bars and ends home%s" % _list(wrong))
+	_check(music.songs[0].seed_value == 1717 and is_equal_approx(music.songs[0].tempo_bpm, 76.0) and not music.songs[0].night,
+			"the game's theme is still tune number one")
+	# The band goes through the book: a breath between tunes, no repeats, calm
+	# ones after dark. (A quick copy: fast tunes, once through, low quality.)
+	var fast := music.duplicate() as MusicDef
+	var book: Array[ShantyDef] = []
+	for song: ShantyDef in music.songs:
+		var copy := song.duplicate() as ShantyDef
+		copy.tempo_bpm = 600.0
+		copy.rounds = 1
+		book.append(copy)
+	fast.songs = book
+	fast.song_gap = 1.0
+	var band := MusicEngine.new(fast, 8000)
+	band.prepare()
+	var all := PackedFloat32Array([1.0, 1.0, 1.0, 1.0, 1.0])
+	var buf := PackedVector2Array()
+	buf.resize(512)
+	var order := PackedInt32Array([0])
+	var quietest: float = 1.0
+	for chunk: int in int(60.0 * 8000.0 / 512.0):
+		band.set_mix(all, 1.0, chunk * 512 > 40 * 8000) # dark after 40 seconds
+		band.fill(buf)
+		var top: float = 0.0
+		for v: Vector2 in buf:
+			top = maxf(top, absf(v.x))
+		quietest = minf(quietest, top) if order.size() > 1 else quietest
+		if band.song_index != order[order.size() - 1]:
+			order.append(band.song_index)
+	var before_dark: Dictionary[int, bool] = {}
+	var day_order: int = 0
+	for i: int in order:
+		if not music.songs[i].night:
+			before_dark[i] = true
+			day_order += 1
+	_check(day_order >= 4 and before_dark.size() == day_order, "the band moves on to a new tune each time (%s)" % str(order))
+	_check(music.songs[order[order.size() - 1]].night, "...and changes to a calm one after dark")
+	_check(quietest < 0.12, "...with a breath of only waves in between (%.3f)" % quietest)
+
+
+func _test_band() -> void:
+	var music := load("res://data/audio/music.tres") as MusicDef
 	var band := MusicEngine.new(music, 32000)
 	band.prepare()
 	var buf := PackedVector2Array()
@@ -2927,27 +3072,64 @@ func _test_band_and_sea() -> void:
 	_check(quiet > 0.01, "the squeezebox and bass play from the start (rms %.3f)" % quiet)
 	_check(full > quiet * 1.3, "the whole band is louder (rms %.3f vs %.3f)" % [full, quiet])
 	_check(_band_peak < 1.0001 and not _band_nan, "the band never clips or breaks (peak %.3f)" % _band_peak)
-	# Tempo: 6/8 at tempo_bpm = 2 beats a bar.
+	# Tempo: 6/8 = 2 beats a bar.
 	var dancer := MusicEngine.new(music, 32000)
 	dancer.prepare()
 	_band_rms(dancer, buf, 0.05)
 	var bars0: int = dancer.bars_played
-	_band_rms(dancer, buf, 60.0 / music.tempo_bpm * 2.0 * 8.0)
+	_band_rms(dancer, buf, 60.0 / music.songs[0].tempo_bpm * 2.0 * 8.0)
 	_check(absi(dancer.bars_played - bars0 - 8) <= 1, "8 bars of shanty take 8 bars of time (%d)" % (dancer.bars_played - bars0))
 	dancer.start_dance(0.0, 120.0)
 	_band_rms(dancer, buf, 0.05)
 	var d0: int = dancer.bars_played
 	_band_rms(dancer, buf, 16.0)
 	_check(absi(dancer.bars_played - d0 - 8) <= 1, "the dance tune plays 4/4 at 120 bpm (8 bars in 16 s: %d)" % (dancer.bars_played - d0))
-	# The sea: louder and brighter when sailing fast.
-	var sea := AmbienceEngine.new(audio, 32000)
-	sea.set_conditions(0.0, 0.5, 0.0, 1.0)
-	var still: float = _sea_rms(sea, buf, 3.0)
-	sea.set_conditions(1.0, 0.5, 0.0, 1.0)
-	_sea_rms(sea, buf, 1.0)
-	var fast: float = _sea_rms(sea, buf, 3.0)
-	_check(still > 0.01 and fast > still * 1.2, "the sea gets louder as the boat speeds up (%.3f -> %.3f)" % [still, fast])
-	_check(_band_peak < 1.0001 and not _band_nan, "the sea never clips (peak %.3f)" % _band_peak)
+
+
+## The calm sea: waves that roll in and out, a few seconds apart, with water
+## along the hull only when you sail.
+func _test_sea(bank: SoundBankDef) -> void:
+	var audio := load("res://data/audio/audio.tres") as AudioDef
+	var sea := SeaSounds.new(audio, 5)
+	var gaps := PackedFloat32Array()
+	var since: float = 0.0
+	for tick: int in 60 * 300: # five minutes
+		since += 1.0 / 60.0
+		if sea.next_wave(1.0 / 60.0, 0.0):
+			gaps.append(since)
+			since = 0.0
+	gaps.remove_at(0)
+	var shortest: float = 99.0
+	var longest: float = 0.0
+	for g: float in gaps:
+		shortest = minf(shortest, g)
+		longest = maxf(longest, g)
+	_check(shortest >= audio.wave_gap_min - 0.1 and longest <= audio.wave_gap_max + audio.wave_lull + 0.1 and longest > audio.wave_gap_max,
+			"a wave rolls in every few seconds, with a lull after each set (%.1f to %.1f s)" % [shortest, longest])
+	var day_waves: int = sea.waves
+	var dark := SeaSounds.new(audio, 5)
+	for tick: int in 60 * 300:
+		dark.next_wave(1.0 / 60.0, 1.0)
+	_check(dark.waves < day_waves, "the waves come slower at night (%d instead of %d in 5 minutes)" % [dark.waves, day_waves])
+	_check(sea.wash_level(0.0) == 0.0 and sea.wash_level(0.5) < sea.wash_level(1.0) and is_equal_approx(sea.wash_level(1.0), 1.0),
+			"water rushes along the hull only when you sail")
+	_check(sea.wind_level(0.8) == 0.0 and sea.wind_level(audio.wind_full) == 1.0, "the breeze is only heard in strong gusts")
+	var found: Dictionary[StringName, SoundDef] = {}
+	for s: SoundDef in bank.sounds:
+		if s.ambient:
+			found[s.id] = s
+	_check(found.size() == 4 and found.has(&"sea_wave") and found.has(&"sea_bed") and found.has(&"sea_wash") and found.has(&"sea_wind"),
+			"the sea has its four sounds")
+	if not found.has(&"sea_wave"):
+		return
+	var flat: PackedStringArray = []
+	for i: int in found[&"sea_wave"].clips.size():
+		var pcm: PackedFloat32Array = _listen(found[&"sea_wave"].clips[i], found[&"sea_wave"].clips[i].get_length())
+		var part: int = floori(pcm.size() / 12.0)
+		var middle: float = _loudest(pcm, part * 3, part * 9)
+		if _loudest(pcm, 0, floori(part / 3.0)) > middle * 0.25 or _loudest(pcm, pcm.size() - floori(part / 3.0), pcm.size()) > middle * 0.25:
+			flat.append("sea_wave_%d" % (i + 1))
+	_check(flat.is_empty(), "every wave rolls in from nothing and runs out to nothing%s" % _list(flat))
 
 
 var _band_peak: float = 0.0
@@ -2960,21 +3142,6 @@ func _band_rms(band: MusicEngine, buf: PackedVector2Array, seconds: float) -> fl
 	var chunks: int = int(seconds * 32000.0 / float(buf.size())) + 1
 	for c: int in chunks:
 		band.fill(buf)
-		for v: Vector2 in buf:
-			sum += v.x * v.x + v.y * v.y
-			_band_peak = maxf(_band_peak, maxf(absf(v.x), absf(v.y)))
-			_band_nan = _band_nan or is_nan(v.x) or is_nan(v.y)
-		n += buf.size() * 2
-	return sqrt(sum / float(maxi(n, 1)))
-
-
-func _sea_rms(sea: AmbienceEngine, buf: PackedVector2Array, seconds: float) -> float:
-	_band_peak = 0.0
-	var sum: float = 0.0
-	var n: int = 0
-	var chunks: int = int(seconds * 32000.0 / float(buf.size())) + 1
-	for c: int in chunks:
-		sea.fill(buf)
 		for v: Vector2 in buf:
 			sum += v.x * v.x + v.y * v.y
 			_band_peak = maxf(_band_peak, maxf(absf(v.x), absf(v.y)))

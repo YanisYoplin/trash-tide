@@ -30,6 +30,14 @@ const BP: int = SoundLayer.Filter.BAND_PASS
 
 # Notes (Hz) of the music's key, G major. The climbing ladders skip the two
 # notes that can clash (C and F#), so any two of them sound sweet together.
+const G1: float = 49.0
+const D2: float = 73.42
+const E2: float = 82.41
+const G2: float = 98.0
+const G3: float = 196.0
+const G4: float = 392.0
+const A4: float = 440.0
+const B4: float = 493.88
 const D5: float = 587.33
 const E5: float = 659.26
 const G5: float = 783.99
@@ -44,12 +52,15 @@ const D7: float = 2349.32
 const E7: float = 2637.02
 const G7: float = 3135.96
 
-## Grabs climb this as your combo grows.
-const GRAB_LADDER: Array = [D5, E5, G5, A5, B5, D6, E6, G6, A6, B6, D7]
-## Coins climb this while they keep coming.
-const COIN_LADDER: Array = [D6, E6, G6, A6, B6, D7, E7, G7]
+## Grabs climb this as your combo grows (as high as a mouth can pop).
+const GRAB_LADDER: Array = [G4, A4, B4, D5, E5, G5, A5, B5, D6, E6, G6]
+## Coins climb this while they keep coming (kept low enough not to ping).
+const COIN_LADDER: Array = [G5, A5, B5, D6, E6, G6, A6, B6]
 ## The bells the shop plays its little tunes with.
 const CHIME_LADDER: Array = [G5, A5, B5, D6, E6, G6, A6, B6, D7, E7, G7]
+
+## Single footsteps on wood (several people, several shoes).
+const STEPS: Array = ["273400@4.90", "273397@5.92", "273400@6.86", "273397@15.44", "273400@3.34", "273397@14.49", "273400@1.76", "273397@4.57"]
 
 ## Sounds in the world, near the deck.
 const DECK: Dictionary = {"positional": true, "near_distance": 5.0, "far_distance": 45.0}
@@ -94,15 +105,14 @@ static func specs() -> Array[Dictionary]:
 
 static func _pick_up() -> Array[Dictionary]:
 	var out: Array[Dictionary] = [
-		# The "pop" every grab makes: a real soap bubble bursting, tuned, with a
-		# glockenspiel note sitting on top. One take per note, climbing.
-		{"id": &"plip", "ladder": GRAB_LADDER, "volume_db": -4.0, "max_voices": 10, "min_gap": 0.012, "room": 0.12, "room_size": 0.3, "layers": [
-			{"rec": ["168861@7.27", "168861@4.12", "168861@0.26", "168861@9.59"], "step": 1.0, "tune_lo": 400.0, "tune_hi": 1500.0,
-					"len": 0.1, "hp": 250.0, "db": 0.0},
-			{"wave": SINE, "step": 0.8, "step_end": 1.0, "glide_curve": 0.3, "attack": 0.002, "decay": 0.1, "db": -3.0},
-			{"rec": ["glock"], "step": 1.0, "fold": [1100.0, 2400.0], "len": 0.55, "decay": 0.5, "lp": 9000.0, "db": -7.0},
-			{"rec": ["kui_drop_002", "kui_drop_003", "kui_drop_004"], "len": 0.05, "hp": 900.0, "db": -11.0},
-			_thump(95.0, -13.0, 0.07),
+		# The "pop" every grab makes: a finger popped out of a cheek (real mouth
+		# pops and cheek flicks), tuned so it climbs with your combo. Every note
+		# has four versions, so it's never the same pop twice.
+		{"id": &"plip", "ladder": GRAB_LADDER, "variants": 4, "volume_db": -2.0, "pitch_random": 0.35, "max_voices": 10, "min_gap": 0.012, "room": 0.05, "room_size": 0.2, "layers": [
+			{"rec": ["212974@1.83", "234528@0.07", "212974@0.52", "166318@0.24", "212974@4.09", "234528@0.07", "212974@5.29", "166322@0.25"],
+					"step": 1.0, "own": [885.0, 560.0, 745.0, 490.0, 750.0, 560.0, 745.0, 475.0], "len": 0.12, "decay": 0.13, "out": 0.05, "hp": 170.0, "db": 0.0},
+			{"wave": SINE, "step": 0.72, "step_end": 1.12, "glide_curve": 0.6, "attack": 0.001, "decay": 0.055, "db": -7.0},
+			_thump(105.0, -11.0, 0.05),
 		]},
 		{"id": &"grab_swish", "takes": 3, "volume_db": -13.0, "pitch_random": 1.0, "min_gap": 0.05, "layers": [
 			{"rec": ["ken_cloth2@0.09", "ken_cloth3@0.05", "ken_cloth1@0.07"], "len": 0.16, "hp": 300.0, "db": 0.0},
@@ -112,31 +122,38 @@ static func _pick_up() -> Array[Dictionary]:
 	# The sound of the thing itself, in your hands.
 	var stuff: Dictionary = {
 		&"bottle": [
-			{"rec": ["274117@2.88", "274117@3.44", "274117@4.21", "274117@2.24", "274117@0.66"], "len": 0.16, "hp": 250.0, "eq": [[2600.0, 3.0, 1.0]], "db": 0.0},
-			{"rec": ["378295@0.56", "378295@0.16", "378295@0.97"], "len": 0.16, "db": -6.0, "wobble": 1.0},
+			# One clean clink of an empty bottle, set down on stone.
+			{"rec": ["378868@0.00", "259671@8.04", "378853@0.06"], "len": 0.24, "decay": 0.4, "out": 0.14, "lp": 9000.0, "wobble": 2.0, "db": 0.0},
+			{"rec": ["346701@0.14"], "len": 0.06, "lp": 7000.0, "wobble": 2.0, "db": -9.0},
 		],
 		&"can": [
-			{"rec": ["398984@0.01", "398982@0.00", "398988@0.00", "398983@0.00"], "len": 0.1, "db": -2.0, "wobble": 1.0},
-			{"rec": ["322427@0.94", "322427@0.70", "322428@0.55", "405646@0.30", "322427@2.45"], "len": 0.14, "at": 0.012, "hp": 350.0, "db": 0.0},
-			{"rec": ["wm_metal_hit_02", "wm_metal_hit_04", "bfh_metal_hit_05"], "len": 0.12, "hp": 1500.0, "db": -9.0},
+			# A hollow tap, then thin metal crinkling in your fingers.
+			{"rec": ["398984@0.01", "398982@0.00", "398988@0.00", "398983@0.00"], "len": 0.1, "db": -4.0, "wobble": 1.0},
+			{"rec": ["275681@1.34", "275681@8.32", "275681@6.78", "275681@0.43", "275681@3.85"], "len": 0.2, "out": 0.1, "at": 0.015, "hp": 400.0, "lp": 9500.0, "db": 0.0},
+			{"rec": ["337524@2.70", "337524@2.19", "337524@4.86", "337524@3.89"], "len": 0.22, "at": 0.05, "hp": 900.0, "out": 0.12, "db": -7.0},
 		],
 		&"bag": [
-			{"rec": ["391128@1.26", "391128@1.11", "391128@1.38", "391128@0.58", "391128@1.52"], "len": 0.2, "hp": 500.0, "db": 0.0},
-			{"rec": ["388572@1.66", "388572@1.99", "388572@4.55", "388572@4.13"], "len": 0.18, "at": 0.03, "hp": 800.0, "db": -5.0},
+			# A grocery bag scrunched in one hand.
+			{"rec": ["278122@20.33", "278121@21.93", "278122@6.08", "278122@1.57", "278122@10.40"], "len": 0.34, "in": 0.01, "out": 0.16, "hp": 220.0, "eq": [[4200.0, 5.0, 0.9]], "snap": false, "db": 0.0},
+			{"rec": ["344552@9.40", "344555@4.00", "344552@10.30", "344555@5.20", "344552@11.10"], "len": 0.3, "in": 0.03, "out": 0.15, "at": 0.02, "hp": 1200.0, "lp": 11000.0, "snap": false, "db": -5.0},
 		],
 		&"box": [
-			{"rec": ["215476@2.71", "215476@4.08", "215476@3.52", "215476@5.56", "215476@0.70"], "len": 0.17, "semi": 3.0, "db": 0.0},
-			{"rec": ["cas_card-slide-3@0.07", "cas_card-slide-1@0.15", "cas_card-place-1@0.15"], "len": 0.1, "hp": 700.0, "db": -5.0},
+			# Two hands on a cardboard box: pap, and a dry slide as it lifts.
+			{"rec": ["215476@4.80", "215476@2.71", "215476@0.70", "215476@5.56", "215476@4.08"], "len": 0.15, "db": 0.0, "wobble": 0.8},
+			{"rec": ["215476@3.52", "215476@4.08", "215476@3.19", "215476@2.71", "215476@4.80"], "len": 0.14, "at": 0.1, "db": -5.0, "wobble": 1.0},
+			{"rec": ["422737@2.35", "334214@1.83", "422737@2.45", "334214@3.65", "422737@2.27"], "len": 0.18, "in": 0.03, "out": 0.12, "at": 0.03, "lp": 5500.0, "snap": false, "db": -9.0},
 		],
 		&"crate": [
-			{"rec": ["wm_wood_hit_01", "wm_wood_hit_04", "wm_wood_hit_07", "wm_wood_hit_08", "wm_wood_hit_02"], "len": 0.22, "db": 0.0},
-			{"rec": ["ken_creak3@0.07", "wm_wood_squeak_02@0.04"], "len": 0.15, "at": 0.04, "db": -16.0, "wobble": 2.0},
-			_thump(100.0, -9.0, 0.1),
+			# A wooden box: hollow planks, knocked and lifted.
+			{"rec": ["cc_wooded_box_open@0.16", "wm_wood_close_01", "wm_wood_close_02", "cc_wooded_box_open@0.16", "wm_wood_close_01"], "len": 0.28, "db": 0.0, "wobble": 1.5},
+			{"rec": ["271375@6.12", "271375@5.58", "271375@3.76", "271375@6.49", "271375@7.56"], "len": 0.16, "at": 0.09, "db": -6.0, "wobble": 1.0},
+			_thump(130.0, -7.0, 0.1),
 		],
 		&"tire": [
-			{"rec": ["88499@18.55", "88499@17.39", "88499@20.31", "88499@14.03"], "len": 0.2, "semi": -4.0, "lp": 3500.0, "db": 0.0},
-			{"rec": ["ws_slime_12", "ws_slime_16", "ws_slime_02"], "len": 0.12, "semi": -3.0, "db": -8.0},
-			_thump(80.0, -7.0, 0.12),
+			# A rubber tire dropped on the ground: BUMM, and one small bounce.
+			{"rec": ["267921@4.39", "267921@0.19", "267921@2.15"], "len": 0.42, "out": 0.2, "semi": -3.0, "lp": 2600.0, "wobble": 1.0, "db": 0.0},
+			{"rec": ["267921@2.15", "267921@4.39", "267921@0.19"], "len": 0.3, "out": 0.15, "at": 0.19, "semi": -1.0, "lp": 2200.0, "wobble": 1.0, "db": -9.0},
+			_thump(72.0, -4.0, 0.16),
 		],
 		&"barrel": [
 			{"rec": ["340533@3.53", "340533@3.96", "340533@2.56", "340533@4.89", "340533@3.04"], "len": 0.34, "db": 0.0, "wobble": 1.0},
@@ -173,8 +190,7 @@ static func _drop_in() -> Array[Dictionary]:
 			"semi": -7.0, "lp": 2500.0, "at": 0.005, "db": -8.0, "wobble": 1.0}
 	var stuff: Dictionary = {
 		&"bottle": [
-			{"rec": ["cas_die-throw-1@0.15", "cas_die-throw-2@0.22", "cas_die-throw-4@0.12", "cas_dice-throw-3@0.05"], "len": 0.16, "db": 0.0},
-			{"rec": ["274117@3.44", "274117@0.66", "274117@4.21"], "len": 0.12, "hp": 600.0, "db": -8.0}, hopper],
+			{"rec": ["378853@0.32", "378867@0.00", "378868@0.00"], "len": 0.3, "decay": 0.35, "lp": 8000.0, "semi": -2.0, "wobble": 1.5, "db": 0.0}, hopper],
 		&"can": [
 			{"rec": ["wm_metal_hit_01", "wm_metal_hit_04", "wm_metal_hit_05", "wm_metal_hit_03@0.02"], "len": 0.22, "hp": 400.0, "db": 0.0},
 			{"rec": ["bfh_metal_falling_03", "bfh_metal_falling_05", "bfh_metal_falling_04"], "len": 0.25, "at": 0.05, "hp": 900.0, "db": -7.0}, hopper],
@@ -300,12 +316,14 @@ static func _grinder() -> Array[Dictionary]:
 			{"rec": ["cc_metal_10@0.02", "cc_metal_07@0.03", "cc_metal_04"], "len": 0.25, "semi": -3.0, "db": -2.0},
 			{"rec": ["v2_air_03", "v2_air_02@0.01", "v2_air_01"], "len": 0.34, "at": 0.05, "out": 0.25, "hp": 900.0, "db": 0.0, "wobble": 1.0},
 			_thump(55.0, -4.0, 0.2)]}),
-		# Plasma Recycler: a hot crackle and a power-chord hum.
-		_with(DECK, {"id": &"bite_plasma", "takes": 4, "volume_db": -5.0, "pitch_random": 0.6, "max_voices": 3, "min_gap": 0.07, "crowd_db": 2.5, "room": 0.2, "layers": [
-			{"rec": ["rpg_spell_fire_07@0.04", "rpg_spell_fire_06", "rpg_spell_fire_02"], "len": 0.35, "out": 0.25, "semi": 3.0, "hp": 500.0, "db": -1.0},
-			{"wave": SAW, "frequency": 392.0, "frequency_end": 98.0, "glide_curve": 0.4, "filter": LP, "cutoff": 4000.0, "cutoff_end": 500.0, "attack": 0.001, "decay": 0.22, "db": -3.0},
-			{"wave": SINE, "frequency": 1568.0, "frequency_end": 2349.0, "attack": 0.002, "decay": 0.2, "tremolo": 0.6, "tremolo_rate": 38.0, "db": -10.0},
-			_thump(49.0, -4.0, 0.25)]}),
+		# Plasma Recycler: wub-wub! A fat bass opening and shutting like a mouth.
+		_with(DECK, {"id": &"bite_plasma", "takes": 5, "volume_db": -3.0, "pitch_random": 0.0, "max_voices": 1, "min_gap": 0.34, "room": 0.1, "room_size": 0.4, "layers": [
+			{"wub": [[G2, 2.0, 0.42, 1900.0], [G2, 1.0, 0.34, 2400.0], [D2, 2.0, 0.42, 1700.0], [G2, 3.0, 0.46, 2100.0], [E2, 2.0, 0.42, 1800.0]], "squelch": 3.2, "db": 0.0},
+			{"rec": ["rpg_spell_fire_07@0.04", "rpg_spell_fire_06", "rpg_spell_fire_02"], "len": 0.3, "out": 0.2, "hp": 300.0, "lp": 3500.0, "db": -14.0},
+			_thump(49.0, -8.0, 0.2)]}),
+		# ...and at rest it wubs slowly to itself.
+		_with(DECK, {"id": &"hum_plasma", "loop": true, "len": 4.8, "volume_db": -17.0, "max_voices": 1, "near_distance": 3.0, "far_distance": 40.0, "layers": [
+			{"wub": [[G1, 8.0, 4.8, 420.0]], "shut": 90.0, "squelch": 2.0, "db": 0.0}]}),
 		# Black Hole: a backwards breath, then a deep gulp.
 		_with(DECK, {"id": &"swallow", "takes": 3, "volume_db": -3.0, "pitch_random": 1.0, "max_voices": 2, "min_gap": 0.22, "crowd_db": 2.0, "room": 0.3, "room_size": 0.9, "layers": [
 			{"rec": ["rpg_spell_fire_03", "v2_air_01", "60002@0.03"], "len": 0.3, "rev": true, "in": 0.24, "out": 0.02, "semi": -3.0, "db": -3.0, "snap": false},
@@ -333,12 +351,16 @@ static func _grinder() -> Array[Dictionary]:
 
 static func _coins_and_upgrades() -> Array[Dictionary]:
 	return [
-		# One coin: a real clink and a bell. One take per note, climbing.
-		{"id": &"coin", "ladder": COIN_LADDER, "volume_db": -5.0, "max_voices": 8, "min_gap": 0.03, "crowd_db": 1.0, "room": 0.1, "room_size": 0.3, "layers": [
+		# One coin: a real clink and a warm bell. One take per note, climbing.
+		{"id": &"coin", "ladder": COIN_LADDER, "volume_db": -6.0, "max_voices": 8, "min_gap": 0.03, "crowd_db": 1.0, "room": 0.1, "room_size": 0.3, "lp": 6800.0, "layers": [
 			{"rec": ["sn_coin.2@0.13", "sn_coin.7@0.11", "sn_coin.9@0.09", "sn_coin.1@0.09", "sn_coin.8@0.12", "sn_coin.3@0.10", "sn_coin.11@0.25", "sn_coin.5@0.14"],
-					"len": 0.2, "hp": 1500.0, "lp": 13000.0, "db": -2.0},
-			{"rec": ["glock"], "step": 1.0, "len": 0.6, "decay": 0.55, "db": 0.0},
-			{"wave": SINE, "step": 1.0, "attack": 0.001, "decay": 0.16, "db": -7.0}]},
+					"len": 0.16, "hp": 1100.0, "lp": 6500.0, "semi": -3.0, "db": -5.0},
+			{"rec": ["glock"], "step": 1.0, "len": 0.5, "decay": 0.42, "lp": 5200.0, "db": 0.0},
+			{"wave": SINE, "step": 1.0, "attack": 0.001, "decay": 0.2, "db": -4.0}]},
+		# What the Black Hole pays with instead: one soft, deep, faraway bell.
+		{"id": &"void_pay", "takes": 4, "volume_db": -13.0, "pitch_random": 0.0, "max_voices": 2, "min_gap": 1.1, "crowd_db": 1.5, "room": 0.45, "room_size": 1.4, "layers": [
+			{"rec": ["glock"], "notes": [[0.3, G4, 0.0]], "len": 1.1, "decay": 1.2, "lp": 2400.0, "db": 0.0},
+			{"rec": ["glock"], "notes": [[0.0, G4, 0.0]], "len": 0.34, "rev": true, "in": 0.3, "out": 0.02, "lp": 1800.0, "db": -5.0}]},
 		# A handful of coins pouring out (big payouts).
 		{"id": &"coin_pour", "takes": 4, "volume_db": -6.0, "pitch_random": 1.0, "max_voices": 2, "min_gap": 0.9, "crowd_db": 2.0, "room": 0.12, "layers": [
 			{"rec": ["418860@11.15", "211447@1.42", "rpg_item_coins_04@0.05", "190945@3.91"], "len": 0.7, "out": 0.35, "hp": 600.0, "db": 0.0},
@@ -352,14 +374,14 @@ static func _coins_and_upgrades() -> Array[Dictionary]:
 			{"rec": ["204466@0.24"], "len": 0.7, "decay": 0.9, "at": 0.09, "semi": 2.0, "db": -5.0},
 			{"rec": ["sn_coin.1@0.09", "sn_coin.3@0.10", "sn_coin.6@0.12", "sn_coin.8@0.12", "rpg_item_coins_01", "rpg_item_coins_02"], "scatter": 8,
 					"from": 0.13, "to": 0.5, "fall": 9.0, "len": 0.15, "wobble": 2.0, "db": -4.0}]},
-		# Buying an upgrade: the hammer comes down on the anvil, the ratchet
-		# tightens it, sparks fly. The game adds bells that climb with the level.
-		{"id": &"upgrade_hit", "takes": 4, "volume_db": 0.0, "pitch_random": 0.4, "max_voices": 3, "min_gap": 0.05, "room": 0.18, "room_size": 0.5, "layers": [
-			{"rec": ["386108@0.00", "386105@0.00", "386111@0.00", "386102@0.00"], "len": 0.7, "decay": 0.7, "db": -2.0},
-			{"rec": ["wm_metal_slam_01@0.04", "bang_bang_07@0.02", "cc_metal_08@0.02", "wm_hammer_01@0.02"], "len": 0.25, "lp": 4000.0, "db": -2.0},
-			{"rec": ["386209@0.00", "386208@0.00", "386209@0.10", "386208@4.55"], "len": 0.3, "at": 0.11, "db": -9.0, "snap": false},
-			{"rec": ["rpg_item_gem_01", "rpg_item_gem_02", "rpg_item_gem_03", "kui_glass_002"], "scatter": 7, "from": 0.05, "to": 0.5, "fall": 9.0, "len": 0.14, "wobble": 5.0, "hp": 2000.0, "db": -8.0},
-			_thump(55.0, -4.0, 0.26)]},
+		# Buying an upgrade: pip-POP! Two mouth pops, a cork, and a tap of the
+		# hammer. The game adds bells that climb with the level.
+		{"id": &"upgrade_hit", "takes": 4, "volume_db": 0.0, "pitch_random": 0.4, "max_voices": 3, "min_gap": 0.05, "room": 0.1, "room_size": 0.35, "layers": [
+			{"rec": ["212974@1.83", "212974@4.09", "212974@0.52", "212974@5.29"], "tune": D5, "tune_lo": 350.0, "tune_hi": 1000.0, "len": 0.1, "decay": 0.12, "db": -5.0},
+			{"rec": ["234528@0.07"], "tune": G5, "own": [560.0], "len": 0.14, "decay": 0.18, "at": 0.085, "db": 0.0},
+			{"rec": ["434143@0.68", "434143@3.46", "434143@2.09", "434143@5.43"], "len": 0.22, "decay": 0.25, "at": 0.085, "db": -1.0},
+			{"rec": ["386108@0.00", "386105@0.00", "386111@0.00", "386102@0.00"], "len": 0.4, "decay": 0.4, "at": 0.085, "lp": 6000.0, "db": -9.0},
+			_thump(58.0, -4.0, 0.2, 0.085)]},
 		# One bell note of the shop's little tunes (one take per note).
 		{"id": &"chime", "ladder": CHIME_LADDER, "volume_db": -5.0, "max_voices": 14, "min_gap": 0.0, "room": 0.22, "room_size": 0.7, "layers": [
 			{"rec": ["glock"], "step": 1.0, "len": 1.1, "decay": 1.1, "out": 0.5, "db": 0.0},
@@ -374,14 +396,25 @@ static func _coins_and_upgrades() -> Array[Dictionary]:
 			{"rec": ["182571@1.60"], "len": 1.6, "in": 0.35, "out": 0.9, "at": 0.2, "hp": 300.0, "snap": false, "db": -9.0},
 			{"rec": ["rpg_item_gem_01", "rpg_item_gem_02", "rpg_item_gem_03", "kui_glass_004"], "scatter": 14, "from": 0.6, "to": 1.6, "fall": 10.0, "len": 0.2, "wobble": 6.0, "db": -9.0},
 			_thump(48.0, -4.0, 0.35), _thump(55.0, -4.0, 0.3, 0.16)]},
-		# A brand-new tool: unclip, shiiing, ta-daa.
-		{"id": &"new_tool", "takes": 1, "volume_db": 0.0, "max_voices": 1, "min_gap": 0.3, "room": 0.25, "room_size": 0.9, "layers": [
-			{"rec": ["ken_metalLatch@0.04"], "len": 0.12, "db": -4.0},
-			{"rec": ["rpg_blade_02"], "len": 0.35, "at": 0.08, "db": -6.0},
-			{"rec": ["wm_metal_slam_01@0.04"], "len": 0.4, "at": 0.2, "db": -1.0},
-			{"rec": ["386102@0.00"], "len": 0.9, "decay": 1.0, "at": 0.2, "db": -4.0},
-			_bells([[0.2, G5, 0.0], [0.2, D6, -2.0], [0.32, B5, 0.0], [0.44, D6, 0.0], [0.56, G6, 1.0], [0.56, B6, -1.0], [0.56, D7, -3.0]], 0.0, 1.2),
-			_thump(50.0, -3.0, 0.32, 0.2)]},
+		# A brand-new tool: whoosh, ta-ta-ta... TA-DAAA! A real brass band and a
+		# kettle drum land together on a big clang, then sparkles and a cheer.
+		{"id": &"new_tool", "takes": 1, "volume_db": 2.5, "max_voices": 1, "min_gap": 0.3, "room": 0.25, "room_size": 1.0, "layers": [
+			{"rec": ["ken_metalLatch@0.04"], "len": 0.12, "db": -5.0},
+			{"rec": ["60028@0.06"], "len": 0.4, "in": 0.12, "out": 0.12, "at": 0.12, "snap": false, "db": -8.0},
+			{"rec": ["374126@0.0", "374078@0.0", "374078@0.0"], "notes": [[0.05, G4, -3.0], [0.17, B4, -2.0], [0.29, D5, -1.0]], "tune_lo": 330.0, "tune_hi": 700.0, "len": 0.13, "out": 0.05, "db": 0.0},
+			{"rec": ["373936@0.0"], "notes": [[0.05, G2, -8.0], [0.17, G2, -7.0], [0.29, G2, -6.0]], "tune_lo": 80.0, "tune_hi": 260.0, "len": 0.2, "out": 0.1, "db": 0.0},
+			# TA-DAAA (at 0.45)
+			{"rec": ["374159@0.02"], "notes": [[0.45, D5, 0.0]], "tune_lo": 450.0, "tune_hi": 750.0, "len": 1.15, "out": 0.6, "db": 0.0},
+			{"rec": ["374155@0.02"], "notes": [[0.45, G5, 0.0]], "tune_lo": 700.0, "tune_hi": 1100.0, "len": 1.2, "out": 0.6, "db": 0.0},
+			{"rec": ["374159@0.02"], "notes": [[0.45, B4, 0.0]], "tune_lo": 450.0, "tune_hi": 750.0, "len": 1.15, "out": 0.6, "db": -1.0},
+			{"rec": ["374043@0.05"], "notes": [[0.45, G3, 0.0]], "tune_lo": 150.0, "tune_hi": 260.0, "len": 1.2, "out": 0.6, "snap": false, "db": -1.0},
+			{"rec": ["373936@0.0"], "notes": [[0.45, G2, 0.0]], "tune_lo": 80.0, "tune_hi": 260.0, "len": 1.2, "out": 0.6, "db": 1.0},
+			{"rec": ["wm_metal_slam_01@0.04"], "len": 0.4, "at": 0.45, "db": -2.0},
+			{"rec": ["386102@0.00"], "len": 0.9, "decay": 1.0, "at": 0.45, "db": -6.0},
+			{"rec": ["434143@0.68"], "len": 0.2, "at": 0.45, "db": -3.0},
+			_bells([[0.62, G5, 0.0], [0.70, B5, 0.0], [0.78, D6, 0.0], [0.86, G6, 0.0], [0.94, B6, 0.0], [1.02, D7, 0.0]], -4.0, 1.0),
+			{"rec": ["182571@1.60"], "len": 1.3, "in": 0.25, "out": 0.8, "at": 0.55, "hp": 300.0, "snap": false, "db": -9.0},
+			_thump(45.0, -1.0, 0.4, 0.45)]},
 		# A new Recycler: a huge machine drops onto the deck and powers up.
 		{"id": &"new_recycler", "takes": 1, "volume_db": 1.0, "max_voices": 1, "min_gap": 0.5, "room": 0.3, "room_size": 1.2, "layers": [
 			{"rec": ["340632@0.25"], "len": 1.0, "db": 0.0},
@@ -480,14 +513,17 @@ static func _boat_and_you() -> Array[Dictionary]:
 			{"rec": ["273466@4.07", "273466@3.82", "273466@3.31", "216881@0.46"], "len": 0.4, "in": 0.02, "out": 0.15, "semi": -3.0, "db": 0.0}]},
 		{"id": &"sail_flap", "takes": 3, "volume_db": -13.0, "pitch_random": 1.5, "max_voices": 2, "min_gap": 0.3, "layers": [
 			{"rec": ["78966@4.58", "78966@1.83", "78966@4.72"], "len": 0.25, "db": 0.0}, {"rec": ["ken_cloth4@0.03", "ken_cloth1@0.07", "ken_cloth3@0.05"], "len": 0.25, "semi": -5.0, "db": -3.0}]},
-		{"id": &"footstep", "takes": 6, "volume_db": -14.0, "pitch_random": 1.0, "max_voices": 3, "min_gap": 0.12, "layers": [
-			{"rec": ["168258@4.09", "168258@2.06", "168258@0.84", "168258@5.39", "v2_footstep_wood_01", "v2_footstep_wood_04"], "len": 0.2, "db": 0.0}]},
+		{"id": &"footstep", "takes": 8, "volume_db": -12.0, "pitch_random": 0.8, "max_voices": 3, "min_gap": 0.12, "room": 0.05, "room_size": 0.2, "layers": [
+			# Soft shoes on hollow planks: heel, a low knock from under the deck.
+			{"rec": STEPS, "len": 0.17, "out": 0.09, "semi": -2.0, "lp": 5500.0, "db": 0.0},
+			{"rec": ["wm_wood_hit_05@0.05", "wm_wood_hit_03", "wm_wood_hit_05@0.05"], "len": 0.12, "at": 0.006, "semi": -8.0, "lp": 1200.0, "wobble": 1.5, "db": -7.0},
+			_thump(88.0, -6.0, 0.08)]},
 		{"id": &"jump", "takes": 2, "volume_db": -13.0, "min_gap": 0.2, "layers": [
 			{"rec": ["168258@2.06", "168258@0.84"], "len": 0.12, "db": 0.0}, {"rec": ["ken_cloth2@0.09", "ken_cloth1@0.07"], "len": 0.22, "at": 0.03, "db": -3.0}]},
 		{"id": &"land", "takes": 3, "volume_db": -7.0, "pitch_random": 1.0, "min_gap": 0.2, "layers": [
-			{"rec": ["168258@4.09", "168258@0.84", "168258@5.39"], "len": 0.22, "semi": -3.0, "db": 0.0}, {"rec": ["v2_footstep_wood_04", "v2_footstep_wood_01"], "len": 0.2, "at": 0.035, "db": -3.0}, _thump(70.0, -6.0, 0.12)]},
+			{"rec": STEPS, "len": 0.2, "semi": -4.0, "lp": 5000.0, "db": 0.0}, {"rec": ["273397@15.44", "273400@3.34", "273400@1.76"], "len": 0.2, "at": 0.04, "semi": -3.0, "db": -3.0}, _thump(70.0, -4.0, 0.14)]},
 		{"id": &"overboard", "takes": 1, "volume_db": 1.0, "max_voices": 1, "min_gap": 1.0, "layers": [
-			{"rec": ["391969@2.20"], "len": 1.0, "out": 0.5, "semi": -4.0, "db": 0.0}, {"rec": ["ws_splash_05@0.02"], "len": 0.9, "semi": -3.0, "db": -1.0},
+			{"rec": ["316574@0.00"], "len": 1.5, "out": 0.8, "semi": -3.0, "snap": false, "db": 0.0}, {"rec": ["376799@19.60"], "len": 1.8, "in": 0.02, "out": 1.2, "semi": -2.0, "snap": false, "db": -2.0},
 			{"rec": ["332658@14.36", "332658@14.48", "420869@9.66", "332658@4.07"], "scatter": 12, "from": 0.3, "to": 1.5, "fall": 8.0, "len": 0.2, "semi": -4.0, "wobble": 3.0, "db": -5.0}, _thump(45.0, -5.0, 0.35)]},
 		{"id": &"tiller", "takes": 2, "volume_db": -11.0, "min_gap": 0.2, "layers": [
 			{"rec": ["wm_wood_close_01", "wm_wood_close_02"], "len": 0.2, "db": 0.0}, {"rec": ["wm_wood_squeak_01@0.17", "ken_creak3@0.07"], "len": 0.18, "at": 0.06, "db": -7.0}]},
@@ -512,10 +548,13 @@ static func _tools() -> Array[Dictionary]:
 			{"rec": ["ken_metalLatch@0.04", "ken_metalClick@0.27", "386204@0.04", "wm_tools_05@0.03"], "len": 0.12, "at": 0.06, "db": 0.0}]},
 		{"id": &"stick_snap", "takes": 4, "volume_db": -6.0, "pitch_random": 1.0, "min_gap": 0.05, "positional": true, "near_distance": 5.0, "far_distance": 40.0, "layers": [
 			{"rec": ["386204@0.04", "386202@1.46", "386202@3.13", "386202@4.38"], "len": 0.07, "db": 0.0}, {"rec": ["cas_chip-lay-1@0.04", "cas_chip-lay-2@0.08", "cas_chips-collide-3@0.12"], "len": 0.06, "at": 0.02, "db": -2.0}, _thump(110.0, -9.0, 0.06)]},
-		{"id": &"net_scoop", "takes": 4, "volume_db": -3.0, "pitch_random": 1.0, "min_gap": 0.1, "positional": true, "near_distance": 6.0, "far_distance": 45.0, "layers": [
-			{"rec": ["ws_splash_04", "ws_splash_12@0.04", "ws_splash_03@0.03", "ws_splash_02@0.02"], "len": 0.5, "out": 0.25, "db": 0.0},
-			{"rec": ["cas_die-throw-2@0.22", "274117@3.44", "wm_metal_hit_04@0.02", "cas_die-throw-1@0.15", "398982@0.00", "wm_wood_misc_05"], "scatter": 7, "from": 0.05, "to": 0.4, "fall": 5.0, "len": 0.09, "wobble": 3.0, "db": -3.0},
-			{"rec": ["ken_cloth1@0.07", "ken_cloth2@0.09"], "len": 0.25, "db": -8.0}]},
+		# The net swings (whup), drags through the sea (shhhlosh), comes up
+		# streaming with a soft rattle of trash.
+		{"id": &"net_scoop", "takes": 4, "volume_db": -2.0, "pitch_random": 1.0, "min_gap": 0.1, "positional": true, "near_distance": 6.0, "far_distance": 45.0, "layers": [
+			{"rec": ["75542@0.04", "75541@0.04", "75543@0.04"], "len": 0.24, "in": 0.03, "out": 0.1, "semi": -6.0, "hp": 120.0, "snap": false, "db": -5.0},
+			{"rec": ["316594@0.43", "316579@0.00", "316574@0.05", "316568@0.00"], "len": 0.8, "in": 0.07, "out": 0.4, "at": 0.1, "hp": 140.0, "lp": 7500.0, "snap": false, "db": 0.0},
+			{"rec": ["425074@7.60", "425072@10.40", "376799@20.60"], "len": 0.7, "in": 0.2, "out": 0.45, "at": 0.42, "hp": 500.0, "snap": false, "db": -8.0},
+			{"rec": ["cas_die-throw-2@0.22", "274117@3.44", "wm_wood_misc_05", "398982@0.00"], "scatter": 5, "from": 0.35, "to": 0.75, "fall": 5.0, "len": 0.09, "wobble": 3.0, "lp": 5000.0, "db": -13.0}]},
 		{"id": &"magnet_pulse", "takes": 2, "volume_db": 0.0, "max_voices": 2, "min_gap": 0.2, "positional": true, "near_distance": 8.0, "far_distance": 70.0, "room": 0.2, "layers": [
 			{"wave": SINE, "frequency": 150.0, "frequency_end": 48.0, "vibrato": 0.3, "vibrato_rate": 30.0, "attack": 0.003, "decay": 0.55, "db": 1.0},
 			{"wave": SAW, "frequency": 294.0, "frequency_end": 98.0, "filter": LP, "cutoff": 1600.0, "tremolo": 0.6, "tremolo_rate": 40.0, "attack": 0.003, "decay": 0.4, "db": -4.0},
@@ -566,12 +605,17 @@ static func _late_game() -> Array[Dictionary]:
 			{"rec": ["349824@20.98", "349824@22.02", "349824@24.29", "349824@19.53"], "scatter": 16, "from": 0.25, "to": 1.3, "fall": 10.0, "len": 0.07, "wobble": 5.0, "hp": 1200.0, "db": -8.0}, _thump(42.0, -4.0, 0.4)]},
 		{"id": &"charge_launch", "takes": 3, "volume_db": -2.0, "pitch_random": 1.0, "max_voices": 4, "min_gap": 0.06, "positional": true, "near_distance": 8.0, "far_distance": 80.0, "layers": [
 			{"rec": ["bang_cannon_05", "bang_cannon_04", "bang_cannon_03@0.03"], "len": 0.35, "out": 0.2, "lp": 5000.0, "db": 0.0}, {"rec": ["wm_metal_hit_03@0.02", "340533@3.04"], "len": 0.25, "semi": -3.0, "db": -6.0}, _thump(58.0, -4.0, 0.2)]},
-		{"id": &"charge_plop", "takes": 3, "volume_db": -4.0, "pitch_random": 1.5, "max_voices": 4, "min_gap": 0.06, "positional": true, "near_distance": 9.0, "far_distance": 70.0, "layers": [
-			{"rec": ["ws_splash_08@0.14", "ws_splash_13@0.25", "143257@0.15"], "len": 0.4, "out": 0.2, "semi": -3.0, "db": 0.0}, {"rec": ["353685@6.18", "353685@2.02"], "len": 0.25, "semi": -14.0, "db": -2.0}]},
-		# Under the water first (a huge soft punch), then the geyser rains down.
-		{"id": &"charge_boom", "takes": 3, "volume_db": 2.0, "pitch_random": 1.0, "max_voices": 4, "min_gap": 0.08, "positional": true, "near_distance": 14.0, "far_distance": 160.0, "room": 0.2, "room_size": 1.4, "glue": 0.4, "layers": [
-			{"rec": ["94185@0.00", "bang_cannon_02", "401630@2.43"], "len": 1.0, "out": 0.6, "semi": -3.0, "db": 1.0}, {"rec": ["391969@3.49", "391969@4.67", "391969@5.69"], "len": 1.0, "out": 0.6, "at": 0.08, "semi": -4.0, "db": -3.0},
-			{"rec": ["ws_splash_10", "ws_splash_09", "ws_splash_14", "ws_splash_15"], "scatter": 14, "from": 0.45, "to": 1.4, "fall": 9.0, "len": 0.12, "wobble": 4.0, "db": -8.0}, _thump(36.0, -2.0, 0.6)]},
+		# The barrel smacks the water flat and is gone.
+		{"id": &"charge_plop", "takes": 3, "volume_db": -6.0, "pitch_random": 1.0, "max_voices": 4, "min_gap": 0.06, "positional": true, "near_distance": 9.0, "far_distance": 70.0, "layers": [
+			{"rec": ["316579@0.00", "316574@0.10", "316568@0.03"], "len": 0.5, "out": 0.35, "semi": -4.0, "hp": 90.0, "snap": false, "db": 0.0},
+			{"rec": ["wm_metal_hit_03@0.02", "340533@3.04"], "len": 0.12, "semi": -6.0, "lp": 1500.0, "db": -8.0}, _thump(62.0, -2.0, 0.16)]},
+		# Far under the water: a huge soft BOOM you feel in your chest. Then the
+		# sea heaves up in one big wave and falls back.
+		{"id": &"charge_boom", "takes": 3, "volume_db": 2.0, "pitch_random": 0.8, "max_voices": 4, "min_gap": 0.08, "positional": true, "near_distance": 14.0, "far_distance": 160.0, "room": 0.2, "room_size": 1.6, "glue": 0.5, "layers": [
+			{"rec": ["94185@0.00", "bang_cannon_02", "401630@2.43"], "len": 1.3, "out": 0.9, "semi": -5.0, "lp": 900.0, "db": 2.0},
+			{"wave": RUMBLE, "filter": LP, "cutoff": 260.0, "cutoff_end": 90.0, "attack": 0.01, "hold": 0.25, "decay": 1.3, "db": -3.0},
+			{"rec": ["376799@0.55", "376799@19.25", "376799@5.10"], "len": 2.1, "in": 0.16, "out": 1.4, "at": 0.1, "semi": -4.0, "hp": 120.0, "lp": 6000.0, "snap": false, "db": -3.0},
+			_thump(34.0, 0.0, 0.7)]},
 		{"id": &"whirlpool", "takes": 1, "volume_db": 1.0, "max_voices": 1, "min_gap": 1.0, "positional": true, "near_distance": 16.0, "far_distance": 160.0, "layers": [
 			{"rec": ["162892@9.30"], "len": 3.2, "in": 0.4, "out": 1.2, "semi": -5.0, "snap": false, "db": 0.0}, {"rec": ["v2_loop_water_03@0.50"], "len": 3.2, "in": 0.6, "out": 1.0, "semi": -3.0, "snap": false, "db": -2.0, "trem": [2.2, 0.5]},
 			{"wave": RUMBLE, "filter": LP, "cutoff": 160.0, "attack": 0.6, "hold": 1.6, "decay": 1.0, "db": -3.0}]},
@@ -584,15 +628,35 @@ static func _late_game() -> Array[Dictionary]:
 
 static func _sea() -> Array[Dictionary]:
 	return [
-		{"id": &"splash_small", "takes": 6, "volume_db": -8.0, "pitch_random": 2.0, "max_voices": 7, "min_gap": 0.025, "crowd_db": 1.5, "positional": true, "near_distance": 5.0, "far_distance": 45.0, "layers": [
-			{"rec": ["ws_splash_09", "ws_splash_10@0.02", "ws_splash_14", "ws_splash_15@0.02", "ws_splash_02@0.02", "ws_splash_06"], "len": 0.32, "out": 0.2, "db": 0.0},
-			{"rec": ["353685@6.18", "353685@2.02", "353685@4.98", "420869@5.46"], "len": 0.14, "at": 0.03, "wobble": 3.0, "db": -5.0}]},
+		# Calm waves, one at a time: each rolls in, breaks softly and runs out
+		# again, crossing from one ear to the other. SeaSounds plays them every
+		# few seconds, so the sea never repeats itself.
+		{"id": &"sea_wave", "ambient": true, "stereo": true, "half_rate": true, "takes": 10, "volume_db": -7.0, "pitch_random": 1.0, "max_voices": 4, "min_gap": 0.5,
+				"pan": [[-0.5, 0.35], [0.45, -0.3], [-0.3, 0.5], [0.5, -0.4], [-0.45, 0.1], [0.3, -0.5], [-0.2, 0.4], [0.5, 0.0], [-0.4, 0.3], [0.2, -0.45]], "layers": [
+			{"rec": ["425072@4.00", "376796@1.60", "425073@12.10", "392647@13.00", "425074@5.30", "376796@8.00", "425072@7.90", "425074@0.00", "376796@14.60", "392647@7.60"],
+					"len": 5.9, "in": 1.4, "out": 3.0, "hp": 70.0, "lp": 3800.0, "spread": 0.11, "snap": false, "db": 0.0}]},
+		# The wide, quiet sea in between: soft and far away.
+		{"id": &"sea_bed", "ambient": true, "loop": true, "stereo": true, "half_rate": true, "len": 9.0, "volume_db": -20.0, "max_voices": 1, "layers": [
+			{"rec": ["245683@5.00"], "hp": 60.0, "lp": 700.0, "spread": 0.4, "db": 0.0}]},
+		# Water slipping along the hull while you sail.
+		{"id": &"sea_wash", "ambient": true, "loop": true, "stereo": true, "half_rate": true, "len": 10.0, "volume_db": -13.0, "max_voices": 1, "layers": [
+			{"rec": ["323781@3.00"], "hp": 90.0, "lp": 3200.0, "spread": 0.3, "db": 0.0},
+			{"rec": ["347432@2.00"], "hp": 200.0, "lp": 2600.0, "spread": 0.2, "trem": [0.3, 0.6], "db": -5.0}]},
+		# A light breeze, only when it really blows.
+		{"id": &"sea_wind", "ambient": true, "loop": true, "stereo": true, "half_rate": true, "len": 9.0, "volume_db": -21.0, "max_voices": 1, "layers": [
+			{"rec": ["337692@1.20"], "tile": 4.2, "hp": 90.0, "lp": 900.0, "spread": 0.4, "db": 0.0}]},
+		# Paddle strokes on a real lake, with the hiss of a small wave closing.
+		{"id": &"splash_small", "takes": 6, "volume_db": -9.0, "pitch_random": 1.5, "max_voices": 7, "min_gap": 0.025, "crowd_db": 1.5, "positional": true, "near_distance": 5.0, "far_distance": 45.0, "layers": [
+			{"rec": ["316594@0.07", "316572@0.14", "316579@0.10", "316594@0.31", "316568@0.05", "316574@0.35"], "len": 0.36, "in": 0.01, "out": 0.24, "hp": 120.0, "lp": 8500.0, "db": 0.0},
+			{"rec": ["425074@1.60", "425072@6.60", "425074@7.30"], "len": 0.45, "in": 0.03, "out": 0.35, "at": 0.03, "hp": 300.0, "snap": false, "db": -8.0}]},
+		# A wave thrown up and falling back into the sea.
 		{"id": &"splash_big", "takes": 4, "volume_db": 0.0, "pitch_random": 1.0, "max_voices": 4, "min_gap": 0.08, "positional": true, "near_distance": 9.0, "far_distance": 90.0, "layers": [
-			{"rec": ["391969@2.20", "391969@3.49", "391969@4.67", "ws_splash_05@0.02"], "len": 0.9, "out": 0.5, "semi": -2.0, "db": 0.0}, {"rec": ["ws_splash_11", "ws_splash_07@0.02", "ws_splash_04"], "len": 0.8, "db": -3.0}, _thump(55.0, -7.0, 0.25)]},
+			{"rec": ["316574@0.00", "316579@0.00", "316568@0.03", "316574@0.30"], "len": 1.1, "in": 0.015, "out": 0.7, "semi": -2.0, "hp": 70.0, "snap": false, "db": 0.0},
+			{"rec": ["376799@19.60", "376799@0.95", "376799@5.60", "376799@20.10"], "len": 1.7, "in": 0.03, "out": 1.2, "at": 0.03, "semi": -1.0, "hp": 90.0, "lp": 8000.0, "snap": false, "db": -1.5}, _thump(52.0, -5.0, 0.25)]},
 		{"id": &"fish_flip", "takes": 4, "volume_db": -14.0, "pitch_random": 2.0, "max_voices": 3, "min_gap": 0.3, "positional": true, "near_distance": 7.0, "far_distance": 45.0, "layers": [
 			{"rec": ["ws_splash_10@0.02", "ws_splash_09", "ws_splash_14", "269007@0.22"], "len": 0.22, "db": 0.0}]},
 		{"id": &"breach", "takes": 2, "volume_db": 1.0, "max_voices": 2, "min_gap": 0.5, "positional": true, "near_distance": 16.0, "far_distance": 160.0, "room": 0.15, "room_size": 1.2, "layers": [
-			{"rec": ["391969@5.69", "391969@2.20"], "len": 1.3, "out": 0.7, "semi": -7.0, "db": 0.0}, {"rec": ["391969@3.49", "ws_splash_05@0.02"], "len": 1.0, "at": 0.15, "out": 0.6, "semi": -3.0, "db": -3.0}, _thump(38.0, -4.0, 0.5)]},
+			{"rec": ["316574@0.00", "316568@0.03"], "len": 1.4, "out": 0.9, "semi": -6.0, "snap": false, "db": 0.0}, {"rec": ["376799@19.40", "376799@0.75"], "len": 2.2, "at": 0.05, "in": 0.05, "out": 1.5, "semi": -4.0, "snap": false, "db": 0.0}, _thump(38.0, -3.0, 0.5)]},
 		{"id": &"gull", "takes": 4, "volume_db": -9.0, "pitch_random": 1.0, "max_voices": 3, "min_gap": 1.5, "positional": true, "near_distance": 12.0, "far_distance": 110.0, "layers": [
 			{"rec": ["166703@4.27", "174898@0.40", "174896@0.60", "174895@0.80"], "len": 1.3, "in": 0.04, "out": 0.3, "hp": 750.0, "snap": false, "db": 0.0}]},
 		{"id": &"buoy_bell", "takes": 2, "volume_db": -10.0, "pitch_random": 0.5, "max_voices": 1, "min_gap": 4.0, "positional": true, "near_distance": 16.0, "far_distance": 160.0, "room": 0.3, "room_size": 1.8, "layers": [

@@ -255,6 +255,7 @@ func _sound_rows(parent: Container) -> void:
 	for pct: float in [0.0, 25.0, 50.0, 75.0, 100.0]:
 		band.append(["%d%%" % int(pct), _band.bind(pct)])
 	band.append(["Dance", _band.bind(-2.0)])
+	band.append(["Next tune", _next_tune])
 	_row(parent, band)
 
 
@@ -262,6 +263,12 @@ func _sound_rows(parent: Container) -> void:
 func _band(pct: float) -> void:
 	if world.music != null:
 		world.music.preview(pct)
+
+
+## On to the next tune in the band's song book (F1 shows its name).
+func _next_tune() -> void:
+	if world.music != null:
+		world.music.next_song()
 
 
 func _milestone_row(parent: Container) -> void:
