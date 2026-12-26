@@ -1,7 +1,8 @@
 # Bread's list
 
-You've got the tech checks, the flow of the game and **New Ocean+**.
-Write your answers right in this file.
+You've got technical testing, gameplay flow, **New Ocean+**, performance and graphics presets.
+Write your answers right
+in this file, and tick things off in [CHECKLIST.md](CHECKLIST.md).
 
 **Paste this to your Claude to start:**
 
@@ -9,17 +10,20 @@ Write your answers right in this file.
 > docs/team/BREAD.md. I'm Bread. Start me on section 1 and go one step at a time. Make a branch
 > named bread/something for any changes.
 
-## 1. Tech checks
+## 1. Technical testing, performance and graphics presets
 
 Speed has only been measured on YanisYoplin's PC (RTX 5070 Ti, High): 192 fps at the start and
 215 fps with a full late-game ship. We need other computers.
 
-- [ ] Press **F1** at the start and again late in the game. Write down both.
-- [ ] Play 20 minutes with a **controller**, menus included.
-- [ ] Try the **Linux or Mac** version if you can. As far as we know, nobody has run them yet.
-- [ ] Quit in the middle of things (shop open, hands full, during a milestone). Does Continue bring
-      it all back?
-- [ ] Watch the 100% dance on the **Ocean Ark**. The ship may tip over too far. Seen once, never confirmed.
+- Press **F1** at the start and again late in the game. Write down both.
+- Try all five **graphics presets** (Potato, Low, Medium, High, Ultra). Does each one look right, and how
+  fast is it? Does the speed test on the first start pick a sensible one for your computer?
+- Write down every **stutter** and what was happening when it hit.
+- Play 20 minutes with a **controller**, menus included.
+- Try the **Linux or Mac** version if you can. As far as we know, nobody has run them yet.
+- Quit in the middle of things (shop open, hands full, during a milestone). Does Continue bring
+  it all back?
+- Watch the 100% dance on the **Ocean Ark**. The ship may tip over too far. Seen once, never confirmed.
 
 | Computer / graphics card | Quality setting | Fps at the start | Fps late | Anything odd |
 |---|---|---|---|---|
@@ -49,7 +53,7 @@ Small ones count.
 | 4 | | | |
 | 5 | | | |
 
-- [ ] Send these to Jaishun. He answers in his own file.
+- Send these to Jaishun. He answers in his own file.
 
 ## 3. New Ocean+ (you own this)
 
@@ -74,9 +78,9 @@ them, or throw them out:
 3. **Every ocean unlocks something you can't buy.** A new tool, a boat colour, a piece of a story, an
    animal that follows you.
 
-- [ ] Start a New Ocean+ yourself and write down the minute you got bored, if you did.
-- [ ] Fill in the pitch below, one page at most, and send it to Jaishun and YanisYoplin.
-- [ ] Once all three say yes, build the **smallest version** first: one new ocean, not five.
+- Start a New Ocean+ yourself and write down the minute you got bored, if you did.
+- Fill in the pitch below, one page at most, and send it to Jaishun and YanisYoplin.
+- Once all three say yes, build the **smallest version** first: one new ocean, not five.
 
 **My pitch**
 
@@ -93,8 +97,8 @@ the plain New Ocean+ must stay for anyone who just wants to relax.
 
 ## 4. What I like and don't like
 
-- [ ] Fill in [the review](review.html), send it to the chat and save it as `reviews/bread.txt`.
-- [ ] Answer Jaishun's ideas here. For each one: love it, maybe or no, and **why**.
+- Fill in [the review](review.html), send it to the chat and save it as `reviews/bread.txt`.
+- Answer Jaishun's ideas here. For each one: love it, maybe or no, and **why**.
 
 | Jaishun's idea | Love it / maybe / no | Why |
 |---|---|---|

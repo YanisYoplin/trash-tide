@@ -21,10 +21,12 @@ The full design spec is `docs/GAME_SPEC.md`. Follow it exactly.
   `Trash Tide Dev <dev@trashtide.local>`.
 
 ## The team
-Three people work on this game, each with their own Claude: YanisYoplin (sound, music, final say), Bread (tech
-checks, flow, New Ocean+) and Jaishun (ideas, quality of life, looks and wording). If it isn't clear who
-you're working with, ask. Then read `docs/team/README.md` (who owns which files, branches, pull requests) and
-that person's list in `docs/team/`: `YANIS.md`, `BREAD.md` or `JAISHUN.md`. Playtest answers go in `docs/team/reviews/`.
+Three people work on this game, each with their own Claude. YanisYoplin: sound effects, music, final decisions, live
+stream testing, merging. Bread: technical testing, gameplay flow, New Ocean+, performance, graphics presets. Jaishun:
+quality of life, visual presentation, UI and wording, chat events, new ideas. If it isn't clear who you're working
+with, ask. Then read `docs/team/README.md` (who owns which files, branches, pull requests) and that person's list in
+`docs/team/`: `YANIS.md`, `BREAD.md` or `JAISHUN.md`. Tick finished work off in `docs/team/CHECKLIST.md`. Playtest answers
+go in `docs/team/reviews/`.
 
 ## Spec changes the user approved
 - **First-person play (Phase 1.5, approved 2026-12-17).** The player stands on the

@@ -1,0 +1,113 @@
+# Trash Tide checklist
+
+Fifteen areas, five each. **An area is covered when every box under it is ticked.**
+
+This is the only place to tick boxes. Tell your Claude "tick off the controller test" and it
+changes `[ ]` to `[x]` here. The details, and the space to write your answers, are in your own list:
+[Bread](BREAD.md), [Jaishun](JAISHUN.md), [YanisYoplin](YANIS.md).
+
+| Bread | Jaishun | YanisYoplin |
+|---|---|---|
+| Technical testing | Quality of life | Sound effects |
+| Gameplay flow | Visual presentation | Music |
+| New Ocean+ | UI and wording | Final decisions |
+| Performance | Chat events | Live stream testing |
+| Graphics presets | New ideas | Merging changes |
+
+## Everybody first
+
+Play the newest version for at least 30 minutes, then fill in [the review](review.html) on your own
+and send your answers to the chat.
+
+- [ ] Bread's review is in
+- [ ] Jaishun's review is in
+- [ ] YanisYoplin's review is in
+
+---
+
+## Bread
+
+### Technical testing
+- [ ] Played 20 minutes with a controller, menus included
+- [ ] Quit in the middle of something, and Continue brought it all back
+- [ ] Watched the 100% dance on the Ocean Ark and checked that the ship doesn't tip over
+- [ ] Tried the Linux or Mac version, or wrote down that none of us can
+
+### Gameplay flow
+- [ ] Played the slow stretch (2:01 to 2:52, when nothing new shows up)
+- [ ] Sent Jaishun at least five ideas to make the game flow better
+- [ ] Answered Jaishun's ideas: love it, maybe or no, and why
+
+### New Ocean+
+- [ ] Played a second ocean and wrote down when it got boring
+- [ ] Wrote the one-page pitch: why would anybody start ocean 3?
+- [ ] All three of us said yes to the pitch
+- [ ] Built the smallest version, and somebody else played it
+
+### Performance
+- [ ] Wrote down the fps (F1) at the start and late in the game
+- [ ] Measured at least one computer that isn't YanisYoplin's
+- [ ] Wrote down every stutter and what was happening when it hit
+
+### Graphics presets
+- [ ] Tried all five: Potato, Low, Medium, High and Ultra
+- [ ] Wrote down the fps for each, and anything that looks broken
+- [ ] Checked that the speed test on the first start picks a sensible one
+
+---
+
+## Jaishun
+
+### Quality of life
+- [ ] Rated the 12 ideas on the list: yes, maybe or no
+- [ ] Added at least ten of his own
+- [ ] Sent the top three to the chat
+
+### Visual presentation
+- [ ] Looked at the sea, the animals and the ships by day, at sunset and at night
+- [ ] Took a screenshot of the ugliest thing and said what it should look like
+- [ ] Picked the best-looking moment, so we know what to show people
+
+### UI and wording
+- [ ] Read every name in the shop and the Sea Chart, and rewrote the boring ones
+- [ ] Read every menu and settings page, and listed anything confusing
+- [ ] Watched somebody new play for 15 minutes and wrote down where they got stuck
+
+### Chat events
+- [ ] Tried all ten with F2: five that help and five that sabotage
+- [ ] Named the funniest one and the weakest one
+- [ ] Invented two new ones, one cheap and one expensive
+
+### New ideas
+- [ ] Answered the ten warm-up questions and starred three favorites
+- [ ] Came up with three new kinds of trash and one new animal
+- [ ] Answered Bread's flow ideas and added one weird idea to his New Ocean+ pitch
+
+---
+
+## YanisYoplin
+
+### Sound effects
+- [ ] Listened to the pick-ups, all five Recyclers and the upgrades
+- [ ] Listened to the late game with everything going at once
+- [ ] Listed the sounds to change, and had them changed
+
+### Music
+- [ ] Played a whole hour with the music on
+- [ ] Heard the band at 25%, 50% and 75% clean (F3 can jump there)
+- [ ] Decided whether we want new tunes for night, sabotage or each new ocean
+
+### Final decisions
+- [ ] Compared all three reviews and saved the summary as `reviews/SUMMARY.md`
+- [ ] Settled everything marked "talk about it"
+- [ ] Picked the three things we build first: one fix, one quality of life idea, one New Ocean+ idea
+
+### Live stream testing
+- [ ] Turned the chat on during a real stream
+- [ ] Saw a real follow or like, a real paid event and a real sabotage work
+- [ ] Checked that the event prices feel right for real viewers
+
+### Merging changes
+- [ ] Gave Jaishun access to the GitHub repo
+- [ ] Every change was played by somebody who didn't make it before it went in
+- [ ] Started the main version after the last merge, and it plays fine

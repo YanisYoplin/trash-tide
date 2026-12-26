@@ -1,7 +1,8 @@
 # Jaishun's list
 
-You're the ideas person. You've got what's new, what's funny, what looks good and what makes the
-game nicer to play. Write your answers right in this file. Bad ideas are welcome, because they
+You've got quality of life, visual presentation, UI and wording, chat events and new ideas. Write your answers right
+in this file, and tick things off in [CHECKLIST.md](CHECKLIST.md).
+Bad ideas are welcome, because they
 often lead to good ones.
 
 **Paste this to your Claude to start:**
@@ -26,7 +27,7 @@ Write the first thing that comes to mind. Don't fix it.
 9. Around the two-hour mark, the game goes 51 minutes without anything new. What surprise do you drop there?
 10. A stranger watches for ten seconds. What should they see that makes them say "wait, what?"
 
-- [ ] Star your three favourites.
+- Star your three favourites.
 
 ## 2. Quality of life
 
@@ -66,16 +67,21 @@ with backups, buy x10 and buy max.
 | 9 | | | |
 | 10 | | | |
 
-- [ ] Pick your **top three** and send them to Bread and YanisYoplin.
+- Pick your **top three** and send them to Bread and YanisYoplin.
 
-## 3. Look and read everything
+## 3. Looks, wording and chat events
 
-- [ ] **Names:** go through the shop and the Sea Chart. Which names are boring? Write better ones.
-- [ ] **Trash:** there are nine kinds plus the golden duck. Which three would you add?
-- [ ] **Animals:** which one is missing, and what does it do when the water's clean?
-- [ ] **The ugliest thing in the game:** take a screenshot. What should it look like instead?
-- [ ] **Watch somebody new play for 15 minutes.** Say nothing and don't help. Write down every
-      time they get stuck, laugh or stop.
+- **Names:** go through the shop and the Sea Chart. Which names are boring? Write better ones.
+- **Trash:** there are nine kinds plus the golden duck. Which three would you add?
+- **Animals:** which one is missing, and what does it do when the water's clean?
+- **The ugliest thing in the game:** take a screenshot. What should it look like instead?
+- **Menus:** read every settings page and menu. What's confusing?
+- **Day and night:** look at the sea, the animals and the ships by day, at sunset and at night. Which
+  moment looks best, and which looks worst?
+- **Chat events:** press **F2** in the game to pretend to be a chat, and try all ten. Which is the
+  funniest? Which is the weakest? Invent two new ones, one cheap and one expensive.
+- **Watch somebody new play for 15 minutes.** Say nothing and don't help. Write down every
+  time they get stuck, laugh or stop.
 
 | Minute | What they did | What it tells us |
 |---|---|---|
@@ -85,9 +91,9 @@ with backups, buy x10 and buy max.
 
 ## 4. What I like and don't like
 
-- [ ] Fill in [the review](review.html), send it to the chat and save it as `reviews/jaishun.txt`.
-- [ ] Answer **Bread's flow ideas** (BREAD.md, section 2) and his **New Ocean+ pitch** (section 3). For
-      each one: love it, maybe or no, and **why**.
+- Fill in [the review](review.html), send it to the chat and save it as `reviews/jaishun.txt`.
+- Answer **Bread's flow ideas** (BREAD.md, section 2) and his **New Ocean+ pitch** (section 3). For
+  each one: love it, maybe or no, and **why**.
 
 | Bread's idea | Love it / maybe / no | Why |
 |---|---|---|
@@ -95,5 +101,5 @@ with backups, buy x10 and buy max.
 | | | |
 | | | |
 
-- [ ] Add one idea of your own to his New Ocean+ pitch. He's in charge of it, but you're good at
-      the weird part.
+- Add one idea of your own to his New Ocean+ pitch. He's in charge of it, but you're good at
+  the weird part.

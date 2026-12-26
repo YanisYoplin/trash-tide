@@ -5,11 +5,13 @@ undoing each other's work.
 
 **This repo is public.** Anyone can read these files, so keep private stuff in the group chat.
 
-| Who | In charge of | List |
+| Who | In charge of | Details |
 |---|---|---|
-| **Bread** | Tech checks, game flow, New Ocean+ | [BREAD.md](BREAD.md) |
-| **Jaishun** | New ideas, quality of life, names and jokes, how the game looks and reads | [JAISHUN.md](JAISHUN.md) |
-| **YanisYoplin** | Sound and music, final say, merging, live stream test | [YANIS.md](YANIS.md) |
+| **Bread** | Technical testing, gameplay flow, New Ocean+, performance, graphics presets | [BREAD.md](BREAD.md) |
+| **Jaishun** | Quality of life, visual presentation, UI and wording, chat events, new ideas | [JAISHUN.md](JAISHUN.md) |
+| **YanisYoplin** | Sound effects, music, final decisions, live stream testing, merging changes | [YANIS.md](YANIS.md) |
+
+**What's done and what isn't: [CHECKLIST.md](CHECKLIST.md)**
 
 ## This round, in order
 
@@ -50,7 +52,8 @@ then read what you agreed on.
 
 ## For the Claudes
 
-Read `CLAUDE.md` first, then this page, then your person's list. Before every pull request, run
+Read `CLAUDE.md` first, then this page, then your person's list. Tick finished work off in
+`CHECKLIST.md`, only in your person's part, and only when it's really done. Before every pull request, run
 the strict warnings check and all the tests in `tests/`, and say in the pull request what you
 checked and what you couldn't. A price lives in two places: `data/upgrades/<id>.tres` and
 `tools/make_default_data.gd`. If you change what gets saved, voyages people already have must
