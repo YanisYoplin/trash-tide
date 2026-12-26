@@ -368,7 +368,7 @@ func _sail(delta: float) -> void:
 		goal = throttle * top
 		rate = d.acceleration if vf < goal else (d.brake if ploughing > 0.0 else d.coast_drag)
 	elif throttle < -0.01:
-		goal = throttle * d.reverse_speed
+		goal = throttle * d.reverse_speed * lerpf(1.0, d.plough_speed_keep, ploughing)
 		rate = d.brake if vf > 0.0 else d.acceleration
 	var before: float = vf
 	vf = move_toward(vf, goal, rate * delta)
@@ -417,24 +417,36 @@ func _sail(delta: float) -> void:
 			else:
 				turn_rate = 0.0
 		else:
-			turn_rate = 0.0 # the hull would swing into trash
+			# The hull swings into trash beside it: shove that aside, just
+			# like sailing ahead does. Only a pile too thick for this boat
+			# (or no room to put it) stops the turn.
+			var swung: int = _plough(x, z, plough_delta, new_heading)
+			plough_delta = 0.0
+			if swung > 0:
+				_note_plough(global_position, swung)
+			if _blocked_points(x, z, new_heading) <= stuck:
+				heading = new_heading
+			elif not _plough_waiting:
+				turn_rate = 0.0
 
 	# 4. Move, if the hull fits there. Otherwise slide along the trash, or bump.
 	var step: Vector2 = velocity * delta
 	if step.length_squared() < 1e-12:
 		return
-	# Sailing ahead into trash: shove it out of the way first (if we can).
+	# Sailing into trash, ahead or backing up: shove it out of the way first
+	# (if we can).
 	_plough_waiting = false
 	var bow := Vector2.ZERO
 	var moved: int = 0
-	if _forward_speed > 0.0 or (sweeping and _forward_speed < 0.0):
+	var backing: bool = _forward_speed < 0.0
+	if _forward_speed != 0.0:
 		bow = Vector2(-sin(heading), -cos(heading)) * d.plough_lookahead * signf(_forward_speed)
-		moved = _plough(x + step.x + bow.x, z + step.y + bow.y, plough_delta, heading, sweeping)
+		moved = _plough(x + step.x + bow.x, z + step.y + bow.y, plough_delta, heading, sweeping, backing)
 	var blocked: int = _blocked_points(x + step.x, z + step.y, heading)
-	# The forward probe can miss a piece pressed against the side. Use the
-	# same tick's remaining allowance, checking again only if something moved.
-	if sweeping and blocked > 0 and _forward_speed != 0.0:
-		var side_moved: int = _plough(x + step.x, z + step.y, 0.0, heading, true)
+	# That probe can miss a piece pressed against the side. Use the same
+	# tick's remaining allowance, checking again only if something moved.
+	if blocked > (0 if sweeping else stuck) and _forward_speed != 0.0:
+		var side_moved: int = _plough(x + step.x, z + step.y, 0.0, heading, sweeping, backing)
 		if side_moved > 0:
 			moved += side_moved
 			blocked = _blocked_points(x + step.x, z + step.y, heading)
@@ -480,8 +492,10 @@ func _note_plough(at: Vector3, moved: int) -> void:
 ## Ploughing: every trash cell under the hull at (x, z) that's thin enough
 ## for this boat gets shoved out to the side it's on (and a little back,
 ## like a bow wave). Limited to plough_rate pieces a second. Returns how many
-## pieces moved.
-func _plough(x: float, z: float, delta: float, angle: float = heading, sweeping: bool = false) -> int:
+## pieces moved. `backing` = the boat is reversing, so "ahead" is behind the
+## stern. (Trash Seeker with booms keeps its own rule: its V is at the bow.)
+func _plough(x: float, z: float, delta: float, angle: float = heading, sweeping: bool = false,
+		backing: bool = false) -> int:
 	var d: BoatDef = boat_def
 	if field == null or d.plough_max_cell <= 0 or d.plough_rate <= 0.0:
 		return 0
@@ -492,6 +506,8 @@ func _plough(x: float, z: float, delta: float, angle: float = heading, sweeping:
 	var s: float = sin(angle)
 	var bow := Vector2(-s, -c)
 	var right := Vector2(c, -s)
+	if backing and not sweeping:
+		bow = -bow
 	# Keep out of the hull AND the lane ahead of it (a hull length on), so
 	# the trash never lands where the boat is about to go.
 	var body: Vector4 = HullShape.hull_segment(d, Vector3(x, 0.0, z), angle)
@@ -517,7 +533,7 @@ func _plough(x: float, z: float, delta: float, angle: float = heading, sweeping:
 			continue
 		var off: float = (field.cell_center(cell) - Vector2(x, z)).dot(right)
 		var out: Vector2 = right if off >= 0.0 else -right
-		var m: int = field.shove_cell(i, (out - bow * 0.35).normalized(), hull, keep, d.plough_reach_cells)
+		var m: int = field.shove_cell(i, (out - bow * 0.35).normalized(), hull, keep, d.plough_reach_cells, d.plough_max_cell)
 		if m < n and sweeping:
 			# A full row or the chart edge can leave no room on this side.
 			# Divert the jam around the hull, still within normal plough

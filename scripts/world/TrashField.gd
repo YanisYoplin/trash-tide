@@ -1063,9 +1063,22 @@ func add_piece(j: int, ty: int) -> int:
 ## on the water) into the first cells with room whose centre is at least
 ## `keep_out` from the line `hull` (x0, z0, x1, z1), looking up to `max_cells`
 ## cells away. Pieces that find no room stay. Returns how many moved.
-func shove_cell(i: int, side: Vector2, hull: Vector4, keep_out: float, max_cells: int) -> int:
+## It spreads them thinly first: no more than `soft_max` pieces to a cell, so a
+## boat doesn't build a wall it can't push through itself. Only when that runs
+## out of room does it pile them up.
+func shove_cell(i: int, side: Vector2, hull: Vector4, keep_out: float, max_cells: int, soft_max: int = SLOTS) -> int:
 	if alive[i] == 0:
 		return 0
+	var spread: int = 0
+	if soft_max < SLOTS:
+		spread = _shove(i, side, hull, keep_out, max_cells, soft_max)
+		if alive[i] == 0:
+			return spread
+	return spread + _shove(i, side, hull, keep_out, max_cells, SLOTS)
+
+
+## One round of shove_cell: fills each cell it finds up to `fill_to` pieces.
+func _shove(i: int, side: Vector2, hull: Vector4, keep_out: float, max_cells: int, fill_to: int) -> int:
 	var from: Vector2 = cell_center(cell_of_index(i))
 	var moved: int = 0
 	var last: int = -1
@@ -1075,12 +1088,12 @@ func shove_cell(i: int, side: Vector2, hull: Vector4, keep_out: float, max_cells
 		if not in_bounds(cell):
 			break
 		var j: int = index_of(cell)
-		if j == i or j == last or count[j] >= SLOTS:
+		if j == i or j == last or count[j] >= fill_to:
 			continue
 		last = j
 		if HullShape.distance_to_segment(cell_center(cell), hull) < keep_out:
 			continue
-		while alive[i] != 0 and count[j] < SLOTS:
+		while alive[i] != 0 and count[j] < fill_to:
 			if move_piece(i, _lowest_one(alive[i]), j) < 0:
 				break
 			moved += 1

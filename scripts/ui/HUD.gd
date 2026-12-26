@@ -229,12 +229,34 @@ func hud_size() -> Vector2:
 	return _root.size
 
 
+## Where the column under the % plaque ends right now (HUD units): the plaque,
+## the steering sign, the chat rope... whatever is showing.
+func top_center_end() -> float:
+	var end: float = 0.0
+	for child: Node in _top_col.get_children():
+		var c := child as Control
+		if c != null and c.is_visible_in_tree():
+			end = maxf(end, c.get_global_rect().end.y)
+	return end
+
+
 ## In HUD units so the chat column can avoid the last tool slot and hints.
 func tool_area() -> Rect2:
 	var area: Rect2 = _hotbar.get_global_rect().merge(_shortcuts.get_global_rect())
 	if _hint_alpha > 0.0:
 		area = area.merge(_hint_box.get_global_rect())
 	return area
+
+
+## The small boxes viewers' names shouldn't cover: coins, Eco Points, cargo and
+## the hint (while it shows).
+func add_small_boxes(into: Array[Rect2]) -> void:
+	into.append(_coins_box.get_global_rect())
+	into.append(_hold_box.get_global_rect())
+	if _eco_box.visible:
+		into.append(_eco_box.get_global_rect())
+	if _hint_alpha > 0.0:
+		into.append(_hint_box.get_global_rect())
 
 
 ## Keep simultaneous alerts above the hotbar and the occupied corner on their side.

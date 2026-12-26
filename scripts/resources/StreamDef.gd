@@ -120,6 +120,22 @@ extends Resource
 ## How many names each leaderboard shows.
 @export var leaderboard_size: int = 5
 
+@export_group("Names at the edge of the screen")
+## A viewer's name floats over what they sent. When that is out of sight, the
+## name waits at the edge of the clear part of the screen, with an arrow. How
+## much of the screen isn't clear: at the top (the % plaque), at the bottom
+## (tools, hints) and at the sides (room for the arrow). Names also step aside
+## for the alert cards, the minimap, the leaderboard, the webcam corner and
+## the coin, cargo and hint boxes.
+@export_range(0.0, 0.45, 0.01) var name_edge_top: float = 0.24
+@export_range(0.0, 0.45, 0.01) var name_edge_bottom: float = 0.3
+@export_range(0.0, 0.45, 0.01) var name_edge_side: float = 0.04
+## Less height left than this share (very big text)? Then down to the hotbar.
+@export_range(0.0, 0.5, 0.01) var name_edge_tight: float = 0.2
+## Smallest text size (HUD units), and how fast a name glides to its place.
+@export var name_edge_text_min: int = 28
+@export var name_edge_glide: float = 14.0
+
 @export_group("Chaos Mode (F2)")
 ## Fake events per minute when Chaos Mode is on (the slider starts here).
 @export var chaos_per_minute: float = 24.0

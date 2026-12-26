@@ -17,6 +17,9 @@ extends Resource
 @export_range(1.0, 89.0, 0.5) var pitch_default: float = 50.0
 @export_range(1.0, 89.0, 0.5) var pitch_min: float = 8.0
 @export_range(1.0, 89.0, 0.5) var pitch_max: float = 82.0
+## Keep dragging once the camera is as low as it goes and it tilts up at the
+## sky instead, by up to this many degrees (to see tornadoes and whales).
+@export_range(0.0, 80.0, 0.5) var look_up_max: float = 60.0
 ## Starting angle of the camera around the boat (degrees, 0 = right behind it).
 @export_range(-180.0, 180.0, 0.5) var yaw_default: float = 0.0
 ## Small hand movements during a click shouldn't start rotating the camera.
