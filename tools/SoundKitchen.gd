@@ -20,6 +20,8 @@ extends RefCounted
 ##   tune    slide the pitch so the note rings at exactly this many Hz
 ##   tune_lo / tune_hi  where to look for the recording's own note (Hz)
 ##   own     ...or just say it: the note (Hz) of each recording in "rec"
+##   bend    [[semitones, seconds], ...] one per recording: start this far off
+##           and slide to the right note (a cheek opening goes "wOP")
 ##   notes   [[seconds, Hz, db], ...]: play the cut once per note (with tune)
 ##   in/out  fade in / fade out (seconds)  decay   dies away: -60 dB after this
 ##   hp/lp   cut everything below / above this many Hz
@@ -295,6 +297,8 @@ func _add_recording(out: PackedFloat32Array, l: Dictionary, take: int, rng: Rand
 ## "Wub-wub": a fat bass (five saws a hair out of tune, plus a deep pure tone)
 ## behind a filter that opens and shuts like a mouth saying "wow".
 ## "wub": [[Hz, wubs, seconds, how far it opens (Hz)], ...], one per take.
+## "sub" = how much of the deep tone, "grit" = how hard it's squashed (more =
+## brighter), "squelch" = how much the filter sings (more = more of a tune!).
 func _add_wub(out: PackedFloat32Array, l: Dictionary, take: int, loop_seconds: float) -> void:
 	var all: Array = l["wub"]
 	var w: Array = all[take % all.size()]
@@ -317,7 +321,9 @@ func _add_wub(out: PackedFloat32Array, l: Dictionary, take: int, loop_seconds: f
 	var b1: float = 0.0
 	var b2: float = 0.0
 	var shut_hz: float = l.get("shut", 130.0)
-	var damp: float = 1.0 / float(l.get("squelch", 2.6))
+	var damp: float = 1.0 / float(l.get("squelch", 1.0))
+	var deep: float = l.get("sub", 0.9)
+	var grit: float = l.get("grit", 1.6)
 	for i: int in n:
 		var t: float = float(i) / RATE
 		var u: float = fposmod(t * rate, 1.0)
@@ -343,7 +349,7 @@ func _add_wub(out: PackedFloat32Array, l: Dictionary, take: int, loop_seconds: f
 		b2 = 2.0 * y2 - b2
 		# Squash it warmly, and lay the deep tone under it.
 		sub = fposmod(sub + hz / RATE, 1.0)
-		one[i] = tanh(y2 * 3.2) * (0.3 + 0.7 * open) + sin(TAU * sub) * 0.55 * (0.25 + 0.75 * open)
+		one[i] = tanh(y2 * grit) * (0.3 + 0.7 * open) + sin(TAU * sub) * deep * (0.25 + 0.75 * open)
 	if loop_seconds <= 0.0:
 		_fades(one, 0.004, 0.05, 0.0)
 	_mix_in(out, one, int(float(l.get("at", 0.0)) * RATE), _gain_for(one, loop_seconds > 0.0) * db_to_linear(float(l.get("db", 0.0))))
@@ -379,6 +385,7 @@ func _cut(l: Dictionary, rec: String, rng: RandomNumberGenerator, tune: float, l
 		_note("missing recording %s" % rec)
 		return PackedFloat32Array([0.0])
 	var start: float = float(rec.get_slice("@", 1)) if rec.contains("@") else 0.0
+	var recs: Array = l["rec"]
 	var wobble: float = l.get("wobble", 0.0)
 	var semi: float = float(l.get("semi", 0.0)) + rng.randf_range(-wobble, wobble)
 	if l.get("snap", loop_seconds <= 0.0):
@@ -388,7 +395,7 @@ func _cut(l: Dictionary, rec: String, rng: RandomNumberGenerator, tune: float, l
 		semi += float(l["side"]) * 0.2
 	if tune > 0.0 and l.has("own"):
 		# The cook already knows the note this recording sings.
-		semi = 12.0 * log(tune / float(l["own"][maxi((l["rec"] as Array).find(rec), 0)])) / log(2.0)
+		semi = 12.0 * log(tune / float(l["own"][maxi(recs.find(rec), 0)])) / log(2.0)
 	elif tune > 0.0:
 		var own: float = find_note(_read(tape, start + 0.012, 0.25, 1.0), l.get("tune_lo", 200.0), l.get("tune_hi", 6000.0))
 		if own > 0.0:
@@ -397,7 +404,8 @@ func _cut(l: Dictionary, rec: String, rng: RandomNumberGenerator, tune: float, l
 	if loop_seconds > 0.0:
 		seconds = float(l.get("tile", loop_seconds))
 	var overlap: float = 0.08 if l.has("tile") else 0.0
-	var x: PackedFloat32Array = _read(tape, start, seconds + overlap, pow(2.0, semi / 12.0))
+	var bend: Array = l["bend"][maxi(recs.find(rec), 0)] if l.has("bend") else [0.0, 0.0]
+	var x: PackedFloat32Array = _read(tape, start, seconds + overlap, pow(2.0, semi / 12.0), bend[0], bend[1])
 	if l.get("rev", false):
 		x.reverse()
 	if l.has("hp"):
@@ -426,8 +434,10 @@ func _cut(l: Dictionary, rec: String, rng: RandomNumberGenerator, tune: float, l
 # ----------------------------------------------------------------------------
 
 ## `seconds` of sound starting at `start` in the recording, sped up by
-## `speed` (2 = an octave up), at our sample rate, mono.
-static func _read(tape: AudioStreamWAV, start: float, seconds: float, speed: float) -> PackedFloat32Array:
+## `speed` (2 = an octave up), at our sample rate, mono. `bend_semi` starts it
+## that many semitones off, sliding to the right pitch in `bend_time` seconds.
+static func _read(tape: AudioStreamWAV, start: float, seconds: float, speed: float,
+		bend_semi: float = 0.0, bend_time: float = 0.0) -> PackedFloat32Array:
 	var data: PackedByteArray = tape.data
 	var ch: int = 2 if tape.stereo else 1
 	var frames: int = data.size() >> (2 if tape.stereo else 1)
@@ -450,9 +460,14 @@ static func _read(tape: AudioStreamWAV, start: float, seconds: float, speed: flo
 			v = (v + float(data.decode_s16((lo + i) * 4 + 2))) * 0.5
 		raw[i] = v / 32768.0
 	var last: int = raw.size() - 1
+	var bend_n: int = int(bend_time * RATE)
+	var at: float = first - float(lo)
 	for i: int in want:
 		# A smooth curve through the four nearest samples ("cubic").
 		var p: float = first + float(i) * step - float(lo)
+		if bend_n > 0:
+			p = minf(at, float(last))
+			at += step * pow(2.0, bend_semi * maxf(1.0 - float(i) / float(bend_n), 0.0) / 12.0)
 		var k: int = int(p)
 		var f: float = p - float(k)
 		var a: float = raw[maxi(k - 1, 0)]

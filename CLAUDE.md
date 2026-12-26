@@ -371,11 +371,11 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
     with `Synth` at startup for a sound without clips. Loops must be imported uncompressed (`cook_sounds` writes that into the
     `.import`): Godot's QOA plays a wrong sample at the loop point; `SoundBank._set_looping` also pads the end.
     Recipe words worth knowing: `variants` (a climbing sound with several versions of each note, `SoundDef.variants`),
-    `stereo` + `pan` (a wave crossing from ear to ear), `half_rate`, `wub` layers (the Plasma bass), `own` (the note a
+    `stereo` + `pan` (a wave crossing from ear to ear), `half_rate`, `wub` layers (the Plasma bass: one low note, never a tune), `bend` (slide up into the note), `own` (the note a
     recording sings, when the tuner would guess wrong).
   - **The satisfying part** (`SoundDirector`; numbers in `AudioDef` "Game sounds" / "Buying things"): `TrashType.sound` names a
     material with three sounds: `grab_<m>`, `drop_<m>` (Juice, into the hopper), `crush_<m>`. A grab = a `plip` (a finger popped out of a
-    cheek, 11 notes in 4 versions) climbing G major pentatonic per combo + the material; a net plays a run of pops (`grab_run_gap`), bare hands pop when the fingers
+    cheek, 9 notes in 6 versions, only real mouths) climbing G major pentatonic per combo + the material; a net plays a run of pops (`grab_run_gap`), bare hands pop when the fingers
     touch it (`DeckhandHands.touched`). The Recycler = `crush_<m>` + this model's bite (`BITES`), its hum dips
     (`hum_bite_pitch`), then `coin` climbs while money keeps coming (`coin_streak_time`; lumps ding at most every
     `coin_lump_gap`); the Black Hole pays softly (`quiet_coin_db`, `void_pay` instead of `coin_pour`). Buying = `upgrade_hit`

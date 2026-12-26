@@ -219,7 +219,7 @@ static func _song_book() -> Array[ShantyDef]:
 		["Storm to Starboard", 9, 92.0, 8, 48, true, false],
 		["Blue Water Ahead", 605, 78.0, 6, 55, false, false],
 		["Moon on the Water", 308, 52.0, 6, 55, false, true],
-		["Lanterns Out", 374, 62.0, 8, 50, false, true],
+		["Stars in the Rigging", 77, 54.0, 6, 50, false, true],
 		["The Whale's Lullaby", 74, 48.0, 6, 48, false, true],
 		["Quiet Harbor", 661, 58.0, 8, 55, true, true],
 	]:

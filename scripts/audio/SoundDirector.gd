@@ -79,6 +79,8 @@ var _grab_sounds: Array[StringName] = []
 var _crush_sounds: Array[StringName] = []
 var _bite_sound: StringName = &"bite_rusty"
 var _quiet_payer: bool = false
+## The Plasma's wub-wub stays on one note, so its hum never slides either.
+var _steady_hum: bool = false
 ## Just bitten (1) .. recovered (0): drags the machine's hum down.
 var _bite: float = 0.0
 ## What was grabbed this frame (trash type indices), and the kinds in it.
@@ -172,8 +174,8 @@ func _update_machines(delta: float) -> void:
 	var r: Recycler = world.recycler
 	var busy: bool = r.is_busy()
 	_bite = move_toward(_bite, 0.0, def.hum_bite_recover * delta)
-	AudioBus.set_loop(_hum, 1.0 if busy else def.hum_idle,
-			lerpf(def.hum_busy_pitch if busy else 1.0, def.hum_bite_pitch, _bite * _bite))
+	var hum_pitch: float = lerpf(def.hum_busy_pitch if busy else 1.0, def.hum_bite_pitch, _bite * _bite)
+	AudioBus.set_loop(_hum, 1.0 if busy else def.hum_idle, 1.0 if _steady_hum else hum_pitch)
 	AudioBus.set_loop(_vacuum, 1.0 if world.tool_hands.is_sucking() else 0.0)
 	var flying: int = world.drones.busy_count() if world.drones != null else 0
 	AudioBus.set_loop(_drones, minf(float(flying) * def.drone_level_each, 1.0))
@@ -208,6 +210,7 @@ func _set_hum(r: RecyclerDef) -> void:
 	var id: StringName = HUMS.get(r.id, &"hum_rusty")
 	_bite_sound = BITES.get(r.id, &"bite_rusty")
 	_quiet_payer = r.id == QUIET_PAYER
+	_steady_hum = _bite_sound == &"bite_plasma"
 	if id == _hum_id:
 		return
 	AudioBus.free_loop(_hum)

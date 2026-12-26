@@ -30,7 +30,6 @@ const BP: int = SoundLayer.Filter.BAND_PASS
 
 # Notes (Hz) of the music's key, G major. The climbing ladders skip the two
 # notes that can clash (C and F#), so any two of them sound sweet together.
-const G1: float = 49.0
 const D2: float = 73.42
 const E2: float = 82.41
 const G2: float = 98.0
@@ -53,7 +52,7 @@ const E7: float = 2637.02
 const G7: float = 3135.96
 
 ## Grabs climb this as your combo grows (as high as a mouth can pop).
-const GRAB_LADDER: Array = [G4, A4, B4, D5, E5, G5, A5, B5, D6, E6, G6]
+const GRAB_LADDER: Array = [G4, A4, B4, D5, E5, G5, A5, B5, D6]
 ## Coins climb this while they keep coming (kept low enough not to ping).
 const COIN_LADDER: Array = [G5, A5, B5, D6, E6, G6, A6, B6]
 ## The bells the shop plays its little tunes with.
@@ -105,14 +104,18 @@ static func specs() -> Array[Dictionary]:
 
 static func _pick_up() -> Array[Dictionary]:
 	var out: Array[Dictionary] = [
-		# The "pop" every grab makes: a finger popped out of a cheek (real mouth
-		# pops and cheek flicks), tuned so it climbs with your combo. Every note
-		# has four versions, so it's never the same pop twice.
-		{"id": &"plip", "ladder": GRAB_LADDER, "variants": 4, "volume_db": -2.0, "pitch_random": 0.35, "max_voices": 10, "min_gap": 0.012, "room": 0.05, "room_size": 0.2, "layers": [
-			{"rec": ["212974@1.83", "234528@0.07", "212974@0.52", "166318@0.24", "212974@4.09", "234528@0.07", "212974@5.29", "166322@0.25"],
-					"step": 1.0, "own": [885.0, 560.0, 745.0, 490.0, 750.0, 560.0, 745.0, 475.0], "len": 0.12, "decay": 0.13, "out": 0.05, "hp": 170.0, "db": 0.0},
-			{"wave": SINE, "step": 0.72, "step_end": 1.12, "glide_curve": 0.6, "attack": 0.001, "decay": 0.055, "db": -7.0},
-			_thump(105.0, -11.0, 0.05),
+		# The "pop" every grab makes: a finger popped out of a cheek. Only real
+		# mouths in here: six pops plus one finger-on-the-lips "wop" bent two
+		# ways. The cheek opens as the finger leaves, so each one slides up fast
+		# ("bend"): that slide is what says "mouth". Every note of the combo has six
+		# versions, and the notes stay where a real mouth can reach.
+		{"id": &"plip", "ladder": GRAB_LADDER, "variants": 6, "volume_db": -2.0, "pitch_random": 0.35, "max_voices": 10, "min_gap": 0.012, "room": 0.05, "room_size": 0.2, "layers": [
+			{"rec": ["212974@1.83", "234528@0.07", "212974@0.52", "212974@4.09", "212974@6.48", "234528@0.08", "212974@5.29", "212974@2.97"],
+					"step": 1.0, "own": [900.0, 640.0, 745.0, 745.0, 850.0, 640.0, 745.0, 740.0],
+					"bend": [[-9.0, 0.022], [-3.0, 0.03], [-7.0, 0.03], [-11.0, 0.018], [-8.0, 0.035], [-7.0, 0.05], [-5.0, 0.025], [-10.0, 0.028]],
+					"len": 0.11, "decay": 0.12, "out": 0.05, "hp": 120.0, "db": 0.0},
+			# The soft "puh" of the cheek itself, at its own pitch.
+			{"rec": ["212974@1.83", "212974@0.52", "212974@4.09", "212974@5.29"], "len": 0.06, "decay": 0.07, "out": 0.03, "semi": -4.0, "hp": 90.0, "lp": 420.0, "db": -9.0},
 		]},
 		{"id": &"grab_swish", "takes": 3, "volume_db": -13.0, "pitch_random": 1.0, "min_gap": 0.05, "layers": [
 			{"rec": ["ken_cloth2@0.09", "ken_cloth3@0.05", "ken_cloth1@0.07"], "len": 0.16, "hp": 300.0, "db": 0.0},
@@ -317,13 +320,13 @@ static func _grinder() -> Array[Dictionary]:
 			{"rec": ["v2_air_03", "v2_air_02@0.01", "v2_air_01"], "len": 0.34, "at": 0.05, "out": 0.25, "hp": 900.0, "db": 0.0, "wobble": 1.0},
 			_thump(55.0, -4.0, 0.2)]}),
 		# Plasma Recycler: wub-wub! A fat bass opening and shutting like a mouth.
+		# Always the same low note and the same beat (it is not a tune), strong at
+		# the bottom and soft at the top: only how far it opens changes.
 		_with(DECK, {"id": &"bite_plasma", "takes": 5, "volume_db": -3.0, "pitch_random": 0.0, "max_voices": 1, "min_gap": 0.34, "room": 0.1, "room_size": 0.4, "layers": [
-			{"wub": [[G2, 2.0, 0.42, 1900.0], [G2, 1.0, 0.34, 2400.0], [D2, 2.0, 0.42, 1700.0], [G2, 3.0, 0.46, 2100.0], [E2, 2.0, 0.42, 1800.0]], "squelch": 3.2, "db": 0.0},
-			{"rec": ["rpg_spell_fire_07@0.04", "rpg_spell_fire_06", "rpg_spell_fire_02"], "len": 0.3, "out": 0.2, "hp": 300.0, "lp": 3500.0, "db": -14.0},
-			_thump(49.0, -8.0, 0.2)]}),
+			{"wub": [[D2, 2.0, 0.44, 680.0], [D2, 2.0, 0.44, 580.0], [D2, 2.0, 0.44, 760.0], [D2, 2.0, 0.44, 620.0], [D2, 2.0, 0.44, 720.0]], "shut": 75.0, "sub": 0.6, "db": 0.0}]}),
 		# ...and at rest it wubs slowly to itself.
 		_with(DECK, {"id": &"hum_plasma", "loop": true, "len": 4.8, "volume_db": -17.0, "max_voices": 1, "near_distance": 3.0, "far_distance": 40.0, "layers": [
-			{"wub": [[G1, 8.0, 4.8, 420.0]], "shut": 90.0, "squelch": 2.0, "db": 0.0}]}),
+			{"wub": [[D2, 8.0, 4.8, 380.0]], "shut": 75.0, "sub": 0.6, "db": 0.0}]}),
 		# Black Hole: a backwards breath, then a deep gulp.
 		_with(DECK, {"id": &"swallow", "takes": 3, "volume_db": -3.0, "pitch_random": 1.0, "max_voices": 2, "min_gap": 0.22, "crowd_db": 2.0, "room": 0.3, "room_size": 0.9, "layers": [
 			{"rec": ["rpg_spell_fire_03", "v2_air_01", "60002@0.03"], "len": 0.3, "rev": true, "in": 0.24, "out": 0.02, "semi": -3.0, "db": -3.0, "snap": false},
@@ -650,9 +653,11 @@ static func _sea() -> Array[Dictionary]:
 			{"rec": ["316594@0.07", "316572@0.14", "316579@0.10", "316594@0.31", "316568@0.05", "316574@0.35"], "len": 0.36, "in": 0.01, "out": 0.24, "hp": 120.0, "lp": 8500.0, "db": 0.0},
 			{"rec": ["425074@1.60", "425072@6.60", "425074@7.30"], "len": 0.45, "in": 0.03, "out": 0.35, "at": 0.03, "hp": 300.0, "snap": false, "db": -8.0}]},
 		# A wave thrown up and falling back into the sea.
-		{"id": &"splash_big", "takes": 4, "volume_db": 0.0, "pitch_random": 1.0, "max_voices": 4, "min_gap": 0.08, "positional": true, "near_distance": 9.0, "far_distance": 90.0, "layers": [
-			{"rec": ["316574@0.00", "316579@0.00", "316568@0.03", "316574@0.30"], "len": 1.1, "in": 0.015, "out": 0.7, "semi": -2.0, "hp": 70.0, "snap": false, "db": 0.0},
-			{"rec": ["376799@19.60", "376799@0.95", "376799@5.60", "376799@20.10"], "len": 1.7, "in": 0.03, "out": 1.2, "at": 0.03, "semi": -1.0, "hp": 90.0, "lp": 8000.0, "snap": false, "db": -1.5}, _thump(52.0, -5.0, 0.25)]},
+		{"id": &"splash_big", "takes": 12, "volume_db": 0.0, "pitch_random": 1.0, "max_voices": 4, "min_gap": 0.08, "positional": true, "near_distance": 9.0, "far_distance": 90.0, "layers": [
+			{"rec": ["316574@0.00", "316579@0.00", "316568@0.03", "316574@0.30",
+					"316570@0.00", "9508@0.00", "316582@0.00", "316589@0.00", "316581@0.00", "316595@0.00", "316580@0.00", "316596@0.00"], "len": 1.1, "in": 0.015, "out": 0.7, "semi": -2.0, "hp": 70.0, "snap": false, "db": 0.0},
+			{"rec": ["376799@19.60", "376799@0.95", "376799@5.60", "376799@20.10",
+					"425074@6.60", "425072@5.30", "376796@2.90", "392647@14.30", "425073@13.40", "376796@9.30", "425074@1.30", "392647@8.90"], "len": 1.7, "in": 0.03, "out": 1.2, "at": 0.03, "semi": -1.0, "hp": 90.0, "lp": 8000.0, "snap": false, "db": -1.5}, _thump(52.0, -5.0, 0.25)]},
 		{"id": &"fish_flip", "takes": 4, "volume_db": -14.0, "pitch_random": 2.0, "max_voices": 3, "min_gap": 0.3, "positional": true, "near_distance": 7.0, "far_distance": 45.0, "layers": [
 			{"rec": ["ws_splash_10@0.02", "ws_splash_09", "ws_splash_14", "269007@0.22"], "len": 0.22, "db": 0.0}]},
 		{"id": &"breach", "takes": 2, "volume_db": 1.0, "max_voices": 2, "min_gap": 0.5, "positional": true, "near_distance": 16.0, "far_distance": 160.0, "room": 0.15, "room_size": 1.2, "layers": [

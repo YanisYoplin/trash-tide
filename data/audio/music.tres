@@ -148,10 +148,9 @@ night = true
 
 [sub_resource type="Resource" id="Resource_v2cdl"]
 script = ExtResource("4_jxco5")
-title = "Lanterns Out"
-seed_value = 374
-tempo_bpm = 62.0
-steps = 8
+title = "Stars in the Rigging"
+seed_value = 77
+tempo_bpm = 54.0
 key_root = 50
 night = true
 

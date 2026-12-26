@@ -31,8 +31,6 @@ Single recordings (freesound.org/s/NUMBER, found with the FSD50K collection)
 324534   Adam_N                     Pop Balloon 6.wav
 324538   Adam_N                     Pop Balloon 8.wav
 324537   Adam_N                     Pop Balloon 9.wav
-166318   Adam_N                     Water_drop_4.wav
-166322   Adam_N                     Water_drop_8.wav
 337692   Aeonemi                    Soft Wind Blowing.wav
 376799   amholma                    Crashing Waves into Rocks 1
 376796   amholma                    Gentle Waves - Quiet Beach 2
@@ -97,11 +95,18 @@ Single recordings (freesound.org/s/NUMBER, found with the FSD50K collection)
 344555   dster777                   Plastic Bag 1.wav
 344552   dster777                   Plastic Bag 2.wav
 416418   edfuentesg                 RC helicopter in the middle of a city
+316570   EpicWizard                 Water_Paddle_heavy_025.wav
 316568   EpicWizard                 Water_Paddle_heavy_027.wav
 316574   EpicWizard                 Water_Paddle_heavy_029.wav
 316572   EpicWizard                 Water_Paddle_impact_001.wav
+316589   EpicWizard                 Water_Paddle_med_004.wav
 316594   EpicWizard                 Water_Paddle_med_007.wav
+316596   EpicWizard                 Water_Paddle_med_013.wav
+316595   EpicWizard                 Water_Paddle_med_014.wav
+316581   EpicWizard                 Water_Paddle_med_015.wav
+316582   EpicWizard                 Water_Paddle_med_016.wav
 316579   EpicWizard                 Water_Paddle_med_017.wav
+316580   EpicWizard                 Water_Paddle_med_018.wav
 171510   esperar                    Rollercoaster ratchet.wav
 347119   Fiditg                     Burst Fireworks - Nova Sound.wav
 211447   FlatHill                   Drop Coins 1
@@ -165,6 +170,7 @@ Single recordings (freesound.org/s/NUMBER, found with the FSD50K collection)
 140036   Oscar de Ávila            Depressurization of the brakes of a train.mp3
 201285   panmaterac                 Rubber duck toy squeaking.wav
 417983   PappaBert                  Electric toydrill.
+9508     petenice                   SPLASH.wav
 234223   piedoom                    Cardboard Rip 1
 332058   qubodup                    Collision
 60028    qubodup                    Double Whoosh
