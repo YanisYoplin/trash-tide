@@ -169,7 +169,9 @@ It keeps three backups. Under **Esc > Game**, choose **Save now** for an extra c
 multiplier. Existing Phase 8.5 voyages work as before, and the game imports Phase 9 saves
 automatically. When you Continue, the game archives older saves as `savegame_before_migration.dat`
 (and matching backups) before writing the new format. Keep those copies if you plan to
-return to an older build. Erasing progress removes the active save and its rotating backups,
+return to an older build. New saves are marked **v4** so a v3 build won't mistake new
+skills, refits or a larger hold for a damaged voyage and restore an older backup.
+Erasing progress removes the active save and its rotating backups,
 not the archives or your settings.
 
 Unlock **Night Shift** on the Sea Chart and equip automatic gear such as drones. While
@@ -240,13 +242,13 @@ across all chats. Commands sent too soon are ignored. Paid events skip those coo
 to send two whales and a Trashnado together. F2 shows the shared queue and how many
 slots are in use. Each free slot takes the next eligible event immediately.
 At six sabotage starts in a rolling minute, further sabotage waits but help
-can go ahead. When a fifth event waits, all waiting help combines into one stronger event
-and all waiting sabotage into another. Each viewer keeps credit. A combined event can count
-under several platforms on F2. Chat Shield halves the next sabotage load instead of cancelling the show. The viewer still gets credit for what lands. The line under the tug-of-war reports actual pieces, not the advertised maximum.
+can go ahead. When a fifth event waits, ordinary help events combine into one stronger event
+and ordinary sabotage into another. Team goals stay separate. Each viewer keeps credit. A combined event can count
+under several platforms on F2. Chat Shield halves the next sabotage load instead of cancelling the show. The viewer still gets credit for what lands. The line under the tug-of-war reports actual pieces, not the advertised maximum. Gift receipts and thank-yous wait while the Shop covers the HUD. Free balloon results can't displace paid receipts. If a long shopping trip fills the receipt queue, extra results show as combined cleanup and dump totals.
 
 **Team Tides** is optional in Settings → Stream. A like adds one Help point, a new follow adds 100 Sabotage points, and each gift message adds 100 points on its own side (a streak counts once). Balloon drops are separate: turn them off if you want likes and follows to build goals without adding trash directly. At 1,000 points the team sends a whale or a meteor shower. Each side then rests for 45 seconds while points keep building. Reach 2,000 before launch for a fleet or cargo spill instead. A crowd shares one launch and its credit; the normal queue and safety checks still apply.
 
-**No typing needed.** Gifts work with both Team Tides and free chat commands off. To try it offline, choose TikTok in the F2 simulator and send a gift. Team Tides tracks points in the background. Only the bonus event and its results appear, not a points target or timer. Switching Team Tides off clears unfinished goals, not queued events.
+**No typing needed.** Gifts work with both Team Tides and free chat commands off. To try it offline, choose TikTok in the F2 simulator and send a gift. Team Tides tracks points in the background. Only the bonus event and its results appear, not a points target or timer. Team points never compete with gifts for credit. Switching Team Tides off clears unlaunched goals, not queued gifts or acts already running.
 
 **Gap between event starts** spaces out the ten regular acts, including team launches. **Event power** changes both sides and **Sabotage difficulty** further scales only dumps. Balloon amounts and gift prices stay independent.
 

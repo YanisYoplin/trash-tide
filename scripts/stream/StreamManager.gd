@@ -96,6 +96,11 @@ func push(e: Dictionary) -> void:
 	if e.has("social"):
 		_push_social(e)
 		return
+	_prepare_gift(e)
+	_queue_gift(e)
+
+
+func _prepare_gift(e: Dictionary) -> void:
 	received += 1
 	e["user"] = ChatText.clean_name(String(e.get("user", "")), def.name_max_length, _blocked_words,
 			def.anonymous_name)
@@ -109,6 +114,9 @@ func push(e: Dictionary) -> void:
 	# Count the gift before a queue merge can change its name or side.
 	if teams != null and not (e.has("forced_tier") and e.get("raw_type") == "command"):
 		teams.contribute(StringName(e["kind"]), String(e["source"]), String(e["user"]), def.gift_points)
+
+
+func _queue_gift(e: Dictionary) -> void:
 	if not queue.push(e):
 		too_small += 1
 		_thanks += 1
@@ -164,18 +172,25 @@ func _process(delta: float) -> void:
 	if charged != _shield_was_ready:
 		_shield_was_ready = charged
 		EventBus.chat_shield_changed.emit(charged)
-	# Fill free places before merging a flood. Only the requests that really
-	# have to wait should combine, even if a bridge delivered a whole batch.
+	# Tick existing rests before dispatch so a new launch gets the full rest.
+	# A pending goal can still upgrade from this frame's entire bridge batch.
+	if teams != null and _may_start():
+		teams.advance(delta, queue)
+	for e: Dictionary in _incoming:
+		if e.has("social"):
+			_push_social(e)
+		else:
+			_prepare_gift(e)
+	# Only gifts that really have to wait should combine. Newly earned goals
+	# join behind the gifts that earned them, not in place of those gifts.
 	_dispatch()
 	for e: Dictionary in _incoming:
-		push(e)
 		if not e.has("social"):
+			_queue_gift(e)
 			_dispatch()
-	# Tally the entire batch before spending team points. Let a busy room
-	# share one thank-you rather than burying the action under small gifts.
 	if _may_start():
 		if teams != null:
-			teams.advance(delta, queue)
+			teams.advance(0.0, queue)
 			_dispatch()
 		_thanks_wait = maxf(_thanks_wait - delta, 0.0)
 		if _thanks > 0 and _thanks_wait <= 0.0:
@@ -217,6 +232,8 @@ func _may_start() -> bool:
 
 func _start(e: Dictionary) -> void:
 	var kind: StringName = StringName(String(e["kind"]))
+	if e.get("team", false):
+		teams.dispatched(kind)
 	e["def"] = def.event_for(kind, int(e["tier"]))
 	_last_start = clock
 	var power: float = float(e["strength"]) * Settings.event_power
@@ -260,7 +277,8 @@ func _apply_settings(reconnect: bool) -> void:
 	rules.commands_enabled = Settings.free_chat_commands
 	if Settings.team_tides and teams == null:
 		teams = TeamTides.new(def)
-	elif not Settings.team_tides:
+	elif not Settings.team_tides and teams != null:
+		queue.clear_teams()
 		teams = null
 	rules.command_cooldown = Settings.command_cooldown
 	rules.default_kind = &"sabotage" if Settings.default_kind == 1 else &"help"

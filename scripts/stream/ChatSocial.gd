@@ -64,7 +64,9 @@ func add(e: Dictionary, teams: TeamTides = null) -> void:
 		_ahead[platform] = _ahead.get(platform, 0) + count
 	if e.has("total"):
 		missed = _missed(platform, int(e["total"]))
-	# Team goals use the same duplicate checks even with balloon drops off.
+	# F2 counts each accepted interaction once, even if it feeds both modes.
+	if likes_on or teams != null:
+		likes += count + missed
 	if teams != null:
 		teams.contribute(&"help", platform, user, count)
 		teams.contribute(&"help", platform, "", missed)
@@ -81,18 +83,16 @@ func _add_follow(platform: String, user: String, key: String, count: int, teams:
 		repeats += 1
 		return
 	_followed[id] = true
+	follows += count
 	if teams != null:
 		teams.contribute(&"sabotage", platform, user, count * def.follow_points)
-	if not follows_on:
-		return
-	follows += count
-	_new.append([user if not user.is_empty() else def.anonymous_name, count, platform])
+	if follows_on:
+		_new.append([user if not user.is_empty() else def.anonymous_name, count, platform])
 
 
 func _add_likes(platform: String, user: String, count: int) -> void:
 	if count < 1:
 		return
-	likes += count
 	var who: String = platform + "\t" + user
 	_liked[who] = _liked.get(who, 0) + count
 

@@ -4,7 +4,8 @@ extends RefCounted
 ##   - each event gets its tier from what was paid and the streamer's prices
 ##     (ChatPrices.pick); a gift under the cheapest price is turned away
 ##   - the first eligible events fill all free places, even on the same frame
-##   - when chat floods (more than `merge_at` waiting), the waiting events of
+##   - team goals wait separately, at most one per side
+##   - when chat floods (more than `merge_at` waiting), ordinary events of
 ##     each kind melt into one bigger event: every viewer still gets credit,
 ##     and the merged event is stronger ("strength" grows with each one)
 ##   - at most `sabotage_per_minute` sabotage events start in any minute;
@@ -57,22 +58,43 @@ func push(e: Dictionary) -> bool:
 	return true
 
 
-## Team acts already have a tier and a list of contributors. Like gifts,
-## they wait for a free slot, obey the sabotage cap and merge during floods.
+## Turning goals off must never remove a waiting gift.
+func clear_teams() -> void:
+	for k: int in range(waiting.size() - 1, -1, -1):
+		if waiting[k].get("team", false):
+			waiting.remove_at(k)
+
+
+## The meter owns its act until dispatch. If the queue is full it can try
+## again next frame without losing points or adding a second copy.
 func append_act(e: Dictionary) -> void:
+	if e.get("team", false):
+		if waiting.size() >= def.max_waiting:
+			return
+		for other: Dictionary in waiting:
+			if other.get("team", false) and other["kind"] == e["kind"]:
+				return
 	waiting.append(e)
 	if waiting.size() > def.merge_at or waiting.size() > def.max_waiting:
 		merge()
+	# With a very small limit, even one gift per side plus the two goals
+	# might not fit. Give the newest team slot back to its meter, never lose a gift.
+	if waiting.size() > def.max_waiting:
+		for k: int in range(waiting.size() - 1, -1, -1):
+			if waiting[k].get("team", false):
+				waiting.remove_at(k)
+				break
 
 
-## Melts every waiting event of each kind into one (see the top of the file).
+## Points aren't currency: only ordinary acts of the same kind can combine.
 func merge() -> void:
+	var before: int = waiting.size()
 	for kind: String in ["help", "sabotage"]:
 		var first: int = -1
 		var k: int = 0
 		while k < waiting.size():
 			var e: Dictionary = waiting[k]
-			if String(e["kind"]) != kind:
+			if e.get("team", false) or String(e["kind"]) != kind:
 				k += 1
 				continue
 			if first < 0:
@@ -81,7 +103,8 @@ func merge() -> void:
 				continue
 			_absorb(waiting[first], e)
 			waiting.remove_at(k)
-	merges += 1
+	if waiting.size() < before:
+		merges += 1
 
 
 ## The next event allowed to start now (`now` = seconds on any steady clock),
@@ -136,8 +159,7 @@ func sabotage_last_minute(now: float = -INF) -> int:
 ## same name on two platforms is two different viewers.
 func _absorb(into: Dictionary, e: Dictionary) -> void:
 	var users: Array = into["users"]
-	# A team can bring a whole room. Look up each existing viewer once
-	# instead of comparing every incoming name with every row.
+	# Look up each existing viewer once rather than scanning every row.
 	var index: Dictionary[String, Array] = {}
 	for mine: Array in users:
 		index[String(mine[2]) + "\t" + String(mine[0])] = mine
@@ -158,8 +180,6 @@ func _absorb(into: Dictionary, e: Dictionary) -> void:
 		paid[platform] = int(paid.get(platform, 0)) + int(e["paid"][platform])
 	var bought: StreamEventDef = prices.pick(kind, paid)
 	into["tier"] = maxi(bought.tier if bought != null else 1, maxi(int(into["tier"]), int(e["tier"])))
-	if e.get("team", false):
-		into["team"] = true
 	into["raw_type"] = "merged"
 	into.erase("shown")
 	# The biggest giver's name (and platform) goes on the banner.

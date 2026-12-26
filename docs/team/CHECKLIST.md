@@ -34,8 +34,10 @@ and send your answers to the chat.
 - [x] Checked keyboard walking, sailing, aiming, grabbing, unloading and mouse return after menus and a simulated controller disconnect
 - [x] Tested right-click unloading in both views with simulated mouse input, including camera drags and interrupted clicks
 - [x] Tested a clear launch HUD, gifts, likes and follows with 165 simulated TikTok viewers and no chat commands, plus a gift streak with team goals off
+- [x] Verified simulator input isolation, controller price reset, and gift receipts during shopping and balloon bursts on Windows
 - [ ] Recheck the revised menus, timing and Auto symbols on the physical DualSense Edge
 - [x] Quit in the middle of something, and Continue brought it all back
+- [x] Verified the previous v3 build protects a v4 voyage with a new skill rather than restoring a valid older backup
 - [x] Watched the 100% dance on the Ocean Ark and checked that the ship doesn't tip over
 - [ ] Tried the Linux or Mac version, or wrote down that none of us can
 

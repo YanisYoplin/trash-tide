@@ -35,6 +35,63 @@ func _finished(e: Dictionary, pieces: int) -> void:
 		_check(is_equal_approx(e.strength, 0.5 * 0.5 * 1.5), "power, difficulty and shield stack once")
 
 
+func _test_queue(d: StreamDef) -> void:
+	var q := StreamQueue.new(d)
+	var goals := TeamTides.new(d)
+	var allowed := func(_e: Dictionary) -> bool: return true
+	# A goal arriving as the fifth event must not change a gift's banner or credit.
+	for amount: int in [1, 1, 1, 5]:
+		q.push(ChatRules.make_event("tiktok", "Pear" if amount == 5 else "Kiwi", &"help", amount, "Rose", ""))
+	goals.contribute(&"help", "youtube", "Fan", d.team_goal)
+	goals.advance(0.0, q)
+	_check(q.waiting.size() == 2 and q.merges == 1, "the flood merges gifts but leaves the team act separate")
+	var paid: Dictionary = q.next(0.0, allowed)
+	_check(not paid.get("team", false) and paid.user == "Pear" and paid.paid == {"tiktok": 8}
+			and paid.amount == 8 and paid.tier == 1, "only gifts determine the merged price, tier and headline")
+	var board := StreamStats.new()
+	board.credit(paid, 80)
+	_check(board.top(&"help", 3) == [["Pear", 50, "tiktok"], ["Kiwi", 30, "tiktok"]],
+			"team points cannot claim paid leaderboard pieces")
+	# Fill the rolling cap, then keep a goal waiting longer than a full rest.
+	var sabotage_only := func(e: Dictionary) -> bool: return e.kind == "sabotage"
+	for i: int in d.sabotage_per_minute:
+		q.push(ChatRules.make_event("tiktok", "Storm", &"sabotage", 1, "gift", ""))
+		q.next(0.0, sabotage_only)
+	goals.contribute(&"sabotage", "tiktok", "A", d.team_goal)
+	goals.advance(0.0, q)
+	goals.contribute(&"sabotage", "kick", "B", d.team_goal + 1)
+	goals.advance(d.team_rest, q)
+	_check(q.next(59.9, sabotage_only).is_empty() and q.waiting.size() == 2 and goals.sabotage.rest == 0.0,
+			"both sides have just one pending act and the capped side has not started resting")
+	var act: Dictionary = q.next(60.0, sabotage_only)
+	_check(act.tier == d.team_tier + 1 and act.user == "B" and act.users.size() == 2
+			and act.platforms == 2 and act.paid.is_empty(), "late points upgrade the waiting show with both contributors")
+	goals.dispatched(&"sabotage")
+	goals.contribute(&"sabotage", "tiktok", "A", d.team_goal)
+	goals.advance(d.team_rest - 0.1, q)
+	_check(q.waiting.size() == 1 and act.users[0][1] == d.team_goal and goals.sabotage.points == d.team_goal,
+			"next goal waits for a full rest without changing the launched show's credit")
+	goals.advance(0.2, q)
+	_check(q.waiting.size() == 2, "next goal ready after the rest")
+	# A small hard limit must still leave room for a paid act on either side.
+	var small := d.duplicate() as StreamDef
+	small.max_waiting = 2
+	q.def = small
+	var peak_waiting: int = 0
+	for i: int in 20:
+		q.push(ChatRules.make_event("tiktok", "Pear", &"help" if i % 2 == 0 else &"sabotage", 1, "Rose", ""))
+		goals.advance(0.0, q)
+		peak_waiting = maxi(peak_waiting, q.waiting.size())
+	_check(peak_waiting <= small.max_waiting and q.waiting.size() == 2
+			and q.waiting[0].paid == {"tiktok": 10} and q.waiting[1].paid == {"tiktok": 10},
+			"a full queue keeps all gifts separate from team points")
+	q.next(120.0, allowed)
+	q.next(120.0, allowed)
+	goals.advance(0.0, q)
+	_check(q.waiting.size() == 2 and q.waiting[0].user == "Fan" and q.waiting[1].user == "A",
+			"both displaced goals come back with their original contributors")
+
+
 func _run() -> void:
 	quit(1)
 	var settings: Node = root.get_node(^"Settings")
@@ -76,27 +133,24 @@ func _run() -> void:
 	manager._process(0.01)
 	_check(manager.received == 17 and manager.too_small == 0, "all 17 gifts accepted without chat commands")
 	_check(manager.queue.merges > 0 and events.running() == 1 and manager.queue.waiting.size() <= d.merge_at, "gap and flood limits")
-	_check(teams.help.rest > 0 and teams.sabotage.rest > 0 and manager.social.waiting_likes() == 0
-			and manager.social.waiting_follows() == 0, "both goals launched without extra balloon drops")
+	var likes: int = 165 * 7
+	var pending: int = likes + 17 * d.gift_points
+	_check(teams.help.rest == 0.0 and teams.sabotage.rest == 0.0 and teams.help.points == pending
+			and teams.sabotage.points == 11 * d.follow_points, "queued goals keep building without starting their rest")
+	_check(manager.social.likes == likes and manager.social.follows == 11 and manager.social.waiting_likes() == 0
+			and manager.social.waiting_follows() == 0, "F2 counts team-only likes and follows without balloon drops")
 	_check(not hud._tug_bar.visible and not hud._help_label.get_parent_control().visible,
-			"starting a bonus event does not show empty totals")
+			"waiting for a bonus event does not show empty totals")
 	manager.push(rules.from_tiktok({"event": "follow", "data": {"uniqueId": "Sailor0"}}, 0.0))
-	_check(teams.sabotage.points == 0, "no refollow farming")
-	manager.push(ChatRules.make_social("like", "youtube", "", "", 0, 9000))
-	manager.push(ChatRules.make_social("like", "youtube", "", "", 0, 9001))
-	_check(teams.help.points == 1, "first stream total is not new likes")
-	var left: float = teams.help.rest
-	settings.chat_paused = true
-	manager._process(1.0)
-	_check(teams.help.rest == left, "chat pause freezes team cooldown")
-	settings.chat_paused = false
+	_check(teams.sabotage.points == 11 * d.follow_points and manager.social.follows == 11, "no refollow farming")
 	manager.prices.set_price("tiktok", "seagull_squad", 50)
 	manager.push(ChatRules.make_event("tiktok", "Kiwi", &"help", 1, "Rose", ""))
 	manager._process(0.01)
-	_check(manager.too_small == 1 and teams.help.points == 1 + d.gift_points
+	_check(manager.too_small == 1 and teams.help.points == pending + d.gift_points
 			and hud._tug_box.visible and hud._receipt.visible and hud._receipt.text.contains("Kiwi"),
-			"tiny gift acknowledged before any results without buying an act")
+			"tiny gift acknowledged before any results and added to the pending goal")
 	var peak: int = 0
+	var saw_launch: bool = false
 	for frame: int in 4200:
 		for act: RefCounted in events._acts:
 			if act.dump != null and act.dump.job != null:
@@ -107,14 +161,25 @@ func _run() -> void:
 		manager._process(1.0 / 60.0)
 		hud._process(1.0 / 60.0)
 		peak = maxi(peak, hud._cards.size())
-	_check(teams.help.rest == 0.0 and teams.help.points == 1 + d.gift_points,
+		if not saw_launch and teams.help.rest > 0.0:
+			saw_launch = true
+			_check(teams.help.rest == d.team_rest and teams.help.points == 0, "full cooldown begins at dispatch")
+			settings.chat_paused = true
+			manager._process(1.0)
+			_check(teams.help.rest == d.team_rest, "chat pause freezes team cooldown")
+			settings.chat_paused = false
+			manager.push(ChatRules.make_social("like", "youtube", "", "", 0, 9000))
+			manager.push(ChatRules.make_social("like", "youtube", "", "", 0, 9001))
+			_check(teams.help.points == 1 and manager.social.likes == likes + 1, "first stream total is not new likes")
+			manager.push(ChatRules.make_event("tiktok", "Kiwi", &"help", 1, "Rose", ""))
+	_check(saw_launch and teams.help.rest == 0.0 and teams.help.points == 1 + d.gift_points,
 			"a gift during cooldown keeps its full contribution for the next goal")
 	_check(peak <= d.max_running and events.running() == 0 and manager.queue.waiting.is_empty(), "bounded cards and drained queue")
-	_check(_team_acts == 2 and _most_helpers == 165 and _shielded > 0 and stats.blocked == 1, "both sides kept credit and shield let the show through")
+	_check(_team_acts == 2 and _most_helpers == 166 and _shielded > 0 and stats.blocked == 1, "both sides kept credit and shield let the show through")
 	_check(hud._tug_bar.visible and not hud._help_label.get_parent_control().visible,
 			"quiet mode shows the actual balance without a row of counters")
 	_check(stats.helped + stats.dumped == stats.by_platform.get("tiktok", 0)
-			and stats.top(&"help", 165).size() == 165, "viewer and platform credits")
+			and stats.top(&"help", 167).size() == 166, "all 165 original viewers plus late giver Kiwi kept credit")
 	_check(events.checks > 0 and events.rescues == 0 and initial + stats.dumped - stats.helped == field.remaining,
 			"real placement safety and actual piece totals")
 	# A small gift doesn't have an opening card. Even if several events
@@ -131,13 +196,39 @@ func _run() -> void:
 	_check(hud._receipt.text.begins_with("Catch"), "small gifts leave a turn for results")
 	hud._process(d.alert_seconds)
 	_check(hud._receipt.text.contains("5 gifts"), "waiting gifts share one counted thank-you")
+	_test_queue(d)
+	# Feed JSON directly into both offline readers. Never open a socket.
+	var bridge := WebSocketAdapter.new(d, rules, "", null, WebSocketAdapter.Format.TIKTOK)
+	var fields: ChatRules.JsonMap = WebSocketAdapter.map_for(1, {}, PackedStringArray(), "tiktok")
+	var mapped := WebSocketAdapter.new(d, rules, "", fields, WebSocketAdapter.Format.CUSTOM)
+	var packet: String = '[{"event":"gift","data":{"uniqueId":"Pear","giftName":"Rose","diamondCount":1,"giftType":1,"repeatCount":2,"repeatEnd":false}},' \
+			+ '{"event":"gift","data":{"uniqueId":"Pear","giftName":"Rose","diamondCount":1,"giftType":1,"repeatCount":3,"repeatEnd":true}}]'
+	var gifts: Array[Dictionary] = []
+	bridge._on_text('{"event":"gift","data":{"uniqueId":"Sky","giftType":2,"diamondCount":5,"repeatEnd":false}}', 0.0, gifts)
+	_check(gifts.size() == 1 and gifts[0].amount == 5, "non-streak gifts do not wait for repeatEnd")
+	gifts.clear()
+	mapped._on_text(packet, 0.0, gifts)
+	_check(gifts.size() == 1 and gifts[0].amount == 3, "mapped JSON counts only the final streak total")
+	gifts.clear()
+	bridge._on_text(packet, 0.0, gifts)
+	_check(gifts.size() == 1 and gifts[0].amount == 3, "TikTok JSON counts only the final streak total")
+	manager.prices.set_price("tiktok", "seagull_squad", 1)
+	var before: int = teams.help.points
+	for gift: Dictionary in gifts:
+		manager.push(gift)
+	_check(teams.help.points == before + d.gift_points, "the whole streak earns one team contribution")
+	teams.contribute(&"help", "tiktok", "Fan", d.team_goal)
+	teams.advance(0.0, manager.queue)
+	_check(manager.queue.waiting.size() == 2, "gift and pending goal wait separately")
 	settings.set_value(&"stream", &"team_tides", false)
 	_check(manager.teams == null and not rules.commands_enabled, "switching off clears meters and leaves commands off")
-	# A TikTok gift works by itself, including a streak with no accompanying text.
-	var gift := {"uniqueId": "Pear", "giftName": "Rose", "diamondCount": 1, "repeatCount": 3, "repeatEnd": false}
-	_check(rules.from_tiktok({"event": "gift", "data": gift}, 0.0).is_empty(), "wait for the end of a streak")
-	gift.repeatEnd = true
-	manager.push(rules.from_tiktok({"event": "gift", "data": gift}, 0.0))
+	_check(manager.queue.waiting.size() == 1 and manager.queue.waiting[0].paid == {"tiktok": 3},
+			"switching off cancels only the pending goal")
+	manager.queue.next(manager.clock, func(_e: Dictionary) -> bool: return true)
+	gifts.clear()
+	bridge._on_text(packet, 0.0, gifts)
+	for gift: Dictionary in gifts:
+		manager.push(gift)
 	_check(manager.queue.waiting.size() == 1 and manager.queue.waiting[0].user == "Pear"
 			and manager.queue.waiting[0].shown == "sent 3 Rose" and manager.queue.waiting[0].paid == {"tiktok": 3},
 			"gift alone queues one paid event with viewer credit and the full streak")

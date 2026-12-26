@@ -203,7 +203,8 @@ func from_tiktok(data: Variant, now: float) -> Dictionary:
 		key = user.to_lower()
 	match ev:
 		"gift":
-			var streaky: bool = not p.has("giftType") or _text(p.get("giftType")) == "1"
+			# JSON numbers can arrive as floats, so compare 1, 1.0 and "1" alike.
+			var streaky: bool = _number(p.get("giftType"), 1.0) == 1.0
 			if streaky and p.has("repeatEnd") and not _truthy(p.get("repeatEnd")):
 				return {}
 			var gift: String = _first_text(p, ["giftName", "extendedGiftInfo.name", "giftDetails.giftName"])
@@ -468,7 +469,8 @@ static func _truthy(v: Variant) -> bool:
 		return v
 	if v is int or v is float:
 		return float(v) != 0.0
-	return _text(v).to_lower() == "true"
+	var text: String = _text(v).to_lower()
+	return text == "true" or text == "1"
 
 
 
@@ -540,8 +542,8 @@ func from_json(data: Variant, map: JsonMap) -> Dictionary:
 		var ended: Variant = path_get(data, map.streak_end_field)
 		var streaky: bool = true
 		if not map.streak_type_field.is_empty():
-			streaky = str(path_get(data, map.streak_type_field)) == "1"
-		if streaky and ended != null and not bool(ended):
+			streaky = _number(path_get(data, map.streak_type_field), 1.0) == 1.0
+		if streaky and ended != null and not _truthy(ended):
 			return {}
 	var user: String = _text(path_get(data, map.user_field))
 	if user.is_empty():
