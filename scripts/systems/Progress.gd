@@ -188,6 +188,19 @@ func is_maxed(u: UpgradeDef) -> bool:
 	return level(u.id) >= u.max_level
 
 
+## Nothing left to do on this shop card: fully bought, or an older boat or
+## Recycler you can never buy again. A hotbar tool you own is never finished,
+## because its card is where you pick the hotbar slot.
+func is_finished(u: UpgradeDef) -> bool:
+	if u.grants_tool != null and not u.grants_tool.passive and owns_tool(u.grants_tool.id):
+		return false
+	if u.grants_boat != null and u.grants_boat.tier <= boat.tier:
+		return true
+	if u.grants_recycler != null and u.grants_recycler.tier <= recycler.tier:
+		return true
+	return is_maxed(u)
+
+
 # =============================================================================
 # Prices
 # =============================================================================

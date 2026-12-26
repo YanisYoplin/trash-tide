@@ -11,6 +11,7 @@ extends CanvasLayer
 ##   * locked cards are greyed out and say why ("Needs a bigger boat")
 ##   * buying: coins fly from your purse to the card, and the card bounces
 ## Tools you own get "Slot" buttons to put them on your hotbar.
+## "Hide finished" (bottom right) leaves out cards with nothing left to buy.
 ##
 ## The world keeps running behind the shop (the Recycler keeps crunching, so
 ## your coins can tick up while you browse); you just can't grab or steer.
@@ -68,6 +69,8 @@ var _tab: int = 0
 var _want: int = 1
 var _open: bool = false
 var _foot: Label
+var _finished_button: Button
+var _all_done: Label
 var _refresh_timer: float = 0.0
 var _time: float = 0.0
 var _rates: LiveRates
@@ -199,7 +202,35 @@ func _rebuild() -> void:
 		_roster.refresh(GameState.progress)
 	_scroll.scroll_vertical = 0
 	_fit_columns()
+	_apply_filter()
 	_refresh_all()
+
+
+## Shows or hides the finished cards. Only runs when a tab opens or the button
+## is pressed, so a card you just maxed out stays put until you look away.
+func _apply_filter() -> void:
+	var shown: int = 0
+	for c: Card in _cards:
+		c.root.visible = not (Settings.hide_finished and GameState.progress.is_finished(c.upgrade))
+		if c.root.visible:
+			shown += 1
+	_all_done.visible = shown == 0
+	_name_finished_button()
+
+
+func _name_finished_button() -> void:
+	var count: int = 0
+	for c: Card in _cards:
+		if GameState.progress.is_finished(c.upgrade):
+			count += 1
+	_finished_button.text = ("Show finished" if Settings.hide_finished else "Hide finished") \
+			+ (" (%d)" % count if count > 0 else "")
+
+
+func _on_finished_button() -> void:
+	Settings.set_value(&"gameplay", &"hide_finished", not Settings.hide_finished)
+	_scroll.scroll_vertical = 0
+	_apply_filter()
 
 
 func _refresh_all() -> void:
@@ -212,6 +243,7 @@ func _refresh_all() -> void:
 				LiveRates.display(_rates.pieces_per_second)]
 	for c: Card in _cards:
 		_refresh_card(c)
+	_name_finished_button()
 	_refresh_tab_badges()
 
 
@@ -540,6 +572,13 @@ func _build() -> void:
 	_grid.add_theme_constant_override(&"v_separation", CARD_GAP)
 	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.add_child(_grid)
+	_all_done = Label.new()
+	_all_done.theme_type_variation = &"HeaderLabel"
+	_all_done.text = "All done here! You bought everything on this page."
+	_all_done.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_all_done.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_all_done.visible = false
+	content.add_child(_all_done)
 	_roster = CrewRoster.new()
 	_roster.visible = false
 	content.add_child(_roster)
@@ -549,7 +588,17 @@ func _build() -> void:
 	foot.theme_type_variation = &"SmallLabel"
 	_foot = foot
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(foot)
+	foot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART # room for the button at big text sizes
+	foot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var bottom := HBoxContainer.new()
+	bottom.add_theme_constant_override(&"separation", 18)
+	col.add_child(bottom)
+	bottom.add_child(foot)
+	_finished_button = Button.new()
+	_finished_button.custom_minimum_size = Vector2(230, 46)
+	_finished_button.pressed.connect(_on_finished_button)
+	bottom.add_child(_finished_button)
 
 
 ## The chosen tab / buy amount: a bright gold block instead of brown wood.
