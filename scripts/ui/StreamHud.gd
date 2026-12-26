@@ -464,6 +464,10 @@ func _add_social_card(e: Dictionary, who: String, shout: String, how: String, ti
 
 func _refresh_goals() -> void:
 	var teams: TeamTides = manager.teams
+	# Show one pair of Help/Sabotage numbers in quiet modes. The rope
+	# still tracks total pieces, and votes keep their own space.
+	var use_meters: bool = teams != null and Settings.popups != Settings.Popups.ALL
+	_help_label.get_parent_control().visible = not use_meters
 	_goals.visible = teams != null
 	_poll.visible = false
 	if teams == null:
@@ -604,17 +608,25 @@ func _add_card(user: String, platform: String, kind: StringName, shout: String, 
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(col)
-	# The platform it came from, as a small tag over the name.
+	# Quiet cards put the platform beside the viewer, saving a line per act.
+	var compact: bool = Settings.popups != Settings.Popups.ALL
+	var heading: BoxContainer = col
+	if compact:
+		heading = HBoxContainer.new()
+		heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		heading.add_theme_constant_override(&"separation", 8)
+		col.add_child(heading)
 	var tag: PanelContainer = _tag(16)
 	tag.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_paint_tag(tag, tag.get_child(0) as Label, platform, true)
-	col.add_child(tag)
-	var who: Label = _label(UiTheme.display_font(), 46, CREAM, 12)
+	heading.add_child(tag)
+	var who: Label = _label(UiTheme.display_font(), 32 if compact else 46, CREAM, 10)
 	who.text = user
 	who.clip_text = true
+	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	col.add_child(who)
-	var what: Label = _label(UiTheme.display_font(), 28, GOLD if kind == &"help" else Color("fff0a8"), 9)
+	heading.add_child(who)
+	var what: Label = _label(UiTheme.display_font(), 24 if compact else 28, GOLD if kind == &"help" else Color("fff0a8"), 9)
 	what.text = shout
 	col.add_child(what)
 	var how: Label = _label(UiTheme.body_font(800), 18, CREAM, 6)

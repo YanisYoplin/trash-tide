@@ -57,7 +57,10 @@ func _ready() -> void:
 
 func _on_page_changed(_page: int) -> void:
 	_cancel_binding()
-	_subtitle.text = "Everything saves by itself." if _state_before == GameState.State.TITLE else "The trash will wait. It's very patient."
+	if not SaveSystem.enabled():
+		_subtitle.text = "Test session. Nothing will be saved."
+	else:
+		_subtitle.text = "Everything saves by itself." if _state_before == GameState.State.TITLE else "The trash will wait. It's very patient."
 
 
 func _name_keys() -> void:
@@ -461,8 +464,9 @@ func _build_game_rows() -> void:
 			_add_button(g, "The ocean is clean!", "See your results", _on_results)
 	_add_check(g, "Pause when you switch windows", Settings.pause_on_focus_loss,
 			_on_check.bind(&"gameplay", &"pause_on_focus_loss"))
-	_add_option(g, "Pop-up text", Settings.POPUPS_NAMES, Settings.popups,
+	var popups := _add_option(g, "Pop-up text", Settings.POPUPS_NAMES, Settings.popups,
 			_on_option.bind(&"gameplay", &"popups"))
+	popups.tooltip_text = "Big moments only hides routine payouts and perks. Off also hides jackpots and tutorial tips. Important notices and gifts always show."
 	_add_slider(g, "Screen shake", 0.0, 200.0, 10.0, Settings.screen_shake * 100.0, "%d%%",
 			_on_percent.bind(&"gameplay", &"screen_shake"))
 	_add_check(g, "Colorblind-friendly chat colors", Settings.colorblind_palette,

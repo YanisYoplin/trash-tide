@@ -452,6 +452,8 @@ func _setup_cleanup() -> void:
 		var cheats := CheatPanel.new()
 		add_child(cheats)
 		cheats.setup(field, _boat, hud, sailing_fx, self)
+		view.watch_panel(cheats)
+	view.watch_panel(stream_panel)
 	win = WinSequence.new()
 	add_child(win)
 	win.setup(ending_def, self)
@@ -547,9 +549,10 @@ func _setup_phase_8() -> void:
 	stream_hud = StreamHud.new()
 	add_child(stream_hud)
 	stream_hud.setup(stream_def, stream, hud, minimap)
+	milestone_show.stream_hud = stream_hud
 	stream_panel = StreamPanel.new()
 	add_child(stream_panel)
-	stream_panel.setup(stream, view)
+	stream_panel.setup(stream)
 
 
 func _can_start_chat_event(event: Dictionary) -> bool:
@@ -632,6 +635,7 @@ func preview_milestone(i: int) -> void:
 ## A milestone! Your fists pump (first person) and the new animals show up.
 func _on_milestone_show(index: int, started: bool) -> void:
 	var m: MilestoneDef = GameState.milestones.get_milestone(index)
+	hud.show_milestone(m if started else null, milestone_show.uses_plaque())
 	if not started or m == null:
 		return
 	if index == GameState.milestones.count() - 1:
@@ -709,12 +713,13 @@ func show_title_view() -> void:
 
 
 ## Start (or go back to) playing, through your own eyes.
-func start_playing() -> void:
+func start_playing(capture_mouse: bool = true) -> void:
 	stop_orbit()
 	hud.visible = true
 	GameState.set_state(GameState.State.PLAYING)
 	set_first_person(true)
-	view.take_mouse()
+	if capture_mouse:
+		view.take_mouse()
 	# You finished this ocean but never saw the ending (the game was closed
 	# right then): play it now.
 	if _at_port:
@@ -852,7 +857,7 @@ func _scoop_hull_area(next: BoatDef) -> void:
 	GameState.pieces_recycled += n
 	GameState.add_coins(coins)
 	var top: Vector3 = _boat.global_position + Vector3.UP * 1.5
-	juice.popup("+%s" % Economy.format_big(coins), top, Juice.POPUP_COIN_COLOR, true)
+	juice.flavor_popup("+%s" % Economy.format_big(coins), top, Juice.POPUP_COIN_COLOR, true)
 
 
 ## Adds deck gear you've bought (and moves it when the boat changes).
@@ -939,6 +944,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed(&"toggle_view") and GameState.is_playing() and not get_tree().paused:
 		set_first_person(not view.is_active(), true)
+		if view.is_active():
+			view.take_mouse()
 		EventBus.view_toggled.emit(view.is_active())
 		get_viewport().set_input_as_handled()
 

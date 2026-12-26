@@ -203,7 +203,7 @@ var show_leaderboard: bool = true
 var screen_shake: float = 1.0
 ## Pop-up text: ALL, BIG_ONLY (no per-piece coin numbers or small extras)
 ## or OFF (only messages you need, like "Too far!").
-var popups: int = Popups.ALL
+var popups: int = Popups.BIG_ONLY
 var colorblind_palette: bool = false
 ## The shop leaves out upgrades with nothing left to buy (the button at its bottom).
 var hide_finished: bool = false
@@ -262,8 +262,11 @@ func _ready() -> void:
 		# Settings from an older version: you've played before, so the speed
 		# test doesn't need to surprise you now.
 		speed_test_done = true
-	# Scripted input and capture checks expect the original keys and buttons.
-	if dev_run or flow_test:
+	# Keep the captain's bindings for hands-on tests. Only scripted runs
+	# need the original keys and buttons to drive their input sequences.
+	var hands_on: bool = args.size() == 1 and args[0] in ["--playtest", "--debug"] \
+			and DisplayServer.get_name() != "headless" and not OS.get_cmdline_args().has("--script")
+	if (dev_run and not hands_on) or flow_test:
 		key_binds.clear()
 		pad_binds.clear()
 		pad_glyphs = 0

@@ -130,7 +130,14 @@ func setup(trash_field: TrashField, trash_renderer: TrashRenderer, the_boat: Boa
 	tool_hands.struck.connect(_on_tool_struck)
 	EventBus.tool_changed.connect(_on_tool_changed)
 	EventBus.game_state_changed.connect(_on_state_changed)
+	EventBus.look_captured.connect(_on_look_captured)
 	_apply_tool(GameState.progress.active_tool())
+
+
+func _on_look_captured(captured: bool) -> void:
+	# A debug panel or another window can swallow the release of a click.
+	if not captured:
+		_grab_held = false
 
 
 func _on_state_changed(_previous: int, current: int) -> void:
@@ -247,7 +254,8 @@ func _reach_from_you() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not _can_act():
+	# A click beside a simulator or cheat panel isn't a grab.
+	if not _can_act() or view.panel_open():
 		return
 	if event.is_action_pressed(&"grab"):
 		_grab_held = true

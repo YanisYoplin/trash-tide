@@ -155,6 +155,9 @@ are possible solutions to the problems I reported, not agreed changes.
 
 ### Tide Turners playtest — combined branch
 
+- **Keyboard and mouse:** `godot --path . -- --playtest` goes straight to the dinghy without saving or starting live chat. Click once, turn with the mouse, press F to walk, then W. Press F again near the tiller to steer. Try closing F2 and F3 in either order, opening the shop, and switching away and back. Mouse look should return after menus. After switching windows, click once to recover it without grabbing. Automated benchmark and screenshot windows aren't playable.
+- **Quieter deck:** compare Game > Pop-up text on All, Big moments only and Off. The first click, grab and unload tips should take turns. Check that coins still arrive, a failed grab still explains why, and a milestone doesn't cover chat votes or paid gifts.
+
 The five ideas above are now playable. These are starting values, not final balance decisions.
 
 - **First load:** grab a piece, turn your back to the Recycler and use Deposit nearby. It should leave your hands once without crossing the camera. Step away and try again: the prompt should explain how to get closer, not ask you to aim. Check that a normal grab still works beside the machine.

@@ -73,7 +73,10 @@ var _title: Label
 var _pill: PanelContainer
 var _eco_label: Label
 var _reward: Label
-var _hint: Label
+## The compact version borrows the HUD's existing progress plaque. It keeps
+## the same celebration, points, timing and wildlife as the full banner.
+var stream_hud: StreamHud
+var _compact: bool = false
 var _eco_amount: int = 0
 var _thudded: bool = false
 
@@ -157,11 +160,11 @@ func _begin(i: int) -> void:
 	_title.text = m.title
 	_reward.text = m.reward_text
 	_reward.visible = m.reward_text != ""
-	# (Not on the last one: the ending is no time to go shopping.)
-	_hint.visible = GameState.affordable_skills() > 0 and not GameState.tips_seen.has(&"sea_chart") \
-			and _index < GameState.milestones.count() - 1
-	_hint.text = InputDefaults.words("Press {key:open_skills} to spend Eco Points on the Sea Chart.")
-	_layer.visible = true
+	# Keep the finale big. During a stream the full banner would obscure
+	# votes and results, even if the player prefers all the floating text.
+	_compact = i < GameState.milestones.count() - 1 and (Settings.popups != Settings.Popups.ALL \
+			or (stream_hud != null and stream_hud.is_active()))
+	_layer.visible = not _compact
 	_slow_released = false
 	TimeScale.slow(&"milestone", def.slow_motion_scale)
 	var top: Vector3 = boat.global_position + Vector3(0.0, 3.4, 0.0)
@@ -179,7 +182,13 @@ func _exit_tree() -> void:
 # The banner, moved by hand each frame (real time)
 # =============================================================================
 
+func uses_plaque() -> bool:
+	return _compact
+
+
 func _animate(t: float) -> void:
+	if _compact:
+		return
 	var out: float = clampf((t - def.banner_seconds) / OUT_SECONDS, 0.0, 1.0)
 	var fly: float = -out * out * 260.0
 	# The title slams down from huge, then wobbles.
@@ -220,7 +229,6 @@ func _animate(t: float) -> void:
 	_reward.modulate.a = ru * (1.0 - out)
 	_reward.offset_top = (1.0 - ru) * 24.0
 	_reward.offset_bottom = _reward.offset_top + 54.0
-	_hint.modulate.a = clampf((t - REWARD_AT - 0.5) / 0.4, 0.0, 1.0) * (1.0 - out)
 
 
 func _thud() -> void:
@@ -301,8 +309,6 @@ func _build_banner() -> void:
 	_reward = _label(36, 11, CREAM)
 	_reward.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	reward_holder.add_child(_reward)
-	_hint = _label(24, 8, Color("c8f5ff"))
-	col.add_child(_hint)
 
 
 func _label(font_size: int, outline: int, color: Color) -> Label:

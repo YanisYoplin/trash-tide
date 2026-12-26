@@ -87,13 +87,19 @@ or select a gameplay action and press its new button. If another action uses tha
 the two swap. Start (Options) cancels an assignment. Menu controls, sticks and triggers
 stay fixed. Resetting controller buttons leaves keyboard controls alone.
 
-**Testing cheats:** start the game with `-- --debug` (or play from the Godot editor) and
-press **F3**. Changes made during normal play will be saved.
+**Hands-on test:** `godot --path . -- --playtest` starts a fresh, unsaved voyage without
+connecting to chat. Click the ocean once to look around. You start steering: **F** lets go
+of the tiller so **W A S D** move your feet. Closing the last **F2** or **F3** panel restores
+mouse look if it was active. Windows marked **Automated test** are not playable.
+
+**Testing cheats:** use **F3** in Godot or start with `-- --debug` for an unsaved title-screen run.
+In a normal editor run, changes made with cheats will be saved.
 
 ### Good to know
 
 - **Saving is automatic.** Pick **Continue** on the title screen to return to your boat and ocean.
   If playing from the editor, quit through **Esc** rather than stopping the game in Godot.
+- **Less text?** In **Esc > Game > Pop-up text**, choose **Big moments only** (the default for new settings) to hide routine coin and perk text. **Off** also hides jackpot text and tutorial tips. Warnings, rewards and viewer acknowledgments still come through.
 - **Too slow?** Try **Esc > Graphics > Speed test**, or pick a lower Quality preset.
 - **Finished the ocean?** Choose **New Ocean+** to keep your progress. **New Game** starts over.
 

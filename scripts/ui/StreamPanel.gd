@@ -14,7 +14,6 @@ const LIKES: int = 142
 const RATES: Array[float] = [12.0, 24.0, 60.0, 120.0]
 
 var manager: StreamManager
-var view: FirstPersonCamera
 
 var _panel: PanelContainer
 var _title: Label
@@ -35,9 +34,8 @@ var _info: Label
 var _info_wait: float = 0.0
 
 
-func setup(stream_manager: StreamManager, first_person: FirstPersonCamera) -> void:
+func setup(stream_manager: StreamManager) -> void:
 	manager = stream_manager
-	view = first_person
 	name = "StreamPanel"
 	layer = 91
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -55,8 +53,6 @@ func _on_visibility_changed() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"toggle_stream_sim") and (visible or GameState.is_playing()):
 		visible = not visible
-		if visible and view != null:
-			view.release_mouse()
 		get_viewport().set_input_as_handled()
 
 

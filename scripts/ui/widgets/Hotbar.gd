@@ -126,7 +126,7 @@ func _on_tool_changed(tool: ToolDef, slot: int) -> void:
 	_active = slot
 	_pop = 1.0
 	_name_label.text = tool.display_name
-	_name_timer = NAME_SECONDS
+	_name_timer = NAME_SECONDS if Settings.popups == Settings.Popups.ALL else 0.0
 
 
 func _process(delta: float) -> void:
