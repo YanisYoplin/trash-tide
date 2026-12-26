@@ -12,8 +12,8 @@ in this file, and tick things off in [CHECKLIST.md](CHECKLIST.md).
 
 ## 1. Technical testing, performance and graphics presets
 
-Speed has only been measured on YanisYoplin's PC (RTX 5070 Ti, High): 192 fps at the start and
-215 fps with a full late-game ship. We need other computers.
+For comparison, YanisYoplin's PC (RTX 5070 Ti, High) measured 192 fps at the start and
+215 fps with a full late-game ship.
 
 - Press **F1** at the start and again late in the game. Write down both.
 - Try all five **graphics presets** (Potato, Low, Medium, High, Ultra). Does each one look right, and how
@@ -25,10 +25,76 @@ Speed has only been measured on YanisYoplin's PC (RTX 5070 Ti, High): 192 fps at
   it all back?
 - Watch the 100% dance on the **Ocean Ark**. The ship may tip over too far. Seen once, never confirmed.
 
-| Computer / graphics card | Quality setting | Fps at the start | Fps late | Anything odd |
-|---|---|---|---|---|
-| | | | | |
-| | | | | |
+### Graphics results — Windows, Ryzen 7 5700X3D / RTX 3080
+
+Godot 4.8 Forward+, 1600×900, uncapped. **F1 average / 1% low in fps** from up to 1,024 recent
+frames. Each view ran for 8 seconds after warm-up. Compared a fresh Dinghy with a sailing Ocean Ark
+equipped with cranes, drones, booms, depth charges and Black Hole Recycler. This tests late-game
+gear in dense trash, not a nearly empty ocean.
+
+| Preset | Start | Ocean Ark | What stood out in the screenshots |
+|---|---:|---:|---|
+| Potato | 849.2 / 619.2 | 346.7 / 261.7 | **Nearby pieces invisible at spawn.** Starting FPS isn't a fair comparison. |
+| Low | 692.8 / 483.8 | 307.7 / 208.8 | Pieces visible at spawn. Only the flat pattern visible beyond the Ark in this shot. |
+| Medium | 427.1 / 329.4 | 316.1 / 202.6 | Individual pieces visible around the Ark. No obvious defects. |
+| High | 215.7 / 183.5 | 177.6 / 85.9 | The Ark reached the 1% celebration during this sample. No obvious defects. |
+| Ultra | 109.4 / 92.9 | 104.6 / 71.9 | Most distant detail. No obvious defects, but below 144 fps. |
+
+**Potato: reproducible starting visibility bug.** Start a fresh ocean on Potato and look beside
+the Dinghy. Only the flat distant pattern shows where the game asks you to grab pieces. F1 reports
+`near 0 m` and one chunk. The four chunks touching the start contain 8,070 pieces, more than the
+5,000 budget. `TrashRenderer._update_near_field` ends the draw distance at the first chunk it
+can't fit, which is still 0 m away. A separate capture with only `--tweak=trash_instance_budget:10000`
+restored the pieces. Six-second benchmarks averaged 742 fps stock vs. 722 with the change on this PC.
+This was a temporary test, not a change to the preset. Check weaker hardware and other spawn layouts
+before adopting a higher budget.
+
+**Frame spikes:** One frame over 33.3 ms across the ten timed views: 157.3 ms at 0.16 s into
+Potato's stationary start sample. Cause unknown. No such spikes during the Ark runs.
+
+**First launch:** The speed test picked **High** (217 fps vs. Ultra's 98), a sensible choice
+for 144 fps on average, not a guarantee. Separate 15-second High benchmarks measured 227.7 / 202.6
+at the start and 202.9 / 159.4 on the Ark (GPU 4.02 / 4.48 ms). Medium had more headroom in the F1 test.
+
+- **Continue:** fresh launch, title and backup recovery passed. In a local test, three simulated
+  window closes kept the purchase and balance with the shop open, put the
+  held duck on deck once, and kept the first milestone and Eco Points without replaying the banner.
+- **Ark:** reviewed the automated 100% dance captures. No tip-over reproduced. A separate run
+  measured 1,071 physics ticks: maximum tilt from vertical 3.35°, roll 2.40°, pitch 2.35°.
+  One early frame was obscured, so check the camera transition if it happens in normal play.
+- **Controller:** simulated look, trigger press/release, shop and back passed. This doesn't measure
+  aiming comfort or count toward the 20 minutes. Only Windows was available here.
+
+### Bread's controller playtest — PS5 DualSense Edge, Windows
+
+**Time played:** About 20 minutes from a fresh start, including menus, then another 5 minutes
+using the 1 million coin cheat to buy as many upgrades as I could.
+
+**Performance:** Both stretches played smoothly. I noticed no stutters in either one.
+
+**Title screen:** I had to switch to keyboard and mouse to select **Set Sail!** on a fresh
+start. I couldn't start the voyage with the controller alone.
+
+**Verdict: passable.** I could play and had a good time. The menus felt like moving a mouse
+with a stick, though. I went back into Settings a couple of times just to find the buttons for
+the Shop and Sea Chart (skill tree). I also couldn't remember how to switch to third person.
+
+**Requests for Jaishun and Yanis:**
+
+- Highlight **Set Sail!** on a fresh start (or **Continue** with a save) when using a
+  controller. Let me press **✕** on the DualSense to start without moving a cursor.
+- Show the current Shop, Sea Chart and camera view shortcuts during play, for both keyboard
+  and controller. Update them when the player switches devices or changes a binding.
+- Let the D-pad or stick move a visible highlight between menu items so I can select an item
+  without aiming a cursor at it.
+- Keep the cursor as an option, with its own speed slider separate from camera sensitivity.
+- Let me rebind controller buttons, just as I can rebind keyboard controls.
+- Show button symbols that match the controller in the hints. On my pad, the default Shop
+  prompt should show **△** rather than **Y**.
+
+**Review:** [Bread’s answers](reviews/bread.txt) include 35 of 48 ratings and all four written
+answers. The other 13 ratings are blank, not negative scores. To compare, paste the text into
+**Compare everyone** in [the review](review.html) after completing your own review.
 
 ## 2. Making the game flow better
 
@@ -42,20 +108,32 @@ shows where the game might drag:
 | **2:01 to 2:52** | **51 minutes with no new boat, tool or machine, only more levels** |
 | 2:59 to 3:43 | The whole second half of the ocean goes in 43 minutes |
 
+**Local simulation, not Bread's playtime:** Dinghy at 22 min (0.23%), Barge at 80 min (5.05%),
+Clipper at 122 min (24.36%), Mothership at 180 min (51.11%), Tidebreaker at 219 min (99.61%),
+Ark at 100% (3:42:45). All six checkpoints loaded with a clear hull and the right tool, then
+saved again. Starting Ocean 2 from the finish kept the Ark, with 1,173,611 pieces at 1.25× pay.
+
 Play through those stretches (F3 can skip ahead), then write **at least five ideas for Jaishun**.
 Small ones count.
 
+**Draft ideas for discussion, not yet sent.** The first is my requested change. The other four
+are possible solutions to the problems I reported, not agreed changes.
+
 | # | Where it drags | Your idea | Small, medium or big job? |
 |---|---|---|---|
-| 1 | | | |
-| 2 | | | |
-| 3 | | | |
-| 4 | | | |
-| 5 | | | |
+| 1 | Aiming at the Recycler for every load feels like a chore. | Let the deposit button work when I'm close to the Recycler, without precise aiming. | Medium |
+| 2 | Saving up for the magnet feels slow. | Compare a slightly lower price with the current one in a pacing test. | Small |
+| 3 | The combo number goes up, but the benefit isn't clear. | Show what the multiplier adds to the payout. | Small |
+| 4 | One piece can stop the boat even with Trash Seeker. | Have the pilot steer around a lone blocker if there's room. | Medium |
+| 5 | Hunting down the last few pieces drags. | Let Sonar point to the nearest remaining piece as well as marking it on the map. | Medium |
 
 - Send these to Jaishun. He answers in his own file.
 
 ## 3. New Ocean+ (you own this)
+
+**What would bring me back for Ocean 3:** More upgrades to work toward. My favourite moment
+on my first playthrough was unlocking all the tools, automation and skill trees, even before
+upgrading the gear. I wanted to start Ocean 2, but the list of things left to buy was already short.
 
 **What happens today when you start another ocean:**
 
