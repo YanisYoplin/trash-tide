@@ -70,9 +70,12 @@ func _initialize() -> void:
 	quit(0 if _kitchen.notes.is_empty() else 1)
 
 
-## How many versions of a sound to make.
+## How many versions of a sound to make. (A climbing sound has every note
+## "variants" times: all the notes, then all of them again, sung differently.)
 static func takes_of(spec: Dictionary) -> int:
-	return (spec["ladder"] as Array).size() if spec.has("ladder") else int(spec.get("takes", 1))
+	if spec.has("ladder"):
+		return (spec["ladder"] as Array).size() * int(spec.get("variants", 1))
+	return int(spec.get("takes", 1))
 
 
 func _run(count: int, job: Callable) -> void:
@@ -84,7 +87,8 @@ func _cook_nth(n: int) -> void:
 	var spec: Dictionary = _specs[_jobs[n].x]
 	var dish: SoundKitchen.Dish = _kitchen.cook(spec, _jobs[n].y)
 	_dishes[n] = dish
-	var wav: AudioStreamWAV = Synth.to_stream(dish.pcm, SoundKitchen.RATE, false)
+	var wav: AudioStreamWAV = Synth.to_stream(dish.pcm, dish.rate, false)
+	wav.stereo = dish.stereo
 	var path: String = "%s/%s_%d.wav" % [_out, spec["id"], _jobs[n].y + 1]
 	wav.save_to_wav(path)
 	if spec.get("loop", false) and _out.begins_with("res://"):
@@ -115,7 +119,7 @@ func _report() -> void:
 				continue
 			var d: SoundKitchen.Dish = _dishes[k]
 			n += 1
-			secs += float(d.pcm.size()) / SoundKitchen.RATE
+			secs += float(d.pcm.size()) / float(d.rate) / (2.0 if d.stereo else 1.0)
 			loud += d.loud_db
 			squash = maxf(squash, d.squash_db)
 			for v: float in d.pcm:

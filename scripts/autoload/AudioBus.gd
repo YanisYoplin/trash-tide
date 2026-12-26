@@ -17,7 +17,7 @@ extends Node
 ## how much its pitch wobbles, so a hundred grabs at once never turn into noise.
 ## Sounds with several takes never play the same one twice in a row.
 ##
-## Music and ambience live in MusicPlayer / Ambience (World nodes).
+## The music lives in MusicDirector and the sea in SeaSounds (World nodes).
 
 const MUSIC: StringName = &"Music"
 const SFX: StringName = &"SFX"
@@ -60,6 +60,10 @@ var _waiting: Array[Later] = []
 ## Flat sounds: one player mixing many voices ("polyphonic").
 var _flat_player: AudioStreamPlayer
 var _flat: AudioStreamPlaybackPolyphonic
+## The same for the sea's waves (SoundDef.ambient): a player of their own, so
+## the "Sea and wind" volume moves them.
+var _sea_player: AudioStreamPlayer
+var _sea_flat: AudioStreamPlaybackPolyphonic
 ## Voice ids of each flat sound that may still be playing, oldest first.
 var _flat_voices: Dictionary[StringName, Array] = {}
 ## 3D sounds: a pool of players. They pause with the game.
@@ -136,6 +140,8 @@ func _exit_tree() -> void:
 	if _flat_player != null:
 		_flat_player.stop()
 		_flat = null
+		_sea_player.stop()
+		_sea_flat = null
 	for p: AudioStreamPlayer3D in _players_3d:
 		p.stop()
 
@@ -178,20 +184,22 @@ func play_soon_at(delay: float, id: StringName, at: Vector3, volume_db: float = 
 
 ## How many notes a climbing sound has.
 func steps_of(id: StringName) -> int:
-	return bank.takes[id].size() if is_ready() and bank.takes.has(id) else 1
+	@warning_ignore("integer_division")
+	return maxi(bank.takes[id].size() / _defs[id].variants, 1) if is_ready() and bank.takes.has(id) else 1
 
 
 func _play_flat(id: StringName, step: int, semitones: float, volume_db: float) -> void:
 	var s: SoundDef = _may_start(id)
 	if s == null or _flat == null:
 		return
+	var mixer: AudioStreamPlaybackPolyphonic = _sea_flat if s.ambient else _flat
 	var voices: Array = _flat_voices[id]
-	_prune_flat(voices)
+	_prune_flat(mixer, voices)
 	if voices.size() >= s.max_voices:
-		_flat.stop_stream(voices[0])
+		mixer.stop_stream(voices[0])
 		voices.remove_at(0)
-	var voice: int = _flat.play_stream(_take(id, step), 0.0, s.volume_db + volume_db + _crowd_db(s),
-			_pitch(s, semitones), AudioServer.PLAYBACK_TYPE_DEFAULT, SFX)
+	var voice: int = mixer.play_stream(_take(id, step), 0.0, s.volume_db + volume_db + _crowd_db(s),
+			_pitch(s, semitones))
 	if voice != AudioStreamPlaybackPolyphonic.INVALID_ID:
 		voices.append(voice)
 
@@ -237,8 +245,11 @@ func make_loop(id: StringName, node: Node3D = null) -> int:
 		loop.player = p3
 	else:
 		var p2 := AudioStreamPlayer.new()
-		p2.bus = SFX
-		_world_root.add_child(p2)
+		p2.bus = AMBIENT if s.ambient else SFX
+		if s.ambient:
+			add_child(p2) # the sea goes on while the game is paused
+		else:
+			_world_root.add_child(p2)
 		loop.player = p2
 	if is_ready() and bank.takes.has(id):
 		loop.player.set(&"stream", bank.takes[id][0])
@@ -434,13 +445,16 @@ func _may_start(id: StringName) -> SoundDef:
 	return s
 
 
-## The recording to play: note `step` of a climbing sound, else any take but
-## the last one.
+## The recording to play: note `step` of a climbing sound (any version of it
+## but the last one), else any take but the last one.
 func _take(id: StringName, step: int) -> AudioStreamWAV:
 	var list: Array = bank.takes[id]
 	var pick: int = 0
-	if step >= 0 and _defs[id].climbs:
-		pick = climb(step, list.size())
+	var s: SoundDef = _defs[id]
+	if step >= 0 and s.climbs:
+		pick = climb(step, steps_of(id))
+		if s.variants > 1:
+			pick += other_variant(_last_take[id], steps_of(id), s.variants, _rng.randi()) * steps_of(id)
 	elif list.size() > 1:
 		pick = _rng.randi() % (list.size() - 1)
 		if pick >= _last_take[id]:
@@ -460,6 +474,18 @@ static func climb(step: int, notes: int) -> int:
 	return notes - 1 - absi(posmod(step - (notes - 1) + span, span * 2) - span)
 
 
+## Which version of a note to play (0 .. variants - 1), never the version that
+## played last. `last` = the last clip played (-1 = none yet), `notes` = how
+## many notes the sound has, `dice` = any random number.
+static func other_variant(last: int, notes: int, variants: int, dice: int) -> int:
+	if last < 0:
+		return posmod(dice, variants)
+	@warning_ignore("integer_division")
+	var before: int = last / notes
+	var pick: int = posmod(dice, variants - 1)
+	return pick + 1 if pick >= before else pick
+
+
 ## How much quieter this repeat is (SoundDef.crowd_db); counts it too.
 func _crowd_db(s: SoundDef) -> float:
 	var crowd: float = _crowd[s.id]
@@ -473,10 +499,10 @@ func _pitch(s: SoundDef, semitones: float) -> float:
 
 
 ## Drops voices that have finished from the front of the list.
-func _prune_flat(voices: Array) -> void:
+func _prune_flat(mixer: AudioStreamPlaybackPolyphonic, voices: Array) -> void:
 	var i: int = 0
 	while i < voices.size():
-		if _flat.is_stream_playing(voices[i]):
+		if mixer.is_stream_playing(voices[i]):
 			i += 1
 		else:
 			voices.remove_at(i)
@@ -527,12 +553,8 @@ func _build_players() -> void:
 	_add_squeeze()
 	# Flat sounds go through one player that can mix many voices at once. It
 	# runs while the game is paused (menu clicks).
-	var poly := AudioStreamPolyphonic.new()
-	poly.polyphony = def.voices_2d
-	_flat_player = AudioStreamPlayer.new()
-	_flat_player.stream = poly
-	_flat_player.bus = SFX
-	add_child(_flat_player)
+	_flat_player = _poly_player(def.voices_2d, SFX)
+	_sea_player = _poly_player(def.voices_sea, AMBIENT)
 	# World sounds and loops pause with the game.
 	_world_root = Node.new()
 	_world_root.name = "WorldSounds"
@@ -549,7 +571,19 @@ func _build_players() -> void:
 		_ids_3d.append(&"")
 
 
+func _poly_player(voices: int, bus: StringName) -> AudioStreamPlayer:
+	var poly := AudioStreamPolyphonic.new()
+	poly.polyphony = voices
+	var player := AudioStreamPlayer.new()
+	player.stream = poly
+	player.bus = bus
+	add_child(player)
+	return player
+
+
 func _on_bank_ready() -> void:
+	_sea_player.play()
+	_sea_flat = _sea_player.get_stream_playback() as AudioStreamPlaybackPolyphonic
 	_flat_player.play()
 	_flat = _flat_player.get_stream_playback() as AudioStreamPlaybackPolyphonic
 	for handle: int in _loops:
