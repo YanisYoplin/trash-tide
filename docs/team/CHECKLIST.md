@@ -29,6 +29,8 @@ and send your answers to the chat.
 
 ### Technical testing
 - [x] Played 20 minutes with a controller, menus included
+- [x] Implemented and tested controller selection, cursor, shortcuts and rebinding with simulated input on Windows
+- [ ] Recheck the revised menus, timing and Auto symbols on the physical DualSense Edge
 - [x] Quit in the middle of something, and Continue brought it all back
 - [x] Watched the 100% dance on the Ocean Ark and checked that the ship doesn't tip over
 - [ ] Tried the Linux or Mac version, or wrote down that none of us can

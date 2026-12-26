@@ -69,8 +69,9 @@ const SAVED_KEYS: Dictionary = {
 			&"small_trash_outlines", &"trash_budget", &"wildlife_amount", &"foam_detail"],
 	&"audio": [&"volume_master", &"volume_music", &"volume_sfx", &"volume_ambient", &"mute_in_background"],
 	&"gameplay": [&"screen_shake", &"popups", &"colorblind_palette", &"pause_on_focus_loss",
-			&"mouse_sensitivity", &"invert_mouse_y", &"field_of_view", &"camera_sway", &"hide_finished"],
-	&"controls": [&"key_binds", &"pad_look_speed", &"pad_invert_y"],
+			&"mouse_sensitivity", &"invert_mouse_y", &"field_of_view", &"camera_sway", &"hide_finished",
+			&"pad_cursor_speed", &"pad_glyphs"],
+	&"controls": [&"key_binds", &"pad_binds", &"pad_look_speed", &"pad_invert_y"],
 	&"system": [&"speed_test_done"],
 	&"stream": [&"twitch_on", &"twitch_channel", &"tiktok_on", &"tiktok_url", &"social_on", &"social_session",
 			&"streamerbot_on", &"streamerbot_url", &"custom_on", &"custom_platform",
@@ -206,6 +207,11 @@ var camera_sway: float = 1.0
 # --- Controls (Phase 9) ---------------------------------------------------------
 ## Only the keys the player changed: action name -> "key:87" / "mouse:2".
 var key_binds: Dictionary = {}
+## Only changed controller buttons: action name -> JoyButton number.
+var pad_binds: Dictionary = {}
+## Menu pointer speed (1 = normal) and button names (Auto, Xbox, PlayStation, Nintendo).
+var pad_cursor_speed: float = 1.0
+var pad_glyphs: int = 0
 ## Controller: how fast the right stick looks around (1 = normal), and flip it.
 var pad_look_speed: float = 1.0
 var pad_invert_y: bool = false
@@ -245,10 +251,12 @@ func _ready() -> void:
 		# Settings from an older version: you've played before, so the speed
 		# test doesn't need to surprise you now.
 		speed_test_done = true
-	# Scripted input and capture checks expect the original physical keys.
+	# Scripted input and capture checks expect the original keys and buttons.
 	if dev_run or flow_test:
 		key_binds.clear()
-	InputDefaults.apply(key_binds)
+		pad_binds.clear()
+		pad_glyphs = 0
+	InputDefaults.apply(key_binds, pad_binds)
 	apply_all()
 
 
@@ -345,13 +353,32 @@ func set_value(section: StringName, key: StringName, value: Variant) -> void:
 				apply_display()
 	save()
 	EventBus.settings_changed.emit(section, key)
+	if key == &"pad_glyphs":
+		EventBus.controls_changed.emit()
 
 
 ## Gives an action a new key (InputDefaults.rebind: the two swap if it was
 ## taken). `code` "" puts every key back to normal.
 func rebind(action: StringName, code: String) -> void:
 	key_binds = {} if code == "" else InputDefaults.rebind(key_binds, action, code)
-	InputDefaults.apply(key_binds)
+	_apply_controls()
+
+
+## A taken button swaps with its current owner. Start can only cancel, not bind.
+func rebind_pad(action: StringName, button: JoyButton) -> void:
+	var changed: Dictionary = InputDefaults.rebind_pad(pad_binds, action, button)
+	if changed != pad_binds:
+		pad_binds = changed
+		_apply_controls()
+
+
+func reset_pad_binds() -> void:
+	pad_binds.clear()
+	_apply_controls()
+
+
+func _apply_controls() -> void:
+	InputDefaults.apply(key_binds, pad_binds)
 	save()
 	EventBus.controls_changed.emit()
 
@@ -469,6 +496,8 @@ func _sanitize() -> void:
 	field_of_view = clampf(field_of_view, 60.0, 100.0)
 	camera_sway = clampf(camera_sway, 0.0, 1.0)
 	pad_look_speed = clampf(pad_look_speed, 0.2, 3.0)
+	pad_cursor_speed = clampf(pad_cursor_speed, 0.25, 3.0) if is_finite(pad_cursor_speed) else 1.0
+	pad_glyphs = clampi(pad_glyphs, 0, 3)
 	websocket_format = clampi(websocket_format, 0, WsFormat.size() - 1)
 	webcam_corner = clampi(webcam_corner, 0, WebcamCorner.size() - 1)
 	capture_size = clampi(capture_size, 0, CAPTURE_SIZES.size() - 1)
@@ -536,6 +565,7 @@ func load_from(path: String, include_stream: bool = true) -> bool:
 		for key: StringName in missing:
 			if PRESET_FIELDS.has(key):
 				set(key, presets[preset_id].get(PRESET_FIELDS[key]))
+	pad_binds = InputDefaults.clean_pad_binds(pad_binds)
 	_upgrade_chat_source(cfg)
 	_upgrade_gift_scale(cfg)
 	_effective = null

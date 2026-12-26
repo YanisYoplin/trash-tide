@@ -3729,7 +3729,7 @@ func _test_rebinding() -> void:
 	_check(InputDefaults.words("Press {key:open_shop}, {key:move}!") == "Press Tab, W A S D!", "texts name the keys: " \
 			+ InputDefaults.words("Press {key:open_shop}, {key:move}!"))
 	InputDefaults.using_pad = true
-	_check(InputDefaults.words("Press {key:open_shop}") == "Press Y", "...and the controller's buttons")
+	_check(InputDefaults.words("Press {key:open_shop}") == "Press " + PadGlyphs.button_text(JOY_BUTTON_Y), "...and the controller's buttons")
 	InputDefaults.using_pad = false
 	var pad: int = 0
 	for a: StringName in InputDefaults.PAD_BUTTONS:

@@ -85,6 +85,19 @@ func _build(title: String, text: String, yes: String, no: String, icon: StringNa
 		_no = _button(no, false)
 		buttons.add_child(_no)
 	buttons.add_child(_button(yes, true))
+	var hint := Label.new()
+	hint.theme_type_variation = &"SmallLabel"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(hint)
+	EventBus.controls_changed.connect(_name_keys.bind(hint))
+	_name_keys(hint)
+
+
+func _name_keys(hint: Label) -> void:
+	hint.visible = InputDefaults.using_pad
+	hint.text = "%s: select" % PadGlyphs.button_text(JOY_BUTTON_A)
+	if _no != null:
+		hint.text = "Left / right: choose   ·   " + hint.text + "   ·   %s: back" % PadGlyphs.button_text(JOY_BUTTON_B)
 
 
 func _button(text: String, value: bool) -> Button:

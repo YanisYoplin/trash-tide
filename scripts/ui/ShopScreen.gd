@@ -53,6 +53,27 @@ class Card:
 	var affordable: bool = false
 
 
+## Each visible card contributes its price, its hotbar buttons, or a read-only
+## status. Build rows only when moving, so they follow wrapped grids and hires.
+class PadRow:
+	var targets: Array[Control] = []
+	var columns: Array[int] = []
+
+	func add(target: Control, column: int) -> void:
+		targets.append(target)
+		columns.append(column)
+
+	## Go straight up/down by card, even when its neighbour has eight slots.
+	func at_column(column: int) -> Control:
+		var i: int = columns.find(mini(column, columns[-1]))
+		return targets[maxi(i, 0)]
+
+
+var _pad_target: Control
+var _pad_ring: Panel
+var _pad_column: int = 0
+var _pad_free: bool = false
+var _pad_switch_frame: int = -1
 var _shop: ShopDef
 var _late: LateGameDef
 var _root: Control
@@ -87,9 +108,22 @@ func setup(shop: ShopDef, late: LateGameDef, rates: LiveRates = null) -> void:
 	layer = 40
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build()
+	_build_pad_ring()
 	_root.visible = false
 	EventBus.hotbar_changed.connect(_on_hotbar_changed)
-	EventBus.controls_changed.connect(_name_keys)
+	EventBus.controls_changed.connect(_on_controls_changed)
+
+
+func _on_controls_changed() -> void:
+	if _open:
+		if not InputDefaults.using_pad:
+			_pad_free = false
+			_hide_pad_ring()
+		elif not _pad_free and not _pad_ring.visible:
+			# If confirm itself wakes the controller, show what it would buy
+			# before letting the next press spend coins.
+			_pad_switch_frame = Engine.get_process_frames()
+	_name_keys()
 
 
 func _name_keys() -> void:
@@ -99,6 +133,18 @@ func _name_keys() -> void:
 
 
 func _update_footer() -> void:
+	if InputDefaults.using_pad:
+		var cursor: String = PadGlyphs.button_text(JOY_BUTTON_RIGHT_STICK)
+		var back: String = PadGlyphs.button_text(JOY_BUTTON_B)
+		if _pad_free:
+			_foot.text = "Left stick to point  ·  %s click  ·  Right stick to scroll  ·  %s stop using cursor  ·  %s close" % [
+					PadGlyphs.button_text(JOY_BUTTON_A), cursor, back]
+		else:
+			_foot.text = "D-pad / stick to move  ·  %s  ·  %s / %s tabs  ·  %s amount  ·  %s %s finished  ·  %s cursor  ·  %s close" % [
+					_pad_hint(), PadGlyphs.button_text(JOY_BUTTON_LEFT_SHOULDER), PadGlyphs.button_text(JOY_BUTTON_RIGHT_SHOULDER),
+					PadGlyphs.button_text(JOY_BUTTON_X), PadGlyphs.button_text(JOY_BUTTON_Y),
+					"show" if Settings.hide_finished else "hide", cursor, back]
+		return
 	var tip: String = "Pick a slot number to equip a tool  ·  Automatic gear needs no slot"
 	if _tab == UpgradeDef.Category.CREW:
 		tip = "Switch tools for free  ·  Counts and averages restart with each tool, ship or session"
@@ -113,6 +159,7 @@ func open() -> void:
 	if _open:
 		return
 	_open = true
+	add_to_group(&"pad_shop")
 	_name_keys()
 	GameState.set_state(GameState.State.SHOP)
 	EventBus.shop_toggled.emit(true)
@@ -130,6 +177,9 @@ func close() -> void:
 	if not _open:
 		return
 	_open = false
+	remove_from_group(&"pad_shop")
+	_pad_free = false
+	_hide_pad_ring()
 	_root.visible = false
 	if GameState.state == GameState.State.SHOP:
 		GameState.set_state(GameState.State.PLAYING)
@@ -147,6 +197,10 @@ func show_tab(i: int) -> void:
 # (so Esc doesn't also open the pause menu).
 func _input(event: InputEvent) -> void:
 	if not _open or get_tree().paused or GameState.state != GameState.State.SHOP:
+		return
+	# The router owns controller buttons in menus, even if a gameplay
+	# binding puts Open shop on the same button as Buy or Hide finished.
+	if event is InputEventJoypadButton or event.device == -7:
 		return
 	if event.is_action_pressed(&"open_shop") or event.is_action_pressed(&"pause"):
 		close()
@@ -179,11 +233,256 @@ func _process(delta: float) -> void:
 
 
 # =============================================================================
+# Controller. GamepadInput owns Back, stick repeats and the optional free cursor.
+# =============================================================================
+
+func _build_pad_ring() -> void:
+	# One outline follows the selected control, including its bounce and scroll
+	# clipping. It doesn't change the sizes or mouse hit boxes of the buttons.
+	var border := StyleBoxFlat.new()
+	border.draw_center = false
+	border.border_color = SELECTED_GOLD
+	border.shadow_color = UiTheme.INK
+	border.shadow_size = 3
+	border.set_border_width_all(4)
+	border.set_corner_radius_all(14)
+	border.set_expand_margin_all(5.0)
+	_pad_ring = Panel.new()
+	_pad_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pad_ring.focus_mode = Control.FOCUS_CLICK
+	_pad_ring.add_theme_stylebox_override(&"panel", border)
+	_pad_ring.hide()
+	_root.add_child(_pad_ring)
+	# Recheck after the grid has actually reflowed (filter, resize, upgrades).
+	_grid.sort_children.connect(_pad_reveal, CONNECT_DEFERRED)
+	_roster._grid.sort_children.connect(_pad_reveal, CONNECT_DEFERRED)
+
+
+func _hide_pad_ring() -> void:
+	_pad_ring.hide()
+	if _pad_target != null and _pad_target.has_focus():
+		_pad_target.release_focus()
+
+
+func pad_cursor(on: bool) -> void:
+	if not _open:
+		return
+	if on:
+		_pad_free = true
+		_hide_pad_ring()
+		_update_footer()
+	else:
+		pad_focus()
+
+
+func pad_focus() -> void:
+	if not _open:
+		return
+	_pad_free = false
+	var current: Control = get_viewport().gui_get_focus_owner()
+	var rows: Array[PadRow] = _pad_rows()
+	# Two header rows, then the first card (or Show finished on an empty page).
+	var fallback: Control = rows[2].targets[0]
+	for row: PadRow in rows:
+		if row.targets.has(current):
+			_pad_select(current)
+			return
+		if row.targets.has(_pad_target):
+			fallback = _pad_target
+	_pad_select(fallback)
+
+
+func pad_navigate(button: int) -> bool:
+	if not _open or _pad_free or get_tree().paused or GameState.state != GameState.State.SHOP:
+		return false
+	if not _pad_ring.visible:
+		pad_focus()
+	match button:
+		JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
+			var dx: int = int(button == JOY_BUTTON_DPAD_RIGHT) - int(button == JOY_BUTTON_DPAD_LEFT)
+			var dy: int = int(button == JOY_BUTTON_DPAD_DOWN) - int(button == JOY_BUTTON_DPAD_UP)
+			_pad_move(dx, dy)
+		JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER:
+			var by: int = 1 if button == JOY_BUTTON_RIGHT_SHOULDER else -1
+			_tab_buttons[posmod(_tab + by, TAB_NAMES.size())].pressed.emit()
+		JOY_BUTTON_X:
+			var next: int = (BUY_AMOUNTS.find(_want) + 1) % BUY_AMOUNTS.size()
+			_amount_buttons[next].button_pressed = true
+			_amount_buttons[next].pressed.emit()
+			if _amount_buttons.has(_pad_target as Button):
+				_pad_select(_amount_buttons[next])
+		JOY_BUTTON_Y:
+			_finished_button.pressed.emit()
+		JOY_BUTTON_A:
+			if _pad_switch_frame == Engine.get_process_frames():
+				return true
+			var action := _pad_target as Button
+			if action == null or action.disabled:
+				AudioBus.play(&"cant_afford")
+			elif not action.button_pressed:
+				if action.toggle_mode:
+					action.button_pressed = true
+				action.pressed.emit()
+				if _open:
+					_update_footer()
+		_:
+			return false
+	return true
+
+
+func _pad_card_target(c: Card) -> Control:
+	if c.equip_row.visible:
+		var at: int = GameState.progress.slot_of(c.upgrade.grants_tool.id)
+		return c.equip_row.get_child(maxi(at, 0) + 1) as Button
+	if c.buy.visible:
+		return c.buy
+	return c.note
+
+
+func _pad_rows() -> Array[PadRow]:
+	var amounts := PadRow.new()
+	for b: Button in _amount_buttons:
+		amounts.add(b, 0)
+	var tabs := PadRow.new()
+	for b: Button in _tab_buttons:
+		tabs.add(b, 0)
+	var rows: Array[PadRow] = [amounts, tabs]
+	var shown: int = 0
+	for c: Card in _cards:
+		if not c.root.visible:
+			continue
+		var col: int = shown % _grid.columns
+		if col == 0:
+			rows.append(PadRow.new())
+		shown += 1
+		if c.equip_row.visible:
+			# Slot numbers stay in order even where they wrap onto a new line.
+			for i: int in GameState.progress.slots.size():
+				rows[-1].add(c.equip_row.get_child(i + 1) as Button, col)
+		else:
+			rows[-1].add(_pad_card_target(c), col)
+	if _roster.visible:
+		# CrewRoster already owns the permission checks and tool assignments.
+		for i: int in _roster._racks.size():
+			var col: int = i % _roster._grid.columns
+			if col == 0:
+				rows.append(PadRow.new())
+			var rack: HBoxContainer = _roster._racks[i]
+			if rack.visible:
+				for option: Node in rack.get_children():
+					rows[-1].add(option as Button, col)
+			else:
+				rows[-1].add(_roster._stations[i], col)
+	var bottom := PadRow.new()
+	bottom.add(_finished_button, 0)
+	rows.append(bottom)
+	return rows
+
+
+func _pad_move(dx: int, dy: int) -> void:
+	var rows: Array[PadRow] = _pad_rows()
+	for y: int in rows.size():
+		var row: PadRow = rows[y]
+		var x: int = row.targets.find(_pad_target)
+		if x < 0:
+			continue
+		var target: Control
+		if y > 1 and _pad_target != _finished_button:
+			_pad_column = row.columns[x]
+		if dx != 0:
+			target = row.targets[clampi(x + dx, 0, row.targets.size() - 1)]
+		elif y + dy < 0 or y + dy >= rows.size():
+			return
+		elif y + dy == 0:
+			target = _amount_buttons[BUY_AMOUNTS.find(_want)]
+		elif y + dy == 1:
+			target = _tab_buttons[_tab]
+		else:
+			target = rows[y + dy].at_column(_pad_column)
+		if target != _pad_target:
+			_pad_select(target)
+			AudioBus.play(&"ui_hover")
+		return
+
+
+func _pad_select(target: Control) -> void:
+	_pad_target = target
+	if _pad_ring.get_parent() != target:
+		_pad_ring.reparent(target, false)
+		_pad_ring.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pad_ring.show()
+	# Disabled prices and read-only labels can still be inspected. The ring
+	# holds focus there so the free cursor starts on the right card too.
+	var action := target as Button
+	if action == null or action.disabled:
+		_pad_ring.grab_focus()
+	else:
+		action.grab_focus()
+	_update_footer()
+	_pad_reveal()
+
+
+func _pad_reveal() -> void:
+	if not _pad_ring.visible or not _scroll.is_ancestor_of(_pad_target):
+		return
+	# Measure in the scrolling page's own coordinates: global rectangles also
+	# include the opening zoom, UI scaling and card bounce. Keep the entire
+	# card visible, or just the action when the card is taller than the page.
+	var page: float = _scroll.size.y
+	var item: Control = _pad_target
+	var top: float = 0.0
+	var height: float = item.size.y
+	while item.get_parent() != _scroll:
+		if item is PanelContainer and item.size.y <= page:
+			top = 0.0
+			height = item.size.y
+		top += item.position.y
+		item = item.get_parent() as Control
+	var scroll_y: int = _scroll.scroll_vertical
+	if top < scroll_y:
+		_scroll.scroll_vertical = floori(top)
+	elif top + height > scroll_y + page:
+		_scroll.scroll_vertical = ceili(top + height - page)
+
+
+func _pad_hint() -> String:
+	var confirm: String = PadGlyphs.button_text(JOY_BUTTON_A)
+	if _pad_target == null or _pad_target == _finished_button:
+		return confirm + " select"
+	var button := _pad_target as Button
+	if _amount_buttons.has(button) or _tab_buttons.has(button):
+		return confirm + " select " + button.text
+	if _roster.is_ancestor_of(_pad_target):
+		var gear := _pad_target as Button
+		if gear == null:
+			return (_pad_target as Label).text.get_slice("\n", 0)
+		if gear.disabled:
+			return gear.tooltip_text
+		return ("Using " if gear.button_pressed else confirm + " assign ") + gear.tooltip_text
+	for c: Card in _cards:
+		if c.root.is_ancestor_of(_pad_target):
+			if c.equip_row.visible:
+				var slot := _pad_target as Button
+				return slot.tooltip_text if slot.disabled else confirm + " equip in slot " + slot.text
+			if c.affordable:
+				return confirm + " buy " + c.upgrade.display_name
+			return c.note.text if not c.note.text.is_empty() else "Not enough coins"
+	return confirm + " select"
+
+
+# =============================================================================
 # Cards
 # =============================================================================
 
 func _rebuild() -> void:
+	# Take the shared ring off the old page before freeing its buttons.
+	_hide_pad_ring()
+	_pad_target = null
+	_pad_column = 0
+	if _pad_ring.get_parent() != _root:
+		_pad_ring.reparent(_root, false)
 	for c: Card in _cards:
+		c.root.hide()
 		c.root.queue_free()
 	_cards.clear()
 	for u: UpgradeDef in _shop.upgrades:
@@ -204,6 +503,8 @@ func _rebuild() -> void:
 	_fit_columns()
 	_apply_filter()
 	_refresh_all()
+	if InputDefaults.using_pad and not _pad_free:
+		pad_focus()
 
 
 ## Shows or hides the finished cards. Only runs when a tab opens or the button
@@ -231,6 +532,8 @@ func _on_finished_button() -> void:
 	Settings.set_value(&"gameplay", &"hide_finished", not Settings.hide_finished)
 	_scroll.scroll_vertical = 0
 	_apply_filter()
+	if _pad_ring.visible:
+		pad_focus()
 
 
 func _refresh_all() -> void:
@@ -245,6 +548,15 @@ func _refresh_all() -> void:
 		_refresh_card(c)
 	_name_finished_button()
 	_refresh_tab_badges()
+	if _pad_ring.visible:
+		# Buying a tool replaces the price button with its hotbar row. Follow
+		# the very same card, so repeated presses can never buy a neighbour.
+		if not _pad_target.is_visible_in_tree():
+			for c: Card in _cards:
+				if c.root.is_ancestor_of(_pad_target):
+					_pad_select(_pad_card_target(c))
+					break
+		_update_footer()
 
 
 func _refresh_card(c: Card) -> void:
@@ -467,11 +779,9 @@ func _build() -> void:
 	_root.add_child(_dim)
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	for side: String in ["left", "right"]:
-		margin.add_theme_constant_override("margin_" + side, 90)
-	for side: String in ["top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 60)
 	_root.add_child(margin)
+	_root.resized.connect(_fit_margins.bind(margin))
+	_fit_margins(margin)
 	_panel = PanelContainer.new()
 	# Phase 6: parchment in a wooden frame with a rope border and brass rivets.
 	_panel.add_theme_stylebox_override(&"panel", StoryBox.make(UiTheme.PARCHMENT, UiTheme.WOOD_DARK, 8, 22))
@@ -618,7 +928,8 @@ func _selected_look(b: Button) -> void:
 		b.add_theme_stylebox_override(state, sb)
 	b.add_theme_color_override(&"font_pressed_color", UiTheme.INK)
 	b.add_theme_color_override(&"font_hover_pressed_color", UiTheme.INK)
-	b.add_theme_color_override(&"font_outline_color", Color("fff4d8"))
+	# Cream on wood and ink on gold both read better without a pale halo.
+	b.add_theme_constant_override(&"outline_size", 0)
 
 
 func _make_card(u: UpgradeDef) -> Card:
@@ -647,6 +958,8 @@ func _make_card(u: UpgradeDef) -> Card:
 	top.add_child(names)
 	c.title = Label.new()
 	c.title.text = u.display_name
+	# A long name must wrap, not push the last card past the right edge.
+	c.title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	c.title.add_theme_font_override(&"font", UiTheme.display_font())
 	c.title.add_theme_font_size_override(&"font_size", 28)
 	c.title.add_theme_color_override(&"font_color", UiTheme.WOOD_DARK)
@@ -720,8 +1033,19 @@ func _make_card(u: UpgradeDef) -> Card:
 	return c
 
 
+## At 150% UI scale the shop has only 1280 x 720 to work with. Leave room
+## for three full cards, the scroll bar and the rope border before margins.
+func _fit_margins(margin: MarginContainer) -> void:
+	var sides: int = clampi(floori((_root.size.x - 1240.0) * 0.5), 12, 90)
+	var ends: int = clampi(floori((_root.size.y - 680.0) * 0.5), 12, 60)
+	for side: String in ["left", "right"]:
+		margin.add_theme_constant_override("margin_" + side, sides)
+	for side: String in ["top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, ends)
+
+
 func _fit_columns() -> void:
-	var w: float = _scroll.size.x
+	var w: float = _scroll.size.x - _scroll.get_v_scroll_bar().get_combined_minimum_size().x
 	if w <= 0.0:
 		return
 	_grid.columns = maxi(1, int((w + float(CARD_GAP)) / (CARD_SIZE.x + float(CARD_GAP))))

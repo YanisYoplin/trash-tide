@@ -5,7 +5,7 @@ extends CanvasLayer
 ##                pieces left, and a rope tube filling with water
 ##   top left     coins
 ##   bottom left  the hold (one slot per piece of capacity)
-##   bottom       friendly hints for new players (they fade once you get it)
+##   bottom       tools and shortcuts, with temporary hints just above them
 ##   center       first person: the crosshair, a "click to look around" note,
 ##                and a green arrow toward the Recycler while you carry trash
 ## Built in code with Control anchors, so it scales from 720p to 4K and
@@ -19,10 +19,18 @@ const PLAQUE_WOOD := Color("9b6131")
 const PLAQUE_EDGE := Color("5e3618")
 const PILL := Color(0.99, 0.93, 0.78, 0.94)
 const WARN_RED := Color("ff5a3c")
+## Keep these in discovery order. Map and pause give way on a narrow HUD;
+## the first three are always available, even during a tool-name popup.
+const SHORTCUTS: Dictionary[StringName, String] = {
+	&"open_shop": "Shop", &"open_skills": "Sea Chart", &"toggle_view": "Camera",
+	&"toggle_map": "Map", &"pause": "Pause",
+}
+const ESSENTIAL_SHORTCUTS: int = 3
+const FOOTER_GAP: int = 22
 ## Seconds a temporary hint stays up.
 const HINT_TIME: float = 2.6
 ## How far from the screen edges the Recycler arrow stays (px: left/right, top, bottom).
-const ARROW_MARGIN := Vector3(80.0, 150.0, 150.0)
+const ARROW_MARGIN := Vector3(80.0, 150.0, 186.0)
 
 ## Seconds after you first sail before the "press V" tip, and the gap between
 ## two "trash in the way" tips.
@@ -64,6 +72,7 @@ var _look_label: Label
 var _arrow: EdgeArrow
 ## Phase 5.5: you on deck, the tiller prompt, the overboard flash.
 var _walker: DeckWalker
+var _tiller_area: CenterContainer
 var _tiller_box: PanelContainer
 var _tiller_label: Label
 var _tiller_leave: String
@@ -77,6 +86,7 @@ var _overboard_label: Label
 var _overboard_t: float = -1.0
 var _overboard_time: float = 1.0
 var _hotbar: Hotbar
+var _shortcuts: HBoxContainer
 var _combo: ComboMeter
 var _recycler: Recycler
 var _captured: bool = false
@@ -226,7 +236,7 @@ func hud_size() -> Vector2:
 
 ## In HUD units so the chat column can avoid the last tool slot and hints.
 func tool_area() -> Rect2:
-	var area: Rect2 = _hotbar.get_global_rect()
+	var area: Rect2 = _hotbar.get_global_rect().merge(_shortcuts.get_global_rect())
 	if _hint_alpha > 0.0:
 		area = area.merge(_hint_box.get_global_rect())
 	return area
@@ -267,6 +277,9 @@ func apply_streamer_layout() -> void:
 	_root.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_root.position = Vector2.ZERO
 	_root.size = view / k
+	# CenterContainer applies half its top inset. Leave the hint and tool
+	# name room on a shorter display, without covering the crosshair.
+	_tiller_area.offset_top = clampf(_root.size.y - 560.0, 108.0, 330.0)
 	var cam: Rect2 = webcam_rect()
 	for c: int in _corners.size():
 		var shift: float = 0.0
@@ -274,6 +287,7 @@ func apply_streamer_layout() -> void:
 			shift = cam.size.y if c < 2 else -cam.size.y
 		_corners[c].offset_top = shift
 		_corners[c].offset_bottom = shift
+	_layout_footer()
 
 
 func _on_hud_settings_changed(section: StringName, _key: StringName) -> void:
@@ -586,6 +600,10 @@ func _apply_hint_text() -> void:
 
 ## Every text that names a key (again when keys change).
 func _name_keys() -> void:
+	for child: Node in _shortcuts.get_children():
+		var badge := child as ShortcutBadge
+		badge.set_action(badge.name, SHORTCUTS[badge.name])
+	_layout_footer()
 	_eco_nudge.text = InputDefaults.words("Press {key:open_skills} for the Sea Chart!")
 	# Update these once per binding change, not on every frame at the tiller.
 	_tiller_leave = InputDefaults.words("{key:tiller}  Let go of the tiller and walk the deck")
@@ -632,10 +650,11 @@ func _update_arrow() -> void:
 		_arrow.visible = false
 		return
 	var world: Vector3 = _recycler.hopper_world_position()
-	var rect: Rect2 = get_viewport().get_visible_rect()
-	var inner := Rect2(rect.position + Vector2(ARROW_MARGIN.x, ARROW_MARGIN.y),
-			rect.size - Vector2(ARROW_MARGIN.x * 2.0, ARROW_MARGIN.y + ARROW_MARGIN.z))
-	if not cam.is_position_behind(world) and inner.has_point(cam.unproject_position(world)):
+	# Calculate the edge in the same HUD units as the hotbar. In Streamer
+	# Mode only the projected world position still uses viewport units.
+	var margins := Vector2(ARROW_MARGIN.x * 2.0, ARROW_MARGIN.y + ARROW_MARGIN.z)
+	var inner := Rect2(Vector2(ARROW_MARGIN.x, ARROW_MARGIN.y), (_root.size - margins).max(Vector2.ONE))
+	if not cam.is_position_behind(world) and inner.has_point(cam.unproject_position(world) / scale):
 		_arrow.visible = false
 		return
 	# Which way to turn: the Recycler's direction as seen from the camera.
@@ -809,8 +828,8 @@ func _build() -> void:
 	bottom.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	bottom.anchor_left = 0.0
 	bottom.anchor_right = 1.0
-	bottom.offset_top = -236.0
-	bottom.offset_bottom = -180.0
+	bottom.offset_top = -252.0
+	bottom.offset_bottom = -196.0
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(bottom)
 	_hint_box = _pill()
@@ -840,14 +859,13 @@ func _build() -> void:
 	_arrow.visible = false
 	root.add_child(_arrow)
 	# The tiller prompt, just above the hint line (Phase 5.5).
-	var tiller_area := CenterContainer.new()
-	tiller_area.set_anchors_preset(Control.PRESET_FULL_RECT)
-	tiller_area.offset_top = 330.0
-	tiller_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(tiller_area)
+	_tiller_area = CenterContainer.new()
+	_tiller_area.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_tiller_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_tiller_area)
 	_tiller_box = _pill()
 	_tiller_box.visible = false
-	tiller_area.add_child(_tiller_box)
+	_tiller_area.add_child(_tiller_box)
 	_tiller_label = _label(UiTheme.body_font(900), 20, INK, 0)
 	_tiller_box.add_child(_tiller_label)
 	# Man overboard: a sea-blue flash over everything, and the shout.
@@ -867,16 +885,19 @@ func _build() -> void:
 	shout_area.add_child(_overboard_label)
 
 	# --- Bottom center: the tool hotbar; under the coins: the combo meter -----
-	var hotbar_area := CenterContainer.new()
-	hotbar_area.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	hotbar_area.anchor_left = 0.0
-	hotbar_area.anchor_right = 1.0
-	hotbar_area.offset_top = -112.0
-	hotbar_area.offset_bottom = -22.0
-	hotbar_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(hotbar_area)
 	_hotbar = Hotbar.new()
-	hotbar_area.add_child(_hotbar)
+	root.add_child(_hotbar)
+	_shortcuts = HBoxContainer.new()
+	_shortcuts.name = "Shortcuts"
+	_shortcuts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shortcuts.add_theme_constant_override(&"separation", FOOTER_GAP)
+	root.add_child(_shortcuts)
+	for action: StringName in SHORTCUTS:
+		var badge := ShortcutBadge.new()
+		badge.name = action
+		_shortcuts.add_child(badge)
+	_hotbar.minimum_size_changed.connect(_layout_footer)
+	_shortcuts.minimum_size_changed.connect(_layout_footer)
 	_combo = ComboMeter.new()
 	_combo.setup(feel)
 	_combo.position = Vector2(30.0, 168.0)
@@ -886,6 +907,40 @@ func _build() -> void:
 	_gust = GustBadge.new()
 	_gust.position = Vector2(-GustBadge.SIZE - 30.0, -GustBadge.SIZE - 46.0)
 	gust_area.add_child(_gust)
+
+
+## Reserve the corners before centering the tools and shortcuts. A webcam
+## along the bottom takes the place of that corner's normal readout. Only
+## recalculate on layout or controls changes, not as the boat moves.
+func _layout_footer() -> void:
+	if _shortcuts == null or _root.size.x <= 0.0:
+		return
+	var cam: Rect2 = webcam_rect()
+	var left: float = _hold_box.size.x + 48.0
+	var right: float = _root.size.x - GustBadge.SIZE - 60.0
+	if cam.position.y > 0.0:
+		if cam.position.x == 0.0:
+			left = cam.end.x + 12.0
+		else:
+			right = cam.position.x - 12.0
+	var width: float = maxf(right - left, 1.0)
+	var used: float = 0.0
+	for i: int in _shortcuts.get_child_count():
+		var badge := _shortcuts.get_child(i) as ShortcutBadge
+		used += badge.custom_minimum_size.x + (FOOTER_GAP if i > 0 else 0)
+		badge.visible = i < ESSENTIAL_SHORTCUTS or used <= width
+	_shortcuts.reset_size()
+	_hotbar.reset_size()
+	_fit_row(_shortcuts, left, width, 14.0)
+	_fit_row(_hotbar, left, width, 56.0)
+
+
+func _fit_row(row: Control, left: float, width: float, bottom: float) -> void:
+	var factor: float = minf(1.0, width / maxf(row.size.x, 1.0))
+	row.scale = Vector2.ONE * factor
+	var extent: Vector2 = row.size * factor
+	var x: float = clampf((_root.size.x - extent.x) * 0.5, left, left + width - extent.x)
+	row.position = Vector2(x, _root.size.y - bottom - extent.y).round()
 
 
 ## The tiller prompt and the overboard flash (Phase 5.5).
@@ -931,6 +986,7 @@ func _update_walk_prompts(delta: float) -> void:
 func _place_hold_box() -> void:
 	_hold_box_home = Vector2(24.0, -_hold_box.size.y - 24.0)
 	_hold_box.position = _hold_box_home
+	_layout_footer()
 
 
 func _pill() -> PanelContainer:

@@ -96,6 +96,30 @@ the Shop and Sea Chart (skill tree). I also couldn't remember how to switch to t
 answers. The other 13 ratings are blank, not negative scores. To compare, paste the text into
 **Compare everyone** in [the review](review.html) after completing your own review.
 
+### Controller follow-up — Windows, simulated inputs
+
+The title fix was only the start. In this build, follow the gold outline in Settings and
+the Shop, or the teal ring on the Sea Chart. It shows what the next press will do. The
+on-deck shortcuts update when the input device or binding changes. Menu controls stay
+fixed so swapping gameplay buttons can't take away Back. No voyage format or price changes.
+
+Godot exercised both input modes at 100% and 150% UI scale, including a funded purchase,
+hotbar slots, crew assignments, switching devices without buying, and cancelling a reset.
+The chart test reached every stop by direction alone. Starting values for holding a direction:
+0.38 s before the first repeat and 0.13 s after that, in `data/feel.tres`.
+
+**Still needs a physical DualSense Edge pass:**
+
+1. Start or Continue with ✕. Without looking in Settings, find Shop, Sea Chart and camera.
+2. In Shop, tap once per card, then hold to cross a row. Try to land on a chosen item
+   ten times. If taps double-step, lengthen the initial delay. If holds overshoot more
+   than once, slow the repeats. Confirm once and check the sound, price and slot highlight.
+3. Switch tabs with L1/R1. Try □ for quantity and △ for Hide finished. Switch to the
+   cursor with R3 and back. Try the same handoff on a chart stop and inspect Mastery.
+4. In Controls, check Auto shows the right symbols. Try changing cursor speed without
+   changing look speed. Swap Shop and camera, quit, Continue and check both prompts.
+   Reset controller buttons and check the keyboard layout stays yours.
+
 ## 2. Making the game flow better
 
 A robot player finished the first ocean in 3 hours 43 minutes. It isn't a real person, but it

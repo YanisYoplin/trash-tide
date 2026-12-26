@@ -43,6 +43,8 @@ var _time: float = 0.0
 var _done_for: float = 0.0
 var _job: int = 0
 var _music: MusicDirector
+var _fast_button: bool = false
+var pad_input: GamepadInput
 
 
 func setup(credits: CreditsDef, ending_def: EndingDef) -> void:
@@ -52,6 +54,7 @@ func setup(credits: CreditsDef, ending_def: EndingDef) -> void:
 	layer = 80
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group(&"credits")
+	EventBus.controls_changed.connect(_refresh_hint)
 	visible = false
 	set_process(false)
 
@@ -72,6 +75,7 @@ func open(stats: StreamStats = null, music: MusicDirector = null) -> void:
 	if _open:
 		return
 	_open = true
+	_fast_button = false
 	_leaving = false
 	_build(stats)
 	_y = 0.0
@@ -119,7 +123,11 @@ func _input(event: InputEvent) -> void:
 	if not _open:
 		return
 	# Credits consume input before GamepadInput can turn Back into pause.
+	if pad_input != null:
+		pad_input.track_device(event)
 	var pad := event as InputEventJoypadButton
+	if pad != null and pad.button_index == JOY_BUTTON_A:
+		_fast_button = pad.pressed
 	if event.is_action_pressed(&"pause") or (pad != null and pad.pressed and pad.button_index == JOY_BUTTON_B):
 		close()
 	# Nothing behind the credits hears the keyboard, mouse or controller.
@@ -127,7 +135,17 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+func _refresh_hint() -> void:
+	if not is_instance_valid(_hint):
+		return
+	var back: String = PadGlyphs.button_text(JOY_BUTTON_B) if InputDefaults.using_pad else InputDefaults.hint(&"pause")
+	var fast: String = PadGlyphs.button_text(JOY_BUTTON_A) if InputDefaults.using_pad else InputDefaults.hint(&"jump")
+	_hint.text = "Hold %s to go faster  ·  %s to go back" % [fast, back]
+
+
 func _is_fast() -> bool:
+	if InputDefaults.using_pad:
+		return _fast_button or Input.is_action_pressed(&"sail_back")
 	return Input.is_action_pressed(&"jump") or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) \
 			or Input.is_action_pressed(&"sail_back") or Input.is_action_pressed(&"ui_accept")
 
@@ -196,7 +214,8 @@ func _build(stats: StreamStats) -> void:
 	_the_end.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_the_end.modulate.a = 0.0
 	_root.add_child(_the_end)
-	_hint = UiTheme.big_label("Hold Space to go faster  ·  Esc to go back", 24, NAMES, 8)
+	_hint = UiTheme.big_label("", 24, NAMES, 8)
+	_refresh_hint()
 	_hint.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	_hint.offset_top = 18.0
 	_hint.offset_right = -28.0

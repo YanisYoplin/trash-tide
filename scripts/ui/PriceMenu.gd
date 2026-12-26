@@ -438,7 +438,6 @@ func _make_free_row(text: String, switch: StringName, setting: StringName, most:
 	row.most = most
 	row.unit.text = "pieces"
 	row.check = CheckButton.new()
-	row.check.focus_mode = Control.FOCUS_NONE
 	row.check.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.check.toggled.connect(_on_switch.bind(switch))
 	line.add_child(row.check)
@@ -474,7 +473,6 @@ func _label(text: String, look: StringName) -> Label:
 func _button(text: String, action: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(action)
 	return b
 

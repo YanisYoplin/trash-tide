@@ -228,6 +228,15 @@ func _choices(book: VBoxContainer, larger: bool) -> void:
 		b.focus_neighbor_top = b.focus_previous
 		b.focus_neighbor_bottom = b.focus_next
 	stay.grab_focus()
+	var hint: Label = _text(book, "", 21, SEA, true)
+	EventBus.controls_changed.connect(_update_hint.bind(hint))
+	_update_hint(hint)
+
+
+func _update_hint(hint: Label) -> void:
+	hint.visible = InputDefaults.using_pad
+	hint.text = "Left / right: choose   ·   %s: select   ·   %s: keep sailing" % [
+			PadGlyphs.button_text(JOY_BUTTON_A), PadGlyphs.button_text(JOY_BUTTON_B)]
 
 
 func _button(parent: HBoxContainer, caption: String, fresh: bool = false) -> Button:
