@@ -139,6 +139,13 @@ func navigate(panel: CanvasLayer, button: int) -> void:
 			if action.toggle_mode:
 				action.button_pressed = not action.button_pressed
 			action.pressed.emit()
+			# Editing a price can enable Reset; resetting disables it again.
+			if panel is PriceMenu and (panel as PriceMenu).is_open():
+				_items.clear()
+				_collect(panel)
+				_row = _items.find(action)
+				if _row < 0:
+					focus(panel)
 
 
 ## Don't open an OS popup: it would take input away from the gamepad.

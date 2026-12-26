@@ -97,6 +97,12 @@ func _run() -> void:
 	_tap(KEY_F)
 	_check(not walker.at_tiller, "F leaves the tiller")
 	var start_pos: Vector3 = walker.pos
+	_tap(KEY_F2)
+	Input.action_press(&"sail_forward")
+	walker._physics_process(1.0 / 60.0)
+	Input.action_release(&"sail_forward")
+	_check(view.panel_open() and walker.pos == start_pos, "the simulator cursor cannot walk the deck")
+	_tap(KEY_F2)
 	_key(KEY_W, true)
 	for i: int in 6:
 		await physics_frame
@@ -171,6 +177,16 @@ func _run() -> void:
 		_check(view.is_captured(), "closing cheats alone restores look")
 	_tap(KEY_V)
 	_check(not world.is_first_person() and not view.is_captured(), "chase camera frees the pointer")
+	_mouse(center, MOUSE_BUTTON_LEFT, true)
+	_check(player._grab_held, "the chase camera starts a held grab")
+	_tap(KEY_F2)
+	_mouse(center, MOUSE_BUTTON_LEFT, false)
+	Input.action_press(&"sail_right")
+	world.boat_node().sail_step(1.0 / 60.0)
+	Input.action_release(&"sail_right")
+	_check(not player._can_act() and world.boat_node().steer == 0.0, "the simulator cursor cannot use tools or steer")
+	_tap(KEY_F2)
+	_check(not player._grab_held and player._can_act(), "closing the simulator cannot restart a held tool")
 	state.hold_push(0)
 	world.hold_pile.add_piece(0, 0.0, 0.0, 1.0, 1.0)
 	var rig: Node = player.camera_rig

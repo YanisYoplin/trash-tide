@@ -260,6 +260,26 @@ func _run() -> void:
 	await _photo("mastery")
 	_tap(JOY_BUTTON_B)
 	_check(state.is_playing() and world.is_first_person(), "Back from Mastery doesn't activate any gameplay mapping")
+	var prices: Node = pad._prices
+	prices.open(PackedStringArray(["tiktok"]))
+	await process_frame
+	var plus: Control = prices._rows[0].box.get_parent().get_child(prices._rows[0].box.get_index() + 1)
+	_check(prices._reset.disabled and root.gui_get_focus_owner() == prices._done, "prices start on Done")
+	for i: int in pad._rows._items.size():
+		if root.gui_get_focus_owner() == plus:
+			break
+		_tap(JOY_BUTTON_DPAD_UP)
+	_tap(JOY_BUTTON_A)
+	_check(not prices._reset.disabled and root.gui_get_focus_owner() == plus, "editing a price keeps focus and enables Reset")
+	for i: int in pad._rows._items.size():
+		if root.gui_get_focus_owner() == prices._reset:
+			break
+		_tap(JOY_BUTTON_DPAD_DOWN)
+	_check(root.gui_get_focus_owner() == prices._reset, "newly enabled price reset is reachable")
+	_tap(JOY_BUTTON_A)
+	_check(prices._reset.disabled and root.gui_get_focus_owner() == prices._done, "resetting returns to Done")
+	_tap(JOY_BUTTON_B)
+	await process_frame
 	_tap(JOY_BUTTON_START)
 	await process_frame
 	for i: int in 4 + InputDefaults.PAD_REBINDABLE.size():

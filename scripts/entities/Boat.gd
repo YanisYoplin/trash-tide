@@ -40,6 +40,8 @@ var wind: Wind
 ## Read W/A/S/D every tick. Dev tools and tests switch this off and set
 ## `throttle` and `steer` themselves.
 var read_input: bool = true
+# F2 and F3 use the same stick as the helm and deck. The sea stays live.
+var panel_open: bool = false
 ## True while you hold the tiller (the keys steer). When you walk away
 ## (DeckWalker), the Autopilot steers if you own it, or the boat lets go of
 ## the sail and coasts to a stop.
@@ -334,7 +336,7 @@ func _sail(delta: float) -> void:
 		if at_helm:
 			# In the shop the keys and sticks belong to the menu. Coast if
 			# we're at the tiller; an engaged Autopilot keeps steering below.
-			var manual: bool = GameState.is_playing()
+			var manual: bool = GameState.is_playing() and not panel_open
 			throttle = Input.get_axis(&"sail_back", &"sail_forward") if manual else 0.0
 			steer = Input.get_axis(&"sail_left", &"sail_right") if manual else 0.0
 		else:

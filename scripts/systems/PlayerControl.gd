@@ -132,7 +132,15 @@ func setup(trash_field: TrashField, trash_renderer: TrashRenderer, the_boat: Boa
 	EventBus.tool_changed.connect(_on_tool_changed)
 	EventBus.game_state_changed.connect(_on_state_changed)
 	EventBus.look_captured.connect(_on_look_captured)
+	# The chase camera already has a free pointer, so opening a panel
+	# there doesn't trigger a mouse release. Cancel held tools anyway.
+	view.panels_changed.connect(_on_panel_changed)
 	_apply_tool(GameState.progress.active_tool())
+
+
+func _on_panel_changed(open: bool) -> void:
+	if open:
+		_grab_held = false
 
 
 func _on_look_captured(captured: bool) -> void:
@@ -256,7 +264,7 @@ func _reach_from_you() -> bool:
 
 func _unhandled_input(event: InputEvent) -> void:
 	# A click beside a simulator or cheat panel isn't a grab.
-	if not _can_act() or view.panel_open():
+	if not _can_act():
 		return
 	if event.is_action_pressed(&"grab"):
 		_grab_held = true
@@ -969,4 +977,4 @@ func _piece_world(t: Vector2i) -> Vector3:
 
 
 func _can_act() -> bool:
-	return GameState.is_playing() and not get_tree().paused
+	return GameState.is_playing() and not get_tree().paused and not view.panel_open()
