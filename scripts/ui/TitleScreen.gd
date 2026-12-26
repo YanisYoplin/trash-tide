@@ -14,6 +14,7 @@ const LOGO_SIZE: int = 104
 const SLIDE_SECONDS: float = 0.45
 const BUTTON_SIZE := Vector2(340, 66)
 
+var choices := MenuChoices.new()
 var _root: Control
 var _logo: TitleLogo
 var _items: Array[Control] = []
@@ -85,20 +86,38 @@ func _button(col: Control, text: String, wanted: Signal) -> void:
 	b.custom_minimum_size = BUTTON_SIZE
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	b.add_theme_font_size_override(&"font_size", 30)
-	b.pressed.connect(func() -> void: wanted.emit())
+	choices.add(b)
+	b.pressed.connect(func() -> void:
+		if can_choose():
+			choices.reset_input()
+			wanted.emit())
 	col.add_child(b)
 	_items.append(b)
+
+
+func _ready() -> void:
+	add_to_group(&"title_screen")
+	choices.focus_first()
+
+
+func can_choose() -> bool:
+	if not _root.is_visible_in_tree() or is_queued_for_deletion() or GameState.state != GameState.State.TITLE:
+		return false
+	var curtain := SaveSystem.get_node_or_null(^"Curtain") as Curtain
+	return (curtain == null or not curtain.is_up()) and StoryDialog.active == null
 
 
 ## Hidden while the settings or credits are on top.
 func set_shown(on: bool) -> void:
 	_root.visible = on
+	if on:
+		choices.focus_first()
 
 
 # Esc on the title does nothing (the pause menu belongs to the game).
 func _input(event: InputEvent) -> void:
 	if _root.visible and event.is_action_pressed(&"pause") \
-			and get_tree().get_first_node_in_group(&"story_dialog") == null:
+			and StoryDialog.active == null:
 		get_viewport().set_input_as_handled()
 
 

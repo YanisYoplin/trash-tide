@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_yed4r")
 id = &"magnet_strength"
-display_name = "Magnet Strength"
+display_name = "Fridge Fancier"
 description = "A stronger pulse pulls metal from further away."
 icon = &"magnet"
 category = 0

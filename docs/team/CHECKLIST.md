@@ -28,9 +28,9 @@ and send your answers to the chat.
 ## Bread
 
 ### Technical testing
-- [ ] Played 20 minutes with a controller, menus included
-- [ ] Quit in the middle of something, and Continue brought it all back
-- [ ] Watched the 100% dance on the Ocean Ark and checked that the ship doesn't tip over
+- [x] Played 20 minutes with a controller, menus included
+- [x] Quit in the middle of something, and Continue brought it all back
+- [x] Watched the 100% dance on the Ocean Ark and checked that the ship doesn't tip over
 - [ ] Tried the Linux or Mac version, or wrote down that none of us can
 
 ### Gameplay flow
@@ -45,21 +45,21 @@ and send your answers to the chat.
 - [ ] Built the smallest version, and somebody else played it
 
 ### Performance
-- [ ] Wrote down the fps (F1) at the start and late in the game
-- [ ] Measured at least one computer that isn't YanisYoplin's
-- [ ] Wrote down every stutter and what was happening when it hit
+- [x] Wrote down the fps (F1) at the start and late in the game
+- [x] Measured at least one computer that isn't YanisYoplin's
+- [x] Wrote down every stutter and what was happening when it hit (none noticed in either controller session)
 
 ### Graphics presets
-- [ ] Tried all five: Potato, Low, Medium, High and Ultra
-- [ ] Wrote down the fps for each, and anything that looks broken
-- [ ] Checked that the speed test on the first start picks a sensible one
+- [x] Tried all five: Potato, Low, Medium, High and Ultra
+- [x] Wrote down the fps for each, and anything that looks broken
+- [x] Checked that the speed test on the first start picks a sensible one
 
 ---
 
 ## Jaishun
 
 ### Quality of life
-- [ ] Rated the 12 ideas on the list: yes, maybe or no
+- [x] Rated the 12 ideas on the list: yes, maybe or no
 - [ ] Added at least ten of his own
 - [ ] Sent the top three to the chat
 
@@ -69,18 +69,18 @@ and send your answers to the chat.
 - [ ] Picked the best-looking moment, so we know what to show people
 
 ### UI and wording
-- [ ] Read every name in the shop and the Sea Chart, and rewrote the boring ones
-- [ ] Read every menu and settings page, and listed anything confusing
+- [x] Read every name in the shop and the Sea Chart, and rewrote the boring ones
+- [x] Read every menu and settings page, and listed anything confusing
 - [ ] Watched somebody new play for 15 minutes and wrote down where they got stuck
 
 ### Chat events
 - [ ] Tried all ten with F2: five that help and five that sabotage
 - [ ] Named the funniest one and the weakest one
-- [ ] Invented two new ones, one cheap and one expensive
+- [x] Invented two new ones, one cheap and one expensive
 
 ### New ideas
 - [ ] Answered the ten warm-up questions and starred three favorites
-- [ ] Came up with three new kinds of trash and one new animal
+- [x] Came up with three new kinds of trash and one new animal
 - [ ] Answered Bread's flow ideas and added one weird idea to his New Ocean+ pitch
 
 ---

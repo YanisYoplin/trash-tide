@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_mdbvg")
 id = &"drone_speed"
-display_name = "Drone Speed"
+display_name = "Angry Bees"
 description = "Zippier rotors: drones fly faster."
 icon = &"quick"
 category = 4

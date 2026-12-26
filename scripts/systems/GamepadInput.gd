@@ -4,8 +4,9 @@ extends Node
 ##
 ##   * while playing: the right stick looks around, the triggers grab and
 ##     deposit, the shoulder buttons step through your tools
-##   * in menus: the left stick moves the mouse pointer, A clicks, B goes back
-##     and the right stick scrolls, so every screen in the game just works
+##   * title and questions: left stick or D-pad selects, A confirms
+##   * other menus: the left stick moves the mouse pointer, A clicks, B goes
+##     back and the right stick scrolls
 ##   * it notices whether you last used the controller or the keyboard/mouse,
 ##     so the hints on screen name the right button
 ##
@@ -43,7 +44,7 @@ func _exit_tree() -> void:
 
 
 func _playing() -> bool:
-	return GameState.is_playing() and not get_tree().paused
+	return GameState.is_playing() and not get_tree().paused and StoryDialog.active == null
 
 
 func _input(event: InputEvent) -> void:
@@ -59,6 +60,12 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and Time.get_ticks_msec() - maxi(_warped_at, _pad_at) > MOUSE_WAITS \
 			and (event as InputEventMouseMotion).relative.length() > 3.0:
 		_use_pad(false)
+	if button != null or stick != null:
+		var choices: MenuChoices = _menu_choices()
+		if choices != null:
+			get_viewport().set_input_as_handled()
+			_navigate(choices, button, stick)
+			return
 	if button == null:
 		return
 	if _playing():
@@ -76,6 +83,35 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## One owner for both navigation and confirm. A question always wins over
+## the title beneath it, even on the frame the question closes.
+func _menu_choices() -> MenuChoices:
+	if StoryDialog.active != null:
+		return StoryDialog.active.choices
+	if GameState.state == GameState.State.TITLE:
+		var title := get_tree().get_first_node_in_group(&"title_screen") as TitleScreen
+		if title != null and title.can_choose():
+			return title.choices
+	return null
+
+
+func _navigate(choices: MenuChoices, button: InputEventJoypadButton, stick: InputEventJoypadMotion) -> void:
+	if stick != null:
+		if stick.axis != (JOY_AXIS_LEFT_X if choices.horizontal else JOY_AXIS_LEFT_Y):
+			return
+		choices.tilt(stick.axis_value)
+	elif button.button_index == JOY_BUTTON_A:
+		choices.confirm(button.pressed)
+	elif button.pressed:
+		if button.button_index == JOY_BUTTON_B or button.is_action_pressed(&"pause"):
+			if StoryDialog.active != null:
+				StoryDialog.active.cancel()
+		elif button.button_index == (JOY_BUTTON_DPAD_LEFT if choices.horizontal else JOY_BUTTON_DPAD_UP):
+			choices.move(-1)
+		elif button.button_index == (JOY_BUTTON_DPAD_RIGHT if choices.horizontal else JOY_BUTTON_DPAD_DOWN):
+			choices.move(1)
+
+
 func _use_pad(on: bool) -> void:
 	if InputDefaults.using_pad == on:
 		return
@@ -88,6 +124,8 @@ func _process(delta: float) -> void:
 	_trigger(&"deposit", JOY_AXIS_TRIGGER_LEFT)
 	if not InputDefaults.using_pad:
 		return
+	if _menu_choices() != null:
+		return # Don't move the mouse under the focused button.
 	var real: float = minf(delta / maxf(Engine.time_scale, 0.01), 0.05)
 	var right: Vector2 = _stick(JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
 	if right != Vector2.ZERO:

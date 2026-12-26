@@ -1,0 +1,16 @@
+TRASH TIDE REVIEW v1
+name: Bread
+date: 2026-12-26
+scores: start=4545 grab=4313 sound=----- boat=2535 shop=54445 late=55552 world=-5-- chat=---- end=4-53 ease=45545 all=5444
+note start: The early game is a little slow. It took me about 10 minutes to get the hang of things. The first upgrades come at a good time, but saving up for the magnet felt like a grind.
+note grab: I really liked grabbing trash on my first playthrough, but I got tired of it after that. The first boats feel cramped. Bigger boats have more room, but barriers make it hard to see the ocean. Dropping trash into the Recycler feels like a chore. I like watching the combo number go up, but I’m not sure what it does for me.
+note boat: Steering works, but after a while I want Autopilot and Trash Seeker. I hate getting stuck on a single piece of trash in front of the boat, even with those upgrades. I like getting a bigger boat and access to new tools, but I only really feel the improvement once I buy the tools and upgrades too.
+note shop: The magnet is really expensive, but progression picks up after that. Depth charges were the only upgrade I found a little confusing. I think hopper upgrades are a waste of money. I really like the choices on the Sea Chart and would still like to see it expanded.
+note late: I like how powerful the late game feels right now. More ways to spend money on upgrades could make it even better. Combining manual play with automation is the fastest way to clean up. The last 1% is a hunt. Trash Seeker makes it easier and is why I gave it a 2 instead of a 1.
+note end: I like reaching 100%, but getting there feels like the last mile of a trip: more of a chore. I want to start a second ocean. There are still upgrades to buy, but the list is short. More upgrades to work toward would bring me back for Ocean 3.
+note ease: Control comfort: 4/5 overall because the controller needs work. Keyboard and mouse: 5/5. Controller (PS5 DualSense Edge): 4/5. I had a good time and saw no stuttering. I needed keyboard and mouse to start sailing. Controller menus felt like moving a mouse. I’d like controller rebinding, directional menu navigation, adjustable cursor speed and controller-specific button symbols. Show the Shop, Sea Chart and camera shortcuts during play for both input types.
+note all: I’d probably play again tomorrow and will definitely check for updates. The length is great for streaming, but it feels short for endless play. I’d show it to streamers now, but I don’t think it’s ready for players looking for a long-term game.
+note best: My first playthrough, when I’d unlocked all the tools and automation, even before upgrading them, plus all the skill trees.
+note worst: Saving up for the magnet and hunting down the last few pieces of trash.
+note cut: I’m not sure. I’d rather add things than take anything out.
+note add: More upgrades worth spending gold on. I’d also like to drop trash into the Recycler when I’m close enough, without having to aim at it.

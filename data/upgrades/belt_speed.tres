@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_kx0fb")
 id = &"belt_speed"
-display_name = "Belt Speed"
+display_name = "Zoomy Belt"
 description = "The belt carries more pieces per second."
 icon = &"belt"
 category = 4

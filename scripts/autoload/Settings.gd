@@ -69,7 +69,7 @@ const SAVED_KEYS: Dictionary = {
 			&"small_trash_outlines", &"trash_budget", &"wildlife_amount", &"foam_detail"],
 	&"audio": [&"volume_master", &"volume_music", &"volume_sfx", &"volume_ambient", &"mute_in_background"],
 	&"gameplay": [&"screen_shake", &"popups", &"colorblind_palette", &"pause_on_focus_loss",
-			&"mouse_sensitivity", &"invert_mouse_y", &"field_of_view", &"camera_sway"],
+			&"mouse_sensitivity", &"invert_mouse_y", &"field_of_view", &"camera_sway", &"hide_finished"],
 	&"controls": [&"key_binds", &"pad_look_speed", &"pad_invert_y"],
 	&"system": [&"speed_test_done"],
 	&"stream": [&"twitch_on", &"twitch_channel", &"tiktok_on", &"tiktok_url", &"social_on", &"social_session",
@@ -193,6 +193,8 @@ var screen_shake: float = 1.0
 ## or OFF (only messages you need, like "Too far!").
 var popups: int = Popups.ALL
 var colorblind_palette: bool = false
+## The shop leaves out upgrades with nothing left to buy (the button at its bottom).
+var hide_finished: bool = false
 var pause_on_focus_loss: bool = true
 ## First-person view: mouse speed (1 = normal), flip up/down, how wide you see
 ## (degrees, top to bottom) and how much your head rocks with the boat (0..1).

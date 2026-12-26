@@ -154,8 +154,8 @@ static func _register_pad() -> void:
 		ev.axis = stick[action].x as JoyAxis
 		ev.axis_value = float(stick[action].y)
 		InputMap.action_add_event(action, ev)
-	# Godot's own menu actions also listen to the controller. Our menus use a
-	# pointer instead (GamepadInput), so one press never counts twice.
+	# GamepadInput handles both menu selection and pointer clicks. Don't let
+	# Godot's own menu actions count the same controller press twice.
 	for action: StringName in InputMap.get_actions():
 		if String(action).begins_with("ui_"):
 			for ev: InputEvent in InputMap.action_get_events(action):
