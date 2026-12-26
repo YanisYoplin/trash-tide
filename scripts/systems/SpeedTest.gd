@@ -40,6 +40,16 @@ func is_running() -> bool:
 	return _running
 
 
+# Don't open a pause menu behind the first-launch result. Back normally
+# becomes a pause action in GamepadInput, so catch it here too.
+func _input(event: InputEvent) -> void:
+	if not _running:
+		return
+	var pad := event as InputEventJoypadButton
+	if event.is_action(&"pause") or (pad != null and pad.button_index == JOY_BUTTON_B):
+		get_viewport().set_input_as_handled()
+
+
 ## Times the presets, picks one, says so. `quiet` = no result box (dev runs).
 func run(quiet: bool = false) -> Dictionary[StringName, float]:
 	var measured: Dictionary[StringName, float] = {}

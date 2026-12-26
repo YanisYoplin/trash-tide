@@ -518,8 +518,79 @@ func _test_trash_renderer() -> void:
 			break
 		break
 	_check(hidden, "a grabbed piece in the outer band disappears")
+	_test_small_budgets(r, focus)
 	r.queue_free()
 	focus.queue_free()
+
+
+## Count actual uploaded positions inside the shader's full-size circle. A
+## nonzero instance count alone used to pass even when everything faded out.
+func _test_small_budgets(r: TrashRenderer, focus: Node3D) -> void:
+	var f: TrashField = r.field
+	for id: StringName in PRESET_IDS:
+		var preset := load("res://data/quality_presets/%s.tres" % id) as QualityPreset
+		r.apply_preset(preset)
+		var full: float = r.stat_full_size_radius
+		var sides: int = 0
+		for buf: PackedFloat32Array in r._mm_bufs:
+			for i: int in range(0, buf.size(), TrashRenderer.STRIDE):
+				var p := Vector2(buf[i + 3], buf[i + 11])
+				if buf[i + 5] > 0.0 and p.length() < full:
+					sides |= 1 << (int(p.x > 0.0) + 2 * int(p.y > 0.0))
+		_check(sides == 15 and r.stat_instances <= preset.trash_instance_budget,
+				"%s: full-size pieces on all four sides at spawn (%d drawn, %.2f m radius)" % [
+				id, r.stat_instances, r.stat_near_radius])
+	# Leave a wide turning bay like New Ocean+. The first ring of pieces
+	# outside it must not all shrink into the distant painted ocean.
+	var potato := load("res://data/quality_presets/potato.tres") as QualityPreset
+	var oceans := load("res://data/ocean_progression.tres") as OceanProgressionDef
+	f.clear_nearest(Vector2.ZERO, f.remaining, oceans.starting_bay_meters)
+	f.clear_dirty()
+	r.apply_preset(potato)
+	var closest: Vector2 = f.nearest_trash(Vector2.ZERO, r.stat_near_radius)
+	_check(closest.length() < r.stat_full_size_radius, "Potato keeps full-size trash outside a wide starting bay")
+	# Completely fill a different corner on High, then sail across it on Potato.
+	r.apply_preset(load("res://data/quality_presets/high.tres") as QualityPreset)
+	var edge: float = float(f.chunk_size) * f.cell_size
+	var corner: Vector2i = f.world_to_cell(edge, edge)
+	for z: int in range(corner.y - 8, corner.y + 8):
+		for x: int in range(corner.x - 8, corner.x + 8):
+			var cell: int = f.index_of(Vector2i(x, z))
+			for slot: int in range(f.count[cell], TrashField.SLOTS):
+				f.add_piece(cell, 0)
+	f.clear_dirty()
+	r.apply_preset(potato)
+	focus.position = Vector3(edge, 0.0, edge)
+	r._update_near_field(false)
+	while r._has_pending:
+		r._continue_pending()
+	var covered: bool = true
+	for dz: int in [-1, 0]:
+		for dx: int in [-1, 0]:
+			var cell: int = f.index_of(corner + Vector2i(dx, dz))
+			var chunk: int = r._render_chunk(cell)
+			var p: Vector2 = f.slot_position(cell, TrashField.SLOTS - 1)
+			covered = covered and p.distance_to(r._near_center) < r.stat_full_size_radius \
+					and r._included.has(chunk) and r._chunks[chunk].keys[0].has((cell + 1) * TrashField.SLOTS - 1)
+	_check(covered and r.stat_instances <= potato.trash_instance_budget,
+			"Potato covers a packed corner (%d drawn, %.2f m radius)" % [r.stat_instances, r.stat_near_radius])
+	var target: int = f.index_of(corner)
+	if not covered:
+		return
+	var data: TrashRenderer.ChunkData = r._chunks[r._render_chunk(target)]
+	var last: int = TrashField.SLOTS - 1
+	var key: int = target * TrashField.SLOTS + last
+	var local: int = data.keys[0].find(key)
+	r.set_hover(target, last)
+	r._process(1.0 / 60.0)
+	var offset: int = (data.offsets[0] + local) * TrashRenderer.STRIDE
+	_check(r._mm_bufs[0][offset + 13] > 0.0, "hover lights the correct piece in a small patch")
+	f.remove_piece(target, last)
+	r._process(1.0 / 60.0)
+	_check(data.keys[0][local] == -1 and r._mm_bufs[0][offset + 5] == 0.0, "grabs hide the highlighted piece")
+	f.add_piece(target, 0)
+	r._process(r.look.plough_upload_seconds)
+	_check(data.keys[0].has(key) and r._hover_key == -1, "a replacement appears without inheriting hover")
 
 
 func _test_economy() -> void:
@@ -2837,6 +2908,10 @@ func _test_sounds_really_play() -> void:
 	for p: AudioStreamPlayer3D in bus.get(&"_players_3d"):
 		busy += 1 if p.playing else 0
 	_check(busy == 1 and played[&"crush_can"] == 1, "a crushed can crunches at its spot")
+	# All tests run in one frame. Stop the test mixer here so the audio thread
+	# can release the coin and pop before the tree shuts down.
+	var player: AudioStreamPlayer = bus.get(&"_flat_player")
+	player.stop()
 
 
 ## What a recording sounds like coming out of the game's player (left ear).
