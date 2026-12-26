@@ -108,6 +108,6 @@ and send your answers to the chat.
 - [ ] Checked that the event prices feel right for real viewers
 
 ### Merging changes
-- [ ] Gave Jaishun access to the GitHub repo
+- [x] Gave Jaishun access to the GitHub repo
 - [ ] Every change was played by somebody who didn't make it before it went in
 - [ ] Started the main version after the last merge, and it plays fine
