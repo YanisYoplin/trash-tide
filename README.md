@@ -52,7 +52,7 @@ You can change gameplay keys and mouse buttons in **Settings > Controls**.
 | V | Switch between first person and the camera behind the boat |
 | Right drag, mouse wheel | Turn and zoom the camera behind the boat |
 | 1 - 8 | Pick a tool |
-| E | Empty the hold near the Recycler without aiming at the funnel |
+| Right click or E | Empty the hold near the Recycler without aiming. Behind the boat, click without dragging. |
 | Shift | Nitro Gust (once you've unlocked it) |
 | Tab | Shop |
 | K | Sea Chart (skill tree, spend Eco Points) |

@@ -380,6 +380,7 @@ func _setup_cleanup() -> void:
 	view = FirstPersonCamera.new()
 	add_child(view)
 	view.setup(first_person_def, _boat)
+	view.panels_changed.connect(_camera_rig.set_panel_open)
 	hands = DeckhandHands.new()
 	hands.process_mode = Node.PROCESS_MODE_PAUSABLE
 	view.camera.add_child(hands)

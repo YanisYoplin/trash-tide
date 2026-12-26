@@ -572,7 +572,7 @@ func _apply_hint_text() -> void:
 			var prefix: String = "Hold full! " if _hint == Hint.HOLD_FULL else ""
 			if first_person and not _deposit_ready:
 				prefix += "Move closer to the Recycler. "
-			_hint_label.text = prefix + InputDefaults.words("{key:deposit} to unload.")
+			_hint_label.text = prefix + InputDefaults.deposit_hint() + " to unload."
 		Hint.TOO_FAR:
 			_hint_label.text = "Too far. Move closer."
 			if first_person and _walker != null and _walker.at_tiller:
@@ -612,10 +612,9 @@ func _refresh_look_prompt() -> void:
 	var wanted: bool = true
 	if first_person and look_prompt_enabled and not _captured:
 		_look_label.text = "Right stick to look around." if InputDefaults.using_pad else "Click to look around."
-	elif _aim == &"drop":
-		_look_label.text = InputDefaults.words("{key:grab} or {key:deposit} to unload.")
-	elif first_person and _deposit_ready and (not _taught_deposit or Settings.popups == Settings.Popups.ALL):
-		_look_label.text = InputDefaults.words("Recycler nearby. {key:deposit} to unload.")
+	elif _aim == &"drop" or (first_person and _deposit_ready \
+			and (not _taught_deposit or Settings.popups == Settings.Popups.ALL)):
+		_look_label.text = InputDefaults.deposit_hint() + " to unload."
 	else:
 		wanted = false
 	if wanted and not _look_box.visible:

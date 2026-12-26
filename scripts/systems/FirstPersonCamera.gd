@@ -12,6 +12,9 @@ extends Node3D
 ## The camera is placed every rendered frame from the boat's *interpolated*
 ## transform, so it stays smooth at 144 fps even though the boat moves at 60 Hz.
 
+## Both cameras need to pause their mouse gestures for non-pausing panels.
+signal panels_changed(open: bool)
+
 var def: FirstPersonDef
 var boat: Boat
 var camera: Camera3D
@@ -182,8 +185,12 @@ func _panel_changed(panel: CanvasLayer) -> void:
 			_resume_after_panels = _captured
 		_panels_open += 1
 		_release()
+		if _panels_open == 1:
+			panels_changed.emit(true)
 	else:
 		_panels_open -= 1
+		if _panels_open == 0:
+			panels_changed.emit(false)
 		if _panels_open == 0 and _resume_after_panels:
 			_resume_after_panels = false
 			if GameState.is_playing() and not get_tree().paused:

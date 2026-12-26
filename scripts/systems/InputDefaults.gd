@@ -327,6 +327,20 @@ static func rebind(binds: Dictionary, action: StringName, code: String) -> Dicti
 # Naming keys on screen
 # =============================================================================
 
+## The default right button is a shortcut, not a second InputMap assignment:
+## behind the boat we must tell a click from a camera drag before unloading.
+## Never borrow another action's button after a player has changed the layout.
+static func right_click_unloads() -> bool:
+	var orbit := main_event(&"camera_orbit") as InputEventMouseButton
+	return orbit != null and orbit.button_index == MOUSE_BUTTON_RIGHT
+
+
+static func deposit_hint() -> String:
+	if not using_pad and right_click_unloads():
+		return "%s or %s" % [MOUSE_NAMES[MOUSE_BUTTON_RIGHT], hint(&"deposit")]
+	return hint(&"deposit")
+
+
 ## What to press for an action, in words: "Tab", "Left click", or "Y" on a
 ## controller.
 static func hint(action: StringName) -> String:

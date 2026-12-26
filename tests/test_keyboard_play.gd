@@ -41,14 +41,18 @@ func _move(at: Vector2, by: Vector2) -> void:
 	root.push_input(motion, true)
 
 
-func _click(at: Vector2) -> void:
-	for down: bool in [true, false]:
-		var event := InputEventMouseButton.new()
-		event.button_index = MOUSE_BUTTON_LEFT
-		event.position = at
-		event.global_position = at
-		event.pressed = down
-		root.push_input(event, true)
+func _mouse(at: Vector2, button: MouseButton, down: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = button
+	event.position = at
+	event.global_position = at
+	event.pressed = down
+	root.push_input(event, true)
+
+
+func _click(at: Vector2, button: MouseButton = MOUSE_BUTTON_LEFT) -> void:
+	_mouse(at, button, true)
+	_mouse(at, button, false)
 
 
 func _run() -> void:
@@ -138,8 +142,16 @@ func _run() -> void:
 	var before: int = field.remaining
 	_click(center)
 	_check(field.remaining == before - 1 and state.hold.size() == 1, "left click grabs exactly one piece")
+	view.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_click(center, MOUSE_BUTTON_RIGHT)
+	_check(view.is_captured() and state.hold.size() == 1, "first right click after switching windows only restores look")
+	_mouse(center, MOUSE_BUTTON_RIGHT, true)
+	_check(state.hold.is_empty(), "right button unloads immediately at the tiller")
+	_mouse(center, MOUSE_BUTTON_RIGHT, false)
+	state.hold_push(0)
+	world.hold_pile.add_piece(0, 0.0, 0.0, 1.0, 1.0)
 	_tap(KEY_E)
-	_check(state.hold.is_empty(), "E unloads at the tiller")
+	_check(state.hold.is_empty(), "E still unloads at the tiller")
 
 	# In a debug session, opening the cheat panel gives the pointer back.
 	var cheats := world.get_node_or_null(^"CheatPanel") as CanvasLayer
@@ -159,6 +171,30 @@ func _run() -> void:
 		_check(view.is_captured(), "closing cheats alone restores look")
 	_tap(KEY_V)
 	_check(not world.is_first_person() and not view.is_captured(), "chase camera frees the pointer")
+	state.hold_push(0)
+	world.hold_pile.add_piece(0, 0.0, 0.0, 1.0, 1.0)
+	var rig: Node = player.camera_rig
+	var angle: float = rig._look_yaw
+	_mouse(center, MOUSE_BUTTON_RIGHT, true)
+	_move(center + Vector2(40, 0), Vector2(40, 0))
+	_check(rig._look_yaw != angle and state.hold.size() == 1, "right drag turns without dumping the hold")
+	_move(center, Vector2(-40, 0))
+	_mouse(center, MOUSE_BUTTON_RIGHT, false)
+	_check(state.hold.size() == 1, "drag back to the start doesn't become a click")
+	_mouse(center, MOUSE_BUTTON_RIGHT, true)
+	_tap(KEY_F2)
+	_tap(KEY_F2)
+	_mouse(center, MOUSE_BUTTON_RIGHT, false)
+	_check(state.hold.size() == 1, "opening the simulator cancels a pending click")
+	_mouse(center, MOUSE_BUTTON_RIGHT, true)
+	rig.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_mouse(center, MOUSE_BUTTON_RIGHT, false)
+	_check(state.hold.size() == 1, "switching away cancels a pending click")
+	angle = rig._look_yaw
+	_mouse(center, MOUSE_BUTTON_RIGHT, true)
+	_move(center + Vector2.ONE, Vector2.ONE)
+	_mouse(center + Vector2.ONE, MOUSE_BUTTON_RIGHT, false)
+	_check(state.hold.is_empty() and rig._look_yaw == angle, "a slightly shaky click unloads without moving the camera")
 	_tap(KEY_V)
 	_check(world.is_first_person() and view.is_captured(), "returning to the deck restores look")
 

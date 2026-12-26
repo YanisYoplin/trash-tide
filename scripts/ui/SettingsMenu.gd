@@ -668,6 +668,9 @@ func _build_controls_rows() -> void:
 	_add_check(g, "Invert mouse up/down", Settings.invert_mouse_y,
 			_on_check.bind(&"gameplay", &"invert_mouse_y"))
 	_add_note(g, "Click a key, then press its replacement. Keys already in use swap places.")
+	if InputDefaults.right_click_unloads():
+		var orbit_button: String = InputDefaults.event_name(InputDefaults.main_event(&"camera_orbit"))
+		_add_note(g, "%s to unload. Behind the boat, drag instead to turn the camera." % orbit_button)
 	for action: StringName in InputDefaults.REBINDABLE:
 		_add_key(g, InputDefaults.REBINDABLE[action], action)
 	var reset_keys: Button = _add_button(g, "All keys", "Back to normal", func() -> void:

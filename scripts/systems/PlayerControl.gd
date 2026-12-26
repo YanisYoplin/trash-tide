@@ -5,7 +5,7 @@ extends Node
 ## FIRST PERSON (how you normally play):
 ##   look at trash (the dot in the middle of the screen) -> it lifts and glows
 ##   left click  -> your tool goes and gets it (hold the button to keep going)
-##   click the Recycler, or press deposit nearby without lining up the crosshair
+##   click the Recycler, or right-click nearby without lining up the crosshair
 ## THIRD PERSON (the sailing camera behind the boat, V switches):
 ##   the mouse pointer aims instead, and grabbed trash flies onto the deck.
 ## Keys 1..9 switch between the tools on your hotbar (Phase 3).
@@ -113,6 +113,7 @@ func setup(trash_field: TrashField, trash_renderer: TrashRenderer, the_boat: Boa
 	juice = the_juice
 	ocean = the_ocean
 	camera_rig = rig
+	camera_rig.orbit_clicked.connect(_press_deposit_key)
 	view = first_person_view
 	hands = deckhand_hands
 	tool_hands = hands_with_tools
@@ -264,6 +265,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_released(&"grab"):
 		_grab_held = false
 	elif event.is_action_pressed(&"deposit"):
+		_press_deposit_key()
+	elif first_person and event is InputEventMouseButton and event.is_action_pressed(&"camera_orbit") \
+			and InputDefaults.right_click_unloads():
+		# Mouse look doesn't need a drag, so unload immediately on press.
 		_press_deposit_key()
 	else:
 		for i: int in TOOL_ACTIONS.size():

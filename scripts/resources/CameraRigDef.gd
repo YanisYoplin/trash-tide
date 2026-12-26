@@ -19,6 +19,8 @@ extends Resource
 @export_range(1.0, 89.0, 0.5) var pitch_max: float = 82.0
 ## Starting angle of the camera around the boat (degrees, 0 = right behind it).
 @export_range(-180.0, 180.0, 0.5) var yaw_default: float = 0.0
+## Small hand movements during a click shouldn't start rotating the camera.
+@export_range(1.0, 20.0, 1.0) var drag_start_pixels: float = 5.0
 ## Degrees of rotation per pixel of right-drag.
 @export_range(0.01, 2.0, 0.01) var orbit_sensitivity: float = 0.25
 

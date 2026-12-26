@@ -29,6 +29,15 @@ func _press(action: StringName) -> void:
 	root.push_input(event)
 
 
+func _right_click() -> void:
+	for down: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_RIGHT
+		event.pressed = down
+		event.position = root.get_visible_rect().get_center()
+		root.push_input(event, true)
+
+
 func _run() -> void:
 	quit(1) # Also fail if a scene or script can't load.
 	var settings: Node = root.get_node(^"Settings")
@@ -65,7 +74,8 @@ func _run() -> void:
 	_expect(player.call(&"aim") != &"drop" and player.call(&"can_deposit_here"), "level view at dinghy tiller needs no aiming")
 	_press(&"grab")
 	_expect(_deposited == 0 and state.get(&"hold") == PackedInt32Array([ty]), "off-target grab never unloads")
-	_expect((hud.get(&"_look_box") as Control).visible and "E to unload" in prompt.text, "nearby key shown before pressing")
+	_expect((hud.get(&"_look_box") as Control).visible and "Right click or E to unload" in prompt.text,
+			"nearby shortcut and key share one hint")
 	InputDefaults.apply({"deposit": "key:%d" % KEY_P})
 	bus.emit_signal(&"controls_changed")
 	_expect("P to unload" in prompt.text, "live key change")
@@ -87,6 +97,9 @@ func _run() -> void:
 	_press(&"deposit")
 	_expect(_refusal == &"look_at_recycler" and "L2" in hint.text, "out of reach shows the correct binding")
 	_expect(not player.call(&"can_deposit_here") and _deposited == 0, "even perfect aim cannot unload remotely")
+	_refusal = &""
+	_right_click()
+	_expect(_refusal == &"look_at_recycler" and _deposited == 0, "right click respects the same reach limit")
 	cam.global_transform = helm
 	var walker: Node = world.get(&"walker")
 	walker.set(&"_overboard", 0.0)
@@ -140,5 +153,16 @@ func _run() -> void:
 	world.get(&"juice").call(&"_process", 1.0)
 	_expect(_deposited == 3 and pile.count() == 0 and machine.call(&"waiting") == cap + 3
 			and machine.get(&"queue_combo")[cap + 2] == 1.5, "rebound key unloads off-target with combo intact")
+	state.call(&"hold_push", ty)
+	pile.add_piece(ty, 0.0, 0.0, 1.0, 1.5)
+	var binds: Dictionary = InputDefaults.rebind({"deposit": "key:%d" % KEY_P}, &"jump", "mouse:%d" % MOUSE_BUTTON_RIGHT)
+	InputDefaults.apply(binds)
+	_right_click()
+	_expect(_deposited == 3 and InputDefaults.deposit_hint() == "P", "a custom right-button action takes priority")
+	InputDefaults.apply({})
+	_right_click()
+	world.get(&"juice").call(&"_process", 1.0)
+	_expect(_deposited == 4 and pile.count() == 0 and machine.call(&"waiting") == cap + 4
+			and machine.get(&"queue_combo")[cap + 3] == 1.5, "right click behind the hopper unloads exactly once with combo")
 	print("Nearby deposit: %d passed, %d failed" % [_checks - _failed, _failed])
 	quit(1 if _failed > 0 else 0)
