@@ -287,7 +287,7 @@ func _rebuild_rows() -> void:
 func _build_voyage_rows() -> void:
 	var g: GridContainer = _voyage_grid
 	_row_label(g, "Ocean %d" % GameState.ocean_number)
-	_row_label(g, "%.2fx Recycler earnings" % GameState.ocean_multiplier())
+	_row_label(g, "Trash pays %.2fx coins" % GameState.ocean_multiplier())
 	_row_label(g, "Lifetime cleanup")
 	_row_label(g, "%s pieces" % Economy.group_digits(GameState.pieces_collected))
 	_row_label(g, "Lifetime earnings")
@@ -340,7 +340,7 @@ func _build_game_rows() -> void:
 			_on_option.bind(&"gameplay", &"popups"))
 	_add_slider(g, "Screen shake", 0.0, 200.0, 10.0, Settings.screen_shake * 100.0, "%d%%",
 			_on_percent.bind(&"gameplay", &"screen_shake"))
-	_add_check(g, "Colorblind-friendly chat colours", Settings.colorblind_palette,
+	_add_check(g, "Colorblind-friendly chat colors", Settings.colorblind_palette,
 			_on_check.bind(&"gameplay", &"colorblind_palette"))
 	if not SaveSystem.enabled():
 		_add_note(g, "Saving is off for this test.")
@@ -415,7 +415,7 @@ func _build_display_rows() -> void:
 		monitor_names.append("Monitor %d  (%d × %d)" % [i + 1, s.x, s.y])
 	_add_option(g, "Monitor", monitor_names, Settings.monitor + 1, _on_monitor)
 
-	_add_option(g, "VSync", Settings.VSYNC_NAMES, Settings.vsync, _on_option.bind(&"display", &"vsync"))
+	_add_option(g, "Stop screen tearing (VSync)", Settings.VSYNC_NAMES, Settings.vsync, _on_option.bind(&"display", &"vsync"))
 
 	var cap_names := PackedStringArray()
 	var cap_selected: int = Settings.FPS_CAP_CHOICES.size() - 1
@@ -426,11 +426,11 @@ func _build_display_rows() -> void:
 			cap_selected = i
 	_add_option(g, "FPS cap", cap_names, cap_selected, _on_fps_cap)
 
-	_add_slider(g, "3D render scale", 50.0, 100.0, 5.0, Settings.render_scale * 100.0, "%d%%",
+	_add_slider(g, "3D sharpness (lower = faster)", 50.0, 100.0, 5.0, Settings.render_scale * 100.0, "%d%%",
 			_on_percent.bind(&"display", &"render_scale"))
-	_add_option(g, "Upscaler", Settings.UPSCALER_NAMES, Settings.upscaler,
+	_add_option(g, "Sharpening method (when sharpness is under 100%)", Settings.UPSCALER_NAMES, Settings.upscaler,
 			_on_option.bind(&"display", &"upscaler"))
-	_add_slider(g, "UI scale", 75.0, 150.0, 5.0, Settings.ui_scale * 100.0, "%d%%",
+	_add_slider(g, "Menu and text size", 75.0, 150.0, 5.0, Settings.ui_scale * 100.0, "%d%%",
 			_on_percent.bind(&"display", &"ui_scale"))
 
 
@@ -448,12 +448,12 @@ func _build_graphics_rows() -> void:
 		selected = names.size() - 1
 	_add_option(g, "Quality preset", names, selected, _on_preset)
 	_add_button(g, "Find the best preset", "Speed test (5 seconds)", _on_speed_test)
-	_add_option(g, "MSAA", Settings.MSAA_NAMES, Settings.msaa, _on_option.bind(&"graphics", &"msaa"))
-	_add_option(g, "Screen-space AA", Settings.SCREEN_AA_NAMES, Settings.screen_space_aa,
+	_add_option(g, "Smooth edges (MSAA)", Settings.MSAA_NAMES, Settings.msaa, _on_option.bind(&"graphics", &"msaa"))
+	_add_option(g, "Extra edge smoothing (FXAA / SMAA)", Settings.SCREEN_AA_NAMES, Settings.screen_space_aa,
 			_on_option.bind(&"graphics", &"screen_space_aa"))
 	_add_check(g, "Shadows", Settings.shadows, _on_check.bind(&"graphics", &"shadows"))
 	_add_check(g, "Glow on bright things", Settings.glow, _on_check.bind(&"graphics", &"glow"))
-	_add_check(g, "Screen vignette", Settings.vignette, _on_check.bind(&"graphics", &"vignette"))
+	_add_check(g, "Dark screen corners", Settings.vignette, _on_check.bind(&"graphics", &"vignette"))
 	_add_option(g, "Time of day", Settings.TIME_OF_DAY_NAMES, Settings.time_of_day,
 			_on_option.bind(&"graphics", &"time_of_day"))
 	_add_check(g, "Wind streaks", Settings.wind_streaks, _on_check.bind(&"graphics", &"wind_streaks"))
@@ -494,7 +494,7 @@ func _build_audio_rows() -> void:
 			_on_check.bind(&"audio", &"mute_in_background"))
 	var note := Label.new()
 	note.theme_type_variation = &"SmallLabel"
-	note.text = "Every sound and every note of music is made by the game itself, from numbers, when it starts. The band gets bigger as the sea gets cleaner!"
+	note.text = "The band plays live and gets bigger as the sea gets cleaner!"
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	g.add_child(Control.new())
 	g.add_child(note)
@@ -610,7 +610,7 @@ func _build_stream_rows() -> void:
 				+ "3. Keep the address above unless you changed it there.\n"
 				+ "Super Chats, Super Stickers, memberships, Kicks, subs and optional free commands (F2) come through. Twitch comes from the Twitch switch, so nothing counts twice.")
 	# --- Any other bridge ----------------------------------------------------------
-	_add_check(g, "Another bridge app", Settings.custom_on, _on_check.bind(&"stream", &"custom_on"))
+	_add_check(g, "Another chat app (advanced)", Settings.custom_on, _on_check.bind(&"stream", &"custom_on"))
 	if Settings.custom_on:
 		_add_line(g, "Bridge address", Settings.websocket_url, "ws://127.0.0.1:8765/",
 				_on_text.bind(&"stream", &"websocket_url"))

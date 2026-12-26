@@ -124,6 +124,26 @@ with backups, buy x10 and buy max.
 - **Animals:** which one is missing, and what does it do when the water's clean?
 - **The ugliest thing in the game:** take a screenshot. What should it look like instead?
 - **Menus:** read every settings page and menu. What's confusing?
+
+  **Clearer menu wording** (picked and put in the game on 2026-12-26)
+
+  | Where | Before | Now |
+  |---|---|---|
+  | Audio | Every sound and every note of music is made by the game itself... | The band plays live and gets bigger as the sea gets cleaner! |
+  | Shop hint | Max count, speed + range: Tractor Beams | Max Bring a Friend, Angry Bees + Long Leash to unlock Tractor Beams |
+  | Shop hint | Max claw + extra cranes: Magnetic Sweep | Max Mega Pincher + Extra Crane to unlock Magnetic Sweep |
+  | Shop hint | Max radius, reload + racks: Undertow | Max Bigger Badaboom, Reload Speed + Extra Racks to unlock Undertow |
+  | Game | Colorblind-friendly chat colours | Colorblind-friendly chat colors |
+  | Display | VSync | Stop screen tearing (VSync) |
+  | Display | 3D render scale | 3D sharpness (lower = faster) |
+  | Display | Upscaler | Sharpening method (when sharpness is under 100%) |
+  | Display | UI scale | Menu and text size |
+  | Graphics | MSAA | Smooth edges (MSAA) |
+  | Graphics | Screen-space AA | Extra edge smoothing (FXAA / SMAA) |
+  | Graphics | Screen vignette | Dark screen corners |
+  | Voyage | 1.00x Recycler earnings | Trash pays 1.00x coins |
+  | Stream | Another bridge app | Another chat app (advanced) |
+
 - **Day and night:** look at the sea, the animals and the ships by day, at sunset and at night. Which
   moment looks best, and which looks worst?
 - **Chat events:** press **F2** in the game to pretend to be a chat, and try all ten. Which is the
