@@ -148,8 +148,8 @@ func _refresh_text() -> void:
 ## Pacing (spec sections 12 + 20): each target from data/pace.tres, its
 ## target time, and when it really happened in this run ("--" = not yet;
 ## "!" = it's already late).
-## Phase 7: the sound bank, how many sounds have played, and how hard the
-## music and sea threads work (share of one CPU core, off the game's frame).
+## Phase 7: the sound bank, how many sounds have played, the tune, and how hard the
+## music thread works (share of one CPU core, off the game's frame).
 func _add_audio_line(lines: PackedStringArray) -> void:
 	var made: String = "making..."
 	if AudioBus.is_ready():
@@ -160,8 +160,8 @@ func _add_audio_line(lines: PackedStringArray) -> void:
 	var world := get_tree().get_first_node_in_group(&"world") as World
 	var load_text: String = "off"
 	if world != null and world.music != null and world.music.band != null:
-		load_text = "%.1f%% of a core" % (world.music.thread_load() * 100.0)
-	lines.append("audio  sfx %s   played %d   music+sea thread %s" % [made, total, load_text])
+		load_text = "\"%s\" %.1f%% of a core" % [world.music.song_title(), world.music.thread_load() * 100.0]
+	lines.append("audio  sfx %s   played %d   music %s" % [made, total, load_text])
 
 
 ## Phase 8: the chat: where it comes from, the queue, events running, and the

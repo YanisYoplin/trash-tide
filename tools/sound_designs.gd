@@ -67,13 +67,6 @@ static func _synth_specs() -> Array[Dictionary]:
 		# ------------------------------------------------------------------
 		# The Recycler: one hum per model (loops, at the machine)
 		# ------------------------------------------------------------------
-		{"id": &"hum_plasma", "loop": true, "volume_db": -18.0, "max_voices": 1,
-				"positional": true, "near_distance": 3.0, "far_distance": 40.0, "layers": [
-			{"wave": SINE, "frequency": 110.0, "vibrato": 0.05, "vibrato_rate": 3.11, "volume": 0.5},
-			{"wave": SINE, "frequency": 220.0, "volume": 0.3},
-			{"wave": SAW, "frequency": 55.0, "filter": LP, "cutoff": 300.0, "volume": 0.3},
-			{"wave": SINE, "frequency": 1320.0, "tremolo": 0.8, "tremolo_rate": 7.11, "volume": 0.06},
-		]},
 		{"id": &"hum_black_hole", "loop": true, "hp": 60.0, "volume_db": -22.0, "max_voices": 1,
 				"positional": true, "near_distance": 4.0, "far_distance": 60.0, "layers": [
 			{"wave": RUMBLE, "filter": LP, "cutoff": 120.0},
@@ -182,6 +175,8 @@ static func music() -> MusicDef:
 	var m := MusicDef.new()
 	# A plucked string (mandolin-ish): bright, rings about a second.
 	m.pluck = _layer({"wave": PLUCK, "brightness": 0.62, "attack": 0.001, "decay": 1.1, "release": 0.05})
+	# A soft harp for the night tunes: round, no edge, rings on.
+	m.soft_pluck = _layer({"wave": TRI, "filter": LP, "cutoff": 1500.0, "cutoff_end": 500.0, "attack": 0.008, "decay": 1.35, "release": 0.05})
 	# A plucked bass: round and short.
 	m.bass = _layer({"wave": TRI, "filter": LP, "cutoff": 900.0, "attack": 0.004, "hold": 0.04, "decay": 0.35,
 			"sustain_level": 0.25, "sustain": 0.1, "release": 0.12, "drive": 0.4})
@@ -205,7 +200,39 @@ static func music() -> MusicDef:
 		{"wave": SINE, "frequency": 5400.0, "attack": 0.001, "decay": 0.15, "volume": 0.2},
 		{"wave": SINE, "frequency": 7100.0, "attack": 0.001, "decay": 0.12, "volume": 0.15},
 	])
+	m.songs = _song_book()
 	return m
+
+
+## Every tune the band knows. The first one is the game's theme. (The numbers
+## after the names were picked by scoring hundreds of tunes; see ShantyDef.)
+static func _song_book() -> Array[ShantyDef]:
+	var book: Array[ShantyDef] = []
+	# title, seed, beats a minute, steps (6 = jig, 8 = reel), key, minor, night
+	for row: Array in [
+		["The Trash Tide", 1717, 76.0, 6, 55, false, false],
+		["Haul Away the Bottles", 90, 86.0, 6, 50, false, false],
+		["The Rusty Bucket Reel", 543, 98.0, 8, 55, false, false],
+		["Nets Over the Side", 24, 80.0, 6, 55, true, false],
+		["A Gull Stole My Sandwich", 581, 90.0, 6, 48, false, false],
+		["Two Sails and a Tin Can", 474, 104.0, 8, 50, false, false],
+		["Storm to Starboard", 9, 92.0, 8, 48, true, false],
+		["Blue Water Ahead", 605, 78.0, 6, 55, false, false],
+		["Moon on the Water", 308, 52.0, 6, 55, false, true],
+		["Stars in the Rigging", 77, 54.0, 6, 50, false, true],
+		["The Whale's Lullaby", 74, 48.0, 6, 48, false, true],
+		["Quiet Harbor", 661, 58.0, 8, 55, true, true],
+	]:
+		var s := ShantyDef.new()
+		s.title = row[0]
+		s.seed_value = row[1]
+		s.tempo_bpm = row[2]
+		s.steps = row[3]
+		s.key_root = row[4]
+		s.minor = row[5]
+		s.night = row[6]
+		book.append(s)
+	return book
 
 
 static func _layer(spec: Dictionary) -> SoundLayer:

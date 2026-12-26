@@ -10,14 +10,16 @@ extends Resource
 ## Pitches are MIDI note numbers (60 = middle C, 67 = the G above it, +12 =
 ## an octave up).
 
-@export_group("Tune")
-## Beats a minute. The shanty is in 6/8 time ("ONE-and-a TWO-and-a"): two
-## beats a bar, each beat three quick steps.
-@export var tempo_bpm: float = 76.0
-## The key's home note (55 = G). The whole band plays in this major key.
+@export_group("Tunes")
+## The song book. The first tune opens every voyage; after that the band picks
+## one it hasn't played lately (night tunes after dark, the others by day).
+@export var songs: Array[ShantyDef] = []
+## Seconds of only waves between two tunes.
+@export var song_gap: float = 5.0
+## The home note of the win dance (55 = G); it also sets how low the bass goes.
 @export var key_root: int = 55
-## Changes the tune: each number writes a different song.
-@export var seed_value: int = 1717
+## Night tunes are sung this many semitones lower.
+@export_range(0, 12) var night_lower: int = 7
 ## The melody stays between these two notes.
 @export var melody_low: int = 64
 @export var melody_high: int = 86
@@ -63,6 +65,8 @@ extends Resource
 @export_group("Instrument sounds")
 ## The plucked melody (one note; it's made at every pitch it needs).
 @export var pluck: SoundLayer
+## ...and the soft harp that takes over in the night tunes.
+@export var soft_pluck: SoundLayer
 ## The bass (one note, made at every pitch).
 @export var bass: SoundLayer
 ## The drum kit: a deck stomp, a hand clap, a shaker and a tambourine.
@@ -78,6 +82,8 @@ extends Resource
 @export var menu_cutoff: float = 1100.0
 ## During a milestone show the band drops back under the fanfare (0..1).
 @export_range(0.0, 1.0, 0.01) var show_level: float = 0.45
+## The band changes to its night tunes when it's this dark (0 day .. 1 night).
+@export_range(0.0, 1.0, 0.01) var night_from: float = 0.6
 ## At night the drums play softer (0..1 of their volume).
 @export_range(0.0, 1.0, 0.01) var night_drums: float = 0.6
 ## When the sea is 100% clean the band swells this much louder (0..1 extra).

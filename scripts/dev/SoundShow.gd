@@ -7,12 +7,16 @@ extends Node
 ##   --sound-show=FOLDER  plays the satisfying moments one after another (a
 ##                        grab combo, a net full, every Recycler eating, coins,
 ##                        buying things) and saves each one as its own .wav
+##   --show-only=1,2,3_eating_4   just the moments whose file names start so
+##                        (several runs side by side finish sooner)
 ##
 ## The speakers stay silent meanwhile.
 
 var _tape: AudioEffectRecord
 var _file: String = ""
 var _world: World
+## Which moments to play (the starts of their file names; empty = all).
+var _only: PackedStringArray = []
 
 
 func setup(world: World, file: String) -> void:
@@ -47,6 +51,9 @@ func _save(path: String) -> void:
 
 ## --sound-show: every moment through the game's own events, music and sea off.
 func run(folder: String) -> void:
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--show-only="):
+			_only = arg.trim_prefix("--show-only=").split(",", false)
 	DirAccess.make_dir_recursive_absolute(folder)
 	Settings.volume_music = 0.0 # (dev runs never save settings)
 	Settings.volume_ambient = 0.0
@@ -62,6 +69,8 @@ func run(folder: String) -> void:
 			_grab([0, 1, 0, 2, 0, 3, 1, 0, 4, 0, 1, 2])
 			await _wait(0.75))
 	for r: RecyclerDef in _recyclers():
+		if not _wanted("3_eating_%d_%s" % [r.tier, r.id]):
+			continue
 		_world.recycler.set_model(r)
 		EventBus.recycler_changed.emit(r)
 		await _wait(3.2)
@@ -83,12 +92,21 @@ func run(folder: String) -> void:
 
 ## Records `moment` (a function that takes its time) into its own file.
 func _take(folder: String, title: String, moment: Callable) -> void:
+	if not _wanted(title):
+		return
 	await _wait(1.8)
 	_tape.set_recording_active(true)
 	await _wait(0.1)
 	await moment.call()
 	await _wait(1.0)
 	_save("%s/%s.wav" % [folder, title])
+
+
+func _wanted(title: String) -> bool:
+	for start: String in _only:
+		if title.begins_with(start):
+			return true
+	return _only.is_empty()
 
 
 func _grab(kinds: Array) -> void:

@@ -1,7 +1,7 @@
 class_name LiveStream
 extends Node
 ## Plays sound that is made live, a little ahead of time, on its own thread
-## (Phase 7): the music (MusicEngine) and the sea (AmbienceEngine).
+## (Phase 7): the music (MusicEngine).
 ##
 ## Godot's AudioStreamGenerator is a "bucket" the speakers drain; this node's
 ## thread keeps topping it up, a chunk at a time, by calling the engine's

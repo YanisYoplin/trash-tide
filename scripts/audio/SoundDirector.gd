@@ -16,8 +16,8 @@ extends Node
 ##   grab     a pop that climbs a scale, plus the thing itself (crinkle, clink)
 ##   grinder  the thing being crushed + this machine's own bite, then a coin
 ##            that climbs its scale while the money keeps coming
-##   shop     a hammer blow, the cash register, and bells that start higher
-##            the closer the upgrade is to its last level
+##   shop     a pip-POP and bells that start higher the closer the upgrade is
+##            to its last level (big buys and MAXED get the cash register too)
 ##
 ## Numbers live in res://data/audio/audio.tres (AudioDef, "Game sounds" and
 ## "Buying things").
@@ -38,6 +38,8 @@ const BITES: Dictionary[StringName, StringName] = {
 	&"plasma_recycler": &"bite_plasma",
 	&"black_hole_recycler": &"swallow",
 }
+## This machine pays quietly, with one deep bell instead of a coin shower.
+const QUIET_PAYER: StringName = &"black_hole_recycler"
 ## The shop's bells play a G chord going up: these notes of the "chime" ladder.
 const CHORD: Array[int] = [0, 2, 3, 5, 7, 8, 10]
 ## The sound a hand tool makes when it strikes (ToolDef.kind -> sound id).
@@ -76,6 +78,9 @@ var _crane_loops: Dictionary[DeckCrane, int] = {}
 var _grab_sounds: Array[StringName] = []
 var _crush_sounds: Array[StringName] = []
 var _bite_sound: StringName = &"bite_rusty"
+var _quiet_payer: bool = false
+## The Plasma's wub-wub stays on one note, so its hum never slides either.
+var _steady_hum: bool = false
 ## Just bitten (1) .. recovered (0): drags the machine's hum down.
 var _bite: float = 0.0
 ## What was grabbed this frame (trash type indices), and the kinds in it.
@@ -169,8 +174,8 @@ func _update_machines(delta: float) -> void:
 	var r: Recycler = world.recycler
 	var busy: bool = r.is_busy()
 	_bite = move_toward(_bite, 0.0, def.hum_bite_recover * delta)
-	AudioBus.set_loop(_hum, 1.0 if busy else def.hum_idle,
-			lerpf(def.hum_busy_pitch if busy else 1.0, def.hum_bite_pitch, _bite * _bite))
+	var hum_pitch: float = lerpf(def.hum_busy_pitch if busy else 1.0, def.hum_bite_pitch, _bite * _bite)
+	AudioBus.set_loop(_hum, 1.0 if busy else def.hum_idle, 1.0 if _steady_hum else hum_pitch)
 	AudioBus.set_loop(_vacuum, 1.0 if world.tool_hands.is_sucking() else 0.0)
 	var flying: int = world.drones.busy_count() if world.drones != null else 0
 	AudioBus.set_loop(_drones, minf(float(flying) * def.drone_level_each, 1.0))
@@ -204,6 +209,8 @@ func _update_cranes() -> void:
 func _set_hum(r: RecyclerDef) -> void:
 	var id: StringName = HUMS.get(r.id, &"hum_rusty")
 	_bite_sound = BITES.get(r.id, &"bite_rusty")
+	_quiet_payer = r.id == QUIET_PAYER
+	_steady_hum = _bite_sound == &"bite_plasma"
 	if id == _hum_id:
 		return
 	AudioBus.free_loop(_hum)
@@ -365,7 +372,7 @@ func _on_bulk_recycled(pieces: int, _coins: float, where: Vector3) -> void:
 		_lump_quiet = 0.0
 		_ding(mini(pieces, def.coin_run_max))
 	if pieces >= def.coin_pour_pieces:
-		AudioBus.play_soon(def.coin_wait, &"coin_pour")
+		AudioBus.play_soon(def.coin_wait, &"void_pay" if _quiet_payer else &"coin_pour")
 	if _hum_id == &"hum_steam":
 		AudioBus.play_at(&"steam_whistle", where)
 
@@ -381,8 +388,9 @@ func _chew(type_index: int, where: Vector3, volume_db: float) -> void:
 ## Coins! Right after the crunch, one note higher each time.
 func _ding(coins: int) -> void:
 	_coin_quiet = 0.0
+	var softer: float = def.quiet_coin_db if _quiet_payer else 0.0
 	for i: int in coins:
-		AudioBus.play_soon(def.coin_wait + float(i) * def.coin_run_gap, &"coin", _coin_step)
+		AudioBus.play_soon(def.coin_wait + float(i) * def.coin_run_gap, &"coin", _coin_step, softer)
 		_coin_step += 1
 
 
@@ -416,10 +424,12 @@ func _on_upgrade_purchased(u: UpgradeDef, levels: int, _cost: float) -> void:
 	# A new boat has its own big moment (the horn in the NEW BOAT! show).
 	if u.grants_boat != null:
 		return
-	AudioBus.play(&"ka_ching", 0.0, def.register_db)
+	var big: bool = u.is_one_time() or u.grants_recycler != null or u.grants_tool != null
+	if big or GameState.progress.is_maxed(u):
+		AudioBus.play(&"ka_ching", 0.0, def.register_db)
 	if u.grants_recycler != null:
 		return # the machine makes its own entrance: _on_recycler_changed
-	if u.grants_tool != null or u.is_one_time():
+	if big:
 		AudioBus.play(&"new_tool")
 	elif GameState.progress.is_maxed(u):
 		AudioBus.play(&"upgrade_max")

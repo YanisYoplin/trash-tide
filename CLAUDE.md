@@ -70,7 +70,7 @@ Godot: `C:\Users\Wmcag\Godot\Godot_v4.8-stable_win64_console.exe` (call it `godo
 | Import / refresh caches | `godot --headless --path . --import` |
 | Create missing data files | `godot --headless --path . --script res://tools/make_default_data.gd` (add `-- --force` to overwrite) |
 | Quick headless run | `godot --headless --path . --quit-after 300` |
-| Tests | `godot --headless --path . --script res://tests/run_tests.gd` (exit code 1 on failure) |
+| Tests | `godot --headless --path . --script res://tests/run_tests.gd` (exit code 1 on failure). It takes a minute: run `-- --part=1/3`, `2/3` and `3/3` at the same time, or `-- --only=audio`. The other suites are `tests/test_*.gd` |
 | Strict warnings check | copy `tools/strict_warnings.cfg` to `override.cfg`, run `godot --headless --path . --script res://tools/check_scripts.gd`, then DELETE `override.cfg` |
 | Shader warnings check | `override.cfg` with `[debug]` `shader_language/warnings/treat_warnings_as_errors=true`, run a real-renderer capture, then delete it |
 | Screenshots | `godot --path . -- --capture=<dir> --shots=20:-17,0:50:12` (`Y:P` = first person yaw:pitch, `Y:P:D` = camera behind the boat: degrees around it (0 = behind) : pitch : distance; `--overlay`, `--menu`, `--menu-tab=N`, `--look-prompt`, `--cheats`, `--preset=id`; Phase 3: `--coins=N`, `--buy=ID[:LV],...` (free, e.g. `--buy=fishing_skiff,claw_crane`), `--shop`, `--shop-tab=N`, `--showcase` (NEW BOAT! show, saves `show_NN.png`)) |
@@ -88,9 +88,9 @@ Godot: `C:\Users\Wmcag\Godot\Godot_v4.8-stable_win64_console.exe` (call it `godo
 | Phase 6.5 captures | `--busy` (full late kit from the deck: booms, drones, charges, cranes, vacuum; `busy_*.png` every 2 s, prints pieces/s and coins/s), `--crane-reach` (a deck crane near / middle / full reach, `crane_*.png`; buy a Trawler + `claw_crane`) |
 | Cook the sounds | `godot --headless --path . --script res://tools/cook_sounds.gd -- --from=sound_sources [--only=id,...] [--list]` (mixes the raw recordings into `audio/sfx/<id>_<take>.wav`, prints loudness / squash / peak per sound, "TOO HOT" = clips). `sound_sources/` is gitignored (84 MB); on another PC fetch the numbers in `audio/SOUND_CREDITS.txt` first |
 | Sound lab | `godot --headless --path . --script res://tools/sound_lab.gd -- --out=<dir> [--only=id,...]` (every finished sound as the game plays it: WAV + spectrogram PNG, prints secs / peak / rms / brightness) |
-| Music lab (Phase 7) | `godot --headless --path . --script res://tools/music_lab.gd -- --out=<dir> [--seconds=20]` (records the band at 0/25/50/75% and the dance tune, plus the sea still / sailing, to WAV + spectrogram; prints the theme's notes and ms of CPU per second of sound) |
+| Music lab (Phase 7) | `godot --headless --path . --script res://tools/music_lab.gd -- --out=<dir> [--seconds=20]` (records the band at 0/25/50/75%, the dance tune and every tune in the song book to WAV + spectrogram; prints their notes and ms of CPU per second of sound; `--only=stages` or `tunes`, `--songs=1,2`: run a few side by side) |
 | Change a sound | Easiest: replace the `.wav` in `audio/sfx/` (same name) and reopen the project. Or edit its recipe in `tools/sound_recipes.gd` (recordings) / `tools/sound_designs.gd` (synth ones, the band in `music()`), cook it with `--only=`, run `--import`, delete `data/audio/sound_bank.tres`, rerun the data maker. F3 has a sound test and the band at each %. |
-| Record the real mix | add `--record=FILE.wav` to any capture run, or `--sound-show=<dir>` (grab combo, net, every Recycler eating, buying, jackpot: one WAV each). The speakers stay silent; don't use `--audio-driver Dummy`, it blurs quick runs together |
+| Record the real mix | add `--record=FILE.wav` to any capture run, or `--sound-show=<dir>` (grab combo, net, every Recycler eating, buying, jackpot: one WAV each; `--show-only=1,3_eating_4` = just those). The speakers stay silent; don't use `--audio-driver Dummy`, it blurs quick runs together |
 | Animal close-ups | `godot --path . --script res://tools/creature_studio.gd -- --out=<dir> [--only=dolphin,orca,whale]` (each animal alone, side/front/back/top/below/leap views, prints vertex counts; needs a window) |
 | Pace simulation | `godot --headless --path . --script res://tools/pace_sim.gd` (a bot plays the whole game to 100% and prints when it reached each spec section 12 target, plus how the late-game tools did; `-- --verbose --minutes=N`) |
 | Change a price | edit `base_cost` in `data/upgrades/<id>.tres` AND the matching line in `tools/make_default_data.gd`, then rerun the pace simulation |
@@ -370,13 +370,16 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
     hums are still synth recipes (`tools/sound_designs.gd`), cooked the same way. `SoundBank` falls back to rendering `layers`
     with `Synth` at startup for a sound without clips. Loops must be imported uncompressed (`cook_sounds` writes that into the
     `.import`): Godot's QOA plays a wrong sample at the loop point; `SoundBank._set_looping` also pads the end.
+    Recipe words worth knowing: `variants` (a climbing sound with several versions of each note, `SoundDef.variants`),
+    `stereo` + `pan` (a wave crossing from ear to ear), `half_rate`, `wub` layers (the Plasma bass: one low note, never a tune), `bend` (slide up into the note), `own` (the note a
+    recording sings, when the tuner would guess wrong).
   - **The satisfying part** (`SoundDirector`; numbers in `AudioDef` "Game sounds" / "Buying things"): `TrashType.sound` names a
-    material with three sounds: `grab_<m>`, `drop_<m>` (Juice, into the hopper), `crush_<m>`. A grab = a `plip` pop climbing
-    G major pentatonic per combo + the material; a net plays a run of pops (`grab_run_gap`), bare hands pop when the fingers
+    material with three sounds: `grab_<m>`, `drop_<m>` (Juice, into the hopper), `crush_<m>`. A grab = a `plip` (a finger popped out of a
+    cheek, 9 notes in 6 versions, only real mouths) climbing G major pentatonic per combo + the material; a net plays a run of pops (`grab_run_gap`), bare hands pop when the fingers
     touch it (`DeckhandHands.touched`). The Recycler = `crush_<m>` + this model's bite (`BITES`), its hum dips
     (`hum_bite_pitch`), then `coin` climbs while money keeps coming (`coin_streak_time`; lumps ding at most every
-    `coin_lump_gap`). Buying = `upgrade_hit` / `upgrade_max` / `new_tool` / `new_recycler` + register + `chime` bells up a G
-    chord, starting higher near the last level.
+    `coin_lump_gap`); the Black Hole pays softly (`quiet_coin_db`, `void_pay` instead of `coin_pour`). Buying = `upgrade_hit`
+    + `chime` bells up a G chord, starting higher near the last level; only big buys and MAXED get the cash register.
   - **`AudioBus`** (autoload): buses Master (muffle low-pass for overboard + hard limiter) /
     Music (low-pass for menus + light reverb) / SFX / Ambient. `play(id, semitones, db)`, `play_step(id, step)` (a climbing sound's note), `play_soon(delay, id...)` = one
     `AudioStreamPolyphonic` player with a voice cap per sound (oldest stolen) and `min_gap`;
@@ -388,15 +391,22 @@ compare builds side by side (a `git worktree` of HEAD) instead of against old nu
     `plip_steps`, critter calls near real animals, creaks, slaps, knocks). Systems that already use
     autoloads play their own (Juice, DeckWalker, DepthCharges, CleanerDrones, Sonar, BigTools,
     ButtonSquash for every button).
-  - **Music + sea** are live streams: `LiveStream` = an `AudioStreamGenerator` fed by a worker
-    thread in 512-frame chunks from a pure engine (`MusicEngine`, `AmbienceEngine`; main-thread
+  - **The sea** (`SeaSounds`, run by `MusicDirector`): recorded calm waves. One `sea_wave` (10 stereo takes) every few
+    seconds with a lull after each set, a very soft `sea_bed`, `sea_wash` along the hull with speed, `sea_wind` in gusts.
+    `SoundDef.ambient` sounds have their own polyphonic player on the Ambient bus: a polyphonic player's voices all come out
+    on **its** bus, whatever bus you pass to `play_stream`. The user wants it calm: never steady noise.
+  - **Music** is a live stream: `LiveStream` = an `AudioStreamGenerator` fed by a worker
+    thread in 512-frame chunks from a pure engine (`MusicEngine`; main-thread
     controls go through a Mutex, never allocate in `fill`). `MusicDirector` (World child) sets the
-    mix each frame. `ShantyComposer` (pure) writes 8-bar sections in G major 6/8 (A ends home,
-    B on V; a new B every cycle) from `MusicDef` (`data/audio/music.tres`: tempo, ranges, players,
-    instrument patches). The band: squeezebox + bass always, melody at 25%, drums at 50%, fiddle at
+    mix each frame. `ShantyComposer` (pure) writes 8-bar sections (A ends home,
+    B on V; a new B every cycle). **The song book**: `MusicDef.songs` = 12 `ShantyDef`s (title, seed, tempo, 6/8 or 4/4,
+    key, minor, night): tune 0 is the theme (seed 1717, the user likes it: keep it sample-identical), 8 by day, 4 calm
+    ones after dark (soft harp, no stomping). After `rounds` times A A B A: a last chord, `song_gap` seconds of only waves,
+    then one not played lately. Keys stay G, D or C (or their minors), so the pops and coins never clash. Numbers in
+    `data/audio/music.tres`. The band: squeezebox + bass always, melody at 25%, drums at 50%, fiddle at
     75% (`join_percent`); quieter and muffled in menus, ducked under shows, swells at 100%, and the
     win dance switches to a 4/4 tune at `dance_bpm`, locked to the animals' beat. Fanfare / win
-    jingle are sound effects. F1 shows the bank time and the music+sea thread load.
+    jingle are sound effects. F1 shows the bank time, the tune's name and the music thread's load; F3 has "Next tune".
 - **Streamer integration** (Phase 8; numbers in `data/stream_events.tres` = `StreamDef` with ten
   `StreamEventDef`s; everything in `scripts/stream/`):
   - **Events** are plain dictionaries `{source, user, kind "help"|"sabotage", amount, raw_type, message}`

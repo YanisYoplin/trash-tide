@@ -88,14 +88,14 @@ and send your answers to the chat.
 ## YanisYoplin
 
 ### Sound effects
-- [ ] Listened to the pick-ups, all five Recyclers and the upgrades
-- [ ] Listened to the late game with everything going at once
-- [ ] Listed the sounds to change, and had them changed
+- [x] Listened to the pick-ups, all five Recyclers and the upgrades
+- [x] Listened to the late game with everything going at once
+- [x] Listed the sounds to change, and had them changed
 
 ### Music
 - [ ] Played a whole hour with the music on
-- [ ] Heard the band at 25%, 50% and 75% clean (F3 can jump there)
-- [ ] Decided whether we want new tunes for night, sabotage or each new ocean
+- [x] Heard the band at 25%, 50% and 75% clean (F3 can jump there)
+- [x] Decided whether we want new tunes for night, sabotage or each new ocean
 
 ### Final decisions
 - [ ] Compared all three reviews and saved the summary as `reviews/SUMMARY.md`
@@ -108,6 +108,6 @@ and send your answers to the chat.
 - [ ] Checked that the event prices feel right for real viewers
 
 ### Merging changes
-- [ ] Gave Jaishun access to the GitHub repo
+- [x] Gave Jaishun access to the GitHub repo
 - [ ] Every change was played by somebody who didn't make it before it went in
 - [ ] Started the main version after the last merge, and it plays fine

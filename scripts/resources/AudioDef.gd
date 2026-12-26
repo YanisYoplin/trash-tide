@@ -8,6 +8,8 @@ extends Resource
 ## Flat (non-positional) sound effects that can play at once: menu clicks,
 ## coins, the plip... (a new one past this replaces the oldest).
 @export_range(8, 128) var voices_2d: int = 48
+## Waves of the sea that can roll at once.
+@export_range(2, 32) var voices_sea: int = 6
 ## Sounds placed in the world that can play at once (splashes, booms...).
 @export_range(4, 64) var voices_3d: int = 24
 ## How fast looping sounds (the vacuum, the Recycler's hum...) fade in and
@@ -26,31 +28,38 @@ extends Resource
 @export_range(1.0, 10.0, 0.1) var squeeze_ratio: float = 2.2
 ## Made up afterward (decibels).
 @export var squeeze_gain_db: float = 1.5
-## Music and ambience are made live on a background thread, this many samples
+## The music is made live on a background thread, this many samples
 ## per second (32000 = everything up to 16,000 Hz).
 @export var stream_mix_rate: int = 32000
-## Seconds of music/ambience made ahead (more = safer from hiccups, but the
+## Seconds of music made ahead (more = safer from hiccups, but the
 ## music reacts that much later).
 @export_range(0.05, 1.0, 0.01) var stream_buffer: float = 0.25
 
 @export_group("Ambience: the sea")
-## Waves washing: the loudness (0..1) when the boat is still...
-@export_range(0.0, 1.0, 0.01) var sea_level: float = 0.3
-## ...how much louder it gets at full speed (added).
-@export_range(0.0, 1.0, 0.01) var sea_speed_boost: float = 0.16
-## Seconds per slow swell of the waves (the wash rises and falls).
-@export var sea_swell_period: float = 7.0
-## Water rushing past the hull, at full speed (0 when still).
-@export_range(0.0, 1.0, 0.01) var hull_rush_level: float = 0.42
-## The wind: loudness in the calmest air...
-@export_range(0.0, 1.0, 0.01) var wind_min: float = 0.07
-## ...and in the strongest gusts (the wind's strength comes from Wind).
-@export_range(0.0, 1.0, 0.01) var wind_max: float = 0.3
-## The wind's whistle pitch (Hz) in calm and in strong air.
-@export var wind_low_hz: float = 380.0
-@export var wind_high_hz: float = 900.0
-## At night the sea and wind are this much quieter (0..1, 0.7 = 70% as loud).
+## (How loud each sea sound is lives with it in the sound bank: sea_wave,
+## sea_bed, sea_wash, sea_wind.) Seconds between one wave rolling in and the
+## next: a random time between these two (a wave lasts about 6 seconds)...
+@export var wave_gap_min: float = 3.8
+@export var wave_gap_max: float = 5.8
+## ...and after this many waves the sea takes a breath, this many seconds longer.
+@export_range(1, 20) var wave_set_size: int = 4
+@export var wave_lull: float = 3.0
+## Each wave is up to this many decibels softer than the loudest ones.
+@export var wave_db_random: float = 5.0
+## At full speed the waves are this much softer (decibels): the water along
+## the hull takes over.
+@export var wave_sailing_db: float = -4.0
+## The water along the hull starts at this share of the boat's top speed and
+## is at its loudest at full speed.
+@export_range(0.0, 1.0, 0.01) var wash_from_speed: float = 0.12
+## The breeze is silent below this wind strength (1 = a normal breeze)...
+@export var wind_from: float = 1.0
+## ...and at its loudest at this one (the strongest gusts).
+@export var wind_full: float = 1.8
+## At night the sea is this much quieter (0..1, 0.7 = 70% as loud)...
 @export_range(0.0, 1.0, 0.01) var night_level: float = 0.7
+## ...and the waves come this much slower.
+@export var wave_night_slower: float = 1.25
 ## Seconds between distant sea sounds (gulls, a buoy bell, trash knocking):
 ## a random time between these two.
 @export var critter_gap_min: float = 4.0
@@ -89,6 +98,9 @@ extends Resource
 @export var coin_streak_time: float = 1.6
 ## A payout for at least this many pieces at once also pours a handful of coins.
 @export var coin_pour_pieces: int = 14
+## The Black Hole pays all the time, so its coins ding this much softer
+## (decibels), and a big payout is one deep bell ("void_pay") instead.
+@export var quiet_coin_db: float = -9.0
 ## The Recycler's hum when it has nothing to do (0..1; 1 while crunching).
 @export_range(0.0, 1.0, 0.01) var hum_idle: float = 0.4
 ## Its pitch while crunching (1 = as made).
@@ -115,7 +127,7 @@ extends Resource
 @export var slap_gap_min: float = 1.2
 @export var slap_gap_max: float = 3.5
 ## ...and they fade out as the boat speeds up (share of top speed where
-## they're gone; the hull rush takes over).
+## they're gone; the water along the hull takes over).
 @export_range(0.05, 1.0, 0.01) var slap_fade_speed: float = 0.5
 ## The plough sound fades this fast (share per second) after the last shove.
 @export var plough_fade: float = 2.5
@@ -125,7 +137,7 @@ extends Resource
 @export var drone_pop_db: float = -9.0
 
 @export_group("Buying things")
-## Seconds after the hammer falls before the bells start...
+## Seconds after the pop before the bells start...
 @export var chime_wait: float = 0.09
 ## ...and between one bell and the next.
 @export var chime_gap: float = 0.075
@@ -134,5 +146,6 @@ extends Resource
 @export_range(1, 11) var chime_notes_max: int = 7
 ## An upgrade near its last level starts this many bells higher up.
 @export_range(0, 10) var chime_climb: int = 4
-## How loud the cash register is under the hammer (decibels).
+## How loud the cash register is under a big buy or a maxed upgrade (decibels;
+## ordinary levels just go pip-POP).
 @export var register_db: float = -5.0

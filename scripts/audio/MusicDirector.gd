@@ -1,14 +1,14 @@
 class_name MusicDirector
 extends Node
-## Runs the music and the sea sounds (Phase 7). Both are made live on their
-## own threads (LiveStream + MusicEngine / AmbienceEngine); this node tells
-## them what's going on in the game, once a frame:
+## Runs the music and the sea sounds. The music is made live on its own thread
+## (LiveStream + MusicEngine); the sea is real recorded waves (SeaSounds). This
+## node tells them what's going on in the game, once a frame:
 ##   * the band gains a player as the sea gets cleaner (MusicDef.join_percent)
 ##   * menus open: the music dips and sounds muffled, the sea gets quieter
 ##   * a milestone show: a fanfare plays and the band drops back under it
-##   * night: the drums play softer and the sea is calmer
+##   * night: the band changes to a calm tune and the sea is calmer
 ##   * 100%: the band swells, then plays the dance tune on the dancers' beat
-##   * the sea: louder and rushing as the boat speeds up, the wind with the gusts
+##   * the sea: water along the hull as the boat speeds up, a breeze in the gusts
 
 const MUSIC_PATH: String = "res://data/audio/music.tres"
 ## The cutoff (Hz) the music's muffle filter opens back up to.
@@ -17,9 +17,8 @@ const OPEN_CUTOFF: float = 20000.0
 var music: MusicDef
 var world: World
 var band: MusicEngine
-var sea: AmbienceEngine
+var sea: SeaSounds
 var music_stream: LiveStream
-var sea_stream: LiveStream
 
 var _mix := PackedFloat32Array()
 var _show_left: float = 0.0
@@ -45,11 +44,14 @@ func setup(the_world: World) -> void:
 	music_stream.name = "Music"
 	add_child(music_stream)
 	music_stream.start(AudioBus.MUSIC, a.stream_mix_rate, a.stream_buffer, band.prepare, band.fill)
-	sea = AmbienceEngine.new(a, a.stream_mix_rate)
-	sea_stream = LiveStream.new()
-	sea_stream.name = "Sea"
-	add_child(sea_stream)
-	sea_stream.start(AudioBus.AMBIENT, a.stream_mix_rate, a.stream_buffer, Callable(), sea.fill)
+	sea = SeaSounds.new(a)
+	sea.start_loops(AudioBus)
+
+
+## AudioBus outlives each voyage: give the sea's loops back.
+func _exit_tree() -> void:
+	if sea != null:
+		sea.stop_loops(AudioBus)
 
 
 func _process(delta: float) -> void:
@@ -79,7 +81,7 @@ func _process(delta: float) -> void:
 		gain *= music.show_level
 	if in_menu:
 		gain *= music.menu_level
-	band.set_mix(_mix, gain)
+	band.set_mix(_mix, gain, night > music.night_from)
 	AudioBus.set_music_muffle(music.menu_cutoff if in_menu else OPEN_CUTOFF)
 	# The win dance: start the dance tune so its first beat lands with the
 	# dancers' (minus the sound already queued up for the speakers).
@@ -93,7 +95,7 @@ func _process(delta: float) -> void:
 	var boat: Boat = world.get_node(^"Boat") as Boat
 	var speed: float = absf(boat.forward_speed()) / maxf(boat.boat_def.max_speed, 0.1)
 	var wind: float = world.wind.strength_at(WaveMath.sim_time) if world.wind != null else 1.0
-	sea.set_conditions(speed, wind, night, a.menu_duck if in_menu else 1.0)
+	sea.update(AudioBus, delta, speed, wind, night, a.menu_duck if in_menu else 1.0)
 
 
 ## Fanfare! (The last milestone, 100%, gets the longer win jingle.)
@@ -112,8 +114,19 @@ func preview(pct: float) -> void:
 	_preview = pct if pct >= 0.0 else -1.0
 
 
-## How much of a CPU core the music and sea threads use (0..1), for F1.
+## F3: on to the next tune in the song book.
+func next_song() -> void:
+	if band != null:
+		band.play_song(band.song_index + 1)
+
+
+## The name of the tune that's playing ("" = none).
+func song_title() -> String:
+	return music.songs[band.song_index].title if band != null else ""
+
+
+## How much of a CPU core the music thread uses (0..1), for F1.
 func thread_load() -> float:
 	if band == null:
 		return 0.0
-	return music_stream.load_share + sea_stream.load_share
+	return music_stream.load_share
