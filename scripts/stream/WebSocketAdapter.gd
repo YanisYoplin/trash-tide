@@ -23,7 +23,7 @@ var map := ChatRules.JsonMap.new()
 ## The name in the status pill and toasts ("TikTok", "Social Stream Ninja"...).
 var name_text: String = "WebSocket"
 ## What Settings > Stream should ask for when the address is missing.
-var setup_hint: String = "Type the bridge's address in Settings > Stream (ws://...)"
+var setup_hint: String = "Type the bridge's address in Settings > Stream (ws://...)."
 
 
 func _init(stream_def: StreamDef, chat_rules: ChatRules, address: String, json_map: ChatRules.JsonMap = null,

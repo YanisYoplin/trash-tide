@@ -140,7 +140,7 @@ func _refresh_hint() -> void:
 		return
 	var back: String = PadGlyphs.button_text(JOY_BUTTON_B) if InputDefaults.using_pad else InputDefaults.hint(&"pause")
 	var fast: String = PadGlyphs.button_text(JOY_BUTTON_A) if InputDefaults.using_pad else InputDefaults.hint(&"jump")
-	_hint.text = "Hold %s to go faster  ·  %s to go back" % [fast, back]
+	_hint.text = "Hold %s to go faster  ·  %s to go back." % [fast, back]
 
 
 func _is_fast() -> bool:

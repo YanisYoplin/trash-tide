@@ -259,23 +259,23 @@ func is_unlocked(u: UpgradeDef, percent: float) -> bool:
 ## Why you can't buy it yet, in plain words ("" = you can).
 func lock_reason(u: UpgradeDef, percent: float) -> String:
 	if ocean_number < u.requires_ocean:
-		return "Opens in Ocean %d" % u.requires_ocean
+		return "Opens in Ocean %d." % u.requires_ocean
 	if u.requires != &"":
 		var need: UpgradeDef = shop.find(u.requires)
 		if need != null and level(u.requires) < u.requires_level:
 			if need.is_one_time() or u.requires_level <= 1:
-				return "Needs %s" % need.display_name
-			return "Needs %s level %d" % [need.display_name, u.requires_level]
+				return "Needs %s." % need.display_name
+			return "Needs %s level %d." % [need.display_name, u.requires_level]
 	if boat.tier < u.requires_boat_tier:
-		return "Needs a bigger boat (tier %d)" % u.requires_boat_tier
+		return "Needs a bigger boat (tier %d)." % u.requires_boat_tier
 	if u.id == &"hire_crew" and not is_maxed(u) and level(u.id) >= boat.crew_stations.size():
-		return "Full crew · Needs Horizon"
+		return "Full crew. Needs Horizon."
 	if percent < u.requires_percent:
-		return "Clean %s%% of the ocean first" % _short_number(u.requires_percent)
+		return "Clean %s%% of the ocean first." % _short_number(u.requires_percent)
 	if u.grants_boat != null and u.grants_boat.tier <= boat.tier:
-		return "You already have a better boat"
+		return "You already have a better boat."
 	if u.grants_recycler != null and u.grants_recycler.tier <= recycler.tier:
-		return "You already have a better Recycler"
+		return "You already have a better Recycler."
 	return ""
 
 

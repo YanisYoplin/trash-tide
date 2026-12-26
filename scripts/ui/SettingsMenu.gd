@@ -430,7 +430,7 @@ func _build_voyage_rows() -> void:
 
 func _reset_voyage() -> void:
 	if not SaveSystem.enabled() or not SaveSystem.reset_save():
-		StoryDialog.ask(self, "Couldn't clear your saves", "Check folder permissions and try again.", "OK")
+		StoryDialog.ask(self, "Couldn't clear your saves.", "Check folder permissions and try again.", "OK")
 		return
 	# reset_save detached the old voyage. Rebuild everything, including the title.
 	TimeScale.reset()
@@ -442,7 +442,7 @@ func _save_now() -> void:
 	if SaveSystem.enabled() and not SaveSystem.is_protected() and SaveSystem.save_now():
 		EventBus.toast_requested.emit("Voyage saved!", &"good")
 	else:
-		StoryDialog.ask(self, "Voyage not saved", "Check free disk space and folder permissions, then try again.", "OK")
+		StoryDialog.ask(self, "Voyage not saved.", "Check free disk space and folder permissions, then try again.", "OK")
 
 
 ## Phase 9: your save, and options about how the game behaves.
@@ -774,7 +774,7 @@ func _build_stream_rows() -> void:
 		_add_button(g, "Event prices", "Set each platform's prices...", _open_prices.bind(&"social_on"))
 		_add_note(g, "How to set it up:\n"
 				+ "1. Install Social Stream Ninja (free) and open your live chats in it: TikTok, YouTube, Kick, Facebook, Instagram...\n"
-				+ "2. In its settings turn on \"Enable remote API control of extension\" and \"Send chat messages to API server\".\n"
+				+ "2. In its settings, turn on \"Enable remote API control of extension\" and \"Send chat messages to API server\".\n"
 				+ "3. Copy your session ID (the part after session= in its dock link) into the box above. Keep it private: it's a key to your chat feed.\n"
 				+ "This one goes through Social Stream Ninja's relay on the internet. Super Chats, gifts, donations, members and optional free commands (F2) all count.")
 	# --- Streamer.bot (YouTube and Kick) -----------------------------------------
@@ -808,7 +808,7 @@ func _build_stream_rows() -> void:
 					["Gift name field", &"ws_type_field"], ["Message field", &"ws_message_field"],
 					["Platform field", &"ws_platform_field"]]:
 				_add_line(g, field[0], str(Settings.get(field[1])), "(not used)", _on_text.bind(&"stream", field[1]))
-		_add_note(g, "Any app that sends JSON over a WebSocket. Simple format: {\"user\": \"Bob\", \"kind\": \"help\", \"amount\": 100, \"platform\": \"facebook\"}. Fields with dots go deeper: data.nickname. Messages that don't name a platform get the one typed above. On YouTube the amount is in dollars.")
+		_add_note(g, "Any app that sends JSON over a WebSocket. Simple format: {\"user\": \"Bob\", \"kind\": \"help\", \"amount\": 100, \"platform\": \"facebook\"}. Fields with dots go deeper: data.nickname. Messages that don't name a platform get the one typed above. On YouTube, the amount is in dollars.")
 	# --- Rules for every chat ------------------------------------------------------
 	if Settings.any_chat_on():
 		_add_check(g, "Free chat commands (F2)", Settings.free_chat_commands,

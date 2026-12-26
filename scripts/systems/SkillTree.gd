@@ -67,15 +67,15 @@ func lock_reason(n: SkillNodeDef, points: int, has_feature: Callable) -> String:
 			if n.requires.size() == 1:
 				var previous: SkillNodeDef = def.find(n.requires[0])
 				if previous != null:
-					return "Buy %s first" % previous.display_name
-			return "Buy a stop next to it first"
+					return "Buy %s first." % previous.display_name
+			return "Buy a stop next to it first."
 		State.BLOCKED:
 			if ocean_number < n.requires_ocean:
-				return "Opens in Ocean %d" % n.requires_ocean
-			return n.needs_text if n.needs_text != "" else "Not available yet"
+				return "Opens in Ocean %d." % n.requires_ocean
+			return n.needs_text if n.needs_text != "" else "Not available yet."
 		State.AVAILABLE:
 			if points < n.cost:
-				return "Needs %d more Eco Point%s" % [n.cost - points, "" if n.cost - points == 1 else "s"]
+				return "Needs %d more Eco Point%s." % [n.cost - points, "" if n.cost - points == 1 else "s"]
 	return ""
 
 

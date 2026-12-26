@@ -145,11 +145,11 @@ func _update_footer() -> void:
 					PadGlyphs.button_text(JOY_BUTTON_X), PadGlyphs.button_text(JOY_BUTTON_Y),
 					"show" if Settings.hide_finished else "hide", cursor, back]
 		return
-	var tip: String = "Pick a slot number to equip a tool  ·  Automatic gear needs no slot"
+	var tip: String = "Pick a slot number to equip a tool  ·  Automatic gear needs no slot."
 	if _tab == UpgradeDef.Category.CREW:
-		tip = "Switch tools for free  ·  Counts and averages restart with each tool, ship or session"
+		tip = "Switch tools for free  ·  Counts and averages restart with each tool, ship or session."
 	elif _tab == UpgradeDef.Category.OCEAN_PLUS:
-		tip = "Refits multiply your existing upgrades  ·  You keep them on every future ocean"
+		tip = "Refits multiply your existing upgrades  ·  You keep them on every future ocean."
 	_foot.text = InputDefaults.words("{key:open_shop} or {key:pause} to close  ·  " + tip)
 
 
@@ -579,7 +579,7 @@ func _refresh_card(c: Card) -> void:
 	if u.requires_ocean > 1:
 		c.level.text = "Ocean %d  ·  %s" % [u.requires_ocean, c.level.text]
 	if u.id == &"hire_crew":
-		c.level.text = "%d / %d stations filled" % [lv, p.boat.crew_stations.size()] if not p.boat.crew_stations.is_empty() else "No stations on this ship"
+		c.level.text = "%d / %d stations filled" % [lv, p.boat.crew_stations.size()] if not p.boat.crew_stations.is_empty() else "No stations on this ship."
 		c.about.text = u.description
 		if lv < CrewDef.SPECIALTIES.size() and reason.is_empty():
 			var next_tool: ToolDef = CrewDef.equipment(p, lv)
@@ -660,7 +660,7 @@ func _refresh_equip(c: Card, tool: ToolDef) -> void:
 		b.text = str(i + 1)
 		b.set_pressed_no_signal(i == at)
 		b.disabled = i == at
-		b.tooltip_text = ("On hotbar slot %d" % (i + 1)) if i == at else ("Put it in hotbar slot %d" % (i + 1))
+		b.tooltip_text = ("On hotbar slot %d." % (i + 1)) if i == at else ("Put it in hotbar slot %d." % (i + 1))
 
 
 func _refresh_tab_badges() -> void:
