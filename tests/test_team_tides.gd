@@ -63,6 +63,8 @@ func _run() -> void:
 	settings.dump_power = 1.5
 	settings.set_value(&"stream", &"team_tides", true)
 	var teams: TeamTides = manager.teams
+	hud._process(0.3)
+	_check(not hud._tug_box.visible and not hud._board.visible, "enabling team goals leaves the launch HUD clear")
 	state.grant_skill(state.skills.def.find(&"chat_shield"))
 	_check(rules.command("tiktok", "a", "A", "!whale", 0.0).is_empty(), "team goals do not enable free commands")
 	rules.commands_enabled = true
@@ -76,9 +78,8 @@ func _run() -> void:
 	_check(manager.queue.merges > 0 and events.running() == 1 and manager.queue.waiting.size() <= d.merge_at, "gap and flood limits")
 	_check(teams.help.rest > 0 and teams.sabotage.rest > 0 and manager.social.waiting_likes() == 0
 			and manager.social.waiting_follows() == 0, "both goals launched without extra balloon drops")
-	hud._refresh_goals()
-	_check(hud._goals.visible and hud._goals.text == "HELP  0/%d     •     SABOTAGE  0/%d" % [d.team_goal, d.team_goal],
-			"only the two shared goals appear, with no countdown")
+	_check(not hud._tug_bar.visible and not hud._help_label.get_parent_control().visible,
+			"starting a bonus event does not show empty totals")
 	manager.push(rules.from_tiktok({"event": "follow", "data": {"uniqueId": "Sailor0"}}, 0.0))
 	_check(teams.sabotage.points == 0, "no refollow farming")
 	manager.push(ChatRules.make_social("like", "youtube", "", "", 0, 9000))
@@ -93,7 +94,8 @@ func _run() -> void:
 	manager.push(ChatRules.make_event("tiktok", "Kiwi", &"help", 1, "Rose", ""))
 	manager._process(0.01)
 	_check(manager.too_small == 1 and teams.help.points == 1 + d.gift_points
-			and hud._receipt.visible and hud._receipt.text.contains("Kiwi"), "tiny gift acknowledged without buying an act")
+			and hud._tug_box.visible and hud._receipt.visible and hud._receipt.text.contains("Kiwi"),
+			"tiny gift acknowledged before any results without buying an act")
 	var peak: int = 0
 	for frame: int in 4200:
 		for act: RefCounted in events._acts:
@@ -109,6 +111,8 @@ func _run() -> void:
 			"a gift during cooldown keeps its full contribution for the next goal")
 	_check(peak <= d.max_running and events.running() == 0 and manager.queue.waiting.is_empty(), "bounded cards and drained queue")
 	_check(_team_acts == 2 and _most_helpers == 165 and _shielded > 0 and stats.blocked == 1, "both sides kept credit and shield let the show through")
+	_check(hud._tug_bar.visible and not hud._help_label.get_parent_control().visible,
+			"quiet mode shows the actual balance without a row of counters")
 	_check(stats.helped + stats.dumped == stats.by_platform.get("tiktok", 0)
 			and stats.top(&"help", 165).size() == 165, "viewer and platform credits")
 	_check(events.checks > 0 and events.rescues == 0 and initial + stats.dumped - stats.helped == field.remaining,

@@ -88,7 +88,6 @@ var _dump_rows: Array[BoardRow] = []
 var _lane: Control
 var _cards: Array[Card] = []
 var _status_wait: float = 0.0
-var _goals: Label
 var _receipt: Label
 var _results: Array[String] = []
 var _result_left: float = 0.0
@@ -155,19 +154,18 @@ func _build() -> void:
 	_tug_bar.custom_minimum_size = Vector2(TUG_WIDTH, 18.0)
 	_tug_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tug_box.add_child(_tug_bar)
-	_goals = _label(UiTheme.display_font(), 21, GOLD, 6)
+	# A small gift can be thanked before there are any results to put on the rope.
 	_receipt = _label(UiTheme.body_font(800), 19, CREAM, 6)
-	for line: Label in [_goals, _receipt]:
-		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		line.clip_text = true
-		# Keep goals and receipts readable over both white foam and dark water.
-		var backing := StyleBoxFlat.new()
-		backing.bg_color = Color(0.08, 0.05, 0.03, 0.74)
-		backing.set_corner_radius_all(8)
-		line.add_theme_stylebox_override(&"normal", backing)
-		line.visible = false
-		_tug_box.add_child(line)
+	_receipt.custom_minimum_size.x = TUG_WIDTH
+	_receipt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_receipt.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_receipt.clip_text = true
+	var backing := StyleBoxFlat.new()
+	backing.bg_color = Color(0.08, 0.05, 0.03, 0.74)
+	backing.set_corner_radius_all(8)
+	_receipt.add_theme_stylebox_override(&"normal", backing)
+	_receipt.visible = false
+	_tug_box.add_child(_receipt)
 	manager.gift_thanks.connect(_on_thanks)
 	hud.add_top_center(_tug_box)
 
@@ -289,7 +287,6 @@ func _process(delta: float) -> void:
 	if _status_wait <= 0.0:
 		_status_wait = 0.25
 		_refresh_status()
-		_refresh_goals()
 	if _result_left > 0.0:
 		_result_left -= delta
 		if _result_left <= 0.0:
@@ -460,33 +457,11 @@ func _add_social_card(e: Dictionary, who: String, shout: String, how: String, ti
 	return c
 
 
-func _refresh_goals() -> void:
-	var teams: TeamTides = manager.teams
-	# Show one pair of Help/Sabotage numbers in quiet modes. The rope
-	# still tracks total pieces.
-	var use_meters: bool = teams != null and Settings.popups != Settings.Popups.ALL
-	_help_label.get_parent_control().visible = not use_meters
-	_goals.visible = teams != null
-	if teams == null:
-		return
-	_goals.text = "HELP  %s     •     SABOTAGE  %s" % [_progress(teams.help), _progress(teams.sabotage)]
-
-
-func _progress(side: TeamTides.TeamMeter) -> String:
-	# Shared events are spaced out automatically. No countdown to watch.
-	if side.points >= def.team_goal * 2:
-		return "Tier %d ready" % (def.team_tier + 1)
-	if side.points >= def.team_goal:
-		return "Tier %d ready" % def.team_tier
-	return "%d/%d" % [side.points, def.team_goal]
-
-
 func _on_thanks(viewer: String, count: int) -> void:
 	_thanks_count += count
 	_thanks_viewer = viewer
 	if _result_left <= 0.0:
 		_next_result()
-	_refresh_visibility()
 
 
 func _on_event_finished(e: Dictionary, pieces: int) -> void:
@@ -514,6 +489,7 @@ func _result(text: String) -> void:
 
 func _next_result() -> void:
 	_receipt.visible = _thanks_count > 0 or not _results.is_empty()
+	_refresh_visibility()
 	if not _receipt.visible:
 		_showing_thanks = false
 		return
@@ -742,7 +718,9 @@ func _on_shield_changed(ready_now: bool) -> void:
 
 
 func _on_settings_changed(section: StringName, key: StringName) -> void:
-	if section == &"stream" or key == &"colorblind_palette":
+	if key == &"popups":
+		_refresh_visibility()
+	elif section == &"stream" or key == &"colorblind_palette":
 		_refresh_colors()
 		_refresh_visibility()
 
@@ -755,10 +733,14 @@ func _refresh_colors() -> void:
 
 func _refresh_visibility() -> void:
 	var on: bool = is_active()
-	_tug_box.visible = on
 	_status_list.visible = on
-	var any: bool = manager.stats.helped + manager.stats.dumped + manager.stats.help_events + manager.stats.sabotage_events > 0
-	_board.visible = on and Settings.show_leaderboard and any
+	# The shared goals run in the background. Show only actual cleanup or dumps,
+	# and keep the numeric breakdown for players who opted into all text.
+	var has_results: bool = manager.stats.helped > 0 or manager.stats.dumped > 0
+	_tug_box.visible = on and (has_results or _receipt.visible)
+	_tug_bar.visible = has_results
+	_help_label.get_parent_control().visible = has_results and Settings.popups == Settings.Popups.ALL
+	_board.visible = on and Settings.show_leaderboard and has_results
 	_shield.visible = manager.shield_owned()
 
 
