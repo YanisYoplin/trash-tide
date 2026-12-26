@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_7kttn")
 id = &"drone_range"
-display_name = "Drone Range"
+display_name = "Long Leash"
 description = "Bigger batteries: drones spot and fetch trash further from the boat."
 icon = &"drone"
 category = 4

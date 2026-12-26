@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_xyegt")
 id = &"drone_count"
-display_name = "More Drones"
+display_name = "Bring a Friend"
 description = "Another drone joins the swarm."
 icon = &"drone"
 category = 4

@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_np0gy")
 id = &"quick_hands"
-display_name = "Quick Hands"
+display_name = "Too Much Coffee"
 description = "Less waiting between grabs, for every tool."
 icon = &"quick"
 category = 0

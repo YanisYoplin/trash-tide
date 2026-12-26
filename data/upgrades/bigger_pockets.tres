@@ -4,6 +4,7 @@
 
 [resource]
 script = ExtResource("1_xafqo")
+display_name = "Bottomless Pants"
 description = "Carry more trash before you have to empty it into the Recycler."
 base_cost = 80.0
 growth = 1.35

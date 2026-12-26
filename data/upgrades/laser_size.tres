@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_0roo3")
 id = &"laser_size"
-display_name = "Laser Radius"
+display_name = "Chonky Laser"
 description = "A fatter beam clears a bigger circle."
 icon = &"laser"
 category = 0

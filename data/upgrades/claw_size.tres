@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_6ph4p")
 id = &"claw_size"
-display_name = "Bigger Claw"
+display_name = "Mega Pincher"
 description = "A bigger claw grabs a bigger clump."
 icon = &"crane"
 category = 0

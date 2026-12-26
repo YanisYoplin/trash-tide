@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_bewbj")
 id = &"longer_arms"
-display_name = "Longer Arms"
+display_name = "Noodle Arms"
 description = "Stretchier arms: every tool reaches further from the boat."
 icon = &"arms"
 category = 0
