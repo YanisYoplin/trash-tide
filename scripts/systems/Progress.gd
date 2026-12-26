@@ -67,6 +67,7 @@ const PERK_AUTOCRANE := &"perk_autocrane"
 const BUY_MAX: int = -1
 
 var shop: ShopDef
+var ocean_number: int = 1
 ## Upgrade id -> level bought (missing = 0).
 var levels: Dictionary[StringName, int] = {}
 ## Every tool you own, in the order you got them.
@@ -125,6 +126,8 @@ func level(upgrade_id: StringName) -> int:
 ##   (shop value + skill adds) x skill multipliers
 func stat(stat_name: StringName, fallback: float) -> float:
 	var v: float = _stats.get(stat_name, fallback)
+	if stat_name == HOLD_CAPACITY:
+		v += hull_storage(boat)
 	if _skill_add.has(stat_name):
 		v += _skill_add[stat_name]
 	if _skill_mul.has(stat_name):
@@ -141,6 +144,11 @@ func perk(stat_name: StringName) -> bool:
 func set_skill_mods(add: Dictionary[StringName, float], mul: Dictionary[StringName, float]) -> void:
 	_skill_add = add
 	_skill_mul = mul
+
+
+## Count the hull once, even when skipping a boat or loading an old voyage.
+func hull_storage(hull: BoatDef) -> int:
+	return maxi(hull.tier - 1, 0) * shop.hold_per_tier
 
 
 func boat_tier() -> int:
@@ -250,6 +258,8 @@ func is_unlocked(u: UpgradeDef, percent: float) -> bool:
 
 ## Why you can't buy it yet, in plain words ("" = you can).
 func lock_reason(u: UpgradeDef, percent: float) -> String:
+	if ocean_number < u.requires_ocean:
+		return "Opens in Ocean %d" % u.requires_ocean
 	if u.requires != &"":
 		var need: UpgradeDef = shop.find(u.requires)
 		if need != null and level(u.requires) < u.requires_level:
@@ -401,9 +411,13 @@ func _fill_empty_slots() -> void:
 func _recompute() -> void:
 	_stats.clear()
 	for u: UpgradeDef in shop.upgrades:
-		if u.stat == &"":
-			continue
-		_stats[u.stat] = u.value_at(level(u.id))
+		if u.stat != &"" and not u.multiplies_stat:
+			_stats[u.stat] = u.value_at(level(u.id))
+	# Apply Ocean+ refits last so the result doesn't depend on card order.
+	# No base upgrade for drone bags: their normal size is x1.
+	for u: UpgradeDef in shop.upgrades:
+		if u.multiplies_stat and level(u.id) > 0:
+			_stats[u.stat] = _stats.get(u.stat, 1.0) * u.value_at(level(u.id))
 
 
 static func _short_number(v: float) -> String:

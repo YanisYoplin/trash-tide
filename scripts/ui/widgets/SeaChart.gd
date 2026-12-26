@@ -325,7 +325,9 @@ func _draw_branch_labels() -> void:
 	for b: int in range(1, tree.branch_names.size()):
 		var dir := Vector2.ZERO
 		for n: SkillNodeDef in tree.nodes:
-			if int(n.branch) == b:
+			# The later oceans extend the sides of each branch. Keep the
+			# title over its original center, clear of the extra stops.
+			if int(n.branch) == b and n.requires_ocean == 1:
 				dir += n.chart_position
 		if dir == Vector2.ZERO:
 			continue

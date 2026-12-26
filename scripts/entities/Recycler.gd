@@ -62,6 +62,16 @@ var queue_combo := PackedFloat32Array()
 ## before the machine's own multiplier.
 var bulk_pieces: int = 0
 var bulk_value: float = 0.0
+# These are parts of the amounts above and below, NOT extra money. They're
+# just for the meter. Saved bulk totals don't have a breakdown, so never
+# guess a bonus for hauls that were already in the machine on Continue.
+var _bulk_combo: float = 0.0
+var _lump_combo: float = 0.0
+# The deck stores combo x CRIT as one number. A plain x3.3 and a lucky
+# x1.1 can look identical, so remember the lucky catches while in transit.
+var _crit_factor: float = 1.0
+var _crit_product: float = 1.0
+var _crit_catches: Dictionary[Vector2, Vector2] = {}
 
 var _layout: RecyclerModels.Layout
 var _body: MeshInstance3D
@@ -100,6 +110,9 @@ func setup(recycler_def: RecyclerDef, game_feel: FeelDef, trash_types: Array[Tra
 	feel = game_feel
 	types = trash_types
 	add_to_group(&"recycler")
+	EventBus.perk_triggered.connect(_on_perk)
+	EventBus.combo_changed.connect(_finish_crit)
+	EventBus.trash_collected.connect(_remember_crit)
 	_body = MeshInstance3D.new()
 	_body.name = "Body"
 	_body.material_override = ToonMaterials.toon_outlined()
@@ -171,11 +184,12 @@ func accept(type_index: int, combo: float = 1.0) -> void:
 ## A whole haul at once (big tools): `pieces` worth `value` coins before the
 ## machine's multiplier (type values x their combo). Crunched in its own
 ## lane and paid in lumps.
-func accept_bulk(pieces: int, value: float) -> void:
+func accept_bulk(pieces: int, value: float, combo_part: float = 0.0) -> void:
 	if pieces <= 0:
 		return
 	bulk_pieces += pieces
 	bulk_value += value
+	_bulk_combo += combo_part
 	_bulk_rush = maxf(_bulk_rush, _rush_for(bulk_pieces))
 	_kick(feel.recycler_squash * 0.6)
 	_pulse = 1.0
@@ -333,9 +347,14 @@ func _crunch_bulk(delta: float) -> void:
 		var k: int = mini(int((_bulk_timer + 1e-5) / step), bulk_pieces)
 		_bulk_timer -= step * float(k)
 		var share: float = bulk_value * float(k) / float(bulk_pieces)
+		# The same fraction of the bonus goes through the very same lucky roll.
+		var bonus: float = _bulk_combo * float(k) / float(bulk_pieces)
+		_bulk_combo = _bulk_combo - bonus if k < bulk_pieces else 0.0
 		bulk_value = maxf(bulk_value - share, 0.0)
 		bulk_pieces -= k
-		_add_lump(k, share * value_multiplier() * _bulk_luck(k))
+		var rate: float = value_multiplier()
+		var luck: float = _bulk_luck(k)
+		_add_lump(k, share * rate * luck, bonus * rate * luck)
 		_kick(feel.recycler_squash * 0.25)
 		_pulse = maxf(_pulse, 0.7)
 
@@ -347,20 +366,67 @@ func _crunch_one(lumping: bool) -> void:
 	if queue_combo.size() > 0:
 		queue_combo.remove_at(0)
 	# Fast machines pay ordinary pieces in lumps (golden ducks still get their show).
-	if lumping and not types[ty].is_jackpot:
-		_add_lump(1, Economy.coins_for_piece(types[ty], value_multiplier(), _bulk_luck(1), combo))
+	var in_lump: bool = lumping and not types[ty].is_jackpot
+	var rate: float = value_multiplier()
+	var luck: float = _bulk_luck(1) if in_lump else _lucky_bonus()
+	var coins: float = Economy.coins_for_piece(types[ty], rate, luck, combo)
+	var baseline: float = Economy.coins_for_piece(types[ty], rate, luck, _without_combo(ty, combo))
+	var bonus: float = maxf(coins - baseline, 0.0)
+	if in_lump:
+		_add_lump(1, coins, bonus)
 		return
-	var coins: float = Economy.coins_for_piece(types[ty], value_multiplier(), _lucky_bonus(), combo)
 	GameState.pieces_recycled += 1
 	GameState.add_coins(coins)
+	if bonus > 0.0:
+		EventBus.combo_bonus_paid.emit(bonus)
 	EventBus.piece_recycled.emit(ty, coins, chute_world_position(), combo)
 	_kick(feel.recycler_squash * 0.7)
 	_pulse = 1.0
 
 
-func _add_lump(pieces: int, coins: float) -> void:
+# A CRIT is announced just before the pieces in a single grab. It can be
+# a whole net or crane, so remember how many of each type it caught. The
+# Vector2 key uses the same float precision as the deck's PackedFloat32Array.
+func _on_perk(perk: StringName, _where: Vector3) -> void:
+	if perk != &"crit":
+		return
+	_crit_factor = perks.crit_multiplier + _stat(Progress.CRIT_BONUS, 0.0)
+	_crit_product = GameState.combo.multiplier() * _crit_factor
+	_finish_crit.call_deferred()
+
+
+func _finish_crit(_multiplier: float = 1.0) -> void:
+	_crit_factor = 1.0
+
+
+func _remember_crit(_cell: Vector2i, ty: int, pieces: int) -> void:
+	if _crit_factor <= 1.0:
+		return
+	var key := Vector2(ty, _crit_product)
+	var batch: Vector2 = _crit_catches.get(key, Vector2.ZERO)
+	_crit_catches[key] = Vector2(batch.x + pieces, _crit_factor)
+
+
+func _without_combo(ty: int, combo: float) -> float:
+	var key := Vector2(ty, combo)
+	var batch: Vector2 = _crit_catches.get(key, Vector2.ZERO)
+	if batch.x == 0.0:
+		# A saved multiplier above the cap includes a CRIT, but the save
+		# doesn't tell us its original strength. Don't invent a breakdown.
+		if GameState.combo != null and combo > GameState.combo.max_multiplier:
+			return combo
+		return 1.0
+	if batch.x == 1.0:
+		_crit_catches.erase(key)
+	else:
+		_crit_catches[key] = Vector2(batch.x - 1.0, batch.y)
+	return batch.y
+
+
+func _add_lump(pieces: int, coins: float, bonus: float) -> void:
 	_lump_pieces += pieces
 	_lump_coins += coins
+	_lump_combo += bonus
 
 
 ## Pays what was crunched in lumps, a few times a second.
@@ -375,6 +441,9 @@ func _pay_lumps(delta: float) -> void:
 	var where: Vector3 = chute_world_position()
 	GameState.pieces_recycled += _lump_pieces
 	GameState.add_coins(_lump_coins)
+	if _lump_combo > 0.0:
+		EventBus.combo_bonus_paid.emit(_lump_combo)
+		_lump_combo = 0.0
 	EventBus.bulk_recycled.emit(_lump_pieces, _lump_coins, where)
 	if _lump_grinder:
 		_lump_grinder = false

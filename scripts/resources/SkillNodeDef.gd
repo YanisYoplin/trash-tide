@@ -40,6 +40,8 @@ enum Op { ADD, MULTIPLY }
 @export var as_percent: bool = false
 
 @export_group("Needs")
+## First ocean on which you can buy this stop. Later voyages keep it.
+@export var requires_ocean: int = 1
 ## A part of the game that must exist first: &"net", &"crane", &"conveyor",
 ## &"drones", &"saves" or &"streamer". "" = nothing needed.
 @export var needs_feature: StringName = &""

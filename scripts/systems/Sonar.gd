@@ -9,7 +9,8 @@ extends Node3D
 ##                  still holds trash (one pillar per 1 m cell, so a little
 ##                  clump doesn't stack into a blinding wall) gets a tall
 ##                  glowing pillar you can see from far away.
-## The mini-map (HUD) shows the buoys too (beacons()).
+## The mini-map shows the buoys and, after a ping, a gold bearing to the
+## closest real piece. It follows the catch until the ocean is clean.
 ##
 ## The pillar list is built a few chunks per frame and checked a few times a
 ## second, so neither ever costs a noticeable frame.
@@ -30,6 +31,11 @@ var juice: Juice
 
 var _cooldown: float = 0.0
 var _was_unlocked: bool = false
+# A successful ping starts tracking. Keep the actual slot, not a clump
+# centre: a drone may take one piece while leaving its neighbours behind.
+var _tracking: bool = false
+var _nearest := Vector2i(-1, -1)
+var _nearest_timer: float = 0.0
 # The ping ring.
 var _ring: MeshInstance3D
 var _ring_radius: float = -1.0
@@ -80,6 +86,28 @@ func beacons(out: PackedVector3Array) -> void:
 			out.append(_clumps[i])
 
 
+## World X/Z of the nearest piece, or no pointer before a ping or after
+## collection. Checking one bit is cheap enough even between Sonar updates.
+func nearest_piece() -> Vector2:
+	if _nearest.x < 0 or not is_unlocked() or not field.is_slot_alive(_nearest.x, _nearest.y):
+		return Vector2.INF
+	return field.slot_position(_nearest.x, _nearest.y)
+
+
+func _update_nearest(delta: float) -> void:
+	if not _tracking:
+		return
+	if not is_unlocked():
+		_tracking = false
+		_nearest = Vector2i(-1, -1)
+		return
+	_nearest_timer -= delta
+	if _nearest_timer > 0.0:
+		return
+	_nearest_timer = 1.0 / late.sonar_updates
+	_nearest = field.nearest_piece(Vector2(boat.global_position.x, boat.global_position.z))
+
+
 ## Sends out a ping. False (with a little popup) if it can't yet.
 func ping() -> bool:
 	var top: Vector3 = boat.global_position + Vector3.UP * 2.0
@@ -90,6 +118,9 @@ func ping() -> bool:
 		juice.popup("Sonar recharging...", top, Juice.POPUP_WARN_COLOR, false, true)
 		return false
 	_cooldown = late.sonar_cooldown
+	_tracking = true
+	_nearest_timer = 0.0
+	_update_nearest(0.0)
 	_clumps = field.clumps(late.sonar_max_beacons, late.sonar_min_clump)
 	_beacon_on.resize(_clumps.size())
 	_beacon_on.fill(0)
@@ -99,7 +130,8 @@ func ping() -> bool:
 	_ring_radius = 0.0
 	_ring.visible = true
 	juice.pulse_ring(_ring_center, 12.0, true)
-	juice.popup("PING! %d clumps" % _clumps.size(), top, Color("7df9ff"), true)
+	var count_text: String = "1 clump" if _clumps.size() == 1 else "%d clumps" % _clumps.size()
+	juice.popup("PING! %s\nGold arrow: nearest piece" % count_text, top, Color("7df9ff"), true)
 	EventBus.sonar_pinged.emit(_clumps.size())
 	return true
 
@@ -122,6 +154,7 @@ func _process(delta: float) -> void:
 	if unlocked and not _was_unlocked:
 		juice.popup(InputDefaults.words("SONAR READY! Press {key:sonar_ping}"), boat.global_position + Vector3.UP * 2.5, Color("7df9ff"), true)
 	_was_unlocked = unlocked
+	_update_nearest(delta)
 	_update_ring(delta)
 	_update_beacons(delta)
 	_update_pillars(delta)

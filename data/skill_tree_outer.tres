@@ -216,6 +216,152 @@ as_percent = true
 needs_feature = &"streamer"
 needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)"
 
+[sub_resource type="Resource" id="SeineStitch"]
+script = ExtResource("1_stop")
+id = &"seine_stitch"
+display_name = "Seine Stitch"
+description = "Give your deckhands nets to put the extra mesh to work on both rails."
+icon = &"net"
+branch = 1
+kind = 1
+chart_position = Vector2(-214, -591)
+cost = 8
+requires = Array[StringName]([&"deep_pockets"])
+stat = &"net_size"
+op = 1
+value = 1.18
+effect_text = "Scoop Net radius grows by %s. The piece limit grows with the area."
+as_percent = true
+requires_ocean = 2
+needs_feature = &"net"
+needs_text = "Needs the Scoop Net"
+
+[sub_resource type="Resource" id="FullDraw"]
+script = ExtResource("1_stop")
+id = &"full_draw"
+display_name = "Full Draw"
+description = "Aim for dense patches. Your hose pulls faster and your drones bring back fuller bags."
+icon = &"vacuum"
+branch = 1
+kind = 2
+chart_position = Vector2(-331, -517)
+cost = 25
+requires = Array[StringName]([&"seine_stitch"])
+stat = &"pieces_mult"
+op = 1
+value = 1.15
+effect_text = "Raise area tools’ piece limits and Vacuum Hose suction rate by %s before rounding."
+as_percent = true
+requires_ocean = 3
+
+[sub_resource type="Resource" id="SecondWind"]
+script = ExtResource("1_stop")
+id = &"second_wind"
+display_name = "Second Wind"
+description = "Keep a streak alive while you turn the ship or line up the next shot."
+icon = &"combo"
+branch = 2
+kind = 1
+chart_position = Vector2(620, 25)
+cost = 12
+requires = Array[StringName]([&"relay_rhythm"])
+stat = &"combo_window"
+value = 0.8
+effect_text = "Add %s s to your combo window before Steady Rhythm."
+requires_ocean = 2
+
+[sub_resource type="Resource" id="HighWater"]
+script = ExtResource("1_stop")
+id = &"high_water"
+display_name = "High Water"
+description = "Chain more catches together before your payout stops climbing."
+icon = &"coins"
+branch = 2
+kind = 2
+chart_position = Vector2(595, 140)
+cost = 32
+requires = Array[StringName]([&"second_wind"])
+stat = &"combo_max"
+value = 0.5
+effect_text = "Raise the maximum combo multiplier by %s."
+requires_ocean = 3
+
+[sub_resource type="Resource" id="HardOver"]
+script = ExtResource("1_stop")
+id = &"hard_over"
+display_name = "Hard Over"
+description = "Swing the stern clear and come back down the other side of a trash island."
+icon = &"helm"
+branch = 3
+kind = 1
+chart_position = Vector2(552, 299)
+cost = 10
+requires = Array[StringName]([&"switchback"])
+stat = &"turn_mult"
+op = 1
+value = 1.12
+effect_text = "Turn %s faster, even at a standstill."
+as_percent = true
+requires_ocean = 2
+
+[sub_resource type="Resource" id="WideWake"]
+script = ExtResource("1_stop")
+id = &"wide_wake"
+display_name = "Wide Wake"
+description = "Cut a broader lane by steering between patches. Works with Trash Seeker too."
+icon = &"booms"
+branch = 3
+kind = 2
+chart_position = Vector2(476, 408)
+cost = 22
+requires = Array[StringName]([&"hard_over"])
+stat = &"boom_size"
+op = 1
+value = 1.12
+effect_text = "Extend Sweeper Booms and raise their pickup rate by %s."
+as_percent = true
+requires_ocean = 3
+
+[sub_resource type="Resource" id="SkyBaskets"]
+script = ExtResource("1_stop")
+id = &"sky_baskets"
+display_name = "Sky Baskets"
+description = "Pack more into every trip. Stacks with Cargo Wings in the Ocean+ shop."
+icon = &"drone"
+branch = 4
+kind = 1
+chart_position = Vector2(-496, 389)
+cost = 15
+requires = Array[StringName]([&"horizon_scouts"])
+stat = &"drone_size"
+op = 1
+value = 1.1
+effect_text = "Drone scoop radius grows by %s. Bag capacity grows with the area."
+as_percent = true
+requires_ocean = 2
+needs_feature = &"drones"
+needs_text = "Needs Cleaner Drones"
+
+[sub_resource type="Resource" id="LastPatrol"]
+script = ExtResource("1_stop")
+id = &"last_patrol"
+display_name = "Last Patrol"
+description = "Let the swarm chase scattered pieces while you aim for the big patches."
+icon = &"sonar"
+branch = 4
+kind = 2
+chart_position = Vector2(-570, 272)
+cost = 20
+requires = Array[StringName]([&"sky_baskets"])
+stat = &"drone_range"
+op = 1
+value = 1.15
+effect_text = "Cleaner Drones search %s farther from your boat."
+as_percent = true
+requires_ocean = 3
+needs_feature = &"drones"
+needs_text = "Needs Cleaner Drones"
+
 [resource]
 script = ExtResource("2_chart")
-nodes = Array[ExtResource("1_stop")]([SubResource("DeepPockets"), SubResource("GlintHunter"), SubResource("TwinRollers"), SubResource("RelayRhythm"), SubResource("Switchback"), SubResource("BluewaterRun"), SubResource("FastFeed"), SubResource("SalvageJaws"), SubResource("HorizonScouts"), SubResource("TailwindRotors"), SubResource("Breakwater"), SubResource("AllHands")])
+nodes = Array[ExtResource("1_stop")]([SubResource("DeepPockets"), SubResource("GlintHunter"), SubResource("TwinRollers"), SubResource("RelayRhythm"), SubResource("Switchback"), SubResource("BluewaterRun"), SubResource("FastFeed"), SubResource("SalvageJaws"), SubResource("HorizonScouts"), SubResource("TailwindRotors"), SubResource("Breakwater"), SubResource("AllHands"), SubResource("SeineStitch"), SubResource("FullDraw"), SubResource("SecondWind"), SubResource("HighWater"), SubResource("HardOver"), SubResource("WideWake"), SubResource("SkyBaskets"), SubResource("LastPatrol")])

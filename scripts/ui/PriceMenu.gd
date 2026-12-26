@@ -352,7 +352,7 @@ func _build() -> void:
 	free.add_child(_make_free_row("Each like drops", &"like_trash", &"like_pieces", Settings.MOST_LIKE_PIECES))
 	col.add_child(_separator())
 
-	var note: Label = _label("A gift buys the priciest event it can pay for. Gifts under the cheapest price do nothing. "
+	var note: Label = _label("A gift buys the priciest event it can pay for. Smaller gifts get a shout-out and count toward active team goals. "
 			+ "Free chat commands don't use these prices.", &"SmallLabel")
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

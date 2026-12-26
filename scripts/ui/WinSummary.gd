@@ -208,6 +208,11 @@ func _choices(book: VBoxContainer, larger: bool) -> void:
 		var destination: String = "a larger ocean" if larger else "a fresh ocean"
 		var preview: String = "New Ocean+: start %s at 0%% clean with permanent %.2fx Recycler earnings."
 		_text(copy, preview % [destination, GameState.next_ocean_multiplier()], 25, SEA)
+		var next: int = GameState.ocean_number + 1
+		for upgrade: UpgradeDef in GameState.progress.shop.upgrades:
+			if upgrade.requires_ocean == next:
+				_text(copy, "Ocean %d opens new refits in Shop › Ocean+ and new Sea Chart stops." % next, 22, SEA, true)
+				break
 		_text(copy, "You keep your boat, gear, upgrades, skills, coins, Eco Points and lifetime totals.", 22, UiTheme.INK, true)
 	var actions: HBoxContainer = _row(book)
 	actions.alignment = BoxContainer.ALIGNMENT_CENTER

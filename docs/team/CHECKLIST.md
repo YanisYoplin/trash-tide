@@ -42,7 +42,7 @@ and send your answers to the chat.
 
 ### New Ocean+
 - [ ] Played a second ocean and wrote down when it got boring
-- [ ] Wrote the one-page pitch: why would anybody start ocean 3?
+- [x] Wrote the one-page pitch: why would anybody start ocean 3?
 - [ ] All three of us said yes to the pitch
 - [ ] Built the smallest version, and somebody else played it
 

@@ -78,7 +78,8 @@ const SAVED_KEYS: Dictionary = {
 			&"free_chat_commands", &"command_cooldown", &"default_kind",
 			&"websocket_url", &"websocket_format", &"ws_user_field", &"ws_amount_field", &"ws_count_field",
 			&"ws_kind_field", &"ws_type_field", &"ws_message_field", &"ws_platform_field", &"sabotage_gifts", &"event_prices", &"prices_shown",
-		&"follow_trash", &"follow_pieces", &"like_trash", &"like_pieces",
+			&"follow_trash", &"follow_pieces", &"like_trash", &"like_pieces",
+			&"team_tides", &"event_gap", &"event_power", &"dump_power",
 			&"chat_paused", &"streamer_mode", &"streamer_hud_scale", &"webcam_corner", &"webcam_width",
 			&"webcam_height", &"capture_size", &"blocked_words", &"show_leaderboard"],
 }
@@ -146,6 +147,16 @@ var custom_platform: String = ""
 # to the new ten-command set should allow viewers to trigger free events.
 var free_chat_commands: bool = false
 var command_cooldown: float = 30.0
+## Shared meters and timed votes are opt-in, separate from free event commands.
+var team_tides: bool = false
+## Pacing and strength change chat events, not what viewers pay. Sabotage
+## gets its own adjustment on top of the shared power setting.
+const MAX_EVENT_GAP: float = 15.0
+const MIN_EVENT_POWER: float = 0.5
+const MAX_EVENT_POWER: float = 1.5
+var event_gap: float = 0.0
+var event_power: float = 1.0
+var dump_power: float = 1.0
 ## What cheers, subs and gifts without "clean" or "dump" in them do (0 help, 1 sabotage).
 var default_kind: int = 0
 ## The other bridge's address and message format.
@@ -503,6 +514,9 @@ func _sanitize() -> void:
 	capture_size = clampi(capture_size, 0, CAPTURE_SIZES.size() - 1)
 	default_kind = clampi(default_kind, 0, 1)
 	command_cooldown = clampf(command_cooldown, 0.0, 600.0)
+	event_gap = clampf(event_gap, 0.0, MAX_EVENT_GAP) if is_finite(event_gap) else 0.0
+	event_power = clampf(event_power, MIN_EVENT_POWER, MAX_EVENT_POWER) if is_finite(event_power) else 1.0
+	dump_power = clampf(dump_power, MIN_EVENT_POWER, MAX_EVENT_POWER) if is_finite(dump_power) else 1.0
 	follow_pieces = clampi(follow_pieces, 1, MOST_FOLLOW_PIECES)
 	like_pieces = clampi(like_pieces, 1, MOST_LIKE_PIECES)
 	streamer_hud_scale = clampf(streamer_hud_scale, 1.0, 2.0)

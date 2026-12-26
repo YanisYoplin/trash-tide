@@ -5,7 +5,7 @@ extends Node
 ## FIRST PERSON (how you normally play):
 ##   look at trash (the dot in the middle of the screen) -> it lifts and glows
 ##   left click  -> your tool goes and gets it (hold the button to keep going)
-##   look at the Recycler and click (or press E) -> drop your trash in for coins
+##   click the Recycler, or press deposit nearby without lining up the crosshair
 ## THIRD PERSON (the sailing camera behind the boat, V switches):
 ##   the mouse pointer aims instead, and grabbed trash flies onto the deck.
 ## Keys 1..9 switch between the tools on your hotbar (Phase 3).
@@ -614,12 +614,23 @@ func _magnetic_mesh(where: Vector3, combo: float, n: int) -> void:
 		n += 1
 
 
-## E: in first person it drops your trash in, if you're looking at the Recycler.
+## Shared by the deposit button and its HUD prompt. This never changes the
+## crosshair: a grab beside the Recycler still grabs what you're pointing at.
+func can_deposit_here() -> bool:
+	if not first_person:
+		return true # The sailing camera has always let you unload from the helm.
+	# The dedicated button only checks distance, even when looking out to sea.
+	return _hopper_in_reach(recycler.hopper_world_position() - view.camera.global_position)
+
+
+func _hopper_in_reach(toward: Vector3) -> bool:
+	return (walker == null or not walker.is_overboard()) and toward.length() <= view.def.interact_distance
+
+
 func _press_deposit_key() -> void:
-	if not first_person or _hover_recycler:
+	if GameState.hold.is_empty() or can_deposit_here():
+		# Manual drops, unlike the conveyor, can still feed a busy hopper.
 		deposit()
-	elif GameState.hold.is_empty():
-		_refuse(&"hold_empty", recycler.hopper_world_position())
 	else:
 		_refuse(&"look_at_recycler", recycler.hopper_world_position())
 		recycler.nudge()
@@ -810,7 +821,7 @@ func _update_hover(delta: float) -> void:
 	# The recycler sits in front of the water, so it wins.
 	var on_recycler: bool = recycler.hit_test(_ray_from, _ray_dir)
 	if on_recycler and first_person:
-		on_recycler = _ray_from.distance_to(recycler.hopper_world_position()) <= view.def.interact_distance
+		on_recycler = _hopper_in_reach(recycler.hopper_world_position() - _ray_from)
 	if on_recycler != _hover_recycler:
 		_hover_recycler = on_recycler
 		recycler.set_highlight(on_recycler)

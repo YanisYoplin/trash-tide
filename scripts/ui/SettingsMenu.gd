@@ -733,6 +733,18 @@ func _add_button(grid: GridContainer, text: String, button_text: String, action:
 ## Streamer Mode. Each chat that is on shows its setup steps.
 func _build_stream_rows() -> void:
 	var g := _stream_grid
+	_heading(g, "Chat events")
+	_add_check(g, "Team Tides", Settings.team_tides, _on_check.bind(&"stream", &"team_tides"))
+	_add_note(g, "Likes build Help; follows build Sabotage, even with balloons off. Gifts boost their side. Fill a meter to send a team event.\n"
+			+ "Open a vote in the chat simulator. Viewers type !boost or !storm to double Help or Sabotage points, even with free chat commands off.")
+	_add_slider(g, "Gap between event starts", 0.0, Settings.MAX_EVENT_GAP, 1.0, Settings.event_gap, "%d s",
+			_on_value.bind(&"stream", &"event_gap"))
+	_add_slider(g, "Event power (both sides)", Settings.MIN_EVENT_POWER * 100.0, Settings.MAX_EVENT_POWER * 100.0,
+			5.0, Settings.event_power * 100.0, "%d%%", _on_percent.bind(&"stream", &"event_power"))
+	_add_slider(g, "Sabotage difficulty", Settings.MIN_EVENT_POWER * 100.0, Settings.MAX_EVENT_POWER * 100.0,
+			5.0, Settings.dump_power * 100.0, "%d%%", _on_percent.bind(&"stream", &"dump_power"))
+	_add_note(g, "At 0 s, events can start together. 100% is normal. Lower Sabotage difficulty for smaller dumps without weakening Help. Prices and solo play stay the same.")
+	_heading(g, "Connect chats")
 	_add_note(g, "Switch on every chat you stream to: they all work at once, and each alert and leaderboard row shows the viewer's platform.")
 	# --- Twitch (read straight from Twitch) --------------------------------------
 	_add_check(g, "Twitch", Settings.twitch_on, _on_check.bind(&"stream", &"twitch_on"))
@@ -810,7 +822,7 @@ func _build_stream_rows() -> void:
 				_add_note(g, ("Help: " if kind == &"help" else "Sabotage: ") + "  ".join(commands))
 		_add_check(g, "New followers drop trash", Settings.follow_trash, _on_check.bind(&"stream", &"follow_trash"))
 		_add_check(g, "Likes drop trash", Settings.like_trash, _on_check.bind(&"stream", &"like_trash"))
-		_add_note(g, "How many pieces is in the event prices menu. A follow counts once per viewer. Twitch has no likes, and its follows only come through Streamer.bot or Social Stream Ninja.")
+		_add_note(g, "Set how much trash each like or follow adds to a balloon in Event prices. Follows count once per viewer. Twitch has no likes, and its follows only come through Streamer.bot or Social Stream Ninja.")
 		_add_slider(g, "Each viewer waits", 0.0, 300.0, 5.0, Settings.command_cooldown, "%d s",
 				_on_value.bind(&"stream", &"command_cooldown"))
 		_add_option(g, "Gifts with no \"clean\" or \"dump\"", Settings.KIND_NAMES, Settings.default_kind,
@@ -978,8 +990,8 @@ static func _thousands(n: int) -> String:
 
 func _on_check(on: bool, section: StringName, key: StringName) -> void:
 	Settings.set_value(section, key, on)
-	# The Controls toggles only change themselves. Keep the focused row alive.
-	if key not in [&"free_chat_commands", &"pad_invert_y", &"invert_mouse_y"]:
+	# Team Tides and the Controls toggles don't change other rows. Keep focus.
+	if key not in [&"team_tides", &"free_chat_commands", &"pad_invert_y", &"invert_mouse_y"]:
 		_refresh_later()
 	# A chat was just switched on: ask what its events should cost. The other
 	# bridge waits until we know its platform.

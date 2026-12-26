@@ -128,8 +128,22 @@ extends Resource
 ## How often each amount size comes up (tiers 1..5).
 @export var chaos_tier_weights: PackedFloat32Array = [50.0, 24.0, 13.0, 8.0, 5.0]
 
+@export_group("Team Tides")
+## Fill a side to send a shared act. More points before launch can earn a bigger tier.
+@export_range(1, 100000) var team_goal: int = 1000
+@export_range(1, 10000) var follow_points: int = 100
+@export_range(1, 10000) var gift_points: int = 100
+@export_range(1, 4) var team_tier: int = 3
+## Seconds between team launches on the same side, even during a flood.
+@export_range(1, 600) var team_rest: float = 45.0
+@export_range(1, 180) var vote_seconds: float = 20.0
+@export_range(1, 600) var challenge_seconds: float = 45.0
+@export_range(1, 5) var challenge_factor: int = 2
+
 @export_group("Streamer skills")
-## Chat Shield: seconds to recharge after blocking a sabotage.
+## Fraction of a sabotage that still comes through the shield.
+@export_range(0.05, 0.95, 0.05) var shield_share: float = 0.5
+## Chat Shield: seconds to recharge after softening a sabotage.
 @export var shield_recharge: float = 120.0
 ## Main Character: the whirlpool every chat cleanup also spins up.
 @export var main_character_radius: float = 9.0

@@ -20,7 +20,15 @@ var play_time_seconds: float = 0.0
 
 ## The first ocean is number 1. These starting counters let the summary
 ## show just this voyage without losing any of the captain's lifetime stats.
-var ocean_number: int = 1
+var ocean_number: int = 1:
+	set(number):
+		ocean_number = number
+		# New Ocean+ and Continue both set this counter. The shop and chart
+		# use it for locks, never separate unlock flags in the save file.
+		if progress != null:
+			progress.ocean_number = number
+		if skills != null:
+			skills.ocean_number = number
 var ocean_seed: int = 0
 ## Phase 9 saves used larger seas on the second and third voyages.
 var ocean_grid_size: int = 0

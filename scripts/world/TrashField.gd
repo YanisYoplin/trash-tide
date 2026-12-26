@@ -772,7 +772,8 @@ func take_from_cell(i: int, center: Vector2, radius: float, limit: int, out_type
 ## Find a live cell for the pilot. Start with the chunk under the aim point,
 ## then widen the search only as necessary. No list of pieces or distance sort:
 ## a drone may empty the destination several times in one second.
-func nearest_trash(aim: Vector2, local_radius: float) -> Vector2:
+## Pass skip_cell to check what's beyond a single obstruction.
+func nearest_trash(aim: Vector2, local_radius: float, skip_cell: int = -1) -> Vector2:
 	if remaining == 0:
 		return Vector2.INF
 	# Work in grid coordinates, with integers at cell centres.
@@ -780,7 +781,7 @@ func nearest_trash(aim: Vector2, local_radius: float) -> Vector2:
 	var last := Vector2i(size - 1, size - 1)
 	var center: Vector2i = Vector2i(p.round()).clamp(Vector2i.ZERO, last)
 	var start: int = chunk_of_index(index_of(center))
-	var best: int = _closest_in_chunk(start, p, INF)
+	var best: int = _closest_in_chunk(start, p, INF, skip_cell)
 	var limit: float = p.distance_squared_to(Vector2(cell_of_index(best))) if best >= 0 else INF
 	var radius: float = minf(local_radius / cell_size, ceilf(sqrt(limit)))
 	for pass_index: int in 2:
@@ -794,7 +795,7 @@ func nearest_trash(aim: Vector2, local_radius: float) -> Vector2:
 				var chunk: int = cz * chunks_per_side + cx
 				if chunk == start or chunk_counts[chunk] == 0:
 					continue
-				var candidate: int = _closest_in_chunk(chunk, p, limit)
+				var candidate: int = _closest_in_chunk(chunk, p, limit, skip_cell)
 				if candidate >= 0:
 					best = candidate
 					limit = p.distance_squared_to(Vector2(cell_of_index(best)))
@@ -805,7 +806,7 @@ func nearest_trash(aim: Vector2, local_radius: float) -> Vector2:
 	return cell_center(cell_of_index(best)) if best >= 0 else Vector2.INF
 
 
-func _closest_in_chunk(chunk: int, p: Vector2, limit: float) -> int:
+func _closest_in_chunk(chunk: int, p: Vector2, limit: float, skip_cell: int) -> int:
 	if chunk_counts[chunk] == 0:
 		return -1
 	var rect: Rect2i = chunk_rect(chunk)
@@ -819,12 +820,50 @@ func _closest_in_chunk(chunk: int, p: Vector2, limit: float) -> int:
 			continue
 		for x: int in range(rect.position.x, rect.end.x):
 			var i: int = z * size + x
-			if count[i] == 0:
+			if i == skip_cell or count[i] == 0:
 				continue
 			var dist2: float = dz2 + (p.x - x) * (p.x - x)
 			if dist2 < limit:
 				best = i
 				limit = dist2
+	return best
+
+
+## Sonar needs the closest real slot, not just the closest cell centre.
+## Start with a known occupied cell. Even its farthest corner sets an
+## upper bound, so most chunks (and then most cells) need no slot checks.
+func nearest_piece(aim: Vector2) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var first: Vector2 = nearest_trash(aim, chunk_size * cell_size)
+	if not first.is_finite():
+		return best
+	var half_cell: Vector2 = Vector2.ONE * (0.5 * cell_size)
+	var limit: float = aim.distance_to(first) + half_cell.length()
+	var limit2: float = limit * limit
+	for chunk: int in chunk_counts.size():
+		if chunk_counts[chunk] == 0:
+			continue
+		var rect: Rect2i = chunk_rect(chunk)
+		var lo: Vector2 = origin + Vector2(rect.position) * cell_size
+		var hi: Vector2 = origin + Vector2(rect.end) * cell_size
+		if aim.distance_squared_to(aim.clamp(lo, hi)) > limit2:
+			continue
+		for z: int in range(rect.position.y, rect.end.y):
+			for x: int in range(rect.position.x, rect.end.x):
+				var i: int = z * size + x
+				if count[i] == 0:
+					continue
+				var center: Vector2 = cell_center(Vector2i(x, z))
+				if aim.distance_squared_to(aim.clamp(center - half_cell, center + half_cell)) > limit2:
+					continue
+				var bits: int = alive[i]
+				for slot: int in SLOTS:
+					if (bits >> slot) & 1 == 0:
+						continue
+					var dist2: float = aim.distance_squared_to(slot_position(i, slot))
+					if dist2 < limit2:
+						limit2 = dist2
+						best = Vector2i(i, slot)
 	return best
 
 

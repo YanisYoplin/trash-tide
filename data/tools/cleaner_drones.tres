@@ -18,6 +18,7 @@ auto_deposit = true
 passive = true
 area = 1
 area_radius = 1.7
+size_stat = &"drone_size"
 combo_weight = 0.05
 strike_time = 0.0
 recover_time = 0.0

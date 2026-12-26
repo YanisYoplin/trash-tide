@@ -253,7 +253,9 @@ func _map_room() -> Rect2:
 
 
 func _fit_chart() -> void:
-	_chart.fit(_map_room() if _pad_active else Rect2())
+	# Leave the outer Collector route clear of the Mastery button on first open.
+	var room := Rect2(0.0, 92.0, _root.size.x, _root.size.y - 144.0)
+	_chart.fit(_map_room() if _pad_active else room)
 	_on_chart_resized()
 
 
@@ -343,6 +345,8 @@ func _show_tooltip(n: SkillNodeDef) -> void:
 	_tip_title.add_theme_color_override(&"font_color", col)
 	var branch: String = tree.branch_name(n.branch)
 	_tip_kind.text = KIND_NAMES[int(n.kind)] + ("" if n.kind == SkillNodeDef.Kind.ROOT else "  ·  " + branch.to_upper())
+	if n.requires_ocean > 1:
+		_tip_kind.text = "OCEAN %d  ·  %s" % [n.requires_ocean, branch.to_upper()]
 	_tip_kind.add_theme_color_override(&"font_color", col.darkened(0.15))
 	_tip_effect.text = effect_text(n)
 	_tip_effect.visible = _tip_effect.text != ""

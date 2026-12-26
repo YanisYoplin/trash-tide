@@ -4,3 +4,4 @@
 
 [resource]
 script = ExtResource("1_2ugwu")
+sonar_updates = 5.0

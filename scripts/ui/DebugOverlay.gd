@@ -184,7 +184,7 @@ func _add_stream_line(lines: PackedStringArray) -> void:
 			", ".join(per) if not per.is_empty() else "-"])
 	lines.append("      follows %d   likes %d   waiting %d + %d" % [m.social.follows, m.social.likes,
 			m.social.waiting_follows(), m.social.waiting_likes()])
-	lines.append("      all oceans: helped %s  dumped %s  blocked %d   |   trap checks %d (max %.1f ms)  moved %d  trimmed %d  sea parted %d" % [
+	lines.append("      all oceans: helped %s  dumped %s  shield hits %d   |   trap checks %d (max %.1f ms)  moved %d  trimmed %d  sea parted %d" % [
 			Economy.group_digits(m.stats.helped), Economy.group_digits(m.stats.dumped), m.stats.blocked,
 			ev.checks, ev.check_ms_max, ev.moved, ev.trimmed, ev.rescues])
 

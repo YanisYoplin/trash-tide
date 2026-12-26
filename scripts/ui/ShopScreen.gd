@@ -2,7 +2,7 @@ class_name ShopScreen
 extends CanvasLayer
 ## The shop (spec section 10). Press Tab (Esc or Tab again to close).
 ##
-## Six tabs: Tools · Hold · Recycler · Boat · Automation · Crew. Every upgrade is a
+## Six tabs, plus Ocean+ after the first clear. Every upgrade is a
 ## chunky parchment card: picture, name, level, what it does next
 ## ("Hold 3 -> 5 pcs"), and a price button. Pick how many levels a click
 ## buys at the top: x1, x10 or MAX (as many as you can afford).
@@ -16,7 +16,7 @@ extends CanvasLayer
 ## The world keeps running behind the shop (the Recycler keeps crunching, so
 ## your coins can tick up while you browse); you just can't grab or steer.
 
-const TAB_NAMES: PackedStringArray = ["Tools", "Hold", "Recycler", "Boat", "Automation", "Crew"]
+const TAB_NAMES: PackedStringArray = ["Tools", "Hold", "Recycler", "Boat", "Automation", "Crew", "Ocean+"]
 const BUY_AMOUNTS: Array[int] = [1, 10, Progress.BUY_MAX]
 const BUY_LABELS: PackedStringArray = ["x1", "x10", "MAX"]
 const CARD_SIZE := Vector2(372, 250)
@@ -148,6 +148,8 @@ func _update_footer() -> void:
 	var tip: String = "Pick a slot number to equip a tool  ·  Automatic gear needs no slot"
 	if _tab == UpgradeDef.Category.CREW:
 		tip = "Switch tools for free  ·  Counts and averages restart with each tool, ship or session"
+	elif _tab == UpgradeDef.Category.OCEAN_PLUS:
+		tip = "Refits multiply your existing upgrades  ·  You keep them on every future ocean"
 	_foot.text = InputDefaults.words("{key:open_shop} or {key:pause} to close  ·  " + tip)
 
 
@@ -186,9 +188,9 @@ func close() -> void:
 	EventBus.shop_toggled.emit(false)
 
 
-## Opens on a tab (0 = Tools ... 5 = Crew). Used by dev screenshots.
+## Opens on a tab (0 = Tools ... 5 = Crew, 6 = Ocean+). Used by dev screenshots.
 func show_tab(i: int) -> void:
-	_tab = clampi(i, 0, TAB_NAMES.size() - 1)
+	_tab = clampi(i, 0, _tab_buttons.size() - 1)
 	if _open:
 		_rebuild()
 
@@ -304,7 +306,7 @@ func pad_navigate(button: int) -> bool:
 			_pad_move(dx, dy)
 		JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER:
 			var by: int = 1 if button == JOY_BUTTON_RIGHT_SHOULDER else -1
-			_tab_buttons[posmod(_tab + by, TAB_NAMES.size())].pressed.emit()
+			_tab_buttons[posmod(_tab + by, _tab_buttons.size())].pressed.emit()
 		JOY_BUTTON_X:
 			var next: int = (BUY_AMOUNTS.find(_want) + 1) % BUY_AMOUNTS.size()
 			_amount_buttons[next].button_pressed = true
@@ -574,6 +576,8 @@ func _refresh_card(c: Card) -> void:
 				else ("New boat" if u.grants_boat != null else "One-time"))
 	else:
 		c.level.text = "Level %d / %d" % [lv, u.max_level]
+	if u.requires_ocean > 1:
+		c.level.text = "Ocean %d  ·  %s" % [u.requires_ocean, c.level.text]
 	if u.id == &"hire_crew":
 		c.level.text = "%d / %d stations filled" % [lv, p.boat.crew_stations.size()] if not p.boat.crew_stations.is_empty() else "No stations on this ship"
 		c.about.text = u.description
@@ -591,6 +595,10 @@ func _refresh_card(c: Card) -> void:
 		c.effect.text = _tool_line(c.tool)
 	elif u.grants_boat != null:
 		c.effect.text = _boat_line(u.grants_boat)
+	elif u.stat == Progress.HOLD_CAPACITY:
+		var now: int = GameState.hold_capacity
+		var extra: int = int(u.value_at(mini(lv + gets, u.max_level)) - u.value_at(lv))
+		c.effect.text = "Hold: %d (max)" % now if maxed else "Hold: %d -> %d pcs" % [now, now + extra]
 	elif u.stat == Progress.HOPPER_BONUS:
 		# Show real belt limits, including the installed model and Sea Chart.
 		var bonus: float = p.stat(Progress.HOPPER_BONUS, 0.0)
@@ -686,9 +694,9 @@ func _tool_line(tool: CleanupTool) -> String:
 
 
 func _boat_line(b: BoatDef) -> String:
-	if not b.crew_stations.is_empty():
-		return "%d crew / %d tools / speed %.1f" % [b.crew_stations.size(), b.tool_slots, b.max_speed]
-	return "%d tool slots / top speed %.1f" % [b.tool_slots, b.max_speed]
+	var storage: int = GameState.progress.hull_storage(b)
+	var crew_text: String = "%d crew / " % b.crew_stations.size() if not b.crew_stations.is_empty() else ""
+	return "%s%d slots / %.1f m/s / hold +%d" % [crew_text, b.tool_slots, b.max_speed, storage]
 
 
 # =============================================================================
@@ -855,9 +863,16 @@ func _build() -> void:
 	tabs.add_theme_constant_override(&"separation", 8)
 	col.add_child(tabs)
 	var group := ButtonGroup.new()
+	# A new world builds a fresh shop on Continue and New Ocean+. Keep
+	# the original six tabs (and bumper wrap to Crew) on the first ocean.
 	for i: int in TAB_NAMES.size():
+		if i == UpgradeDef.Category.OCEAN_PLUS and GameState.ocean_number == 1:
+			continue
 		var b := Button.new()
 		b.text = TAB_NAMES[i]
+		# Leave room for all seven price badges at 150% UI scale.
+		if GameState.ocean_number > 1:
+			b.add_theme_font_size_override(&"font_size", 20)
 		b.toggle_mode = true
 		b.button_group = group
 		b.custom_minimum_size = Vector2(120, 50)

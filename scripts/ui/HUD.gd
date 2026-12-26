@@ -89,6 +89,8 @@ var _hotbar: Hotbar
 var _shortcuts: HBoxContainer
 var _combo: ComboMeter
 var _recycler: Recycler
+var _player: PlayerControl
+var _deposit_ready: bool = false
 var _captured: bool = false
 
 var _eco_box: PanelContainer
@@ -185,6 +187,7 @@ func refresh_progress() -> void:
 
 ## The hotbar shows how recharged the tool in your hands is (Phase 3).
 func track_player(player: PlayerControl) -> void:
+	_player = player
 	_hotbar.charge_source = player.tool_charge
 
 
@@ -320,6 +323,13 @@ func _process(delta: float) -> void:
 	# Catches every way trash leaves (a new hull, cheats...), not just grabs:
 	# one number compare a frame, redrawn only when it changed.
 	_refresh_percent(false)
+	# You can walk into or out of range without the crosshair changing.
+	var nearby: bool = first_person and not GameState.hold.is_empty() and GameState.is_playing() \
+			and _player != null and _player.can_deposit_here()
+	if nearby != _deposit_ready:
+		_deposit_ready = nearby
+		_refresh_look_prompt()
+		_apply_hint_text()
 	_update_walk_prompts(delta)
 	# Hold: warning flash + shake, gentle pulse while full.
 	_hold_warn = move_toward(_hold_warn, 0.0, delta * 2.5)
@@ -503,6 +513,11 @@ func _on_hold_changed(held: int, capacity: int) -> void:
 	_hold_full = held >= capacity
 	if _hold_full != was_full:
 		_bump(_hold_box, 1.1)
+	# Retire a refusal as soon as the player fixes it, even if the belt
+	# emptied the hold or we picked up trash during the empty-hold warning.
+	if (held == 0 and (_hint == Hint.HOLD_FULL or _hint == Hint.LOOK_RECYCLER)) \
+			or (held > 0 and _hint == Hint.EMPTY):
+		_hint_timer = 0.0
 	if _hint_timer <= 0.0:
 		_hint = _persistent_hint()
 		_apply_hint_text()
@@ -566,24 +581,22 @@ func _show_hint(h: Hint, seconds: float) -> void:
 
 
 func _apply_hint_text() -> void:
-	var hands_only: bool = GameState.hold_capacity <= 1
 	match _hint:
 		Hint.START:
 			if first_person:
 				_hint_label.text = InputDefaults.words("Look at trash inside your dashed circle. {key:grab} to grab it!")
 			else:
 				_hint_label.text = InputDefaults.words("Point at trash inside the dashed line. {key:grab} to grab it!")
-		Hint.CARRY:
-			_hint_label.text = InputDefaults.words("Follow the green arrow. Aim at the hopper and use {key:grab} to unload.")
-		Hint.HOLD_FULL:
-			if first_person and hands_only:
-				_hint_label.text = "Your hands are full! Drop it into the Recycler first."
-			elif first_person:
-				_hint_label.text = InputDefaults.words("Hold full! Look at the Recycler and use {key:deposit} to unload.")
+		Hint.CARRY, Hint.HOLD_FULL, Hint.LOOK_RECYCLER:
+			var prefix: String = ""
+			if _hint == Hint.HOLD_FULL:
+				prefix = "Hands full! " if GameState.hold_capacity <= 1 else "Hold full! "
+			if not first_person:
+				_hint_label.text = prefix + InputDefaults.words("Use {key:deposit} to turn your trash into coins.")
+			elif _deposit_ready:
+				_hint_label.text = prefix + "The Recycler turns your trash into coins."
 			else:
-				_hint_label.text = InputDefaults.words("Hold full! Use {key:deposit} to turn your trash into coins.")
-		Hint.LOOK_RECYCLER:
-			_hint_label.text = "Look at the Recycler (follow the green arrow) to drop your trash in."
+				_hint_label.text = prefix + InputDefaults.words("Move closer to the Recycler. {key:deposit} to unload.")
 		Hint.TOO_FAR:
 			_hint_label.text = InputDefaults.words("Too far! Walk closer ({key:move}, {key:tiller} lets go of the tiller) or sail nearer.") if first_person else "Too far! You can only reach trash inside the dashed line."
 		Hint.NICE:
@@ -628,14 +641,18 @@ func _on_look_captured(captured: bool) -> void:
 
 
 func _refresh_look_prompt() -> void:
-	var wanted: bool = first_person and look_prompt_enabled and not _captured
-	if wanted:
+	var wanted: bool = true
+	if first_person and _deposit_ready and _aim != &"drop":
+		_look_label.text = InputDefaults.words("Recycler nearby  ·  {key:deposit} to unload without aiming")
+	elif _aim == &"drop":
+		_look_label.text = InputDefaults.words("Hopper  ·  {key:grab} or {key:deposit} to unload your hold")
+	elif first_person and look_prompt_enabled and not _captured:
 		var look: String = "Right stick" if InputDefaults.using_pad else "Click"
 		_look_label.text = look + InputDefaults.words(" to look around  ·  {key:pause} for the menu")
-	elif _aim == &"drop" or _aim == &"recycler":
-		wanted = true
-		_look_label.text = InputDefaults.words("Hopper  ·  {key:grab} or {key:deposit} to unload your hold") if _aim == &"drop" else \
-				"Hopper  ·  The Recycler turns trash into coins"
+	elif _aim == &"recycler":
+		_look_label.text = "Hopper  ·  The Recycler turns trash into coins"
+	else:
+		wanted = false
 	if wanted and not _look_box.visible:
 		_bump(_look_box, 1.06)
 	_look_box.visible = wanted
@@ -644,7 +661,7 @@ func _refresh_look_prompt() -> void:
 ## First person: while you carry trash and the Recycler is off-screen, a green
 ## arrow at the screen edge points the way.
 func _update_arrow() -> void:
-	var want: bool = first_person and _recycler != null and not GameState.hold.is_empty()
+	var want: bool = first_person and not _deposit_ready and _recycler != null and not GameState.hold.is_empty()
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	if not want or cam == null:
 		_arrow.visible = false

@@ -52,7 +52,7 @@ You can change gameplay keys and mouse buttons in **Settings > Controls**.
 | V | Switch between first person and the camera behind the boat |
 | Right drag, mouse wheel | Turn and zoom the camera behind the boat |
 | 1 - 8 | Pick a tool |
-| E | Empty the hold (in first person, look at the Recycler first) |
+| E | Empty the hold near the Recycler without aiming at the funnel |
 | Shift | Nitro Gust (once you've unlocked it) |
 | Tab | Shop |
 | K | Sea Chart (skill tree, spend Eco Points) |
@@ -99,7 +99,9 @@ press **F3**. Changes made during normal play will be saved.
 
 ## From trash to coins
 
-The **hold** is what you're carrying. The **hopper** is the Recycler's waiting line.
+The **hold** is what you're carrying. Each boat tier above the Dinghy includes two more
+spaces, even before you buy gear. **Combo: +… gold** shows extra coins from recent combo
+payouts, not the full value of your catch. The **hopper** is the Recycler's waiting line.
 A bigger hopper lets the conveyor unload longer before it has to wait. Hands and cranes
 can still drop off when it's full. The Recycler processes bulk catches, like the vacuum's,
 alongside the hopper and speeds up when either line gets busy. **On the way** shows coins
@@ -126,8 +128,8 @@ change, ship change or reload and at the start of a new ocean.
 Deckhands work more slowly than you, leave your combo alone and send their
 catches straight to the Recycler.
 
-Spend Eco Points on the **Sea Chart**. Its five branches have 47 stops, including 12 on
-outer routes. Zoom out to spot upgrades like **Twin Rollers** for a faster Recycler and
+Spend Eco Points on the **Sea Chart**. Its five branches have 55 stops. The original 47
+are available in Ocean 1, with four more each in Ocean 2 and Ocean 3. Zoom out to spot upgrades like **Twin Rollers** for a faster Recycler and
 **Horizon Scouts** for longer drone range. After 30 stops, open **Captain's Mastery**
 on the chart. Spend spare leaves on wider casts, a longer combo window, faster sailing,
 faster drones, quicker volleys or faster recycling. Each track starts at 5 leaves, then
@@ -143,6 +145,12 @@ Max out a machine's own upgrades to evolve it for free:
 | Drones | Count, speed and range | Tractor Beams collect on return flights. |
 
 Hires, training, mastery ranks and evolved gear all carry over to New Ocean+.
+
+**What to save for:** In Ocean 2, **Riptide Pump** improves the Vacuum Hose, **Cargo Wings**
+increases drone loads, and **Eye of the Storm** widens whirlpools. In Ocean 3, **Relay Crew**
+speeds up deckhands, **Broadside** improves depth charges, and **Solar Lens** widens laser
+shots. These upgrades stack with the gear you already own. You can keep using your tools
+while your crew and automatic equipment work.
 
 ## Saving and starting another ocean
 
@@ -194,7 +202,7 @@ Each platform has its own list in its own currency: Bits on Twitch, coins on Tik
 on YouTube (100 in the table = $1.00), KICKs on Kick and Stars on Facebook. You also choose
 what a sub or membership counts as (normally 500, or $5.00).
 
-A gift buys the priciest event it can pay for. Anything under the cheapest price does nothing.
+A gift buys the priciest event it can pay for. Smaller gifts get a thank-you and count toward active team goals. A burst of small gifts shares a thank-you.
 Give every event on one side a different price: if two match, only the bigger one happens.
 New prices count from the next gift, and **Back to the game's prices** undoes your changes.
 
@@ -225,7 +233,13 @@ slots are in use. Each free slot takes the next eligible event immediately.
 At six sabotage starts in a rolling minute, further sabotage waits but help
 can go ahead. When a fifth event waits, all waiting help combines into one stronger event
 and all waiting sabotage into another. Each viewer keeps credit. A combined event can count
-under several platforms on F2. The Chat Shield can still block sabotage.
+under several platforms on F2. Chat Shield halves the next sabotage load instead of cancelling the show. The viewer still gets credit for what lands. The line under the tug-of-war reports actual pieces, not the advertised maximum.
+
+**Team Tides** is optional in Settings → Stream. A like adds one Help point, a new follow adds 100 Sabotage points, and each gift message adds 100 points on its own side (a streak counts once). Balloon drops are separate: turn them off if you want likes and follows to build goals without adding trash directly. At 1,000 points the team sends a whale or a meteor shower. Each side then rests for 45 seconds while points keep building. Reach 2,000 before launch for a fleet or cargo spill instead. A crowd shares one launch and its credit; the normal queue and safety checks still apply.
+
+Open **F2 → Open vote**. For 20 seconds, viewers can type `!boost` or `!storm` in supported chats (TikTok, Twitch, Social Stream or Streamer.bot). One vote per account per platform. The winning side scores double points for 45 seconds. A tie changes nothing. Try the two vote buttons with different simulator names. Free event commands can stay off. Pausing chat holds the clock; switching Team Tides off clears unfinished meters and votes. Already queued events still play.
+
+**Gap between event starts** spaces out the ten regular acts, including team launches. **Event power** changes both sides and **Sabotage difficulty** further scales only dumps. Balloon amounts and gift prices stay independent.
 
 ## Finding trash
 The white arrow points where the boat is headed. The blue fan shows where you're
@@ -234,7 +248,9 @@ and on the water.
 
 Buy **Autopilot** and press **F** to leave the tiller. Level 1 holds your course.
 Level 2 (Trash Seeker) heads for the pink mark on the map and stops beside trash
-so you can pick it up. With **Sweeper Booms** fitted, it keeps sweeping instead.
+so you can pick it up. It steers around a lone piece when there's a clear way past it
+to a larger patch. With **Sweeper Booms** fitted, it keeps sweeping instead. Near the
+end, ping **Sonar** once to track the nearest remaining piece with a gold arrow.
 Press **F** beside the tiller or switch to the chase camera with **V** to steer yourself.
 
 ---

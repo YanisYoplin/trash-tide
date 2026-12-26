@@ -184,15 +184,14 @@ them, or throw them out:
 - Fill in the pitch below, one page at most, and send it to Jaishun and YanisYoplin.
 - Once all three say yes, build the **smallest version** first: one new ocean, not five.
 
-**My pitch**
+**Pitch for playtesting: save for a different way to clean each ocean**
 
-- In ocean 2, the player is excited because:
-- In ocean 5, the player is still here because:
-- What's new to see:
-- What's new to hear (YanisYoplin makes it, so just describe it):
-- What's new to do:
-- What carries over, and what doesn't:
-- The smallest version we could try first:
+- **Ocean 2:** Decide between a stronger vacuum, bigger drone loads and a wider whirlpool. Try a manual tool first, then pair it with an automatic one. Which feels better on a crowded stretch?
+- **Ocean 3:** Save for faster deckhands, wider charge blasts or a bigger laser. The first Solar Lens costs 12 million. A player who enjoys aiming can race the crew to the next patch rather than wait for them to finish it.
+- **Ocean 5:** Keep improving the same kit through Mastery and try to beat a previous cleanup time. There's no Ocean 5 exclusive in this test. Check whether the new shopping list lasts that long before adding more levels.
+- **See and hear:** Four new Sea Chart stops per ocean in 2 and 3, visible before they unlock. Keep the current sound mix; no new recordings or constant reminders.
+- **Carry over:** Keep the ship, purchases, unspent money and chart. A new layout and fresh milestones still start each ocean. Chat challenges are optional and don't gate solo upgrades.
+- **First comparison:** Continue a finished voyage, start Ocean 2 and test the pump and drone refits separately, then together. Log cost, pieces/s, and how long until the next thing worth buying. Repeat in Ocean 3 with crew and laser. A human playtest is still needed.
 
 **Don't break these:** voyages people already have must still load, the boat must never get trapped, and
 the plain New Ocean+ must stay for anyone who just wants to relax.

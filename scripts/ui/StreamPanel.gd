@@ -22,6 +22,9 @@ var _name_box: LineEdit
 var _commands: CheckButton
 ## The ten event buttons (event id -> button): their hints show the price.
 var _event_buttons: Dictionary[StringName, Button] = {}
+var _vote: Button
+var _boost: Button
+var _storm: Button
 var _chaos_button: Button
 var _rate_buttons: Array[Button] = []
 var _platform_pick: OptionButton
@@ -124,6 +127,10 @@ func _build() -> void:
 	_button(free, "New follower", _follow).tooltip_text = "Each press is a new viewer following you."
 	_button(free, "1 like", _like.bind(1))
 	_button(free, "%d likes" % LIKES, _like.bind(LIKES)).tooltip_text = "Likes are added up and dropped together every few seconds."
+	_vote = _button(free, "Open vote", _open_vote)
+	_vote.tooltip_text = "Team Tides: let chat vote to speed up Help or Sabotage for a while."
+	_boost = _button(free, "!boost", _cast_vote.bind("!boost"))
+	_storm = _button(free, "!storm", _cast_vote.bind("!storm"))
 	var chaos := HBoxContainer.new()
 	chaos.add_theme_constant_override(&"separation", 6)
 	box.add_child(chaos)
@@ -221,6 +228,18 @@ func _like(count: int) -> void:
 	manager.simulator.like(_name_box.text, count)
 
 
+func _open_vote() -> void:
+	if manager.teams != null:
+		manager.teams.open_vote()
+		_info_wait = 0.0
+
+
+func _cast_vote(choice: String) -> void:
+	var key: String = _name_box.text.strip_edges().to_lower()
+	if not key.is_empty():
+		manager.push({"vote": choice, "key": "sim:" + key})
+
+
 func _trio() -> void:
 	manager.simulator.send("SeaPickle", &"help", 3)
 	manager.simulator.send("TideTurner", &"help", 3)
@@ -274,6 +293,23 @@ func _process(delta: float) -> void:
 	if _info_wait > 0.0:
 		return
 	_info_wait = 0.25
+	var teams: TeamTides = manager.teams
+	_vote.visible = teams != null
+	_boost.visible = teams != null
+	_storm.visible = teams != null
+	if teams != null:
+		_vote.disabled = teams.vote_left > 0.0 or teams.challenge_left > 0.0 or Settings.chat_paused
+		_boost.disabled = teams.vote_left <= 0.0 or Settings.chat_paused
+		_storm.disabled = _boost.disabled
+		_vote.text = "Open vote"
+		_boost.text = "!boost"
+		_storm.text = "!storm"
+		if teams.vote_left > 0.0:
+			_vote.text = "Vote: %ds" % ceili(teams.vote_left)
+			_boost.text = "!boost %d" % teams.boosts
+			_storm.text = "!storm %d" % teams.storms
+		elif teams.challenge_left > 0.0:
+			_vote.text = "%s x%d: %ds" % [String(teams.winner).capitalize(), manager.def.challenge_factor, ceili(teams.challenge_left)]
 	var ev: ChatEvents = manager.events
 	var q: StreamQueue = manager.queue
 	var d: StreamDef = manager.def
@@ -290,7 +326,7 @@ func _process(delta: float) -> void:
 	_info.text = "Up to %d events at once, including repeats. Merged events count once per platform involved.\n" % d.max_running \
 			+ "Over %d waiting: help and sabotage merge separately. Sabotage starts: %d / %d in 60 s. Extras wait.\n" % [
 				mini(d.merge_at, d.max_waiting), q.sabotage_last_minute(manager.clock), d.sabotage_per_minute] \
-			+ "Free commands: %s s per viewer per platform, %d per %s s across all chats.    Shield blocks: %d    Gifts under the cheapest price: %d\n" % [
+			+ "Free commands: %s s per viewer per platform, %d per %s s across all chats.    Shield hits: %d    Gifts under the cheapest price: %d\n" % [
 				str(manager.rules.command_cooldown), d.max_running, str(d.command_window), manager.stats.blocked, manager.too_small] \
 			+ "Follows: %d (repeats ignored: %d)    Likes: %d    Waiting: %d follows, %d likes\n" % [
 				manager.social.follows, manager.social.repeats, manager.social.likes,

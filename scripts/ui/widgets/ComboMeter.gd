@@ -14,6 +14,12 @@ const LINGER: float = 1.4
 const CHAIN_GRABS: float = 2.0
 
 var feel: FeelDef
+# The Recycler can finish after the fuse runs out. The receipt has its own
+# fade, and groups nearby payments instead of spawning a popup per piece.
+var _bonus: Label
+var _paid: float = 0.0
+var _receipt_left: float = 0.0
+var _receipt_dirty: bool = false
 var _value: Label
 var _word: Label
 var _multiplier: float = 1.0
@@ -33,9 +39,25 @@ func setup(game_feel: FeelDef) -> void:
 	_word.text = "COMBO"
 	add_child(_value)
 	add_child(_word)
-	modulate.a = 0.0
+	_bonus = _make_label(20, 7)
+	_bonus.add_theme_color_override(&"font_color", Color("ffd23f"))
+	_bonus.position = Vector2(0.0, custom_minimum_size.y + 4.0)
+	_bonus.modulate.a = 0.0
+	add_child(_bonus)
+	_value.modulate.a = 0.0
+	_word.modulate.a = 0.0
+	self_modulate.a = 0.0
+	EventBus.combo_bonus_paid.connect(_on_bonus_paid)
 	EventBus.combo_changed.connect(_on_combo)
 	EventBus.combo_ended.connect(_on_ended)
+
+
+func _on_bonus_paid(coins: float) -> void:
+	if _receipt_left <= 0.0:
+		_paid = 0.0
+	_paid += coins
+	_receipt_left = LINGER
+	_receipt_dirty = true
 
 
 func _on_combo(multiplier: float) -> void:
@@ -70,7 +92,16 @@ func _process(delta: float) -> void:
 	_linger = maxf(_linger - delta, 0.0)
 	var want: float = 1.0 if active or _linger > 0.0 else 0.0
 	_alpha = move_toward(_alpha, want, delta * (6.0 if want > 0.0 else 2.0))
-	modulate.a = _alpha
+	self_modulate.a = _alpha
+	_value.modulate.a = _alpha
+	_word.modulate.a = _alpha
+	if _receipt_dirty:
+		var amount: String = Economy.format_bonus(_paid)
+		_bonus.text = "Combo: %s gold" % (amount if amount.begins_with("<") else "+" + amount)
+		_receipt_dirty = false
+	if _receipt_left > 0.0:
+		_receipt_left = maxf(_receipt_left - delta, 0.0)
+		_bonus.modulate.a = minf(1.0, _receipt_left * 2.0)
 	_pop = move_toward(_pop, 0.0, delta * 4.0)
 	var s: float = 1.0 + _pop * 0.35
 	_value.pivot_offset = _value.size * Vector2(0.0, 0.5)
