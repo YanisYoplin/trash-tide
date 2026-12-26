@@ -262,6 +262,9 @@ func _run() -> void:
 	_check(state.is_playing() and world.is_first_person(), "Back from Mastery doesn't activate any gameplay mapping")
 	var prices: Node = pad._prices
 	prices.open(PackedStringArray(["tiktok"]))
+	# After a screenshot we're between frames. process_frame fires before
+	# GamepadInput._process, so allow one full frame to assign focus.
+	await process_frame
 	await process_frame
 	var plus: Control = prices._rows[0].box.get_parent().get_child(prices._rows[0].box.get_index() + 1)
 	_check(prices._reset.disabled and root.gui_get_focus_owner() == prices._done, "prices start on Done")
