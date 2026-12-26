@@ -77,8 +77,10 @@ func _name_keys() -> void:
 		row.text = "Press a button…" if action == _waiting_pad else ""
 		row.accessibility_name = _pad_label(action) + ": " + (badge.accessibility_name if badge.visible else row.text)
 	if _pad_note != null:
-		_pad_note.text = "Left stick: walk or sail. Right stick: look. %s: grab or use tool. %s: empty hold. %s: pause." % [
-				PadGlyphs.action_text(&"grab"), PadGlyphs.action_text(&"deposit"), PadGlyphs.action_text(&"pause")]
+		_pad_note.text = ("Left stick: move. Right stick: look. %s: grab or use tool. %s: unload. %s: pause.\n"
+				+ "In menus, use the D-pad or left stick to select. Press %s for the cursor.") % [
+				PadGlyphs.action_text(&"grab"), PadGlyphs.action_text(&"deposit"), PadGlyphs.action_text(&"pause"),
+				PadGlyphs.button_text(JOY_BUTTON_RIGHT_STICK)]
 	if is_binding_pad():
 		_footer.text = "Press a controller button for %s. An assigned button swaps actions.\n%s or %s: cancel" % [
 				_pad_label(_waiting_pad), PadGlyphs.action_text(&"pause"), InputDefaults.event_name(InputDefaults.main_event(&"pause"))]

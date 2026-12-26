@@ -88,7 +88,7 @@ func _name_keys() -> void:
 			_foot.text = "D-pad / stick to select  ·  %s / %s branch  ·  %s buy  ·  %s zoom  ·  %s Mastery  ·  %s cursor" % [
 					PadGlyphs.button_text(JOY_BUTTON_LEFT_SHOULDER), PadGlyphs.button_text(JOY_BUTTON_RIGHT_SHOULDER),
 					confirm, PadGlyphs.button_text(JOY_BUTTON_X), page, cursor]
-		_foot.text += "  ·  %s close" % PadGlyphs.button_text(JOY_BUTTON_B)
+		_foot.text += "  ·  %s close." % PadGlyphs.button_text(JOY_BUTTON_B)
 	else:
 		var help: String = "Drag to move the map  ·  scroll to zoom  ·  click a glowing stop to buy"
 		if _mastery.visible:

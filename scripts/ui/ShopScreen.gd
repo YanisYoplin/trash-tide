@@ -137,10 +137,10 @@ func _update_footer() -> void:
 		var cursor: String = PadGlyphs.button_text(JOY_BUTTON_RIGHT_STICK)
 		var back: String = PadGlyphs.button_text(JOY_BUTTON_B)
 		if _pad_free:
-			_foot.text = "Left stick to point  ·  %s click  ·  Right stick to scroll  ·  %s stop using cursor  ·  %s close" % [
+			_foot.text = "Left stick to point  ·  %s click  ·  Right stick to scroll  ·  %s stop using cursor  ·  %s close." % [
 					PadGlyphs.button_text(JOY_BUTTON_A), cursor, back]
 		else:
-			_foot.text = "D-pad / stick to move  ·  %s  ·  %s / %s tabs  ·  %s amount  ·  %s %s finished  ·  %s cursor  ·  %s close" % [
+			_foot.text = "D-pad / stick to move  ·  %s  ·  %s / %s tabs  ·  %s amount  ·  %s %s finished  ·  %s cursor  ·  %s close." % [
 					_pad_hint(), PadGlyphs.button_text(JOY_BUTTON_LEFT_SHOULDER), PadGlyphs.button_text(JOY_BUTTON_RIGHT_SHOULDER),
 					PadGlyphs.button_text(JOY_BUTTON_X), PadGlyphs.button_text(JOY_BUTTON_Y),
 					"show" if Settings.hide_finished else "hide", cursor, back]
