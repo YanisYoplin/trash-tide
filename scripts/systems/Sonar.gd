@@ -84,7 +84,7 @@ func beacons(out: PackedVector3Array) -> void:
 func ping() -> bool:
 	var top: Vector3 = boat.global_position + Vector3.UP * 2.0
 	if not is_unlocked():
-		juice.popup("Sonar wakes up at %s%% clean" % _unlock_text(), top, Juice.POPUP_WARN_COLOR, false, true)
+		juice.popup("Sonar wakes up at %s%% clean." % _unlock_text(), top, Juice.POPUP_WARN_COLOR, false, true)
 		return false
 	if _cooldown > 0.0:
 		juice.popup("Sonar recharging...", top, Juice.POPUP_WARN_COLOR, false, true)
@@ -99,7 +99,7 @@ func ping() -> bool:
 	_ring_radius = 0.0
 	_ring.visible = true
 	juice.pulse_ring(_ring_center, 12.0, true)
-	juice.popup("PING! %d clumps" % _clumps.size(), top, Color("7df9ff"), true)
+	juice.popup("PING! %d clumps!" % _clumps.size(), top, Color("7df9ff"), true)
 	EventBus.sonar_pinged.emit(_clumps.size())
 	return true
 
@@ -120,7 +120,7 @@ func _process(delta: float) -> void:
 	_cooldown = maxf(_cooldown - delta, 0.0)
 	var unlocked: bool = is_unlocked()
 	if unlocked and not _was_unlocked:
-		juice.popup(InputDefaults.words("SONAR READY! Press {key:sonar_ping}"), boat.global_position + Vector3.UP * 2.5, Color("7df9ff"), true)
+		juice.popup(InputDefaults.words("SONAR READY! Press {key:sonar_ping}."), boat.global_position + Vector3.UP * 2.5, Color("7df9ff"), true)
 	_was_unlocked = unlocked
 	_update_ring(delta)
 	_update_beacons(delta)

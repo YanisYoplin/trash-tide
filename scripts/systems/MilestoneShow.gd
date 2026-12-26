@@ -160,7 +160,7 @@ func _begin(i: int) -> void:
 	# (Not on the last one: the ending is no time to go shopping.)
 	_hint.visible = GameState.affordable_skills() > 0 and not GameState.tips_seen.has(&"sea_chart") \
 			and _index < GameState.milestones.count() - 1
-	_hint.text = InputDefaults.words("Press {key:open_skills} to spend Eco Points on the Sea Chart")
+	_hint.text = InputDefaults.words("Press {key:open_skills} to spend Eco Points on the Sea Chart.")
 	_layer.visible = true
 	_slow_released = false
 	TimeScale.slow(&"milestone", def.slow_motion_scale)

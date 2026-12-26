@@ -20,7 +20,7 @@ chart_position = Vector2(0, -150)
 requires = Array[StringName]([&"captain"])
 stat = &"reach_bonus"
 value = 0.15
-effect_text = "Every tool reaches %s m further"
+effect_text = "Every tool reaches %s m further."
 
 [sub_resource type="Resource" id="Resource_o3xjp"]
 script = ExtResource("1_r03fv")
@@ -35,7 +35,7 @@ requires = Array[StringName]([&"long_arms"])
 stat = &"area_mult"
 op = 1
 value = 1.08
-effect_text = "Net, claw, magnet and hose circles are %s bigger"
+effect_text = "Net, claw, magnet and hose circles are %s bigger."
 as_percent = true
 
 [sub_resource type="Resource" id="Resource_urkma"]
@@ -51,7 +51,7 @@ cost = 2
 requires = Array[StringName]([&"long_arms"])
 stat = &"crit_chance"
 value = 0.04
-effect_text = "%s chance that a grab is a CRIT, worth x{crit_multiplier} coins"
+effect_text = "%s chance that a grab is a CRIT, worth x{crit_multiplier} coins."
 as_percent = true
 
 [sub_resource type="Resource" id="Resource_nf1kb"]
@@ -67,9 +67,9 @@ cost = 4
 requires = Array[StringName]([&"wide_sweep"])
 stat = &"perk_net_magnet"
 value = 1.0
-effect_text = "Every net scoop also fires a magnet pulse: up to {net_magnet_pieces} metal pieces from a ring x{net_magnet_radius} as wide as the net"
+effect_text = "Every net scoop also fires a magnet pulse: up to {net_magnet_pieces} metal pieces from a ring x{net_magnet_radius} as wide as the net."
 needs_feature = &"net"
-needs_text = "Needs the Scoop Net"
+needs_text = "Needs the Scoop Net."
 
 [sub_resource type="Resource" id="Resource_8ixg2"]
 script = ExtResource("1_r03fv")
@@ -84,7 +84,7 @@ cost = 5
 requires = Array[StringName]([&"eagle_eye"])
 stat = &"crit_bonus"
 value = 2.0
-effect_text = "CRIT grabs pay +x%s more on top of x{crit_multiplier}"
+effect_text = "CRIT grabs pay +x%s more on top of x{crit_multiplier}."
 
 [sub_resource type="Resource" id="Resource_maoj3"]
 script = ExtResource("1_r03fv")
@@ -100,7 +100,7 @@ requires = Array[StringName]([&"wide_sweep", &"eagle_eye"])
 stat = &"pieces_mult"
 op = 1
 value = 1.1
-effect_text = "Area tools take %s more pieces per swing"
+effect_text = "Area tools take %s more pieces per swing."
 as_percent = true
 
 [sub_resource type="Resource" id="Resource_wmtop"]
@@ -116,7 +116,7 @@ cost = 10
 requires = Array[StringName]([&"packed_nets", &"magnetic_mesh", &"critical_haul"])
 stat = &"perk_whirlpool"
 value = 1.0
-effect_text = "Every {whirlpool_every}th piece you grab spins up a whirlpool that sends up to {whirlpool_pieces} pieces into the Recycler"
+effect_text = "Every {whirlpool_every}th piece you grab spins up a whirlpool that sends up to {whirlpool_pieces} pieces into the Recycler."
 
 [sub_resource type="Resource" id="Resource_i3mxi"]
 script = ExtResource("1_r03fv")
@@ -131,7 +131,7 @@ requires = Array[StringName]([&"captain"])
 stat = &"recycler_value"
 op = 1
 value = 1.05
-effect_text = "Every piece is worth %s more"
+effect_text = "Every piece is worth %s more."
 as_percent = true
 
 [sub_resource type="Resource" id="Resource_16nth"]
@@ -147,7 +147,7 @@ requires = Array[StringName]([&"polished_gears"])
 stat = &"recycler_speed"
 op = 1
 value = 1.1
-effect_text = "The Recycler crunches %s faster"
+effect_text = "The Recycler crunches %s faster."
 as_percent = true
 
 [sub_resource type="Resource" id="Resource_drdd7"]
@@ -163,7 +163,7 @@ cost = 2
 requires = Array[StringName]([&"polished_gears"])
 stat = &"combo_window"
 value = 0.5
-effect_text = "Your combo lasts %s s longer between grabs"
+effect_text = "Your combo lasts %s s longer between grabs."
 
 [sub_resource type="Resource" id="Resource_d0ymt"]
 script = ExtResource("1_r03fv")
@@ -178,7 +178,7 @@ cost = 4
 requires = Array[StringName]([&"greased_rollers"])
 stat = &"bonus_coin_chance"
 value = 0.1
-effect_text = "%s chance a crunched piece pays x{bonus_coin_multiplier} coins"
+effect_text = "%s chance a crunched piece pays x{bonus_coin_multiplier} coins."
 as_percent = true
 
 [sub_resource type="Resource" id="Resource_rk6wr"]
@@ -194,7 +194,7 @@ cost = 5
 requires = Array[StringName]([&"combo_spring"])
 stat = &"combo_max"
 value = 1.0
-effect_text = "Your combo can climb x%s higher"
+effect_text = "Your combo can climb x%s higher."
 
 [sub_resource type="Resource" id="Resource_o0kai"]
 script = ExtResource("1_r03fv")
@@ -210,7 +210,7 @@ requires = Array[StringName]([&"greased_rollers", &"combo_spring"])
 stat = &"recycler_value"
 op = 1
 value = 1.05
-effect_text = "Every piece is worth %s more"
+effect_text = "Every piece is worth %s more."
 as_percent = true
 
 [sub_resource type="Resource" id="Resource_6hj5s"]
@@ -226,7 +226,7 @@ cost = 10
 requires = Array[StringName]([&"fine_sorting", &"coin_fountain", &"hot_streak"])
 stat = &"perk_grinder"
 value = 1.0
-effect_text = "Every {grinder_every}th piece the Recycler crunches pays x{grinder_multiplier} coins"
+effect_text = "Every {grinder_every}th piece the Recycler crunches pays x{grinder_multiplier} coins."
 
 [sub_resource type="Resource" id="Resource_8q64v"]
 script = ExtResource("1_r03fv")
@@ -241,7 +241,7 @@ requires = Array[StringName]([&"captain"])
 stat = &"sail_speed"
 op = 1
 value = 1.06
-effect_text = "Sail %s faster"
+effect_text = "Sail %s faster."
 as_percent = true
 
 [sub_resource type="Resource" id="Resource_asuww"]
@@ -257,7 +257,7 @@ requires = Array[StringName]([&"trimmed_sails"])
 stat = &"turn_mult"
 op = 1
 value = 1.15
-effect_text = "Turn %s faster"
+effect_text = "Turn %s faster."
 as_percent = true
 
 [sub_resource type="Resource" id="Resource_rphkp"]
@@ -274,7 +274,7 @@ requires = Array[StringName]([&"trimmed_sails"])
 stat = &"hull_scale"
 op = 1
 value = 0.92
-effect_text = "Your hull squeezes through gaps %s narrower"
+effect_text = "Your hull squeezes through gaps %s narrower."
 as_percent = true
 
 [sub_resource type="Resource" id="Resource_jeeyf"]
@@ -290,7 +290,7 @@ cost = 4
 requires = Array[StringName]([&"quick_rudder"])
 stat = &"perk_ram"
 value = 1.0
-effect_text = "Bumping into trash scoops up to {ram_pieces} pieces near the bow straight into the Recycler"
+effect_text = "Bumping into trash scoops up to {ram_pieces} pieces near the bow straight into the Recycler."
 
 [sub_resource type="Resource" id="Resource_uviob"]
 script = ExtResource("1_r03fv")
@@ -305,7 +305,7 @@ cost = 5
 requires = Array[StringName]([&"narrow_keel"])
 stat = &"perk_nitro"
 value = 1.0
-effect_text = "Press {key:dash} for a gust: x{nitro_speed} speed for {nitro_seconds} s (ready again after {nitro_recharge} s)"
+effect_text = "Press {key:dash} for a gust: x{nitro_speed} speed for {nitro_seconds} s (ready again after {nitro_recharge} s)."
 
 [sub_resource type="Resource" id="Resource_shvp3"]
 script = ExtResource("1_r03fv")
@@ -321,7 +321,7 @@ requires = Array[StringName]([&"quick_rudder", &"narrow_keel"])
 stat = &"sail_speed"
 op = 1
 value = 1.06
-effect_text = "Sail %s faster"
+effect_text = "Sail %s faster."
 as_percent = true
 
 [sub_resource type="Resource" id="Resource_8ngiy"]
@@ -337,7 +337,7 @@ cost = 10
 requires = Array[StringName]([&"trimmed_sails_2", &"ram_scoop", &"nitro_gust"])
 stat = &"perk_trade_winds"
 value = 1.0
-effect_text = "The wind always blows your way: full speed in every direction"
+effect_text = "The wind always blows your way: full speed in every direction."
 
 [sub_resource type="Resource" id="Resource_adbhr"]
 script = ExtResource("1_r03fv")
@@ -351,7 +351,7 @@ chart_position = Vector2(-88, 121)
 requires = Array[StringName]([&"captain"])
 stat = &"hopper_bonus"
 value = 2.0
-effect_text = "The Recycler's hopper holds %s more pieces"
+effect_text = "The Recycler's hopper holds %s more pieces."
 
 [sub_resource type="Resource" id="Resource_36wpu"]
 script = ExtResource("1_r03fv")
@@ -366,10 +366,10 @@ requires = Array[StringName]([&"roomy_hopper"])
 stat = &"belt_speed"
 op = 1
 value = 1.15
-effect_text = "The conveyor belt runs %s faster"
+effect_text = "The conveyor belt runs %s faster."
 as_percent = true
 needs_feature = &"conveyor"
-needs_text = "Needs the Conveyor Belt"
+needs_text = "Needs the Conveyor Belt."
 
 [sub_resource type="Resource" id="Resource_h53cd"]
 script = ExtResource("1_r03fv")
@@ -385,10 +385,10 @@ requires = Array[StringName]([&"roomy_hopper"])
 stat = &"drone_speed"
 op = 1
 value = 1.1
-effect_text = "Cleaner drones fly %s faster"
+effect_text = "Cleaner drones fly %s faster."
 as_percent = true
 needs_feature = &"drones"
-needs_text = "Needs Cleaner Drones"
+needs_text = "Needs Cleaner Drones."
 
 [sub_resource type="Resource" id="Resource_y8lx6"]
 script = ExtResource("1_r03fv")
@@ -403,9 +403,9 @@ cost = 4
 requires = Array[StringName]([&"belt_grease"])
 stat = &"perk_autocrane"
 value = 1.0
-effect_text = "The deck crane grabs on its own every {autocrane_seconds} s"
+effect_text = "The deck crane grabs on its own every {autocrane_seconds} s."
 needs_feature = &"crane"
-needs_text = "Needs the Claw Crane"
+needs_text = "Needs the Claw Crane."
 
 [sub_resource type="Resource" id="Resource_m7hq3"]
 script = ExtResource("1_r03fv")
@@ -420,9 +420,9 @@ cost = 5
 requires = Array[StringName]([&"drone_tuning"])
 stat = &"drone_count"
 value = 2.0
-effect_text = "%s extra cleaner drones"
+effect_text = "%s extra cleaner drones."
 needs_feature = &"drones"
-needs_text = "Needs Cleaner Drones"
+needs_text = "Needs Cleaner Drones."
 
 [sub_resource type="Resource" id="Resource_p32lw"]
 script = ExtResource("1_r03fv")
@@ -437,7 +437,7 @@ cost = 4
 requires = Array[StringName]([&"belt_grease", &"drone_tuning"])
 stat = &"perk_sticky"
 value = 1.0
-effect_text = "Trash you brush past while sailing sticks to the hull and goes into the Recycler"
+effect_text = "Trash you brush past while sailing sticks to the hull and goes into the Recycler."
 
 [sub_resource type="Resource" id="Resource_sv2iq"]
 script = ExtResource("1_r03fv")
@@ -452,10 +452,10 @@ cost = 10
 requires = Array[StringName]([&"sticky_hull", &"crane_autopilot", &"drone_swarm"])
 stat = &"offline_rate"
 value = 0.5
-effect_text = "Earn %s of your coins while the game is closed"
+effect_text = "Earn %s of your coins while the game is closed."
 as_percent = true
 needs_feature = &"saves"
-needs_text = "Opens with offline earnings"
+needs_text = "Opens with offline earnings."
 
 [sub_resource type="Resource" id="Resource_17876"]
 script = ExtResource("1_r03fv")
@@ -470,10 +470,10 @@ requires = Array[StringName]([&"captain"])
 stat = &"chat_help_mult"
 op = 1
 value = 1.1
-effect_text = "Chat's cleanups are %s stronger"
+effect_text = "Chat's cleanups are %s stronger."
 as_percent = true
 needs_feature = &"streamer"
-needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)"
+needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)."
 
 [sub_resource type="Resource" id="Resource_pmhwo"]
 script = ExtResource("1_r03fv")
@@ -488,10 +488,10 @@ requires = Array[StringName]([&"hype_boost"])
 stat = &"sabotage_mult"
 op = 1
 value = 0.9
-effect_text = "Chat's sabotage is %s weaker"
+effect_text = "Chat's sabotage is %s weaker."
 as_percent = true
 needs_feature = &"streamer"
-needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)"
+needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)."
 
 [sub_resource type="Resource" id="Resource_4145n"]
 script = ExtResource("1_r03fv")
@@ -507,10 +507,10 @@ requires = Array[StringName]([&"hype_boost"])
 stat = &"chat_help_mult"
 op = 1
 value = 1.1
-effect_text = "Chat's cleanups are %s stronger"
+effect_text = "Chat's cleanups are %s stronger."
 as_percent = true
 needs_feature = &"streamer"
-needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)"
+needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)."
 
 [sub_resource type="Resource" id="Resource_mk85p"]
 script = ExtResource("1_r03fv")
@@ -525,9 +525,9 @@ cost = 4
 requires = Array[StringName]([&"thick_skin"])
 stat = &"perk_chat_shield"
 value = 1.0
-effect_text = "Blocks one sabotage, then recharges"
+effect_text = "Blocks one sabotage, then recharges."
 needs_feature = &"streamer"
-needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)"
+needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)."
 
 [sub_resource type="Resource" id="Resource_t5h83"]
 script = ExtResource("1_r03fv")
@@ -543,10 +543,10 @@ requires = Array[StringName]([&"hype_boost_2"])
 stat = &"chat_coin_mult"
 op = 1
 value = 1.25
-effect_text = "Chat events pay %s more coins"
+effect_text = "Chat events pay %s more coins."
 as_percent = true
 needs_feature = &"streamer"
-needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)"
+needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)."
 
 [sub_resource type="Resource" id="Resource_n038v"]
 script = ExtResource("1_r03fv")
@@ -562,10 +562,10 @@ requires = Array[StringName]([&"thick_skin", &"hype_boost_2"])
 stat = &"sabotage_mult"
 op = 1
 value = 0.9
-effect_text = "Chat's sabotage is %s weaker"
+effect_text = "Chat's sabotage is %s weaker."
 as_percent = true
 needs_feature = &"streamer"
-needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)"
+needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)."
 
 [sub_resource type="Resource" id="Resource_1f0es"]
 script = ExtResource("1_r03fv")
@@ -580,9 +580,9 @@ cost = 10
 requires = Array[StringName]([&"thick_skin_2", &"chat_shield", &"fan_club"])
 stat = &"perk_main_character"
 value = 1.0
-effect_text = "Every chat cleanup also spins up a whirlpool around your boat"
+effect_text = "Every chat cleanup also spins up a whirlpool around your boat."
 needs_feature = &"streamer"
-needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)"
+needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)."
 
 [resource]
 script = ExtResource("2_ign7e")

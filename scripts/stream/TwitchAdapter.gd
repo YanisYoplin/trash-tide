@@ -30,7 +30,7 @@ func label() -> String:
 func start() -> void:
 	if not is_valid_channel(channel):
 		status = Status.NEEDS_SETUP
-		status_text = "Type your Twitch channel name in Settings > Stream"
+		status_text = "Type your Twitch channel name in Settings > Stream."
 		return
 	super()
 

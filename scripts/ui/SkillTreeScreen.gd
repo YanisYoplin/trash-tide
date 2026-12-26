@@ -88,12 +88,12 @@ func _name_keys() -> void:
 			_foot.text = "D-pad / stick to select  ·  %s / %s branch  ·  %s buy  ·  %s zoom  ·  %s Mastery  ·  %s cursor" % [
 					PadGlyphs.button_text(JOY_BUTTON_LEFT_SHOULDER), PadGlyphs.button_text(JOY_BUTTON_RIGHT_SHOULDER),
 					confirm, PadGlyphs.button_text(JOY_BUTTON_X), page, cursor]
-		_foot.text += "  ·  %s close" % PadGlyphs.button_text(JOY_BUTTON_B)
+		_foot.text += "  ·  %s close." % PadGlyphs.button_text(JOY_BUTTON_B)
 	else:
 		var help: String = "Drag to move the map  ·  scroll to zoom  ·  click a glowing stop to buy"
 		if _mastery.visible:
 			help = "Back to map for skill routes  ·  Earn Eco Points from milestones and golden ducks"
-		_foot.text = InputDefaults.words(help + "  ·  {key:open_skills} or {key:pause} to close")
+		_foot.text = InputDefaults.words(help + "  ·  {key:open_skills} or {key:pause} to close.")
 	if _open and _tip_node != null:
 		_show_tooltip(_tip_node)
 
@@ -505,7 +505,7 @@ func _build() -> void:
 	title.text = "SEA CHART"
 	titles.add_child(title)
 	var sub := Label.new()
-	sub.text = "Spend Eco Points to chart new routes"
+	sub.text = "Spend Eco Points to chart new routes."
 	sub.add_theme_font_override(&"font", UiTheme.body_font(800))
 	sub.add_theme_font_size_override(&"font_size", 20)
 	sub.add_theme_color_override(&"font_color", UiTheme.INK)

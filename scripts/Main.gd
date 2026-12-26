@@ -148,7 +148,7 @@ func _on_new_game() -> void:
 	box.answered.connect(func(yes: bool) -> void:
 		if yes and not _changing:
 			if not SaveSystem.start_new_game():
-				StoryDialog.ask(self, "Couldn't start over", "We couldn't put your save aside. Check disk space and permissions.", "OK")
+				StoryDialog.ask(self, "Couldn't start over.", "We couldn't put your save aside. Check disk space and permissions.", "OK")
 				return
 			_changing = true
 			_curtain.cover("One million pieces of trash...", _reload.bind(true)))
@@ -168,7 +168,7 @@ func _checkpoint() -> bool:
 		return true
 	if SaveSystem.save_now():
 		return true
-	StoryDialog.ask(self, "Voyage not saved", "Check free disk space and folder permissions, then try again.", "OK")
+	StoryDialog.ask(self, "Voyage not saved.", "Check free disk space and folder permissions, then try again.", "OK")
 	return false
 
 

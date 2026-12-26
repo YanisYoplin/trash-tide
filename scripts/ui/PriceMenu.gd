@@ -190,19 +190,19 @@ func _refresh() -> void:
 			var on: bool = Settings.get(row.switch)
 			row.check.set_pressed_no_signal(on)
 			row.box.modulate.a = 1.0 if on else 0.45
-			row.small.text = _free_hint(row.switch) if on else "Off: nothing happens"
+			row.small.text = _free_hint(row.switch) if on else "Off: nothing happens."
 			continue
 		if row.event == null:
 			row.small.text = _sub_hint(amount)
 			continue
 		var event: StreamEventDef = row.event
-		row.small.text = ("Cleans up to %s pieces" if event.kind == &"help" else "Dumps %s pieces") % Economy.group_digits(event.pieces)
+		row.small.text = ("Cleans up to %s pieces." if event.kind == &"help" else "Dumps %s pieces.") % Economy.group_digits(event.pieces)
 		var bigger: StreamEventDef = prices.hidden_by(_platform, event)
 		if bigger != null:
-			row.small.text = "Never happens: same price as %s" % bigger.display_name
+			row.small.text = "Never happens: same price as %s." % bigger.display_name
 			row.small.add_theme_color_override(&"font_color", WARNING)
 		elif amount == ChatPrices.LOWEST:
-			row.small.text += "  ·  any gift buys it"
+			row.small.text += " Any gift buys it."
 	_reset.disabled = not prices.is_changed(_platform)
 	_done.text = "Keep these prices" if _first_time and _reset.disabled and _platforms.size() == 1 else "Done"
 
@@ -213,19 +213,19 @@ func _sub_hint(amount: int) -> String:
 		var event: StreamEventDef = prices.pick(kind, {_platform: amount})
 		if event != null:
 			names.append(event.display_name)
-	return "Not enough for any event" if names.is_empty() else "Buys %s" % " or ".join(names)
+	return "Not enough for any event." if names.is_empty() else "Buys %s." % " or ".join(names)
 
 
 ## Follows and likes don't reach the game from everywhere.
 func _free_hint(switch: StringName) -> String:
 	if switch == &"follow_trash":
-		return "Needs Streamer.bot or Social Stream" if _platform == "twitch" else "A pile with their name, once each"
+		return "Needs Streamer.bot or Social Stream." if _platform == "twitch" else "A pile with their name, once each."
 	match _platform:
 		"twitch":
-			return "Twitch has no likes"
+			return "Twitch has no likes."
 		"tiktok":
-			return "Added up and dropped together"
-	return "If your chat app passes them on"
+			return "Added up and dropped together."
+	return "Works if your chat app passes them on."
 
 
 func _box_text(row: Row) -> String:

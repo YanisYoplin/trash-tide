@@ -137,17 +137,17 @@ func _update_footer() -> void:
 		var cursor: String = PadGlyphs.button_text(JOY_BUTTON_RIGHT_STICK)
 		var back: String = PadGlyphs.button_text(JOY_BUTTON_B)
 		if _pad_free:
-			_foot.text = "Left stick to point  ·  %s click  ·  Right stick to scroll  ·  %s stop using cursor  ·  %s close" % [
+			_foot.text = "Left stick to point  ·  %s click  ·  Right stick to scroll  ·  %s stop using cursor  ·  %s close." % [
 					PadGlyphs.button_text(JOY_BUTTON_A), cursor, back]
 		else:
-			_foot.text = "D-pad / stick to move  ·  %s  ·  %s / %s tabs  ·  %s amount  ·  %s %s finished  ·  %s cursor  ·  %s close" % [
+			_foot.text = "D-pad / stick to move  ·  %s  ·  %s / %s tabs  ·  %s amount  ·  %s %s finished  ·  %s cursor  ·  %s close." % [
 					_pad_hint(), PadGlyphs.button_text(JOY_BUTTON_LEFT_SHOULDER), PadGlyphs.button_text(JOY_BUTTON_RIGHT_SHOULDER),
 					PadGlyphs.button_text(JOY_BUTTON_X), PadGlyphs.button_text(JOY_BUTTON_Y),
 					"show" if Settings.hide_finished else "hide", cursor, back]
 		return
-	var tip: String = "Pick a slot number to equip a tool  ·  Automatic gear needs no slot"
+	var tip: String = "Pick a slot number to equip a tool  ·  Automatic gear needs no slot."
 	if _tab == UpgradeDef.Category.CREW:
-		tip = "Switch tools for free  ·  Counts and averages restart with each tool, ship or session"
+		tip = "Switch tools for free  ·  Counts and averages restart with each tool, ship or session."
 	_foot.text = InputDefaults.words("{key:open_shop} or {key:pause} to close  ·  " + tip)
 
 
@@ -575,7 +575,7 @@ func _refresh_card(c: Card) -> void:
 	else:
 		c.level.text = "Level %d / %d" % [lv, u.max_level]
 	if u.id == &"hire_crew":
-		c.level.text = "%d / %d stations filled" % [lv, p.boat.crew_stations.size()] if not p.boat.crew_stations.is_empty() else "No stations on this ship"
+		c.level.text = "%d / %d stations filled" % [lv, p.boat.crew_stations.size()] if not p.boat.crew_stations.is_empty() else "No stations on this ship."
 		c.about.text = u.description
 		if lv < CrewDef.SPECIALTIES.size() and reason.is_empty():
 			var next_tool: ToolDef = CrewDef.equipment(p, lv)
@@ -652,7 +652,7 @@ func _refresh_equip(c: Card, tool: ToolDef) -> void:
 		b.text = str(i + 1)
 		b.set_pressed_no_signal(i == at)
 		b.disabled = i == at
-		b.tooltip_text = ("On hotbar slot %d" % (i + 1)) if i == at else ("Put it in hotbar slot %d" % (i + 1))
+		b.tooltip_text = ("On hotbar slot %d." % (i + 1)) if i == at else ("Put it in hotbar slot %d." % (i + 1))
 
 
 func _refresh_tab_badges() -> void:

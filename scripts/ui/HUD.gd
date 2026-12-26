@@ -606,10 +606,10 @@ func _name_keys() -> void:
 	_layout_footer()
 	_eco_nudge.text = InputDefaults.words("Press {key:open_skills} for the Sea Chart!")
 	# Update these once per binding change, not on every frame at the tiller.
-	_tiller_leave = InputDefaults.words("{key:tiller}  Let go of the tiller and walk the deck")
-	_tiller_cruise = InputDefaults.words("{key:tiller}  Start Cruise Control and walk the deck")
-	_tiller_seek = InputDefaults.words("{key:tiller}  Start Trash Seeker and walk the deck")
-	_tiller_take = InputDefaults.words("{key:tiller}  Take the tiller")
+	_tiller_leave = InputDefaults.words("{key:tiller}  Let go of the tiller and walk the deck.")
+	_tiller_cruise = InputDefaults.words("{key:tiller}  Start Cruise Control and walk the deck.")
+	_tiller_seek = InputDefaults.words("{key:tiller}  Start Trash Seeker and walk the deck.")
+	_tiller_take = InputDefaults.words("{key:tiller}  Take the tiller.")
 	_tiller_stop_cruise = "Cruise Control on   •   " + _tiller_take
 	_tiller_stop_seek = "Trash Seeker on   •   " + _tiller_take
 	_refresh_look_prompt()
@@ -631,11 +631,11 @@ func _refresh_look_prompt() -> void:
 	var wanted: bool = first_person and look_prompt_enabled and not _captured
 	if wanted:
 		var look: String = "Right stick" if InputDefaults.using_pad else "Click"
-		_look_label.text = look + InputDefaults.words(" to look around  ·  {key:pause} for the menu")
+		_look_label.text = look + InputDefaults.words(" to look around  ·  {key:pause} for the menu.")
 	elif _aim == &"drop" or _aim == &"recycler":
 		wanted = true
-		_look_label.text = InputDefaults.words("Hopper  ·  {key:grab} or {key:deposit} to unload your hold") if _aim == &"drop" else \
-				"Hopper  ·  The Recycler turns trash into coins"
+		_look_label.text = InputDefaults.words("Hopper  ·  {key:grab} or {key:deposit} to unload your hold.") if _aim == &"drop" else \
+				"Hopper  ·  The Recycler turns trash into coins."
 	if wanted and not _look_box.visible:
 		_bump(_look_box, 1.06)
 	_look_box.visible = wanted

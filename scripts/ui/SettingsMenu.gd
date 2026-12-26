@@ -74,8 +74,10 @@ func _name_keys() -> void:
 		row.text = "Press a button…" if action == _waiting_pad else ""
 		row.accessibility_name = _pad_label(action) + ": " + (badge.accessibility_name if badge.visible else row.text)
 	if _pad_note != null:
-		_pad_note.text = "Left stick: walk or sail. Right stick: look. %s: grab or use tool. %s: empty hold. %s: pause." % [
-				PadGlyphs.action_text(&"grab"), PadGlyphs.action_text(&"deposit"), PadGlyphs.action_text(&"pause")]
+		_pad_note.text = ("Left stick: move. Right stick: look. %s: grab or use tool. %s: unload. %s: pause.\n"
+				+ "In menus, use the D-pad or left stick to select. Press %s for the cursor.") % [
+				PadGlyphs.action_text(&"grab"), PadGlyphs.action_text(&"deposit"), PadGlyphs.action_text(&"pause"),
+				PadGlyphs.button_text(JOY_BUTTON_RIGHT_STICK)]
 	if is_binding_pad():
 		_footer.text = "Press a controller button for %s. An assigned button swaps actions.\n%s or %s: cancel" % [
 				_pad_label(_waiting_pad), PadGlyphs.action_text(&"pause"), InputDefaults.event_name(InputDefaults.main_event(&"pause"))]
@@ -430,7 +432,7 @@ func _build_voyage_rows() -> void:
 
 func _reset_voyage() -> void:
 	if not SaveSystem.enabled() or not SaveSystem.reset_save():
-		StoryDialog.ask(self, "Couldn't clear your saves", "Check folder permissions and try again.", "OK")
+		StoryDialog.ask(self, "Couldn't clear your saves.", "Check folder permissions and try again.", "OK")
 		return
 	# reset_save detached the old voyage. Rebuild everything, including the title.
 	TimeScale.reset()
@@ -442,7 +444,7 @@ func _save_now() -> void:
 	if SaveSystem.enabled() and not SaveSystem.is_protected() and SaveSystem.save_now():
 		EventBus.toast_requested.emit("Voyage saved!", &"good")
 	else:
-		StoryDialog.ask(self, "Voyage not saved", "Check free disk space and folder permissions, then try again.", "OK")
+		StoryDialog.ask(self, "Voyage not saved.", "Check free disk space and folder permissions, then try again.", "OK")
 
 
 ## Phase 9: your save, and options about how the game behaves.
@@ -762,7 +764,7 @@ func _build_stream_rows() -> void:
 		_add_button(g, "Event prices", "Set each platform's prices...", _open_prices.bind(&"social_on"))
 		_add_note(g, "How to set it up:\n"
 				+ "1. Install Social Stream Ninja (free) and open your live chats in it: TikTok, YouTube, Kick, Facebook, Instagram...\n"
-				+ "2. In its settings turn on \"Enable remote API control of extension\" and \"Send chat messages to API server\".\n"
+				+ "2. In its settings, turn on \"Enable remote API control of extension\" and \"Send chat messages to API server\".\n"
 				+ "3. Copy your session ID (the part after session= in its dock link) into the box above. Keep it private: it's a key to your chat feed.\n"
 				+ "This one goes through Social Stream Ninja's relay on the internet. Super Chats, gifts, donations, members and optional free commands (F2) all count.")
 	# --- Streamer.bot (YouTube and Kick) -----------------------------------------
@@ -796,7 +798,7 @@ func _build_stream_rows() -> void:
 					["Gift name field", &"ws_type_field"], ["Message field", &"ws_message_field"],
 					["Platform field", &"ws_platform_field"]]:
 				_add_line(g, field[0], str(Settings.get(field[1])), "(not used)", _on_text.bind(&"stream", field[1]))
-		_add_note(g, "Any app that sends JSON over a WebSocket. Simple format: {\"user\": \"Bob\", \"kind\": \"help\", \"amount\": 100, \"platform\": \"facebook\"}. Fields with dots go deeper: data.nickname. Messages that don't name a platform get the one typed above. On YouTube the amount is in dollars.")
+		_add_note(g, "Any app that sends JSON over a WebSocket. Simple format: {\"user\": \"Bob\", \"kind\": \"help\", \"amount\": 100, \"platform\": \"facebook\"}. Fields with dots go deeper: data.nickname. Messages that don't name a platform get the one typed above. On YouTube, the amount is in dollars.")
 	# --- Rules for every chat ------------------------------------------------------
 	if Settings.any_chat_on():
 		_add_check(g, "Free chat commands (F2)", Settings.free_chat_commands,
@@ -810,7 +812,7 @@ func _build_stream_rows() -> void:
 				_add_note(g, ("Help: " if kind == &"help" else "Sabotage: ") + "  ".join(commands))
 		_add_check(g, "New followers drop trash", Settings.follow_trash, _on_check.bind(&"stream", &"follow_trash"))
 		_add_check(g, "Likes drop trash", Settings.like_trash, _on_check.bind(&"stream", &"like_trash"))
-		_add_note(g, "How many pieces is in the event prices menu. A follow counts once per viewer. Twitch has no likes, and its follows only come through Streamer.bot or Social Stream Ninja.")
+		_add_note(g, "Set how many pieces in the event prices menu. A follow counts once per viewer. Twitch has no likes, and its follows only come through Streamer.bot or Social Stream Ninja.")
 		_add_slider(g, "Each viewer waits", 0.0, 300.0, 5.0, Settings.command_cooldown, "%d s",
 				_on_value.bind(&"stream", &"command_cooldown"))
 		_add_option(g, "Gifts with no \"clean\" or \"dump\"", Settings.KIND_NAMES, Settings.default_kind,
