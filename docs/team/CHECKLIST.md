@@ -70,7 +70,7 @@ and send your answers to the chat.
 
 ### UI and wording
 - [x] Read every name in the shop and the Sea Chart, and rewrote the boring ones
-- [ ] Read every menu and settings page, and listed anything confusing
+- [x] Read every menu and settings page, and listed anything confusing
 - [ ] Watched somebody new play for 15 minutes and wrote down where they got stuck
 
 ### Chat events

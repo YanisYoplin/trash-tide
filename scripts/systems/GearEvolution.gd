@@ -30,13 +30,13 @@ static func active(group: Array[StringName], p: Progress) -> bool:
 
 static func hint(id: StringName, p: Progress) -> String:
 	if id in CRANE:
-		return "Magnetic Sweep: pulls extra metal" if active(CRANE, p) else "Max claw + extra cranes: Magnetic Sweep"
+		return "Magnetic Sweep: pulls extra metal" if active(CRANE, p) else "Max Mega Pincher + Extra Crane to unlock Magnetic Sweep"
 	if id in CHARGES:
-		return "Undertow: blasts leave a vortex" if active(CHARGES, p) else "Max radius, reload + racks: Undertow"
+		return "Undertow: blasts leave a vortex" if active(CHARGES, p) else "Max Bigger Badaboom, Reload Speed + Extra Racks to unlock Undertow"
 	if id in BOOMS:
 		return "Twin Jets: scoop beyond both tips" if active(BOOMS, p) else "Max boom length: Twin Jets"
 	if id in DRONES:
-		return "Tractor Beams: scoop on the way back" if active(DRONES, p) else "Max count, speed + range: Tractor Beams"
+		return "Tractor Beams: scoop on the way back" if active(DRONES, p) else "Max Bring a Friend, Angry Bees + Long Leash to unlock Tractor Beams"
 	return ""
 
 
