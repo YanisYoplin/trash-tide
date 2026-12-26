@@ -68,8 +68,24 @@ You can change gameplay keys and mouse buttons in **Settings > Controls**.
 **Controller (Xbox style):** left stick walks and sails, right stick looks, RT grabs, LT
 empties the hold, LB / RB change tool, A jumps, X is the tiller, Y the shop, B the camera,
 Start the menu. Click the left stick for Nitro Gust. On the D-pad, up opens the Sea Chart,
-right pings Sonar and down toggles the map. In menus the left stick moves the pointer,
-A clicks and B goes back.
+right pings Sonar, down toggles the map and left reopens your results after a win.
+
+**Menus:** use the left stick or D-pad to highlight a choice. A (Cross) selects it and
+B (Circle) goes back. Use the shoulder buttons to change Settings or Shop tabs. In Settings,
+left/right changes a value. Click the right stick to switch between highlighting and a free
+cursor in Settings, the Shop or Sea Chart. The right stick scrolls or zooms the chart.
+
+| In the menu | Xbox | PlayStation |
+|---|---|---|
+| Shop: change quantity / hide or show finished | X / Y | □ / △ |
+| Sea Chart: change branch | LB / RB | L1 / R1 |
+| Sea Chart: zoom / switch to or from Mastery | X / Y | □ / △ |
+| Switch between cursor and selection | Click right stick | R3 |
+
+**Settings > Controls:** choose your button symbols, set cursor and look speed separately,
+or select a gameplay action and press its new button. If another action uses that button,
+the two swap. Start (Options) cancels an assignment. Menu controls, sticks and triggers
+stay fixed. Resetting controller buttons leaves keyboard controls alone.
 
 **Testing cheats:** start the game with `-- --debug` (or play from the Godot editor) and
 press **F3**. Changes made during normal play will be saved.

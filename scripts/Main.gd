@@ -39,11 +39,13 @@ func _ready() -> void:
 	add_child(Toasts.new())
 	_pad = GamepadInput.new()
 	_pad.world = _world
+	_pad.menu = _menu
 	add_child(_pad)
 	_speed_test = SpeedTest.new()
 	add_child(_speed_test)
 	_speed_test.setup(_world)
 	_credits = CreditsScreen.new()
+	_credits.pad_input = _pad
 	add_child(_credits)
 	_credits.setup(load(CreditsScreen.DEF_PATH) as CreditsDef, _world.ending_def)
 	_credits.closed.connect(_on_credits_closed)

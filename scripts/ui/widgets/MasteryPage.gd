@@ -1,5 +1,5 @@
 class_name MasteryPage
-extends CenterContainer
+extends Control
 ## The second page of the Sea Chart. Keep the cards in place as points
 ## arrive and ranks change, so a player can buy again without re-aiming.
 
@@ -40,6 +40,24 @@ func _init() -> void:
 		_add_card(grid, track)
 	var note := _label(column, "Each rank costs more and adds a little less. Your ranks carry over to New Ocean+.", 21, UiTheme.INK)
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	resized.connect(_fit.bind(column))
+	column.minimum_size_changed.connect(_fit.bind(column))
+	visibility_changed.connect(_fit.bind(column))
+
+
+## A CenterContainer can't shrink below its children's minimum size. Keep
+## the natural card layout and scale just this column to fit the free space.
+## The focus ring and the button hit areas follow the same transform.
+func _fit(column: VBoxContainer) -> void:
+	if not is_visible_in_tree() or size.x <= 0.0 or size.y <= 0.0:
+		return
+	var natural: Vector2 = column.get_combined_minimum_size()
+	if natural.x <= 0.0 or natural.y <= 0.0:
+		return
+	var factor: float = minf(1.0, minf(size.x / natural.x, size.y / natural.y))
+	column.size = natural
+	column.scale = Vector2.ONE * factor
+	column.position = (size - natural * factor) * 0.5
 
 
 func refresh(mastery: CaptainMastery, skills: SkillTree, points: int) -> void:

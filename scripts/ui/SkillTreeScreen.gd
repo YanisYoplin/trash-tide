@@ -30,6 +30,12 @@ var _paper_mat: ShaderMaterial
 var _chart: SeaChart
 var _mastery: MasteryPage
 var _page_button: Button
+var _pad_active: bool = false
+var _selected: SkillNodeDef
+var _rank_grid: GridContainer
+var _rank_buttons: Array[Button] = []
+var _rank_index: int = 0
+var _rank_ring: Panel
 var _eco_label: Label
 var _eco_pill: PanelContainer
 var _owned_label: Label
@@ -56,16 +62,38 @@ func setup(skill_tree: SkillTreeDef, perks_def: PerksDef) -> void:
 	_build()
 	_root.visible = false
 	EventBus.eco_points_changed.connect(_on_eco_points_changed)
-	EventBus.controls_changed.connect(_name_keys)
+	EventBus.controls_changed.connect(_on_controls_changed)
+
+
+func _on_controls_changed() -> void:
+	if _pad_active and not InputDefaults.using_pad:
+		pad_cursor(true)
+	else:
+		_name_keys()
 
 
 func _name_keys() -> void:
-	var help: String = "Drag to move the map  ·  scroll to zoom  ·  click a glowing stop to buy"
-	if _mastery.visible:
-		help = "Back to map for skill routes  ·  Earn Eco Points from milestones and golden ducks"
-	elif InputDefaults.using_pad:
-		help = "Left stick to point  ·  right stick to zoom  ·  A to buy a glowing stop"
-	_foot.text = InputDefaults.words(help + "  ·  {key:open_skills} or {key:pause} to close.")
+	if InputDefaults.using_pad:
+		var confirm: String = PadGlyphs.button_text(JOY_BUTTON_A)
+		var page: String = PadGlyphs.button_text(JOY_BUTTON_Y)
+		var cursor: String = PadGlyphs.button_text(JOY_BUTTON_RIGHT_STICK)
+		if not _pad_active:
+			_foot.text = "Left stick to point  ·  %s click" % confirm
+			if not _mastery.visible:
+				_foot.text += " or hold to drag  ·  right stick to zoom"
+			_foot.text += "  ·  %s return to selection" % cursor
+		elif _mastery.visible:
+			_foot.text = "D-pad / stick to select  ·  %s rank up  ·  %s back to map  ·  %s cursor" % [confirm, page, cursor]
+		else:
+			_foot.text = "D-pad / stick to select  ·  %s / %s branch  ·  %s buy  ·  %s zoom  ·  %s Mastery  ·  %s cursor" % [
+					PadGlyphs.button_text(JOY_BUTTON_LEFT_SHOULDER), PadGlyphs.button_text(JOY_BUTTON_RIGHT_SHOULDER),
+					confirm, PadGlyphs.button_text(JOY_BUTTON_X), page, cursor]
+		_foot.text += "  ·  %s close." % PadGlyphs.button_text(JOY_BUTTON_B)
+	else:
+		var help: String = "Drag to move the map  ·  scroll to zoom  ·  click a glowing stop to buy"
+		if _mastery.visible:
+			help = "Back to map for skill routes  ·  Earn Eco Points from milestones and golden ducks"
+		_foot.text = InputDefaults.words(help + "  ·  {key:open_skills} or {key:pause} to close.")
 	if _open and _tip_node != null:
 		_show_tooltip(_tip_node)
 
@@ -79,13 +107,15 @@ func open() -> void:
 	if _open:
 		return
 	_open = true
+	add_to_group(&"pad_chart")
+	_pad_active = InputDefaults.using_pad
 	_show_page(false)
 	GameState.set_state(GameState.State.SKILL_TREE)
 	EventBus.skill_tree_toggled.emit(true)
 	_root.visible = true
 	if _first_open:
 		_first_open = false
-		_chart.fit.call_deferred()
+		_fit_chart.call_deferred()
 	_root.modulate.a = 0.0
 	_chart.pivot_offset = _chart.size * 0.5
 	_chart.scale = Vector2(0.92, 0.92)
@@ -98,17 +128,25 @@ func close() -> void:
 	if not _open:
 		return
 	_open = false
+	remove_from_group(&"pad_chart")
+	_pad_active = false
+	_chart.focus_stop(null)
+	_rank_ring.visible = false
+	_hide_tooltip()
 	_root.visible = false
 	if GameState.state == GameState.State.SKILL_TREE:
 		GameState.set_state(GameState.State.PLAYING)
 	EventBus.skill_tree_toggled.emit(false)
 
 
-# While open, K and Esc close the chart before anything else sees them.
+# Gameplay bindings (including D-pad Up) never double as menu actions.
+# Keep the keyboard toggle and the router's normal pause/back path.
 func _input(event: InputEvent) -> void:
 	if not _open:
 		return
-	if event.is_action_pressed(&"open_skills") or event.is_action_pressed(&"pause"):
+	var toggle: bool = event.device != -7 and not (event is InputEventJoypadButton) \
+			and event.is_action_pressed(&"open_skills")
+	if toggle or event.is_action_pressed(&"pause"):
 		close()
 		get_viewport().set_input_as_handled()
 
@@ -125,13 +163,128 @@ func _process(delta: float) -> void:
 	if not _open or _mastery.visible:
 		return
 	# The sailing keys pan the chart too.
-	# On a controller the left stick moves the pointer; hold A to drag.
 	if not InputDefaults.using_pad:
 		var keys := Input.get_vector(&"sail_left", &"sail_right", &"sail_forward", &"sail_back")
 		if keys != Vector2.ZERO:
 			_chart.pan_by(keys * KEY_PAN_SPEED * delta / _chart.zoom)
 	if _tooltip.visible:
 		_place_tooltip()
+
+
+# =============================================================================
+# Controller: select real chart stops and Mastery cards, not mouse coordinates.
+# =============================================================================
+
+func pad_focus() -> void:
+	if not _open:
+		return
+	if not _pad_active:
+		_pad_active = true
+		_name_keys()
+	if _mastery.visible:
+		_focus_rank(_rank_index)
+	else:
+		if _selected == null:
+			_selected = tree.find(&"captain")
+		_focus_stop(_selected)
+
+
+## Switch modes without sending the player across the map to find their stop.
+func pad_cursor_origin() -> Vector2:
+	if _mastery.visible:
+		return _rank_ring.get_global_rect().get_center()
+	return _chart.get_global_transform() * _chart.to_screen(_selected.chart_position)
+
+
+func pad_cursor(on: bool) -> void:
+	if not _open:
+		return
+	if not on:
+		pad_focus()
+		return
+	_pad_active = false
+	_chart.focus_stop(null)
+	_rank_ring.hide()
+	_hide_tooltip()
+	_name_keys()
+
+
+func pad_navigate(button: int) -> bool:
+	if not _open:
+		return false
+	if not _pad_active:
+		pad_focus()
+	match button:
+		JOY_BUTTON_Y:
+			_on_page_pressed()
+		JOY_BUTTON_A:
+			if _mastery.visible:
+				if not _rank_buttons.is_empty() and not _rank_buttons[_rank_index].disabled:
+					_rank_buttons[_rank_index].pressed.emit()
+			elif _selected != null:
+				_chart.buy_requested.emit(_selected)
+		JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER:
+			if not _mastery.visible:
+				_focus_stop(_chart.next_branch(-1 if button == JOY_BUTTON_LEFT_SHOULDER else 1))
+		JOY_BUTTON_X:
+			if not _mastery.visible and _selected != null:
+				# Cycle through closer views, then restore the full chart.
+				if _chart.zoom >= SeaChart.MAX_ZOOM:
+					_fit_chart()
+				else:
+					_chart.zoom_at(_chart.to_screen(_selected.chart_position), _chart.zoom * 1.5)
+					_focus_stop(_selected)
+		JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
+			var dx: int = int(button == JOY_BUTTON_DPAD_RIGHT) - int(button == JOY_BUTTON_DPAD_LEFT)
+			var dy: int = int(button == JOY_BUTTON_DPAD_DOWN) - int(button == JOY_BUTTON_DPAD_UP)
+			if _mastery.visible:
+				var column: int = _rank_index % _rank_grid.columns + dx
+				if column >= 0 and column < _rank_grid.columns:
+					_focus_rank(_rank_index + dx + dy * _rank_grid.columns)
+			elif _selected != null:
+				_focus_stop(_chart.neighbor(_selected, Vector2(dx, dy)))
+		_:
+			return false # Back, pause and the cursor toggle belong to GamepadInput.
+	return true
+
+
+func _map_room() -> Rect2:
+	return Rect2(0.0, 120.0, _root.size.x - TOOLTIP_WIDTH - 48.0, _root.size.y - 180.0)
+
+
+func _fit_chart() -> void:
+	_chart.fit(_map_room() if _pad_active else Rect2())
+	_on_chart_resized()
+
+
+func _on_chart_resized() -> void:
+	if _pad_active and _chart.visible:
+		_focus_stop(_selected)
+
+
+func _focus_stop(n: SkillNodeDef) -> void:
+	if n == null:
+		return
+	if n != _selected:
+		AudioBus.play(&"ui_hover")
+	_selected = n
+	_chart.focus_stop(n, _map_room())
+	_show_tooltip(n)
+
+
+func _focus_rank(index: int) -> void:
+	if index < 0 or index >= _rank_buttons.size():
+		return
+	# Disabled buttons can't hold ordinary keyboard focus. The ring still
+	# lets the player inspect a locked card or one they can't afford.
+	var buy: Button = _rank_buttons[index]
+	if index != _rank_index:
+		AudioBus.play(&"ui_hover")
+	_rank_index = index
+	if _rank_ring.get_parent() != buy:
+		_rank_ring.reparent(buy, false)
+		_rank_ring.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_rank_ring.show()
 
 
 # =============================================================================
@@ -142,8 +295,12 @@ func _show_page(mastery: bool) -> void:
 	_hide_tooltip()
 	_chart.visible = not mastery
 	_mastery.visible = mastery
+	_chart.focus_stop(null)
+	_rank_ring.hide()
 	_name_keys()
 	_refresh()
+	if _pad_active:
+		pad_focus()
 
 
 func _on_page_pressed() -> void:
@@ -159,6 +316,7 @@ func _on_rank_requested(id: StringName) -> void:
 
 
 func _on_buy_requested(n: SkillNodeDef) -> void:
+	_selected = n # Return from free cursor mode on the last stop clicked.
 	if GameState.buy_skill(n):
 		_chart.bought(n)
 		_bump(_eco_pill)
@@ -199,7 +357,7 @@ func _show_tooltip(n: SkillNodeDef) -> void:
 		_tip_foot.add_theme_color_override(&"font_color", NOTE_RED)
 	else:
 		_tip_foot.text = "Cost: %d Eco Point%s  ·  %s to buy!" % [n.cost, "" if n.cost == 1 else "s",
-				"A" if InputDefaults.using_pad else "Click"]
+				PadGlyphs.button_text(JOY_BUTTON_A) if InputDefaults.using_pad else "Click"]
 		_tip_foot.add_theme_color_override(&"font_color", OWNED_GREEN)
 	_tooltip.visible = true
 	_tooltip.reset_size()
@@ -213,8 +371,12 @@ func _hide_tooltip() -> void:
 
 func _place_tooltip() -> void:
 	var view: Vector2 = _root.size
-	var at: Vector2 = _root.get_local_mouse_position() + TOOLTIP_OFFSET
 	var s: Vector2 = _tooltip.size
+	if _pad_active:
+		_tooltip.position = Vector2(view.x - s.x - TOOLTIP_OFFSET.x, (view.y - s.y) * 0.5)
+		return
+	var pointer: Vector2 = _chart.get_transform() * _chart.hover_position if InputDefaults.using_pad else _root.get_local_mouse_position()
+	var at: Vector2 = pointer + TOOLTIP_OFFSET
 	if at.x + s.x > view.x - 12.0:
 		at.x = at.x - s.x - TOOLTIP_OFFSET.x * 2.0
 	if at.y + s.y > view.y - 12.0:
@@ -306,10 +468,25 @@ func _build() -> void:
 	_chart.hovered.connect(_on_hovered)
 	_chart.buy_requested.connect(_on_buy_requested)
 	_chart.view_changed.connect(_on_view_changed)
+	_chart.resized.connect(_on_chart_resized)
 	_mastery = MasteryPage.new()
 	_mastery.visible = false
 	_mastery.rank_requested.connect(_on_rank_requested)
 	_root.add_child(_mastery)
+	_rank_grid = _mastery.find_children("*", "GridContainer", true, false)[0] as GridContainer
+	for node: Node in _rank_grid.find_children("*", "Button", true, false):
+		_rank_buttons.append(node as Button)
+	_rank_ring = Panel.new()
+	_rank_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ring := StyleBoxFlat.new()
+	ring.draw_center = false
+	ring.border_color = UiTheme.TEAL
+	ring.set_border_width_all(5)
+	ring.set_corner_radius_all(17)
+	ring.set_expand_margin_all(6.0)
+	_rank_ring.add_theme_stylebox_override(&"panel", ring)
+	_rank_ring.hide()
+	_root.add_child(_rank_ring)
 
 	# Header: title on a ribbon, Eco Points, how many stops, close.
 	var head := HBoxContainer.new()
@@ -392,7 +569,19 @@ func _build() -> void:
 	foot.add_theme_constant_override(&"outline_size", 7)
 	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(foot)
+	# Reserve the actual header and footer, including their font sizes and
+	# the gaps around the controls. The map itself can still fill the page.
+	head.item_rect_changed.connect(_fit_mastery.bind(head))
+	foot.item_rect_changed.connect(_fit_mastery.bind(head))
+	_fit_mastery(head)
 	_build_tooltip()
+
+
+func _fit_mastery(head: HBoxContainer) -> void:
+	_mastery.offset_top = head.get_rect().end.y + 16.0
+	_mastery.offset_bottom = _foot.offset_top - 16.0
+	_mastery.offset_left = head.offset_left
+	_mastery.offset_right = head.offset_right
 
 
 func _build_tooltip() -> void:
