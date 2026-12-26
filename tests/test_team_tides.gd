@@ -112,6 +112,20 @@ func _run() -> void:
 			and stats.top(&"help", 165).size() == 165, "viewer and platform credits")
 	_check(events.checks > 0 and events.rescues == 0 and initial + stats.dumped - stats.helped == field.remaining,
 			"real placement safety and actual piece totals")
+	# A small gift doesn't have an opening card. Even if several events
+	# finish before it can be shown, it must still get a turn on screen.
+	hud._result("First catch")
+	hud._on_thanks("Fern", 1)
+	for i: int in 5:
+		hud._result("Catch %d" % i)
+	hud._process(d.alert_seconds)
+	_check(hud._receipt.text.contains("Fern"), "event flood cannot evict a small gift")
+	hud._on_thanks("Kiwi", 2)
+	hud._on_thanks("Pear", 3)
+	hud._process(d.alert_seconds)
+	_check(hud._receipt.text.begins_with("Catch"), "small gifts leave a turn for results")
+	hud._process(d.alert_seconds)
+	_check(hud._receipt.text.contains("5 gifts"), "waiting gifts share one counted thank-you")
 	teams.open_vote()
 	teams.vote("tiktok:one", "!storm")
 	teams.vote("twitch:one", "!boost")

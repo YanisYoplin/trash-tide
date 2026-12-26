@@ -268,6 +268,14 @@ func _test_game() -> void:
 	_check(menu.get(&"_platforms").size() == 6 and menu.get(&"_platform") == "twitch", "no chat on: every platform, starting at the pretend one")
 	var whale: Object = _row(menu, "hungry_whale")
 	_check(whale.get(&"box").text == "500" and whale.get(&"unit").text == "Bits" and menu.get(&"_reset").disabled, "it starts with the game's prices, in Bits")
+	settings.set(&"event_power", 0.5)
+	settings.set(&"dump_power", 1.5)
+	menu.call(&"_refresh")
+	_check(String(whale.get(&"small").text).contains("3,750")
+			and String(_row(menu, "meteor_shower").get(&"small").text).contains("2,400"),
+			"price hints apply power to both sides and difficulty only to sabotage")
+	settings.set(&"event_power", 1.0)
+	settings.set(&"dump_power", 1.0)
 	whale.get(&"box").text = "800"
 	whale.get(&"box").text_submitted.emit("800")
 	_check(settings.get(&"event_prices") == {"twitch": {"hungry_whale": 800}} and not menu.get(&"_reset").disabled, "Enter saves a price")

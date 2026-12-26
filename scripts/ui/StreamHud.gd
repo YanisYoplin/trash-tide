@@ -93,6 +93,11 @@ var _poll: Label
 var _receipt: Label
 var _results: Array[String] = []
 var _result_left: float = 0.0
+# Small gifts have no opening card. Reserve a turn on the results line
+# so a burst of finished events can't knock out their only thank-you.
+var _thanks_count: int = 0
+var _thanks_viewer: String = ""
+var _showing_thanks: bool = false
 
 
 func setup(stream_def: StreamDef, stream_manager: StreamManager, the_hud: HUD, the_minimap: Control) -> void:
@@ -483,10 +488,11 @@ func _progress(side: TeamTides.TeamMeter) -> String:
 
 
 func _on_thanks(viewer: String, count: int) -> void:
-	var gifts: String = "your gift" if count == 1 else "%d gifts from chat" % count
-	_result("Thanks, %s!  •  %s" % [viewer, gifts])
+	_thanks_count += count
+	_thanks_viewer = viewer
+	if _result_left <= 0.0:
+		_next_result()
 	_refresh_visibility()
-	AudioBus.play(&"plip")
 
 
 func _on_event_finished(e: Dictionary, pieces: int) -> void:
@@ -513,10 +519,19 @@ func _result(text: String) -> void:
 
 
 func _next_result() -> void:
-	_receipt.visible = not _results.is_empty()
-	if _receipt.visible:
+	_receipt.visible = _thanks_count > 0 or not _results.is_empty()
+	if not _receipt.visible:
+		_showing_thanks = false
+		return
+	_result_left = def.alert_seconds
+	_showing_thanks = _thanks_count > 0 and (not _showing_thanks or _results.is_empty())
+	if _showing_thanks:
+		_receipt.text = "Thanks for the gift, %s!" % _thanks_viewer if _thanks_count == 1 else \
+				"Thanks for %d gifts, %s and chat!" % [_thanks_count, _thanks_viewer]
+		_thanks_count = 0
+		AudioBus.play(&"plip")
+	else:
 		_receipt.text = _results.pop_front()
-		_result_left = def.alert_seconds
 
 
 ## "500 bits", "gifted 5 subs", "typed !clean", "7 viewers"...

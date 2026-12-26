@@ -153,6 +153,17 @@ are possible solutions to the problems I reported, not agreed changes.
 
 - Send these to Jaishun. He answers in his own file.
 
+### Tide Turners playtest — combined branch
+
+The five ideas above are now playable. These are starting values, not final balance decisions.
+
+- **First load:** grab a piece, turn your back to the Recycler and use Deposit nearby. It should leave your hands once without crossing the camera. Step away and try again: the prompt should explain how to get closer, not ask you to aim. Check that a normal grab still works beside the machine.
+- **Ship upgrade:** compare free hold space and the view from the tiller before and after buying a boat. Walk around the hopper on a small deck. Try a combo and watch for the extra gold when the Recycler pays, not when you grab.
+- **Last pieces:** use Trash Seeker with a lone piece between the boat and a patch. It should go around when there's room and come back for the last piece. At 98% clean, ping Sonar. Let a drone take its target and check that the gold arrow finds another one.
+- **Observer test:** turn on Team Tides in Settings → Stream with balloon drops off. Open a vote in the simulator and use different names to try both sides. Can a spectator name the winning side, the person who triggered the next event and how many pieces actually landed? If three cards feel rushed, increase the gap first. If the player can't keep up, lower Sabotage difficulty without weakening Help.
+
+**Robot results, not a human playthrough:** Ocean 1 took 3:46:50 against four hours. Magnet Pulse arrived at 72:13. First sail (12:01 vs 10:00) and Whirlpool (3:03:46 vs 2:30:00) still ran late. Check whether the Barge purchase, rather than the price of the magnet itself, is the main wait. On the same six-second Horizon sweep, crew alone collected 179 pieces, the hose alone 461 and both together 640. Repeat with different gear before treating that as a general balance result.
+
 ## 3. New Ocean+ (you own this)
 
 **What would bring me back for Ocean 3:** More upgrades to work toward. My favourite moment

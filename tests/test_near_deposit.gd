@@ -101,7 +101,15 @@ func _run() -> void:
 	_press(&"deposit")
 	_expect(_deposited == 1 and _refusal == &"hold_empty" and hands.is_holding() and machine.call(&"waiting") == cap,
 			"deposit during reach commits once, without skipping the hand animation")
-	for step: int in 6:
+	for step: int in 3:
+		hands.advance(1.0)
+	# Turn away just as the hands finish fetching the catch. It should
+	# go down out of view, not through the camera on its way to the hopper.
+	cam.look_at(cam.global_position + (cam.global_position - hopper))
+	hands.advance(hands.def.drop_move_time * 0.9)
+	var movement: Vector3 = hands._piece_xf.origin - hands._carry_xf.origin
+	_expect(movement.y < 0.0 and is_zero_approx(movement.z), "backward drop stays in front until release")
+	for step: int in 3:
 		hands.advance(1.0)
 	world.get(&"juice").call(&"_process", 1.0)
 	_expect(hands.is_idle() and machine.call(&"waiting") == cap + 1 and machine.get(&"queue")[cap] == ty,

@@ -190,13 +190,18 @@ func _refresh() -> void:
 			var on: bool = Settings.get(row.switch)
 			row.check.set_pressed_no_signal(on)
 			row.box.modulate.a = 1.0 if on else 0.45
-			row.small.text = _free_hint(row.switch) if on else "Off: nothing happens."
+			row.small.text = _free_hint(row.switch) if on else "Balloon drops off."
 			continue
 		if row.event == null:
 			row.small.text = _sub_hint(amount)
 			continue
 		var event: StreamEventDef = row.event
-		row.small.text = ("Cleans up to %s pieces." if event.kind == &"help" else "Dumps %s pieces.") % Economy.group_digits(event.pieces)
+		# Show the streamer's settings for a single act, before skills or merges.
+		var power: float = Settings.event_power
+		if event.kind == &"sabotage":
+			power *= Settings.dump_power
+		var pieces: int = maxi(roundi(event.pieces * power), 1)
+		row.small.text = ("Cleans up to %s pieces." if event.kind == &"help" else "Dumps up to %s pieces.") % Economy.group_digits(pieces)
 		var bigger: StreamEventDef = prices.hidden_by(_platform, event)
 		if bigger != null:
 			row.small.text = "Never happens: same price as %s." % bigger.display_name
