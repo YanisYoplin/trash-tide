@@ -132,5 +132,38 @@ func _run() -> void:
 	var cards: Array = stream_hud.get(&"_cards")
 	_expect(cards.size() == 1 and cards[0].who.text == "Test sailor" and "5 Roses" in cards[0].how.text,
 			"Off still acknowledges the viewer and the gift on the alert card")
+	settings.set(&"streamer_mode", true)
+	world.shop_screen.open()
+	stream_hud._on_thanks("Fern", 1)
+	stream_hud._process(stream_def.alert_seconds * 2.0)
+	_expect(not stream_hud._receipt.visible, "gift thanks wait behind the shop")
+	world.shop_screen.close()
+	stream_hud._process(0.01)
+	_expect(stream_hud._receipt.is_visible_in_tree() and stream_hud._receipt.text.contains("Fern"),
+			"the thank-you starts on deck")
+	var gift := {"def": stream_def.help_events[0], "user": "Pear", "users": [["Pear", 1, "tiktok"]],
+			"paid": {"tiktok": 1}}
+	for i: int in 3:
+		bus.emit_signal(&"stream_event_finished", gift, 100 + i)
+	for i: int in 5:
+		stream_hud._result("Free balloon")
+	stream_hud._process(stream_def.alert_seconds)
+	world.shop_screen.open()
+	stream_hud._process(stream_def.alert_seconds * 2.0)
+	world.shop_screen.close()
+	for i: int in 3:
+		_expect(stream_hud._receipt.text.begins_with("Pear cleared %d" % (100 + i)),
+				"shopping and free events preserve paid receipt %d" % i)
+		stream_hud._process(stream_def.alert_seconds)
+	world.shop_screen.open()
+	for i: int in stream_def.max_waiting + 1:
+		bus.emit_signal(&"stream_event_finished", gift, 7)
+	gift.def = stream_def.sabotage_events[0]
+	bus.emit_signal(&"stream_event_finished", gift, 11)
+	_expect(stream_hud._gift_results.size() == stream_def.max_waiting, "paid receipts stay bounded during long shopping trips")
+	world.shop_screen.close()
+	for i: int in stream_def.max_waiting + 1:
+		stream_hud._process(stream_def.alert_seconds)
+	_expect(stream_hud._receipt.text == "2 more acts: 7 cleared, 11 added", "overflow keeps both actual totals")
 	print("Quiet popups: %d passed, %d failed" % [_checks - _failed, _failed])
 	quit(1 if _failed > 0 else 0)

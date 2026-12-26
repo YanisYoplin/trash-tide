@@ -90,6 +90,12 @@ var _cards: Array[Card] = []
 var _status_wait: float = 0.0
 var _receipt: Label
 var _results: Array[String] = []
+# Keep paid receipts separate so free balloons can't crowd them out. If a
+# long shopping trip fills the line, roll further gifts into one exact total.
+var _gift_results: Array[String] = []
+var _extra_gifts: int = 0
+var _extra_cleaned: int = 0
+var _extra_added: int = 0
 var _result_left: float = 0.0
 # Small gifts have no opening card. Reserve a turn on the results line
 # so a burst of finished events can't knock out their only thank-you.
@@ -287,9 +293,14 @@ func _process(delta: float) -> void:
 	if _status_wait <= 0.0:
 		_status_wait = 0.25
 		_refresh_status()
-	if _result_left > 0.0:
-		_result_left -= delta
-		if _result_left <= 0.0:
+	# The shop keeps running, but covers the HUD. Only count reading time
+	# on deck, and wait until then to play the thank-you sound too.
+	if GameState.is_playing() and hud.visible:
+		if _result_left > 0.0:
+			_result_left -= delta
+			if _result_left <= 0.0:
+				_next_result()
+		elif _thanks_count > 0 or not _gift_results.is_empty() or not _results.is_empty():
 			_next_result()
 	if _shield.visible:
 		_shield.charge = manager.shield_charge()
@@ -474,7 +485,21 @@ func _on_event_finished(e: Dictionary, pieces: int) -> void:
 		who += " +%d" % others
 	var verb: String = "cleared" if d.kind == &"help" else "added"
 	# Put the count before the event name so even a long title can't hide it.
-	_result("%s %s %s  •  %s" % [who, verb, Economy.group_digits(pieces), d.display_name])
+	var text: String = "%s %s %s  •  %s" % [who, verb, Economy.group_digits(pieces), d.display_name]
+	var paid: Dictionary = e.get("paid", {})
+	if paid.is_empty():
+		_result(text)
+		return
+	if _gift_results.size() < def.max_waiting and _extra_gifts == 0:
+		_gift_results.append(text)
+	else:
+		_extra_gifts += 1
+		if d.kind == &"help":
+			_extra_cleaned += pieces
+		else:
+			_extra_added += pieces
+	if _result_left <= 0.0:
+		_next_result()
 
 
 ## A separate, bounded line lets viewers see actual pieces after the opening
@@ -488,18 +513,29 @@ func _result(text: String) -> void:
 
 
 func _next_result() -> void:
-	_receipt.visible = _thanks_count > 0 or not _results.is_empty()
+	if not GameState.is_playing() or not hud.visible:
+		return
+	if _extra_gifts > 0 and _gift_results.size() < def.max_waiting:
+		_gift_results.append("%d more acts: %s cleared, %s added" % [_extra_gifts,
+				Economy.group_digits(_extra_cleaned), Economy.group_digits(_extra_added)])
+		_extra_gifts = 0
+		_extra_cleaned = 0
+		_extra_added = 0
+	var waiting: bool = not _gift_results.is_empty() or not _results.is_empty()
+	_receipt.visible = _thanks_count > 0 or waiting
 	_refresh_visibility()
 	if not _receipt.visible:
 		_showing_thanks = false
 		return
 	_result_left = def.alert_seconds
-	_showing_thanks = _thanks_count > 0 and (not _showing_thanks or _results.is_empty())
+	_showing_thanks = _thanks_count > 0 and (not _showing_thanks or not waiting)
 	if _showing_thanks:
 		_receipt.text = "Thanks for the gift, %s!" % _thanks_viewer if _thanks_count == 1 else \
 				"Thanks for %d gifts, %s and chat!" % [_thanks_count, _thanks_viewer]
 		_thanks_count = 0
 		AudioBus.play(&"plip")
+	elif not _gift_results.is_empty():
+		_receipt.text = _gift_results.pop_front()
 	else:
 		_receipt.text = _results.pop_front()
 
