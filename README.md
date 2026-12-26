@@ -134,8 +134,9 @@ change, ship change or reload and at the start of a new ocean.
 Deckhands work more slowly than you, leave your combo alone and send their
 catches straight to the Recycler.
 
-Spend Eco Points on the **Sea Chart**. Its five branches have 55 stops. The original 47
-are available in Ocean 1, with four more each in Ocean 2 and Ocean 3. Zoom out to spot upgrades like **Twin Rollers** for a faster Recycler and
+Spend Eco Points on the **Sea Chart**. You can reach any of its 55 stops in Ocean 1.
+Follow the dotted routes and pick up any required gear. You don't need to finish an ocean
+to specialize. Zoom out to spot upgrades like **Twin Rollers** for a faster Recycler and
 **Horizon Scouts** for longer drone range. After 30 stops, open **Captain's Mastery**
 on the chart. Spend spare leaves on wider casts, a longer combo window, faster sailing,
 faster drones, quicker volleys or faster recycling. Each track starts at 5 leaves, then

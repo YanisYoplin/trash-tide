@@ -44,6 +44,7 @@ and send your answers to the chat.
 - [ ] Answered Jaishun's ideas: love it, maybe or no, and why
 
 ### New Ocean+
+- [x] Tested all eight extra Sea Chart stops in Ocean 1, including a full path to Full Draw by 50% clean, Continue and separate shop unlocks
 - [ ] Played a second ocean and wrote down when it got boring
 - [x] Wrote the one-page pitch: why would anybody start ocean 3?
 - [ ] All three of us said yes to the pitch

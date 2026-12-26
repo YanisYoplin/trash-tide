@@ -1358,20 +1358,14 @@ func _test_skill_data() -> void:
 	var budget: int = 0
 	for award: MilestoneDef in awards.milestones:
 		budget += award.eco_points
-	for ocean: int in range(1, 4):
-		st.ocean_number = ocean
-		var moved: bool = true
-		while moved:
-			moved = false
-			for n: SkillNodeDef in tree.nodes:
-				if st.can_buy(n, 1000, everything):
-					st.buy(n)
-					moved = true
-		var correct: bool = true
+	var moved: bool = true
+	while moved:
+		moved = false
 		for n: SkillNodeDef in tree.nodes:
-			correct = correct and st.is_owned(n.id) == (n.requires_ocean <= ocean)
-		_check(correct, "only routes through Ocean %d are reachable" % ocean)
-		_check(st.spent() <= budget * ocean, "Ocean %d can fund all open routes without lucky ducks" % ocean)
+			if st.can_buy(n, cost, everything):
+				st.buy(n)
+				moved = true
+	_check(cost <= budget * 2, "two oceans of milestones can fund the whole chart without lucky ducks")
 	_check(st.owned_count() == tree.nodes.size() - 1, "every stop can be reached (%d stops, %d Eco Points)" % [st.owned_count(), cost])
 	_check(st.spent() == cost, "spent points add up")
 

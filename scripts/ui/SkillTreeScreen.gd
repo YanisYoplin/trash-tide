@@ -345,8 +345,6 @@ func _show_tooltip(n: SkillNodeDef) -> void:
 	_tip_title.add_theme_color_override(&"font_color", col)
 	var branch: String = tree.branch_name(n.branch)
 	_tip_kind.text = KIND_NAMES[int(n.kind)] + ("" if n.kind == SkillNodeDef.Kind.ROOT else "  ·  " + branch.to_upper())
-	if n.requires_ocean > 1:
-		_tip_kind.text = "OCEAN %d  ·  %s" % [n.requires_ocean, branch.to_upper()]
 	_tip_kind.add_theme_color_override(&"font_color", col.darkened(0.15))
 	_tip_effect.text = effect_text(n)
 	_tip_effect.visible = _tip_effect.text != ""

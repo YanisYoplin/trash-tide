@@ -203,7 +203,7 @@ them, or throw them out:
 - **Ocean 2:** Decide between a stronger vacuum, bigger drone loads and a wider whirlpool. Try a manual tool first, then pair it with an automatic one. Which feels better on a crowded stretch?
 - **Ocean 3:** Save for faster deckhands, wider charge blasts or a bigger laser. The first Solar Lens costs 12 million. A player who enjoys aiming can race the crew to the next patch rather than wait for them to finish it.
 - **Ocean 5:** Keep improving the same kit through Mastery and try to beat a previous cleanup time. There's no Ocean 5 exclusive in this test. Check whether the new shopping list lasts that long before adding more levels.
-- **See and hear:** Four new Sea Chart stops per ocean in 2 and 3, visible before they unlock. Keep the current sound mix; no new recordings or constant reminders.
+- **Sea Chart:** In Ocean 1, follow Long Arms → Wide Sweep → Magnetic Mesh (needs the Scoop Net) → Deep Pockets → Seine Stitch → Full Draw. The whole route costs 41 Eco Points. Check that the chart explains the next purchase without asking you to finish an ocean. Only the shop refits wait for later oceans.
 - **Carry over:** Keep the ship, purchases, unspent money and chart. A new layout and fresh milestones still start each ocean. Chat challenges are optional and don't gate solo upgrades.
 - **First comparison:** Continue a finished voyage, start Ocean 2 and test the pump and drone refits separately, then together. Log cost, pieces/s, and how long until the next thing worth buying. Repeat in Ocean 3 with crew and laser. A human playtest is still needed.
 

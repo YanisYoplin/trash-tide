@@ -325,10 +325,10 @@ func _draw_branch_labels() -> void:
 	for b: int in range(1, tree.branch_names.size()):
 		var dir := Vector2.ZERO
 		for n: SkillNodeDef in tree.nodes:
-			# The later oceans extend the sides of each branch. Keep the
-			# title over its original center, clear of the extra stops.
-			if int(n.branch) == b and n.requires_ocean == 1:
-				dir += n.chart_position
+			# Each branch has one central keystone. Side routes shouldn't move its title.
+			if int(n.branch) == b and n.kind == SkillNodeDef.Kind.KEYSTONE:
+				dir = n.chart_position
+				break
 		if dir == Vector2.ZERO:
 			continue
 		# Names at the sides sit further out, so the wide word clears the keystone.

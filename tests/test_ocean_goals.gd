@@ -3,6 +3,10 @@ extends SceneTree
 ## Buy refits and chart stops, then Continue from memory. No player files.
 
 const Save = preload("res://scripts/resources/VoyageSave.gd")
+const EXTRA_STOPS: Array[StringName] = [
+	&"seine_stitch", &"full_draw", &"second_wind", &"high_water",
+	&"hard_over", &"wide_wake", &"sky_baskets", &"last_patrol",
+]
 
 var _state: Node
 var _shop: ShopDef
@@ -34,6 +38,7 @@ func _run() -> void:
 	_state = root.get_node(^"GameState")
 	_shop = load("res://data/shop.tres") as ShopDef
 	_chart = load("res://data/skill_tree.tres") as SkillTreeDef
+	_test_first_route()
 	_reset()
 	_state.add_coins(500000000.0)
 	_state.grant(_shop.find(&"horizon"), 1)
@@ -46,9 +51,10 @@ func _run() -> void:
 			_state.grant(_shop.find(u.requires), 1)
 	# A captain who charted the original routes before the update.
 	for stop: SkillNodeDef in _chart.nodes:
-		if stop.requires_ocean == 1:
+		if stop.id not in EXTRA_STOPS:
 			_state.grant_skill(stop)
-	_check(_state.skills.spent() == 161, "the original chart still costs one ocean's awards")
+	_check(_state.skills.spent() == 161, "prices of the original routes are unchanged")
+	_buy_stops()
 	var drones := CleanupTool.create(_state.progress.tool_of_kind(&"drones"), _state.progress)
 	var bag: int = drones.max_pieces()
 	var pump: UpgradeDef = _shop.find(&"riptide_pump")
@@ -60,15 +66,14 @@ func _run() -> void:
 		_state.set_percent(100.0)
 		_check_locks(ocean)
 		_check(_state.start_new_ocean(), "can sail to Ocean %d" % ocean)
-		_check(_state.progress.ocean_number == ocean and _state.skills.ocean_number == ocean,
-				"shop and chart open together before the first pickup")
+		_check(_state.progress.ocean_number == ocean and _state.skills.is_owned(&"full_draw"),
+				"the shop advances while the chart keeps earlier purchases")
 		if ocean == 2:
 			_continue()
 			_check(_state.progress.level(pump.id) == 0 and _state.progress.is_unlocked(pump, 0.0),
 					"Continue with no refits offers them at level zero")
 			await _test_shop_pad(pump)
 		_buy_refits(ocean)
-		_buy_stops(ocean)
 		if ocean == 2:
 			hose = CleanupTool.create(_state.progress.tool_of_kind(&"vacuum"), _state.progress)
 			drones = CleanupTool.create(_state.progress.tool_of_kind(&"drones"), _state.progress)
@@ -82,15 +87,14 @@ func _run() -> void:
 	_continue()
 	_check(_state.skills.spent() == total and _state.skills.owned_count() == _chart.nodes.size() - 1,
 			"all new and original stops survive Continue")
-	_check(_state.progress.ocean_number == 3 and _state.skills.ocean_number == 3
+	_check(_state.progress.ocean_number == 3 and _state.ocean_number == 3
 			and is_equal_approx(_state.combo.max_multiplier, multiplier), "Ocean 3 and combo cap restored")
 	for u: UpgradeDef in _shop.upgrades:
 		if u.requires_ocean > 1:
 			_check(_state.progress.is_maxed(u), "%s survives Continue" % u.id)
 	_reset()
-	_check(_state.progress.ocean_number == 1 and _state.skills.ocean_number == 1
-			and _state.progress.level(pump.id) == 0 and _state.skills.owned_count() == 0,
-			"New Game resets both gates and all purchases")
+	_check(_state.progress.ocean_number == 1 and _state.progress.level(pump.id) == 0
+			and _state.skills.owned_count() == 0, "New Game resets the shop and all purchases")
 	print("Ocean goals: %d passed, %d failed" % [_checks - _failed, _failed])
 	quit(int(_failed > 0))
 
@@ -103,10 +107,6 @@ func _check_locks(ocean: int) -> void:
 		if u.requires_ocean == ocean:
 			_check(_state.buy(u, Progress.BUY_MAX) == 0 and _state.progress.lock_reason(u, 100.0).contains(reason),
 					"even at 100%%, %s waits for the next ocean" % u.id)
-	for stop: SkillNodeDef in _chart.nodes:
-		if stop.requires_ocean == ocean:
-			_check(not _state.buy_skill(stop) and _state.skills.lock_reason(stop, points, _state.has_feature).contains(reason),
-					"%s explains the ocean lock" % stop.id)
 	_check(_state.coins == coins and _state.eco_points == points, "locked purchases spend nothing")
 
 
@@ -136,20 +136,36 @@ func _buy_refits(ocean: int) -> void:
 	print("  Ocean %d refits: %s coins" % [ocean, Economy.format_big(budget)])
 
 
-func _buy_stops(ocean: int) -> void:
-	var points: int = _state.eco_points
-	var cost: int = 0
-	var count: int = 0
-	for stop: SkillNodeDef in _chart.nodes:
-		if stop.requires_ocean != ocean:
-			continue
+## Take one route from the Captain using only milestone points, without a single ocean clear.
+func _test_first_route() -> void:
+	_reset()
+	_state.set_percent(25.0)
+	var draw: SkillNodeDef = _chart.find(&"full_draw")
+	_check(not _state.buy_skill(draw) and _state.skills.lock_reason(draw, _state.eco_points, _state.has_feature).contains("Seine Stitch"),
+			"Full Draw explains the missing route, not a later ocean")
+	for id: StringName in [&"long_arms", &"wide_sweep"]:
+		_check(_state.buy_skill(_chart.find(id)), "start the route with %s" % id)
+	_check(not _state.buy_skill(_chart.find(&"magnetic_mesh")), "the net still matters")
+	_state.grant(_shop.find(&"scoop_net"), 1)
+	for id: StringName in [&"magnetic_mesh", &"deep_pockets", &"seine_stitch"]:
+		_check(_state.buy_skill(_chart.find(id)), "extend the route to %s" % id)
+	_check(not _state.buy_skill(draw) and _state.skills.lock_reason(draw, _state.eco_points, _state.has_feature).contains("Eco Point"),
+			"Full Draw waits for enough points")
+	_state.set_percent(50.0)
+	_check(_state.ocean_number == 1 and _state.buy_skill(draw) and _state.skills.spent() == 41,
+			"Ocean 1 milestones fund the entire Full Draw path by halfway")
+	_continue()
+	_check(_state.ocean_number == 1 and _state.skills.is_owned(draw.id), "Continue keeps Full Draw in Ocean 1")
+
+
+func _buy_stops() -> void:
+	_state.add_eco_points(144)
+	for id: StringName in EXTRA_STOPS:
+		var stop: SkillNodeDef = _chart.find(id)
 		var before: float = _state.progress.stat(stop.stat, 1.0)
-		_check(_state.buy_skill(stop) and not _state.buy_skill(stop), "buy %s exactly once" % stop.id)
+		_check(_state.buy_skill(stop) and not _state.buy_skill(stop), "buy %s exactly once in Ocean 1" % stop.id)
 		_check(_state.progress.stat(stop.stat, 1.0) > before, "%s improves its live stat" % stop.id)
-		cost += stop.cost
-		count += 1
-	_check(count == 4 and _state.eco_points == points - cost, "four new stops with correct cost")
-	print("  Ocean %d routes: %d Eco Points" % [ocean, cost])
+	_check(_state.eco_points == 0, "eight extra stops cost 144 Eco Points")
 
 
 func _test_shop_pad(pump: UpgradeDef) -> void:

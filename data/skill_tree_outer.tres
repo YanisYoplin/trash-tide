@@ -232,7 +232,6 @@ op = 1
 value = 1.18
 effect_text = "Scoop Net radius grows by %s. The piece limit grows with the area."
 as_percent = true
-requires_ocean = 2
 needs_feature = &"net"
 needs_text = "Needs the Scoop Net."
 
@@ -252,7 +251,6 @@ op = 1
 value = 1.15
 effect_text = "Raise area tools’ piece limits and Vacuum Hose suction rate by %s before rounding."
 as_percent = true
-requires_ocean = 3
 
 [sub_resource type="Resource" id="SecondWind"]
 script = ExtResource("1_stop")
@@ -268,7 +266,6 @@ requires = Array[StringName]([&"relay_rhythm"])
 stat = &"combo_window"
 value = 0.8
 effect_text = "Add %s s to your combo window before Steady Rhythm."
-requires_ocean = 2
 
 [sub_resource type="Resource" id="HighWater"]
 script = ExtResource("1_stop")
@@ -284,7 +281,6 @@ requires = Array[StringName]([&"second_wind"])
 stat = &"combo_max"
 value = 0.5
 effect_text = "Raise the maximum combo multiplier by %s."
-requires_ocean = 3
 
 [sub_resource type="Resource" id="HardOver"]
 script = ExtResource("1_stop")
@@ -302,7 +298,6 @@ op = 1
 value = 1.12
 effect_text = "Turn %s faster, even at a standstill."
 as_percent = true
-requires_ocean = 2
 
 [sub_resource type="Resource" id="WideWake"]
 script = ExtResource("1_stop")
@@ -320,7 +315,6 @@ op = 1
 value = 1.12
 effect_text = "Extend Sweeper Booms and raise their pickup rate by %s."
 as_percent = true
-requires_ocean = 3
 
 [sub_resource type="Resource" id="SkyBaskets"]
 script = ExtResource("1_stop")
@@ -338,7 +332,6 @@ op = 1
 value = 1.1
 effect_text = "Drone scoop radius grows by %s. Bag capacity grows with the area."
 as_percent = true
-requires_ocean = 2
 needs_feature = &"drones"
 needs_text = "Needs Cleaner Drones."
 
@@ -358,7 +351,6 @@ op = 1
 value = 1.15
 effect_text = "Cleaner Drones search %s farther from your boat."
 as_percent = true
-requires_ocean = 3
 needs_feature = &"drones"
 needs_text = "Needs Cleaner Drones."
 
