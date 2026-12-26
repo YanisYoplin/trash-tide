@@ -29,6 +29,7 @@ func _run() -> void:
 	_test_pass(boat, skiff, 0.5, 3.0, 13.0)
 	_test_pass(boat, skiff, -45.5, 4.0, 18.0)
 	_test_pass(boat, ark, 0.5, 17.0, 38.0)
+	_test_blocked_turn(boat, skiff)
 	_test_changes(skiff)
 	_test_sonar(boat)
 	boat.free()
@@ -86,6 +87,32 @@ func _test_pass(boat: Node3D, d: BoatDef, x: float, ahead: float, distance: floa
 		f.remove_piece(patch, slot)
 	boat.call(&"sail_step", DT)
 	_expect(pilot.target == f.cell_center(f.cell_of_index(lone)), "returns for last piece: " + note)
+	boat.set(&"at_helm", true)
+
+
+## The skiff fits at its starting angle, but its bow can't turn through the
+## lone piece. Stop for that catch instead of steering forever at the patch.
+func _test_blocked_turn(boat: Node3D, skiff: BoatDef) -> void:
+	var f: TrashField = _empty()
+	var pilot := Autopilot.new(load("res://data/deck.tres") as DeckDef, f)
+	pilot.level = 2
+	var lone: int = _drop(f, 0.5, -1.5)
+	var patch: int = _drop(f, 1.5, -12.5, 3)
+	boat.call(&"change_def", skiff)
+	boat.set(&"field", f)
+	boat.set(&"autopilot", pilot)
+	boat.call(&"place", 0.5, 0.9, deg_to_rad(40.0))
+	boat.set(&"at_helm", false)
+	_expect(boat.call(&"fits", 0.5, 0.9, deg_to_rad(40.0)) and not boat.call(&"fits", 0.5, 0.9, 0.0),
+			"skiff starts clear but can't swing through north")
+	for _tick: int in 60 * 30:
+		boat.call(&"sail_step", DT)
+	_expect(pilot.target == f.cell_center(f.cell_of_index(lone)) and is_zero_approx(float(boat.get(&"steer")))
+			and is_zero_approx(float(boat.get(&"throttle"))), "wait for the nearby catch instead of forcing the turn")
+	_expect(f.count[lone] == 1 and f.count[patch] == 3 and f.removed == 0, "no shove or free collection")
+	f.remove_piece(lone, 0)
+	boat.call(&"sail_step", DT)
+	_expect(pilot.target == f.cell_center(f.cell_of_index(patch)), "resume the patch after the catch")
 	boat.set(&"at_helm", true)
 
 

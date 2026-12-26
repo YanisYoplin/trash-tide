@@ -154,6 +154,12 @@ func _try_pass(here: Vector2, forward: Vector2, d: BoatDef) -> void:
 	var cell: Vector2i = field.world_to_cell(target.x, target.y)
 	if field.pieces_at(cell) != 1 or here.distance_to(target) > def.seek_radius:
 		return
+	# The lane check skips this piece, but the bow still has to swing past
+	# its cell before we can sail. If it's too close, stop for it instead.
+	var swing: float = d.waterline_half_length + absf(d.waterline_center_offset)
+	var half_cell: Vector2 = Vector2.ONE * (field.cell_size * 0.5)
+	if here.distance_to(here.clamp(target - half_cell, target + half_cell)) <= swing:
+		return
 	var neighbours: float = field.cell_size * sqrt(2.0)
 	if field.count_near(target.x, target.y, neighbours) != 1:
 		return
@@ -165,7 +171,6 @@ func _try_pass(here: Vector2, forward: Vector2, d: BoatDef) -> void:
 	var along: float = (target - here).dot(route)
 	var side: Vector2 = route.orthogonal()
 	var across: float = (target - here).dot(side)
-	var swing: float = d.waterline_half_length + absf(d.waterline_center_offset)
 	var radius: float = d.waterline_half_width + field.cell_size * sqrt(0.5)
 	if forward.dot(route) <= 0.0 or along <= 0.0 or absf(across) > radius:
 		return
