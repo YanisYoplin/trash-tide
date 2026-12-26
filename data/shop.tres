@@ -56,10 +56,17 @@
 [ext_resource type="Resource" path="res://data/upgrades/hire_crew.tres" id="54_crew"]
 [ext_resource type="Resource" path="res://data/upgrades/crew_speed.tres" id="55_speed"]
 [ext_resource type="Resource" path="res://data/upgrades/crew_reach.tres" id="56_reach"]
+[ext_resource type="Resource" path="res://data/upgrades/riptide_pump.tres" id="57_pump"]
+[ext_resource type="Resource" path="res://data/upgrades/cargo_wings.tres" id="58_wings"]
+[ext_resource type="Resource" path="res://data/upgrades/storm_eye.tres" id="59_eye"]
+[ext_resource type="Resource" path="res://data/upgrades/relay_crew.tres" id="60_relay"]
+[ext_resource type="Resource" path="res://data/upgrades/broadside.tres" id="61_reef"]
+[ext_resource type="Resource" path="res://data/upgrades/solar_lens.tres" id="62_lens"]
 
 [resource]
 script = ExtResource("1_yep1n")
-upgrades = Array[ExtResource("5_mlme6")]([ExtResource("6_34yt7"), ExtResource("7_tnfxa"), ExtResource("8_jwf52"), ExtResource("9_ggy5b"), ExtResource("10_c4y4w"), ExtResource("11_qi5b8"), ExtResource("12_7vy1q"), ExtResource("13_knyaf"), ExtResource("14_okyup"), ExtResource("15_217ly"), ExtResource("16_plrsq"), ExtResource("17_mwapd"), ExtResource("18_vfkns"), ExtResource("19_2u80a"), ExtResource("20_7ajwx"), ExtResource("21_b7jgk"), ExtResource("22_juiuy"), ExtResource("23_1dboy"), ExtResource("24_ekl7y"), ExtResource("25_qgomo"), ExtResource("26_307g2"), ExtResource("27_kdcej"), ExtResource("28_rnp7j"), ExtResource("29_8xcq6"), ExtResource("30_hu1hb"), ExtResource("31_lgnov"), ExtResource("32_sy713"), ExtResource("33_ft56n"), ExtResource("34_m3g7c"), ExtResource("35_61ykj"), ExtResource("36_yqtf0"), ExtResource("37_fpiba"), ExtResource("38_hkdka"), ExtResource("39_a7ulu"), ExtResource("40_7kwd3"), ExtResource("41_15od6"), ExtResource("42_sosrl"), ExtResource("43_erfdy"), ExtResource("44_ifx31"), ExtResource("45_sdrl3"), ExtResource("46_sqip4"), ExtResource("47_1fev4"), ExtResource("48_nopn5"), ExtResource("49_1bjan"), ExtResource("50_p0tf5"), ExtResource("51_k8nd6"), ExtResource("52_sentinel"), ExtResource("53_horizon"), ExtResource("54_crew"), ExtResource("55_speed"), ExtResource("56_reach")])
+upgrades = Array[ExtResource("5_mlme6")]([ExtResource("6_34yt7"), ExtResource("7_tnfxa"), ExtResource("8_jwf52"), ExtResource("9_ggy5b"), ExtResource("10_c4y4w"), ExtResource("11_qi5b8"), ExtResource("12_7vy1q"), ExtResource("13_knyaf"), ExtResource("14_okyup"), ExtResource("15_217ly"), ExtResource("16_plrsq"), ExtResource("17_mwapd"), ExtResource("18_vfkns"), ExtResource("19_2u80a"), ExtResource("20_7ajwx"), ExtResource("21_b7jgk"), ExtResource("22_juiuy"), ExtResource("23_1dboy"), ExtResource("24_ekl7y"), ExtResource("25_qgomo"), ExtResource("26_307g2"), ExtResource("27_kdcej"), ExtResource("28_rnp7j"), ExtResource("29_8xcq6"), ExtResource("30_hu1hb"), ExtResource("31_lgnov"), ExtResource("32_sy713"), ExtResource("33_ft56n"), ExtResource("34_m3g7c"), ExtResource("35_61ykj"), ExtResource("36_yqtf0"), ExtResource("37_fpiba"), ExtResource("38_hkdka"), ExtResource("39_a7ulu"), ExtResource("40_7kwd3"), ExtResource("41_15od6"), ExtResource("42_sosrl"), ExtResource("43_erfdy"), ExtResource("44_ifx31"), ExtResource("45_sdrl3"), ExtResource("46_sqip4"), ExtResource("47_1fev4"), ExtResource("48_nopn5"), ExtResource("49_1bjan"), ExtResource("50_p0tf5"), ExtResource("51_k8nd6"), ExtResource("52_sentinel"), ExtResource("53_horizon"), ExtResource("54_crew"), ExtResource("55_speed"), ExtResource("56_reach"), ExtResource("57_pump"), ExtResource("58_wings"), ExtResource("59_eye"), ExtResource("60_relay"), ExtResource("61_reef"), ExtResource("62_lens")])
 starting_tool = ExtResource("4_lay17")
 starting_boat = ExtResource("2_unpys")
+hold_per_tier = 2
 starting_recycler = ExtResource("3_ni12h")

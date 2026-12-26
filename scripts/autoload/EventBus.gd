@@ -53,7 +53,7 @@ signal milestone_reached(index: int, percent: float)
 @warning_ignore("unused_signal")
 signal hold_changed(held: int, capacity: int)
 ## A grab or deposit was refused: reason is &"hold_full", &"too_far", &"hold_empty"
-## or &"look_at_recycler" (E pressed while not looking at the Recycler).
+## or &"look_at_recycler" (deposit pressed out of reach of the Recycler).
 @warning_ignore("unused_signal")
 signal action_refused(reason: StringName, world_position: Vector3)
 ## The recycler finished one piece and paid out (coins pop out of its chute).
@@ -85,6 +85,9 @@ signal combo_changed(multiplier: float)
 ## The combo ran out; `best` is the multiplier it reached.
 @warning_ignore("unused_signal")
 signal combo_ended(best: float)
+## This much of a Recycler payment came from the combo. Already in the purse!
+@warning_ignore("unused_signal")
+signal combo_bonus_paid(coins: float)
 ## The shop opened (true) or closed (false).
 @warning_ignore("unused_signal")
 signal shop_toggled(open: bool)

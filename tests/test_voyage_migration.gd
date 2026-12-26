@@ -49,7 +49,7 @@ func _run() -> void:
 	_saves.set(&"_normal_game", false)
 	settings.set(&"persist", false)
 	_expect(_files.erase(), "scratch files removed")
-	for suffix: String in ["_before_migration", "_before_migration_2", "_before_migration_3", "_before_new_game"]:
+	for suffix: String in ["_before_migration", "_before_migration_2", "_before_migration_3", "_before_migration_4", "_before_new_game"]:
 		var archive := Save.new(_files.primary.get_basename() + suffix + ".dat")
 		_expect(archive.erase(), "scratch archive removed")
 	print("Voyage migration: %d passed, %d failed" % [_checks - _failed, _failed])
@@ -132,7 +132,17 @@ func _exercise() -> bool:
 	_saves.call(&"begin_play")
 	_expect(_saves.call(&"_finish_write") and Save.read(_files.primary).has("mastery"), "new checkpoint includes ranks")
 	world.free()
-	_expect(_write_native(native, 1), "8.5 fixture")
+	_expect(_write_native(native.duplicate(true), 3), "v3 fixture with mastery")
+	var v3_digest: String = FileAccess.get_sha256(_files.primary)
+	world = _title()
+	_expect(_saves.call(&"has_loaded_game") and _state.get(&"coins") == 123.0
+			and FileAccess.get_sha256(_files.primary) == v3_digest, "v3 title stays read-only")
+	_saves.call(&"begin_play")
+	_expect(_saves.call(&"_finish_write") and Save.read(_files.primary).save_version == 4
+			and FileAccess.get_sha256(_files.primary.get_basename() + "_before_migration_3.dat") == v3_digest,
+			"Continue archives v3 intact and marks the active save too new for a v3 reader")
+	world.free()
+	_expect(_write_native(native.duplicate(true), 1), "8.5 fixture")
 	world = _title()
 	_expect(_saves.call(&"has_loaded_game") and _state.get(&"coins") == 123.0 and not _state.get(&"won"),
 			"8.5 native save loads with defaults for new fields")
@@ -141,6 +151,14 @@ func _exercise() -> bool:
 			"8.5 upgraded after starting play")
 	world.free()
 	# The valid older backup must not overwrite a newer game's progress.
+	_expect(_write_native(native, Save.SAVE_VERSION + 1), "newer native fixture")
+	var newer_digest: String = FileAccess.get_sha256(_files.primary)
+	world = _title()
+	_saves.call(&"begin_play")
+	_expect(_saves.call(&"is_protected") and not _saves.call(&"has_loaded_game") and not _saves.call(&"start_new_game")
+			and not _saves.call(&"save_now") and FileAccess.get_sha256(_files.primary) == newer_digest,
+			"newer native file protected from backup fallback, autosave and New Game")
+	world.free()
 	var future: PackedByteArray = SaveCodec.pack(legacy)
 	future.encode_u32(SaveCodec.MAGIC.length(), SaveCodec.VERSION + 1)
 	var file := FileAccess.open(_files.primary, FileAccess.WRITE)
@@ -157,7 +175,8 @@ func _exercise() -> bool:
 
 ## Match the old compressed framing, not the current version written by Save.write().
 func _write_native(data: Dictionary, version: int) -> bool:
-	data.erase("mastery")
+	if version < 3:
+		data.erase("mastery")
 	if version == 1:
 		for key: String in ["won", "stream", "grid_override"]:
 			data.erase(key)

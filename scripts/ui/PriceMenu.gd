@@ -190,13 +190,18 @@ func _refresh() -> void:
 			var on: bool = Settings.get(row.switch)
 			row.check.set_pressed_no_signal(on)
 			row.box.modulate.a = 1.0 if on else 0.45
-			row.small.text = _free_hint(row.switch) if on else "Off: nothing happens."
+			row.small.text = _free_hint(row.switch) if on else "Balloon drops off."
 			continue
 		if row.event == null:
 			row.small.text = _sub_hint(amount)
 			continue
 		var event: StreamEventDef = row.event
-		row.small.text = ("Cleans up to %s pieces." if event.kind == &"help" else "Dumps %s pieces.") % Economy.group_digits(event.pieces)
+		# Show the streamer's settings for a single act, before skills or merges.
+		var power: float = Settings.event_power
+		if event.kind == &"sabotage":
+			power *= Settings.dump_power
+		var pieces: int = maxi(roundi(event.pieces * power), 1)
+		row.small.text = ("Cleans up to %s pieces." if event.kind == &"help" else "Dumps up to %s pieces.") % Economy.group_digits(pieces)
 		var bigger: StreamEventDef = prices.hidden_by(_platform, event)
 		if bigger != null:
 			row.small.text = "Never happens: same price as %s." % bigger.display_name
@@ -352,7 +357,7 @@ func _build() -> void:
 	free.add_child(_make_free_row("Each like drops", &"like_trash", &"like_pieces", Settings.MOST_LIKE_PIECES))
 	col.add_child(_separator())
 
-	var note: Label = _label("A gift buys the priciest event it can pay for. Gifts under the cheapest price do nothing. "
+	var note: Label = _label("A gift buys the priciest event it can pay for. Smaller gifts get a shout-out and count toward active team goals. "
 			+ "Free chat commands don't use these prices.", &"SmallLabel")
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -438,7 +443,6 @@ func _make_free_row(text: String, switch: StringName, setting: StringName, most:
 	row.most = most
 	row.unit.text = "pieces"
 	row.check = CheckButton.new()
-	row.check.focus_mode = Control.FOCUS_NONE
 	row.check.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.check.toggled.connect(_on_switch.bind(switch))
 	line.add_child(row.check)
@@ -474,7 +478,6 @@ func _label(text: String, look: StringName) -> Label:
 func _button(text: String, action: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(action)
 	return b
 

@@ -12,6 +12,9 @@ extends Node3D
 ## The camera is placed every rendered frame from the boat's *interpolated*
 ## transform, so it stays smooth at 144 fps even though the boat moves at 60 Hz.
 
+## Both cameras need to pause their mouse gestures for non-pausing panels.
+signal panels_changed(open: bool)
+
 var def: FirstPersonDef
 var boat: Boat
 var camera: Camera3D
@@ -31,6 +34,8 @@ var capture_allowed: bool = true
 var _active: bool = false
 var _captured: bool = false
 var _resume_capture: bool = false
+var _panels_open: int = 0
+var _resume_after_panels: bool = false
 var _was_paused: bool = false
 var _tilt := Quaternion.IDENTITY
 var _level := Basis.IDENTITY
@@ -129,7 +134,7 @@ func kick(amount: float = 1.0) -> void:
 
 func _input(event: InputEvent) -> void:
 	# No looking around while a menu, the shop or the NEW BOAT! show is up.
-	if not _active or get_tree().paused or not GameState.is_playing():
+	if not _active or _panels_open > 0 or get_tree().paused or not GameState.is_playing():
 		return
 	var button := event as InputEventMouseButton
 	# A click on a panel's button (F2 chat simulator, F3 cheats) is for the button.
@@ -160,7 +165,36 @@ func _notification(what: int) -> void:
 	# Alt-tab: give the mouse back right away (a click brings it back).
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_resume_capture = false
+		_resume_after_panels = false
 		_release()
+
+
+## Debug panels do not pause the game. Remember who had the mouse before
+## the first panel, and only give it back when the last one has closed.
+func watch_panel(panel: CanvasLayer) -> void:
+	panel.visibility_changed.connect(_panel_changed.bind(panel))
+
+
+func panel_open() -> bool:
+	return _panels_open > 0
+
+
+func _panel_changed(panel: CanvasLayer) -> void:
+	if panel.visible:
+		if _panels_open == 0:
+			_resume_after_panels = _captured
+		_panels_open += 1
+		_release()
+		if _panels_open == 1:
+			panels_changed.emit(true)
+	else:
+		_panels_open -= 1
+		if _panels_open == 0:
+			panels_changed.emit(false)
+		if _panels_open == 0 and _resume_after_panels:
+			_resume_after_panels = false
+			if GameState.is_playing() and not get_tree().paused:
+				take_mouse()
 
 
 ## Gives the mouse pointer back (a panel opened); a click takes it again.
@@ -170,12 +204,13 @@ func release_mouse() -> void:
 
 ## Starts looking around right away (you just pressed Continue).
 func take_mouse() -> void:
-	if capture_allowed and _active and DisplayServer.window_is_focused():
+	# A headless test has no desktop window to focus.
+	if DisplayServer.window_is_focused() or DisplayServer.get_name() == "headless":
 		_capture()
 
 
 func _capture() -> void:
-	if _captured:
+	if _captured or not _active or not capture_allowed or _panels_open > 0:
 		return
 	_captured = true
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -202,7 +237,7 @@ func _follow_pause() -> void:
 		_resume_capture = _captured
 		_release()
 	elif _resume_capture and _active:
-		_capture()
+		take_mouse()
 
 
 # =============================================================================

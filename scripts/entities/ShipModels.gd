@@ -109,8 +109,15 @@ class Plan:
 	# These also position the solid mast and its foot on deck.
 	var wings := PackedVector3Array()
 	var crew_stations := PackedVector3Array()
-	var wing_base: float = 2.2
-	var wing_height: float = 4.5
+	# Keep the masthead at the ship's designed height, but cut the wing
+	# above the helm's sightline, even when it swings broadside.
+	var wing_top: float = 6.7
+	var wing_base: float:
+		get:
+			return bridge_y() - deck_y + 1.65
+	var wing_height: float:
+		get:
+			return wing_top - wing_base
 	var wing_chord: float = 1.6
 	var wing_color := WHITE
 	var wing_band := Color.WHITE
@@ -292,7 +299,7 @@ static func deck_map(model_id: StringName) -> DeckMap:
 			Vector2(p.cabin_half_width * 2.0 + 0.1, p.cabin_back - p.cabin_front + 0.1), p.cabin_top())
 	m.add_block(Vector2(0.0, p.helm_z + 0.05), Vector2(0.5, 0.32), b + 0.55)
 	for mast: Vector3 in p.wings:
-		m.add_block(Vector2(mast.x, mast.z), Vector2(0.3, 0.3), p.deck_y + p.wing_base + p.wing_height)
+		m.add_block(Vector2(mast.x, mast.z), Vector2(0.3, 0.3), p.deck_y + p.wing_top)
 	for d: Vector4 in p.domes:
 		m.add_block(Vector2(d.x, d.z), Vector2.ONE * d.w * 1.7, d.y + d.w)
 	for f: Vector3 in p.funnels:
@@ -326,7 +333,7 @@ static func perches(model_id: StringName) -> PackedVector3Array:
 	out.append(Vector3(-side, rail, z + 0.6))
 	out.append(Vector3(p.cabin_half_width * 0.5, p.cabin_top() + 0.08, (p.cabin_front + p.cabin_back) * 0.5))
 	if not p.wings.is_empty():
-		out.append(p.wings[0] + Vector3.UP * (p.deck_y + p.wing_base + p.wing_height + 0.34))
+		out.append(p.wings[0] + Vector3.UP * (p.deck_y + p.wing_top + 0.34))
 	return out
 
 
@@ -390,7 +397,7 @@ static func build(model_id: StringName) -> BoatModels.Parts:
 	for k: int in range(1, p.wings.size()):
 		parts.extra_booms.append(wing)
 		parts.extra_boom_pivots.append(p.wings[k])
-	parts.pennant_pivot = p.wings[0] + Vector3.UP * (p.deck_y + p.wing_base + p.wing_height + 0.3)
+	parts.pennant_pivot = p.wings[0] + Vector3.UP * (p.deck_y + p.wing_top + 0.3)
 	parts.pennant = BoatModels._pennant(1.2 + p.half_length * 0.06, 0.18, p.wing_band, p.trim)
 	parts.rudder_pivot = p.helm()
 	parts.rudder = _helm_lever()
@@ -439,8 +446,7 @@ static func _barge_plan() -> Plan:
 	p.cabin_h = 1.1
 	p.helm_z = 3.55
 	p.wings = PackedVector3Array([Vector3(0.0, 0.0, -1.5)])
-	p.wing_base = 2.3
-	p.wing_height = 4.4
+	p.wing_top = 6.7
 	p.wing_chord = 1.7
 	p.wing_band = Color("2fb5a8")
 	p.wing_flap = Color("dce6ea")
@@ -488,8 +494,7 @@ static func _clipper_plan() -> Plan:
 	p.cabin_h = 1.15
 	p.helm_z = 4.6
 	p.wings = PackedVector3Array([Vector3(0.0, 0.0, -0.6), Vector3(0.0, 0.0, -3.6)])
-	p.wing_base = 2.0
-	p.wing_height = 6.2
+	p.wing_top = 8.2
 	p.wing_chord = 2.0
 	p.wing_color = Color("fbf3e4")
 	p.wing_band = LEAF
@@ -540,8 +545,7 @@ static func _mothership_plan() -> Plan:
 	p.cabin_h = 1.25
 	p.helm_z = 5.8
 	p.wings = PackedVector3Array([Vector3(0.0, 0.0, -1.1), Vector3(0.0, 0.0, -7.0)])
-	p.wing_base = 2.6
-	p.wing_height = 6.8
+	p.wing_top = 9.4
 	p.wing_chord = 2.2
 	p.wing_band = Color("2fb5a8")
 	p.wing_flap = Color("d9eef0")
@@ -598,8 +602,7 @@ static func _tidebreaker_plan() -> Plan:
 	p.cabin_h = 1.3
 	p.helm_z = 6.7
 	p.wings = PackedVector3Array([Vector3(0.0, 0.0, -1.2), Vector3(0.0, 0.0, -7.4)])
-	p.wing_base = 2.6
-	p.wing_height = 7.6
+	p.wing_top = 10.2
 	p.wing_chord = 2.5
 	p.wing_band = Color("d9472f")
 	p.wing_flap = Color("dfe4e8")
@@ -661,8 +664,7 @@ static func _ark_plan() -> Plan:
 	p.cabin_h = 1.4
 	p.helm_z = 8.0
 	p.wings = PackedVector3Array([Vector3(0.0, 0.0, 0.2), Vector3(0.0, 0.0, -4.9), Vector3(0.0, 0.0, -11.0)])
-	p.wing_base = 2.8
-	p.wing_height = 8.2
+	p.wing_top = 11.0
 	p.wing_chord = 2.6
 	p.wing_band = GOLD
 	p.wing_flap = Color("d9eef0")
@@ -724,8 +726,7 @@ static func _sentinel_plan() -> Plan:
 	p.cabin_h = 1.5
 	p.helm_z = 8.6
 	p.wings = PackedVector3Array([Vector3(0.0, 0.0, -3.2), Vector3(0.0, 0.0, -10.2)])
-	p.wing_base = 3.0
-	p.wing_height = 7.8
+	p.wing_top = 10.8
 	p.wing_chord = 3.5
 	p.wing_color = Color("ffba31")
 	p.wing_band = WHITE
@@ -777,8 +778,7 @@ static func _horizon_plan() -> Plan:
 	p.cabin_half_width = 4.2
 	p.cabin_h = 1.6
 	p.helm_z = 9.0
-	p.wing_base = 3.4
-	p.wing_height = 9.6
+	p.wing_top = 13.0
 	p.wing_chord = 3.2
 	p.wing_color = Color("8df6ed")
 	p.wing_flap = Color("28a6b7")
@@ -1032,10 +1032,9 @@ static func _bridge_rail(kit: MeshKit, p: Plan) -> void:
 		for i: int in posts.size() - 1:
 			var a: Vector3 = posts[i] * mirror
 			var b: Vector3 = posts[i + 1] * mirror
-			kit.bar(a + down, a, 0.03, p.rail_color)
-			kit.bar(a, b, 0.035, p.rail_color)
-			if i > 0 and i < posts.size() - 2:
-				kit.bar(a + down * 0.5, b + down * 0.5, 0.025, p.rail_color)
+			# One slim, continuous top rail: same guard, open view below it.
+			kit.bar(a + down, a, 0.02, p.rail_color)
+			kit.bar(a, b, 0.025, p.rail_color)
 
 
 ## The stair from the working deck up the front of the house.
@@ -1054,8 +1053,8 @@ static func _stair(kit: MeshKit, p: Plan) -> void:
 	for s: float in [-1.0, 1.0]:
 		var x: float = s * STAIR_RAIL_X
 		kit.bar(Vector3(x, y0, z0), Vector3(x, y1, z1), 0.08, p.trim)
-		kit.bar(Vector3(x, y0 + STAIR_RAIL_HEIGHT, z0), Vector3(x, y1 + STAIR_RAIL_HEIGHT, z1), 0.04, p.rail_color)
-		kit.bar(Vector3(x, y0, z0), Vector3(x, y0 + STAIR_RAIL_HEIGHT, z0), 0.035, p.rail_color)
+		kit.bar(Vector3(x, y0 + STAIR_RAIL_HEIGHT, z0), Vector3(x, y1 + STAIR_RAIL_HEIGHT, z1), 0.025, p.rail_color)
+		kit.bar(Vector3(x, y0, z0), Vector3(x, y0 + STAIR_RAIL_HEIGHT, z0), 0.02, p.rail_color)
 
 
 ## The wheelhouse at the back of the bridge deck: wrap-around windows, a
@@ -1241,7 +1240,7 @@ static func _bow_gear(kit: MeshKit, p: Plan) -> void:
 ## A wing sail's mast: a tall white pole with a slewing ring and a gold cap.
 static func _wing_mast(kit: MeshKit, p: Plan) -> void:
 	var y0: float = p.deck_y
-	var top: float = y0 + p.wing_base + p.wing_height + 0.3
+	var top: float = y0 + p.wing_top + 0.3
 	kit.box(Vector3.UP * (y0 + 0.06), Vector3(0.36, 0.12, 0.36), BoatModels.PLATE)
 	kit.frustum(Vector3.UP * y0, Vector3.UP, top - y0, 0.11, 0.08, 8, WHITE)
 	kit.torus(Vector3.UP * (y0 + p.wing_base - 0.05), Vector3.UP, 0.14, 0.04, 10, 3, p.trim)

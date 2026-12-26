@@ -10,7 +10,7 @@ extends Resource
 ## Price of the next level: base_cost x growth ^ level (divided by the game's
 ## global pace).
 
-enum Category { TOOLS, HOLD, RECYCLER, BOAT, AUTOMATION, CREW }
+enum Category { TOOLS, HOLD, RECYCLER, BOAT, AUTOMATION, CREW, OCEAN_PLUS }
 
 @export var id: StringName = &"bigger_pockets"
 @export var display_name: String = "Bigger Pockets"
@@ -28,6 +28,9 @@ enum Category { TOOLS, HOLD, RECYCLER, BOAT, AUTOMATION, CREW }
 @export_group("Effect")
 ## The stat this upgrade sets (see Progress.gd for who reads which stat).
 @export var stat: StringName = &""
+## A refit multiplies an existing upgrade instead of replacing its levels.
+## Its value starts at 1 (no change until the first purchase).
+@export var multiplies_stat: bool = false
 ## Stat value at level 0, 1, 2, ... (if the list is shorter than max_level,
 ## the last steps keep adding the last difference). Leave empty to use
 ## value_start + value_step x level instead.
@@ -59,6 +62,8 @@ enum Category { TOOLS, HOLD, RECYCLER, BOAT, AUTOMATION, CREW }
 @export var grants_recycler: RecyclerDef
 
 @export_group("Unlocks when")
+## Ocean+ refits stay open on later seas, even before a fresh map's first catch.
+@export var requires_ocean: int = 1
 ## Needs another upgrade first (its id), at least at requires_level.
 @export var requires: StringName = &""
 @export var requires_level: int = 1

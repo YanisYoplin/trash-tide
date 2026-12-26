@@ -14,7 +14,6 @@ const LIKES: int = 142
 const RATES: Array[float] = [12.0, 24.0, 60.0, 120.0]
 
 var manager: StreamManager
-var view: FirstPersonCamera
 
 var _panel: PanelContainer
 var _title: Label
@@ -32,9 +31,8 @@ var _info: Label
 var _info_wait: float = 0.0
 
 
-func setup(stream_manager: StreamManager, first_person: FirstPersonCamera) -> void:
+func setup(stream_manager: StreamManager) -> void:
 	manager = stream_manager
-	view = first_person
 	name = "StreamPanel"
 	layer = 91
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -52,8 +50,6 @@ func _on_visibility_changed() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"toggle_stream_sim") and (visible or GameState.is_playing()):
 		visible = not visible
-		if visible and view != null:
-			view.release_mouse()
 		get_viewport().set_input_as_handled()
 
 
@@ -290,7 +286,7 @@ func _process(delta: float) -> void:
 	_info.text = "Up to %d events at once, including repeats. Merged events count once per platform involved.\n" % d.max_running \
 			+ "Over %d waiting: help and sabotage merge separately. Sabotage starts: %d / %d in 60 s. Extras wait.\n" % [
 				mini(d.merge_at, d.max_waiting), q.sabotage_last_minute(manager.clock), d.sabotage_per_minute] \
-			+ "Free commands: %s s per viewer per platform, %d per %s s across all chats.    Shield blocks: %d    Gifts under the cheapest price: %d\n" % [
+			+ "Free commands: %s s per viewer per platform, %d per %s s across all chats.    Shield hits: %d    Gifts under the cheapest price: %d\n" % [
 				str(manager.rules.command_cooldown), d.max_running, str(d.command_window), manager.stats.blocked, manager.too_small] \
 			+ "Follows: %d (repeats ignored: %d)    Likes: %d    Waiting: %d follows, %d likes\n" % [
 				manager.social.follows, manager.social.repeats, manager.social.likes,

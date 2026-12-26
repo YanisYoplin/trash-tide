@@ -118,7 +118,7 @@ func settings_shots() -> void:
 	_axis(JOY_AXIS_RIGHT_X, 0.0)
 	_expect("right stick looks (turned %.0f degrees)" % rad_to_deg(angle_difference(world.view.yaw, yaw)),
 			absf(angle_difference(world.view.yaw, yaw)) > 0.5)
-	_expect("hints name the controller", InputDefaults.hint(&"open_shop") == "Y")
+	_expect("hints name the controller", InputDefaults.hint(&"open_shop") == PadGlyphs.button_text(JOY_BUTTON_Y))
 	var got: int = GameState.pieces_collected + GameState.hold.size()
 	await _save("settings_pad.png")
 	await _seconds(0.5) # saving a picture stalls the game for a moment

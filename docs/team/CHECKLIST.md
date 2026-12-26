@@ -29,7 +29,15 @@ and send your answers to the chat.
 
 ### Technical testing
 - [x] Played 20 minutes with a controller, menus included
+- [x] Implemented and tested controller selection, cursor, shortcuts and rebinding with simulated input on Windows
+- [x] Checked free-cursor shop shortcuts, price updates, one x10 purchase, tab changes and filtering with simulated controller input
+- [x] Checked keyboard walking, sailing, aiming, grabbing, unloading and mouse return after menus and a simulated controller disconnect
+- [x] Tested right-click unloading in both views with simulated mouse input, including camera drags and interrupted clicks
+- [x] Tested a clear launch HUD, gifts, likes and follows with 165 simulated TikTok viewers and no chat commands, plus a gift streak with team goals off
+- [x] Verified simulator input isolation, controller price reset, and gift receipts during shopping and balloon bursts on Windows
+- [ ] Recheck the revised menus, timing and Auto symbols on the physical DualSense Edge
 - [x] Quit in the middle of something, and Continue brought it all back
+- [x] Verified the previous v3 build protects a v4 voyage with a new skill rather than restoring a valid older backup
 - [x] Watched the 100% dance on the Ocean Ark and checked that the ship doesn't tip over
 - [ ] Tried the Linux or Mac version, or wrote down that none of us can
 
@@ -39,8 +47,9 @@ and send your answers to the chat.
 - [ ] Answered Jaishun's ideas: love it, maybe or no, and why
 
 ### New Ocean+
+- [x] Tested all eight extra Sea Chart stops in Ocean 1, including a full path to Full Draw by 50% clean, Continue and separate shop unlocks
 - [ ] Played a second ocean and wrote down when it got boring
-- [ ] Wrote the one-page pitch: why would anybody start ocean 3?
+- [x] Wrote the one-page pitch: why would anybody start ocean 3?
 - [ ] All three of us said yes to the pitch
 - [ ] Built the smallest version, and somebody else played it
 

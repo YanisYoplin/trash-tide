@@ -83,13 +83,14 @@ const DINGHY_STATIONS: Array[Vector4] = [
 const DECK_Y: float = 0.07
 const WALL: float = 0.06
 const RIM_H: float = 0.035
-## Leaky Dinghy rig: where the mast stands, how long the boom is (it ends
-## before the Recycler, so it can swing right across the boat), and where
-## the rudder post is.
-const MAST_Z: float = -0.62
+## The mast sits farther into the bow; even a swinging boom clears the
+## deckhand's view. The stern bench still supports the Recycler.
+const MAST_Z: float = -0.95
+const MAST_HEIGHT: float = 2.85
 const BOOM_LENGTH: float = 1.12
-const BOOM_HEIGHT: float = 0.7
-const PENNANT_HEIGHT: float = 2.47
+const BOOM_HEIGHT: float = 1.55
+const PENNANT_HEIGHT: float = DECK_Y + MAST_HEIGHT - 0.1
+const BENCH_Z: float = 1.05
 const RUDDER_Z: float = 1.6
 
 
@@ -129,7 +130,6 @@ static func deck_map(model_id: StringName) -> DeckMap:
 			m.stern_trim = 0.06
 			var d: float = SKIFF_DECK_Y
 			m.add_block(Vector2(0.0, -1.8), Vector2(0.96, 0.72), d + 0.52) # bow locker
-			m.add_block(Vector2(-0.55, -0.4), Vector2(0.38, 0.3), d + 0.295) # cool box
 			m.add_block(Vector2(0.0, SKIFF_MAST_Z), Vector2(0.16, 0.16), SKIFF_MAST_HEIGHT)
 			m.center = Vector3(0.0, d, 0.25)
 		&"trawler":
@@ -146,17 +146,15 @@ static func deck_map(model_id: StringName) -> DeckMap:
 			m.add_area(-0.6, 1.93, 0.0, 2.13, d + 0.16, d + 0.16)
 			m.add_block(Vector2(0.65, 2.45), Vector2(0.5, 0.44), d + 0.46) # trawl winch
 			m.add_block(Vector2(0.0, -2.9), Vector2(0.5, 0.3), d + 0.27) # anchor winch
-			m.add_block(Vector2(-0.78, 0.75), Vector2(0.5, 0.8), d + 0.44) # fish crates
 			m.center = Vector3(0.1, d, 0.4)
 		_:
 			m.stations = DINGHY_STATIONS
 			m.floor_y = DECK_Y
 			m.bow_trim = 0.3
 			m.stern_trim = 0.05
-			# The two seats are low enough to step onto.
-			for seat_z: float in [-0.3, 1.05]:
-				m.add_block(Vector2(0.0, seat_z), Vector2(1.6, 0.24), 0.285)
-			m.add_block(Vector2(0.0, MAST_Z), Vector2(0.16, 0.16), DECK_Y + 2.5)
+			# Keep the mid-deck level right across to both rails.
+			m.add_block(Vector2(0.0, BENCH_Z), Vector2(_bench_width(), 0.24), 0.285)
+			m.add_block(Vector2(0.0, MAST_Z), Vector2(0.16, 0.16), DECK_Y + MAST_HEIGHT)
 			m.center = Vector3(0.0, DECK_Y, 0.35)
 	m.seal()
 	return m
@@ -276,11 +274,13 @@ static func _dinghy_interior(kit: MeshKit) -> void:
 	kit.ellipsoid(Vector3(0.12, DECK_Y + 0.002, -1.0), Vector3(0.2, 0.006, 0.13), 4, 14, PUDDLE)
 	kit.ellipsoid(Vector3(0.07, DECK_Y + 0.005, -1.03), Vector3(0.07, 0.005, 0.035), 3, 10, PUDDLE_LIGHT)
 	kit.shininess = 0.0
-	# Two thwarts (seats) on little legs.
-	for seat_z: float in [-0.3, 1.05]:
-		var hw: float = _half_width_at(DINGHY_STATIONS, seat_z) * 0.95 - WALL
-		kit.box(Vector3(0.0, 0.26, seat_z), Vector3(hw * 2.0, 0.05, 0.24), SEAT)
-		kit.box(Vector3(0.0, 0.16, seat_z), Vector3(0.08, 0.18, 0.08), WOOD_DARK)
+	# Just the stern bench, leaving the bow clear for walking.
+	kit.box(Vector3(0.0, 0.26, BENCH_Z), Vector3(_bench_width(), 0.05, 0.24), SEAT)
+	kit.box(Vector3(0.0, 0.16, BENCH_Z), Vector3(0.08, 0.18, 0.08), WOOD_DARK)
+
+
+static func _bench_width() -> float:
+	return (_half_width_at(DINGHY_STATIONS, BENCH_Z) * 0.95 - WALL) * 2.0
 
 
 ## Inside walls, the inside of the transom and a planked deck at `deck_y`.
@@ -323,9 +323,9 @@ static func _interior(kit: MeshKit, stations: Array[Vector4], deck_y: float, str
 static func _dinghy_mast(kit: MeshKit) -> void:
 	# Mast step, mast, gold knob on top.
 	kit.box(Vector3(0.0, DECK_Y + 0.05, MAST_Z), Vector3(0.16, 0.1, 0.16), WOOD_DARK)
-	kit.frustum(Vector3(0.0, DECK_Y, MAST_Z), Vector3.UP, 2.5, 0.05, 0.038, 6, WOOD_DARK)
+	kit.frustum(Vector3(0.0, DECK_Y, MAST_Z), Vector3.UP, MAST_HEIGHT, 0.05, 0.038, 6, WOOD_DARK)
 	kit.shininess = 0.8
-	kit.frustum(Vector3(0.0, DECK_Y + 2.5, MAST_Z), Vector3.UP, 0.07, 0.055, 0.0, 6, KNOB)
+	kit.frustum(Vector3(0.0, DECK_Y + MAST_HEIGHT, MAST_Z), Vector3.UP, 0.07, 0.055, 0.0, 6, KNOB)
 	kit.shininess = 0.0
 	# A rope collar where the boom meets the mast.
 	kit.torus(Vector3(0.0, BOOM_HEIGHT, MAST_Z), Vector3.UP, 0.055, 0.016, 8, 3, ROPE)
@@ -341,7 +341,7 @@ static func _dinghy_boom() -> ArrayMesh:
 	# Sail corners: tack (A) at the boom/mast, clew (B) at the boom end, head (C) at the masthead.
 	var tack := Vector3(0.0, BOOM_HEIGHT + 0.06, 0.06)
 	var clew := Vector3(0.0, BOOM_HEIGHT + 0.09, BOOM_LENGTH - 0.03)
-	var head := Vector3(0.0, 2.42, 0.06)
+	var head := Vector3(0.0, PENNANT_HEIGHT - 0.05, 0.06)
 	var sail_point := func(s: float, t: float) -> Vector3:
 		return tack + (clew - tack) * s * (1.0 - t) + (head - tack) * t
 	var sail_color := func(s: float, t: float) -> Color:
@@ -447,11 +447,12 @@ static func _dinghy_props(kit: MeshKit) -> void:
 	kit.shininess = 0.0
 	kit.disc(Vector3(-0.36, DECK_Y + 0.17, 1.22), Vector3.UP, 0.108, 8, TIN_DARK)
 	kit.torus(Vector3(-0.36, DECK_Y + 0.2, 1.22), Vector3.UP, 0.115, 0.012, 8, 3, TIN_DARK)
-	# Oar resting across the seats.
-	var oar_rot := Basis(Vector3.UP, deg_to_rad(8.0))
-	var oar_c := Vector3(0.3, 0.31, 0.38)
-	kit.box(oar_c, Vector3(0.04, 0.04, 1.5), OAR, oar_rot)
-	kit.box(oar_c + oar_rot * Vector3(0.0, 0.0, 0.86), Vector3(0.13, 0.016, 0.34), OAR, oar_rot)
+	# Lash the oar along the starboard wall, clear of the deck and hopper.
+	var oar_c := Vector3(0.59, 0.36, 0.16)
+	kit.box(oar_c, Vector3(0.04, 0.04, 1.5), OAR)
+	kit.box(oar_c + Vector3.BACK * 0.86, Vector3(0.016, 0.13, 0.34), OAR)
+	for z: float in [-0.37, 0.68]:
+		kit.bar(Vector3(0.56, oar_c.y, z), Vector3(0.66, oar_c.y, z), 0.05, ROPE)
 	# Duct-tape "X" over a leak on the starboard side.
 	var tape_c := Vector3(_half_width_at(DINGHY_STATIONS, 0.05) * 0.985 + 0.004, 0.25, 0.05)
 	for ang: float in [35.0, -35.0]:
@@ -605,13 +606,6 @@ static func _crane_plate(kit: MeshKit, at: Vector3) -> void:
 		kit.box(at + Vector3(cos(a) * 0.3, 0.018, sin(a) * 0.3), Vector3(0.04, 0.025, 0.04), PLATE_BOLT)
 
 
-## A wooden crate (fish box), turned a little.
-static func _crate(kit: MeshKit, center: Vector3, size: Vector3, color: Color, turn_deg: float) -> void:
-	var rot := Basis(Vector3.UP, deg_to_rad(turn_deg))
-	kit.box(center, size, color, rot)
-	kit.box(center + Vector3(0.0, size.y * 0.5 + 0.004, 0.0), Vector3(size.x * 0.9, 0.012, 0.04), WOOD_DARK, rot)
-
-
 # =============================================================================
 # Tier 2: the Fishing Skiff. Tidy, blue and white, a real little work boat.
 # =============================================================================
@@ -639,9 +633,9 @@ const SKIFF_STATIONS: Array[Vector4] = [
 	Vector4(2.3, 0.84, 0.55, -0.2),
 ]
 const SKIFF_DECK_Y: float = 0.09
-const SKIFF_MAST_Z: float = -1.05
+const SKIFF_MAST_Z: float = -1.22
 const SKIFF_MAST_HEIGHT: float = 2.95
-const SKIFF_BOOM_HEIGHT: float = 0.98
+const SKIFF_BOOM_HEIGHT: float = 1.65
 const SKIFF_BOOM_LENGTH: float = 1.25
 const SKIFF_PENNANT_HEIGHT: float = 2.94
 const SKIFF_RUDDER_Z: float = 2.36
@@ -697,9 +691,8 @@ static func _skiff_props(kit: MeshKit) -> void:
 		_porthole(kit, Vector3(px, deck + 0.25, -1.47), Vector3.BACK, 0.075)
 	# A life ring hanging on the locker.
 	_life_ring(kit, Vector3(0.0, deck + 0.68, -1.4), Vector3.BACK, 0.15)
-	# Cooler box (white with a blue lid).
-	kit.box(Vector3(-0.55, deck + 0.13, -0.4), Vector3(0.36, 0.26, 0.28), RING_WHITE)
-	kit.box(Vector3(-0.55, deck + 0.275, -0.4), Vector3(0.38, 0.04, 0.3), SKIFF_BLUE)
+	# The cooler is built into the bow locker, not in the port walkway.
+	kit.box(Vector3(-0.25, deck + 0.53, -1.8), Vector3(0.36, 0.015, 0.28), RING_WHITE)
 	# Steel plate for the Claw Crane.
 	_crane_plate(kit, SKIFF_CRANE_MOUNT)
 	# Coiled rope by the stern and a fishing rod holder in each stern corner.
@@ -776,7 +769,7 @@ static func _trawler() -> Parts:
 	_interior_trim(kit, TRAWLER_STATIONS, TRAWLER_DECK_Y, 10, WOOD_DARK, TRAWLER_GREEN, 0.55)
 	kit.box(Vector3(0.0, 0.78, -3.6), Vector3(0.1, 0.9, 0.1), TRAWLER_YELLOW,
 			Basis(Vector3.RIGHT, deg_to_rad(-10.0)))
-	_trawler_railing(kit)
+	_railing(kit, TRAWLER_STATIONS, -2.7, 3.1, 11, 0.38, TRAWLER_YELLOW)
 	_deckhouse(kit)
 	_mast(kit, TRAWLER_MAST_Z, HOUSE_ROOF + 0.035, TRAWLER_MAST_HEIGHT, 0.07, TRAWLER_BOOM_HEIGHT)
 	_trawler_props(kit)
@@ -804,28 +797,6 @@ static func _trawler_paint(_station: int, segment: int) -> Color:
 		1, 4:
 			return TRAWLER_CREAM
 	return HULL_BOTTOM
-
-
-## A yellow pipe railing along both sides, from the bow shoulders to the stern.
-static func _trawler_railing(kit: MeshKit) -> void:
-	var posts: int = 11
-	var z0: float = -2.7
-	var z1: float = 3.1
-	for sx: float in [-1.0, 1.0]:
-		var prev_top := Vector3.ZERO
-		var prev_mid := Vector3.ZERO
-		for i: int in posts:
-			var z: float = lerpf(z0, z1, float(i) / float(posts - 1))
-			var x: float = sx * (_half_width_at(TRAWLER_STATIONS, z) - WALL * 0.5)
-			var y: float = _gunwale_at(TRAWLER_STATIONS, z) + RIM_H
-			var top := Vector3(x, y + 0.38, z)
-			var mid := Vector3(x, y + 0.19, z)
-			kit.bar(Vector3(x, y, z), top, 0.03, TRAWLER_YELLOW)
-			if i > 0:
-				kit.bar(prev_top, top, 0.035, TRAWLER_YELLOW)
-				kit.bar(prev_mid, mid, 0.025, TRAWLER_YELLOW)
-			prev_top = top
-			prev_mid = mid
 
 
 static func _deckhouse(kit: MeshKit) -> void:
@@ -889,10 +860,7 @@ static func _trawler_props(kit: MeshKit) -> void:
 	for sx: float in [-1.0, 1.0]:
 		kit.disc(drum + Vector3(sx * 0.205, 0.0, 0.0), Vector3(sx, 0.0, 0.0), 0.22, 10, TRAWLER_GREEN)
 	kit.box(drum + Vector3(0.0, -0.13, 0.0), Vector3(0.5, 0.22, 0.18), TRAWLER_GREEN)
-	# A stack of fish crates on the port side.
-	_crate(kit, Vector3(-0.8, deck + 0.11, 0.55), Vector3(0.42, 0.22, 0.32), BUOY_ORANGE, 6.0)
-	_crate(kit, Vector3(-0.8, deck + 0.33, 0.56), Vector3(0.42, 0.22, 0.32), SKIFF_BLUE, -4.0)
-	_crate(kit, Vector3(-0.74, deck + 0.11, 0.98), Vector3(0.42, 0.22, 0.32), SKIFF_BLUE, -9.0)
+	# Fish boxes live below the hatch, keeping the port rail clear.
 	# Coiled rope and the Claw Crane's plate.
 	kit.torus(Vector3(-0.95, deck + 0.04, 1.75), Vector3.UP, 0.17, 0.04, 10, 5, ROPE)
 	kit.torus(Vector3(-0.95, deck + 0.11, 1.75), Vector3.UP, 0.14, 0.036, 10, 5, ROPE)
@@ -932,24 +900,21 @@ static func _boom_mount(kit: MeshKit, stations: Array[Vector4], z: float, side: 
 	kit.torus(at + Vector3(side * 0.24, 0.08, 0.0), Vector3(side, 0.0, 0.0), 0.06, 0.018, 8, 3, BUOY_ORANGE)
 
 
-## A railing along both sides from z0 to z1 (posts + top rail + middle rail).
+## One slim top rail above the solid hull. No middle bar across the water
+## when you're looking down at a catch. The rail height stays the same.
 static func _railing(kit: MeshKit, stations: Array[Vector4], z0: float, z1: float, posts: int,
 		height: float, color: Color) -> void:
 	for sx: float in [-1.0, 1.0]:
 		var prev_top := Vector3.ZERO
-		var prev_mid := Vector3.ZERO
 		for i: int in posts:
 			var z: float = lerpf(z0, z1, float(i) / float(posts - 1))
 			var x: float = sx * (_half_width_at(stations, z) - WALL * 0.5)
 			var y: float = _gunwale_at(stations, z) + RIM_H
 			var top := Vector3(x, y + height, z)
-			var mid := Vector3(x, y + height * 0.5, z)
-			kit.bar(Vector3(x, y, z), top, 0.03, color)
+			kit.bar(Vector3(x, y, z), top, 0.02, color)
 			if i > 0:
-				kit.bar(prev_top, top, 0.035, color)
-				kit.bar(prev_mid, mid, 0.025, color)
+				kit.bar(prev_top, top, 0.025, color)
 			prev_top = top
-			prev_mid = mid
 
 
 ## A raised flat platform (helm deck, quarterdeck, bridge) filling the hull

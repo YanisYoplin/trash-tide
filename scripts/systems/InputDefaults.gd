@@ -81,24 +81,25 @@ const REBINDABLE: Dictionary[StringName, String] = {
 	&"toggle_fullscreen": "Fullscreen",
 }
 
-## The controller (fixed layout). Sticks: left = walk / sail, right = look.
-## The triggers and shoulder buttons are handled by GamepadInput.
+## Gameplay buttons. Start always pauses; GamepadInput keeps menu navigation
+## independent of this layout, and reads the analog sticks and triggers.
+const PAD_REBINDABLE: Array[StringName] = [
+	&"jump", &"tiller", &"toggle_view", &"dash", &"previous_tool", &"next_tool",
+	&"open_shop", &"open_skills", &"sonar_ping", &"toggle_map", &"voyage_summary",
+]
 const PAD_BUTTONS: Dictionary[StringName, int] = {
 	&"jump": JOY_BUTTON_A,
 	&"tiller": JOY_BUTTON_X,
 	&"open_shop": JOY_BUTTON_Y,
 	&"toggle_view": JOY_BUTTON_B,
 	&"dash": JOY_BUTTON_LEFT_STICK,
+	&"previous_tool": JOY_BUTTON_LEFT_SHOULDER,
+	&"next_tool": JOY_BUTTON_RIGHT_SHOULDER,
 	&"open_skills": JOY_BUTTON_DPAD_UP,
 	&"sonar_ping": JOY_BUTTON_DPAD_RIGHT,
 	&"toggle_map": JOY_BUTTON_DPAD_DOWN,
 	&"voyage_summary": JOY_BUTTON_DPAD_LEFT,
 	&"pause": JOY_BUTTON_START,
-}
-const PAD_NAMES: Dictionary[StringName, String] = {
-	&"grab": "RT", &"deposit": "LT", &"jump": "A", &"tiller": "X", &"open_shop": "Y", &"toggle_view": "B",
-	&"dash": "Left stick click", &"open_skills": "D-pad up", &"sonar_ping": "D-pad right",
-	&"toggle_map": "D-pad down", &"voyage_summary": "D-pad left", &"pause": "Start",
 }
 const MOUSE_NAMES: Dictionary[int, String] = {
 	MOUSE_BUTTON_LEFT: "Left click", MOUSE_BUTTON_RIGHT: "Right click", MOUSE_BUTTON_MIDDLE: "Middle click",
@@ -107,6 +108,8 @@ const MOUSE_NAMES: Dictionary[int, String] = {
 
 ## True while the controller was the last thing touched (texts name its buttons).
 static var using_pad: bool = false
+## The layout installed in InputMap, also used to name buttons in the HUD.
+static var _pad_buttons: Dictionary[StringName, int] = PAD_BUTTONS
 
 
 ## Every action name the game defines.
@@ -116,11 +119,14 @@ static func all_actions() -> Array[StringName]:
 		out.append(action)
 	for action: StringName in MOUSE_BINDINGS:
 		out.append(action)
+	for action: StringName in PAD_BUTTONS:
+		if not out.has(action):
+			out.append(action)
 	return out
 
 
-## (Re)creates every action with its default bindings. Safe to call twice.
-static func register_defaults() -> void:
+## (Re)creates every action. Safe to call twice, including for pad-only actions.
+static func register_defaults(pad_binds: Dictionary = {}) -> void:
 	for action: StringName in KEY_BINDINGS:
 		_reset_action(action)
 		var keys: Array = KEY_BINDINGS[action]
@@ -135,14 +141,23 @@ static func register_defaults() -> void:
 			var ev := InputEventMouseButton.new()
 			ev.button_index = button as MouseButton
 			InputMap.action_add_event(action, ev)
-	_register_pad()
+	_register_pad(pad_binds)
 
 
-static func _register_pad() -> void:
-	for action: StringName in PAD_BUTTONS:
+static func _register_pad(binds: Dictionary) -> void:
+	var layout: Dictionary[StringName, int] = _pad_layout(binds)
+	# The press that chose a button may already have reached its old action.
+	# Release it here: the physical release will go to the new owner instead.
+	for action: StringName in PAD_REBINDABLE:
+		if layout[action] != _pad_buttons[action] and InputMap.has_action(action) and Input.is_action_pressed(action):
+			Input.action_release(action)
+	_pad_buttons = layout
+	for action: StringName in _pad_buttons:
+		if not KEY_BINDINGS.has(action) and not MOUSE_BINDINGS.has(action):
+			_reset_action(action)
 		var ev := InputEventJoypadButton.new()
 		ev.device = -1 # any controller
-		ev.button_index = PAD_BUTTONS[action] as JoyButton
+		ev.button_index = _pad_buttons[action] as JoyButton
 		InputMap.action_add_event(action, ev)
 	var stick: Dictionary[StringName, Vector2i] = {
 		&"sail_forward": Vector2i(JOY_AXIS_LEFT_Y, -1), &"sail_back": Vector2i(JOY_AXIS_LEFT_Y, 1),
@@ -163,13 +178,64 @@ static func _register_pad() -> void:
 					InputMap.action_erase_event(action, ev)
 
 
+## The physical button for gameplay and hints. Sticks and triggers are axes,
+## not buttons, so they have no entry here.
+static func pad_button(action: StringName) -> int:
+	return _pad_buttons.get(action, -1)
+
+
+static func is_pad_reserved(button: int) -> bool:
+	return button < 0 or button >= JOY_BUTTON_MAX or button == JOY_BUTTON_START or button == JOY_BUTTON_GUIDE
+
+
+## Swap before giving away a button so both actions stay usable. Moving to a
+## spare (e.g. right stick click) just frees the old button.
+static func _swap_pad(layout: Dictionary[StringName, int], action: StringName, button: int) -> void:
+	for other: StringName in PAD_REBINDABLE:
+		if layout[other] == button:
+			layout[other] = layout[action]
+			break
+	layout[action] = button
+
+
+## Replay the saved choices as swaps. Even a hand-edited file with a missing
+## half of a swap can't make one button do two jobs or take away pause.
+static func _pad_layout(binds: Dictionary) -> Dictionary[StringName, int]:
+	var layout: Dictionary[StringName, int] = PAD_BUTTONS.duplicate()
+	for action: StringName in PAD_REBINDABLE:
+		var button: Variant = binds.get(String(action))
+		if button is int and not is_pad_reserved(button):
+			_swap_pad(layout, action, button)
+	return layout
+
+
+static func _pad_changes(layout: Dictionary[StringName, int]) -> Dictionary:
+	var changes: Dictionary = {}
+	for action: StringName in PAD_REBINDABLE:
+		if layout[action] != PAD_BUTTONS[action]:
+			changes[String(action)] = layout[action]
+	return changes
+
+
+static func clean_pad_binds(binds: Dictionary) -> Dictionary:
+	return _pad_changes(_pad_layout(binds))
+
+
+static func rebind_pad(binds: Dictionary, action: StringName, button: JoyButton) -> Dictionary:
+	if not PAD_REBINDABLE.has(action) or is_pad_reserved(button):
+		return binds
+	var layout: Dictionary[StringName, int] = _pad_layout(binds)
+	_swap_pad(layout, action, button)
+	return _pad_changes(layout)
+
+
 # =============================================================================
 # The player's own keys (Phase 9)
 # =============================================================================
 
 ## Puts the default keys back, then lays the player's choices over them.
-static func apply(binds: Dictionary) -> void:
-	register_defaults()
+static func apply(binds: Dictionary, pad_binds: Dictionary = {}) -> void:
+	register_defaults(pad_binds)
 	for action: StringName in REBINDABLE:
 		var code: String = str(binds.get(String(action), ""))
 		var ev: InputEvent = event_from(code)
@@ -261,11 +327,29 @@ static func rebind(binds: Dictionary, action: StringName, code: String) -> Dicti
 # Naming keys on screen
 # =============================================================================
 
+## The default right button is a shortcut, not a second InputMap assignment:
+## behind the boat we must tell a click from a camera drag before unloading.
+## Never borrow another action's button after a player has changed the layout.
+static func right_click_unloads() -> bool:
+	var orbit := main_event(&"camera_orbit") as InputEventMouseButton
+	return orbit != null and orbit.button_index == MOUSE_BUTTON_RIGHT
+
+
+static func deposit_hint() -> String:
+	if not using_pad and right_click_unloads():
+		return "%s or %s" % [MOUSE_NAMES[MOUSE_BUTTON_RIGHT], hint(&"deposit")]
+	return hint(&"deposit")
+
+
 ## What to press for an action, in words: "Tab", "Left click", or "Y" on a
 ## controller.
 static func hint(action: StringName) -> String:
-	if using_pad and PAD_NAMES.has(action):
-		return PAD_NAMES[action]
+	if using_pad:
+		var button: int = pad_button(action)
+		if button >= 0:
+			return PadGlyphs.button_text(button)
+		if action == &"grab" or action == &"deposit":
+			return PadGlyphs.action_text(action)
 	return event_name(main_event(action))
 
 

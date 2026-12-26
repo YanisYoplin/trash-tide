@@ -16,10 +16,8 @@ const INK := Color("2b1a0e")
 const CREAM := Color("fff4d8")
 const GOLD := Color("ffd23f")
 const PILL := Color(0.99, 0.93, 0.78, 0.94)
-## A shield block doesn't occupy a slot. Keep its alert alongside the three
-## live acts if they all started together.
 const MAX_CARDS: int = 3
-const SHIELD_CARD: int = 1
+const MAX_RESULTS: int = 3
 const CARD_WIDTH: float = 470.0
 const CARD_GAP: float = 12.0
 ## The alert lane's top, as a share of the HUD's height.
@@ -44,7 +42,7 @@ class Card:
 	var panel: PanelContainer
 	var age: float = 0.0
 	var y: float = -1.0
-	var blocked: bool = false
+	var shielded: bool = false
 	## A follower's or the likes' card: it makes way for paid events.
 	var social: bool = false
 	## Likes on this card so far (more likes add to it instead of a new card).
@@ -90,6 +88,20 @@ var _dump_rows: Array[BoardRow] = []
 var _lane: Control
 var _cards: Array[Card] = []
 var _status_wait: float = 0.0
+var _receipt: Label
+var _results: Array[String] = []
+# Keep paid receipts separate so free balloons can't crowd them out. If a
+# long shopping trip fills the line, roll further gifts into one exact total.
+var _gift_results: Array[String] = []
+var _extra_gifts: int = 0
+var _extra_cleaned: int = 0
+var _extra_added: int = 0
+var _result_left: float = 0.0
+# Small gifts have no opening card. Reserve a turn on the results line
+# so a burst of finished events can't knock out their only thank-you.
+var _thanks_count: int = 0
+var _thanks_viewer: String = ""
+var _showing_thanks: bool = false
 
 
 func setup(stream_def: StreamDef, stream_manager: StreamManager, the_hud: HUD, the_minimap: Control) -> void:
@@ -120,7 +132,7 @@ func kind_color(kind: StringName) -> Color:
 ## Is anything chat-related worth showing yet?
 func is_active() -> bool:
 	return Settings.streamer_mode or Settings.any_chat_on() or manager.received > 0 \
-			or manager.simulator.chaos
+			or manager.simulator.chaos or manager.teams != null
 
 
 # =============================================================================
@@ -148,6 +160,19 @@ func _build() -> void:
 	_tug_bar.custom_minimum_size = Vector2(TUG_WIDTH, 18.0)
 	_tug_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tug_box.add_child(_tug_bar)
+	# A small gift can be thanked before there are any results to put on the rope.
+	_receipt = _label(UiTheme.body_font(800), 19, CREAM, 6)
+	_receipt.custom_minimum_size.x = TUG_WIDTH
+	_receipt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_receipt.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_receipt.clip_text = true
+	var backing := StyleBoxFlat.new()
+	backing.bg_color = Color(0.08, 0.05, 0.03, 0.74)
+	backing.set_corner_radius_all(8)
+	_receipt.add_theme_stylebox_override(&"normal", backing)
+	_receipt.visible = false
+	_tug_box.add_child(_receipt)
+	manager.gift_thanks.connect(_on_thanks)
 	hud.add_top_center(_tug_box)
 
 	# --- Right column: status pill + shield, then the leaderboard -------------
@@ -268,6 +293,15 @@ func _process(delta: float) -> void:
 	if _status_wait <= 0.0:
 		_status_wait = 0.25
 		_refresh_status()
+	# The shop keeps running, but covers the HUD. Only count reading time
+	# on deck, and wait until then to play the thank-you sound too.
+	if GameState.is_playing() and hud.visible:
+		if _result_left > 0.0:
+			_result_left -= delta
+			if _result_left <= 0.0:
+				_next_result()
+		elif _thanks_count > 0 or not _gift_results.is_empty() or not _results.is_empty():
+			_next_result()
 	if _shield.visible:
 		_shield.charge = manager.shield_charge()
 		_shield.ready_now = manager.shield_ready()
@@ -287,6 +321,10 @@ func _place_column() -> void:
 		var bottom: float = _column.get_parent_control().global_position.y + top + _column.get_combined_minimum_size().y
 		if bottom > bar.position.y - CARD_GAP:
 			k = clampf((hud.hud_size().x - MARGIN - bar.end.x - CARD_GAP) / w, 0.7, 1.0)
+		# The result line can extend down beside the top leaderboard row.
+		if _tug_box.visible and _receipt.visible:
+			var spare: float = hud.hud_size().x - MARGIN - _tug_box.get_global_rect().end.x - CARD_GAP
+			k = minf(k, clampf(spare / w, 0.7, 1.0))
 	_column.scale = Vector2.ONE * k
 	_column.position = Vector2(-w * k - MARGIN, top)
 
@@ -374,9 +412,12 @@ func _on_stream_event(e: Dictionary) -> void:
 		return
 	var kind: StringName = StringName(String(e.get("kind", "help")))
 	var d: StreamEventDef = e.get("def")
-	var blocked: bool = bool(e.get("blocked", false))
-	_add_card(String(e.get("user", "")), String(e.get("source", "")), kind, d.shout if d != null else "?",
-			_amount_text(e), blocked)
+	var shielded: bool = bool(e.get("shielded", false))
+	var shout: String = d.shout if d != null else "?"
+	if e.get("team", false):
+		shout = "TEAM: " + shout
+	_add_card(String(e.get("user", "")), String(e.get("source", "")), kind, shout,
+			_amount_text(e), shielded)
 	AudioBus.play(&"alert_help" if kind == &"help" else &"alert_sabotage")
 	_tug_bar.tug(kind == &"help")
 	_refresh_visibility()
@@ -427,14 +468,84 @@ func _add_social_card(e: Dictionary, who: String, shout: String, how: String, ti
 	return c
 
 
-func _on_event_finished(_e: Dictionary, _pieces: int) -> void:
-	_refresh_stats()
+func _on_thanks(viewer: String, count: int) -> void:
+	_thanks_count += count
+	_thanks_viewer = viewer
+	if _result_left <= 0.0:
+		_next_result()
+
+
+func _on_event_finished(e: Dictionary, pieces: int) -> void:
+	var d: StreamEventDef = e["def"]
+	var who: String = String(e.get("user", "")).left(14)
+	var others: int = (e["users"] as Array).size() - 1
+	if who.is_empty():
+		who = "Chat"
+	elif others > 0:
+		who += " +%d" % others
+	var verb: String = "cleared" if d.kind == &"help" else "added"
+	# Put the count before the event name so even a long title can't hide it.
+	var text: String = "%s %s %s  •  %s" % [who, verb, Economy.group_digits(pieces), d.display_name]
+	var paid: Dictionary = e.get("paid", {})
+	if paid.is_empty():
+		_result(text)
+		return
+	if _gift_results.size() < def.max_waiting and _extra_gifts == 0:
+		_gift_results.append(text)
+	else:
+		_extra_gifts += 1
+		if d.kind == &"help":
+			_extra_cleaned += pieces
+		else:
+			_extra_added += pieces
+	if _result_left <= 0.0:
+		_next_result()
+
+
+## A separate, bounded line lets viewers see actual pieces after the opening
+## card has gone, even when three events finish on the same frame.
+func _result(text: String) -> void:
+	if _results.size() >= MAX_RESULTS:
+		_results.pop_front()
+	_results.append(text)
+	if _result_left <= 0.0:
+		_next_result()
+
+
+func _next_result() -> void:
+	if not GameState.is_playing() or not hud.visible:
+		return
+	if _extra_gifts > 0 and _gift_results.size() < def.max_waiting:
+		_gift_results.append("%d more acts: %s cleared, %s added" % [_extra_gifts,
+				Economy.group_digits(_extra_cleaned), Economy.group_digits(_extra_added)])
+		_extra_gifts = 0
+		_extra_cleaned = 0
+		_extra_added = 0
+	var waiting: bool = not _gift_results.is_empty() or not _results.is_empty()
+	_receipt.visible = _thanks_count > 0 or waiting
+	_refresh_visibility()
+	if not _receipt.visible:
+		_showing_thanks = false
+		return
+	_result_left = def.alert_seconds
+	_showing_thanks = _thanks_count > 0 and (not _showing_thanks or not waiting)
+	if _showing_thanks:
+		_receipt.text = "Thanks for the gift, %s!" % _thanks_viewer if _thanks_count == 1 else \
+				"Thanks for %d gifts, %s and chat!" % [_thanks_count, _thanks_viewer]
+		_thanks_count = 0
+		AudioBus.play(&"plip")
+	elif not _gift_results.is_empty():
+		_receipt.text = _gift_results.pop_front()
+	else:
+		_receipt.text = _results.pop_front()
 
 
 ## "500 bits", "gifted 5 subs", "typed !clean", "7 viewers"...
 func _amount_text(e: Dictionary) -> String:
 	var amount: int = int(e.get("amount", 1))
-	var merged: int = int(e.get("merged", 1))
+	var merged: int = (e["users"] as Array).size() if e.has("users") else int(e.get("merged", 1))
+	if e.get("team", false):
+		return "Shared goal  •  %d contributors" % merged
 	var digits: String = Economy.group_digits(amount)
 	# What the bridge says they gave ("sent 3 Roses", "Super Chat $5.00").
 	var shown: String = String(e.get("shown", ""))
@@ -454,8 +565,8 @@ func _amount_text(e: Dictionary) -> String:
 		"merged":
 			var platforms: int = int(e.get("platforms", 1))
 			if platforms > 1:
-				return "%d viewers on %d platforms! (%s)" % [merged, platforms, digits]
-			return "%d viewers at once! (%s)" % [merged, digits]
+				return "%d viewers on %d platforms" % [merged, platforms]
+			return "%d events combined" % int(e["merged"]) if merged == 1 else "%d viewers joined forces" % merged
 		"money":
 			return "sent %s!" % def.amount_text(String(e.get("source", "")), amount)
 		"simulated", "chaos":
@@ -463,17 +574,9 @@ func _amount_text(e: Dictionary) -> String:
 	return "x%s" % digits
 
 
-func _add_card(user: String, platform: String, kind: StringName, shout: String, amount: String, blocked: bool,
+func _add_card(user: String, platform: String, kind: StringName, shout: String, amount: String, shielded: bool,
 		tint: Color = Color.TRANSPARENT) -> Card:
-	var limit: int = MAX_CARDS
-	if blocked:
-		limit += SHIELD_CARD
-	else:
-		for card: Card in _cards:
-			if card.blocked and card.age == 0.0:
-				limit += SHIELD_CARD
-				break
-	while _cards.size() >= limit:
+	while _cards.size() >= MAX_CARDS:
 		var goes: int = 0 # the oldest, but a follow or like card first
 		for k: int in _cards.size():
 			if _cards[k].social:
@@ -507,28 +610,38 @@ func _add_card(user: String, platform: String, kind: StringName, shout: String, 
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(col)
-	# The platform it came from, as a small tag over the name.
+	# Quiet cards put the platform beside the viewer, saving a line per act.
+	var compact: bool = Settings.popups != Settings.Popups.ALL
+	var heading: BoxContainer = col
+	if compact:
+		heading = HBoxContainer.new()
+		heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		heading.add_theme_constant_override(&"separation", 8)
+		col.add_child(heading)
 	var tag: PanelContainer = _tag(16)
 	tag.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_paint_tag(tag, tag.get_child(0) as Label, platform, true)
-	col.add_child(tag)
-	var who: Label = _label(UiTheme.display_font(), 46, CREAM, 12)
+	heading.add_child(tag)
+	var who: Label = _label(UiTheme.display_font(), 32 if compact else 46, CREAM, 10)
 	who.text = user
 	who.clip_text = true
+	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	col.add_child(who)
-	var what: Label = _label(UiTheme.display_font(), 28, GOLD if kind == &"help" else Color("fff0a8"), 9)
+	heading.add_child(who)
+	var what: Label = _label(UiTheme.display_font(), 24 if compact else 28, GOLD if kind == &"help" else Color("fff0a8"), 9)
 	what.text = shout
 	col.add_child(what)
 	var how: Label = _label(UiTheme.body_font(800), 18, CREAM, 6)
-	how.text = "BLOCKED BY THE CHAT SHIELD!" if blocked else amount
-	if blocked:
+	how.text = "Shield -%d%%  •  %s" % [roundi((1.0 - def.shield_share) * 100.0), amount] if shielded else amount
+	how.clip_text = true
+	how.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	if shielded:
 		how.add_theme_color_override(&"font_color", Color("b8f6ff"))
 	col.add_child(how)
 	_lane.add_child(panel)
 	var c := Card.new()
 	c.panel = panel
-	c.blocked = blocked
+	c.shielded = shielded
 	c.who = who
 	c.how = how
 	_cards.append(c)
@@ -582,8 +695,8 @@ func _refresh_status() -> void:
 				dot = DOT_WAIT
 			StreamAdapter.Status.NEEDS_SETUP, StreamAdapter.Status.OFF:
 				dot = DOT_BAD
-		if a == manager.simulator and manager.simulator.chaos:
-			text = "CHAOS MODE"
+		if a == manager.simulator:
+			text = "CHAOS MODE" if manager.simulator.chaos else InputDefaults.words("Simulator ({key:toggle_stream_sim})")
 		if Settings.chat_paused:
 			text = "Chat paused"
 			dot = DOT_WAIT
@@ -591,7 +704,7 @@ func _refresh_status() -> void:
 		p.tag.visible = not a.platform.is_empty() and a != manager.simulator
 		if p.tag.visible:
 			_paint_tag(p.tag, p.tag_text, a.platform, true)
-		var line: String = text if p.tag.visible else "%s: %s" % [a.label(), text]
+		var line: String = text if p.tag.visible or a == manager.simulator else "%s: %s" % [a.label(), text]
 		if line.length() > PILL_CHARS:
 			if a is TwitchAdapter and line.begins_with("Reading #"):
 				# Even on a long channel name keep the live count visible.
@@ -641,7 +754,9 @@ func _on_shield_changed(ready_now: bool) -> void:
 
 
 func _on_settings_changed(section: StringName, key: StringName) -> void:
-	if section == &"stream" or key == &"colorblind_palette":
+	if key == &"popups":
+		_refresh_visibility()
+	elif section == &"stream" or key == &"colorblind_palette":
 		_refresh_colors()
 		_refresh_visibility()
 
@@ -654,10 +769,14 @@ func _refresh_colors() -> void:
 
 func _refresh_visibility() -> void:
 	var on: bool = is_active()
-	_tug_box.visible = on
 	_status_list.visible = on
-	var any: bool = manager.stats.helped + manager.stats.dumped + manager.stats.help_events + manager.stats.sabotage_events > 0
-	_board.visible = on and Settings.show_leaderboard and any
+	# The shared goals run in the background. Show only actual cleanup or dumps,
+	# and keep the numeric breakdown for players who opted into all text.
+	var has_results: bool = manager.stats.helped > 0 or manager.stats.dumped > 0
+	_tug_box.visible = on and (has_results or _receipt.visible)
+	_tug_bar.visible = has_results
+	_help_label.get_parent_control().visible = has_results and Settings.popups == Settings.Popups.ALL
+	_board.visible = on and Settings.show_leaderboard and has_results
 	_shield.visible = manager.shield_owned()
 
 

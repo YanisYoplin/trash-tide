@@ -96,7 +96,10 @@ func _world() -> World:
 
 
 func _on_title() -> bool:
-	return GameState.state == GameState.State.TITLE
+	# The buttons exist while the tide still covers them. Like a player,
+	# wait until the title accepts input before trying to press one.
+	var title := get_tree().get_first_node_in_group(&"title_screen") as TitleScreen
+	return title != null and title.can_choose()
 
 
 func _say(what: String, good: bool) -> void:

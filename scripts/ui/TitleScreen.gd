@@ -44,12 +44,13 @@ func setup(summary: String) -> void:
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(shade)
 	var col := VBoxContainer.new()
-	col.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	col.offset_left = 64.0
-	col.offset_right = 64.0 + float(LOGO_SIZE) * 5.6
+	col.position.x = 64.0
+	col.custom_minimum_size.x = float(LOGO_SIZE) * 5.6
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.add_theme_constant_override(&"separation", 13)
 	_root.add_child(col)
+	_root.resized.connect(_fit.bind(col))
+	col.minimum_size_changed.connect(_fit.bind(col))
 	_logo = TitleLogo.new()
 	_logo.letter_size = LOGO_SIZE
 	_logo.pop = 0.0
@@ -78,6 +79,27 @@ func setup(summary: String) -> void:
 	version.offset_bottom = -16.0
 	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_root.add_child(version)
+	var prompt: Label = UiTheme.big_label("", 23, UiTheme.CREAM, 7)
+	prompt.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	prompt.offset_left = 64.0
+	prompt.offset_top = -52.0
+	_root.add_child(prompt)
+	EventBus.controls_changed.connect(_name_keys.bind(prompt))
+	_name_keys(prompt)
+
+
+## Leave room for the hints, even with Continue and large text enabled.
+func _fit(col: VBoxContainer) -> void:
+	var height: float = maxf(1.0, _root.size.y - 84.0)
+	col.reset_size()
+	col.scale = Vector2.ONE * minf(1.0, height / maxf(col.size.y, 1.0))
+	col.position.y = roundf(clampf((_root.size.y - col.size.y * col.scale.y) * 0.5, 12.0,
+			12.0 + height - col.size.y * col.scale.y))
+
+
+func _name_keys(prompt: Label) -> void:
+	prompt.visible = InputDefaults.using_pad
+	prompt.text = "Left stick or D-pad: move   ·   %s: select" % PadGlyphs.button_text(JOY_BUTTON_A)
 
 
 func _button(col: Control, text: String, wanted: Signal) -> void:

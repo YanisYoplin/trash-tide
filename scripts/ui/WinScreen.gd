@@ -10,6 +10,7 @@ signal new_ocean_wanted
 var world: World
 var next_ocean: BalanceDef
 var _book: WinSummary
+var choices: MenuChoices
 
 
 func setup(the_world: World) -> void:
@@ -37,6 +38,11 @@ func open() -> void:
 	next_ocean = GameState.ocean_balance(world.first_balance, GameState.ocean_number + 1,
 			GameState.OCEANS.next_seed(GameState.ocean_seed), GameState.next_grid_override())
 	_book.setup(world, next_ocean)
+	choices = MenuChoices.new()
+	choices.horizontal = true
+	choices.buttons.assign([_book.credits, _book.stay])
+	if _book.sail != null:
+		choices.buttons.append(_book.sail)
 	_book.credits.pressed.connect(_choose.bind(credits_wanted))
 	_book.stay.pressed.connect(_choose.bind(keep_sailing))
 	if _book.sail != null:
@@ -50,6 +56,7 @@ func close() -> void:
 	visible = false
 	_book.queue_free()
 	_book = null
+	choices = null
 
 
 ## A question or a credits crawl takes priority over the focused button

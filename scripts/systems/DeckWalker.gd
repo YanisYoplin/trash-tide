@@ -144,7 +144,7 @@ func _set_tiller(on: bool) -> void:
 # =============================================================================
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not read_input or not GameState.is_playing():
+	if not read_input or not GameState.is_playing() or boat.panel_open:
 		return
 	if event.is_action_pressed(&"tiller"):
 		toggle_tiller()
@@ -158,7 +158,7 @@ func _physics_process(delta: float) -> void:
 	if boat == null or map == null:
 		return
 	var wish := Vector2.ZERO
-	if read_input and not at_tiller and GameState.is_playing():
+	if read_input and not at_tiller and GameState.is_playing() and not boat.panel_open:
 		var ahead: float = Input.get_axis(&"sail_back", &"sail_forward")
 		var side: float = Input.get_axis(&"sail_left", &"sail_right")
 		wish = walk_direction(ahead, side, look_yaw)

@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"storm_eye"
+display_name = "Eye of the Storm"
+description = "Pull two nearby patches into one whirlpool. Widens the circle even after you max Bigger Whirlpool."
+icon = &"whirlpool"
+category = 6
+base_cost = 5750000.0
+growth = 1.5
+max_level = 3
+stat = &"whirlpool_size"
+multiplies_stat = true
+value_start = 1.0
+value_step = 0.06
+stat_label = "Vortex radius"
+value_decimals = 2
+as_multiplier = true
+requires_ocean = 2
+requires = &"whirlpool_generator"

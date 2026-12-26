@@ -3,6 +3,11 @@ extends Resource
 ## "Game feel" timings: how things fly, bounce and pop (res://data/feel.tres).
 ## None of these change the economy; they only change how actions FEEL.
 
+@export_group("Controller menus")
+## Holding a direction waits before the second step. After that it repeats faster.
+@export_range(0.1, 1.0, 0.01) var pad_repeat_delay: float = 0.38
+@export_range(0.05, 0.5, 0.01) var pad_repeat_every: float = 0.13
+
 @export_group("Live rates")
 ## Long enough to smooth single grabs and staggered Recycler payouts.
 @export_range(1.0, 60.0, 0.5) var rate_window_seconds: float = 8.0

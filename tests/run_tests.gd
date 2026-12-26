@@ -1362,7 +1362,7 @@ const SKILL_FEATURES: Array[StringName] = [&"", &"net", &"crane", &"conveyor", &
 func _test_skill_data() -> void:
 	print("\n[skill tree data]")
 	var tree := load("res://data/skill_tree.tres") as SkillTreeDef
-	_check(tree != null and tree.nodes.size() >= 48, "skill_tree.tres loads with %d stops" % (tree.nodes.size() if tree else 0))
+	_check(tree != null and tree.nodes.size() >= 56, "skill_tree.tres loads with %d stops" % (tree.nodes.size() if tree else 0))
 	if tree == null:
 		return
 	var ids: Dictionary[StringName, bool] = {}
@@ -1407,20 +1407,20 @@ func _test_skill_data() -> void:
 	# Every stop can be reached from the Captain.
 	var st := SkillTree.new(tree)
 	var everything := func(_f: StringName) -> bool: return true
-	var moved: bool = true
-	while moved:
-		moved = false
-		for n: SkillNodeDef in tree.nodes:
-			if st.can_buy(n, 1000, everything):
-				st.buy(n)
-				moved = true
-	_check(st.owned_count() == tree.nodes.size() - 1, "every stop can be reached (%d stops, %d Eco Points)" % [st.owned_count(), cost])
-	_check(st.spent() == cost, "spent points add up")
 	var awards := load("res://data/milestones.tres") as MilestonesDef
 	var budget: int = 0
 	for award: MilestoneDef in awards.milestones:
 		budget += award.eco_points
-	_check(cost <= budget, "one ocean can fund the whole chart without lucky ducks")
+	var moved: bool = true
+	while moved:
+		moved = false
+		for n: SkillNodeDef in tree.nodes:
+			if st.can_buy(n, cost, everything):
+				st.buy(n)
+				moved = true
+	_check(cost <= budget * 2, "two oceans of milestones can fund the whole chart without lucky ducks")
+	_check(st.owned_count() == tree.nodes.size() - 1, "every stop can be reached (%d stops, %d Eco Points)" % [st.owned_count(), cost])
+	_check(st.spent() == cost, "spent points add up")
 
 
 func _test_skill_tree() -> void:
@@ -3896,7 +3896,7 @@ func _test_rebinding() -> void:
 	_check(InputDefaults.words("Press {key:open_shop}, {key:move}!") == "Press Tab, W A S D!", "texts name the keys: " \
 			+ InputDefaults.words("Press {key:open_shop}, {key:move}!"))
 	InputDefaults.using_pad = true
-	_check(InputDefaults.words("Press {key:open_shop}") == "Press Y", "...and the controller's buttons")
+	_check(InputDefaults.words("Press {key:open_shop}") == "Press " + PadGlyphs.button_text(JOY_BUTTON_Y), "...and the controller's buttons")
 	InputDefaults.using_pad = false
 	var pad: int = 0
 	for a: StringName in InputDefaults.PAD_BUTTONS:

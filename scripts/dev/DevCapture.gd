@@ -45,6 +45,7 @@ extends Node
 ##   --skill-tree       open the sea chart before the screenshots (--mastery for its second page)
 ##   --queue-demo       with --chat-panel: mix two simulator floods into the waiting line
 ##   --chat-trio        two whales and a Trashnado starting together (F2 Trio)
+##   --team-room        gifts, likes and follows from 165 simulated TikTok viewers, no chat messages
 ##   --crew-photos      after --buy=...: full ship and each hired sailor at their station
 ##   --milestone=N      play milestone number N (0 = 0.1%) and save milestone_NN.png
 ##   --wildlife         clean a big bay, bring every animal, photograph each one
@@ -389,6 +390,12 @@ func _run() -> void:
 		_world.skill_screen.open()
 		if OS.get_cmdline_user_args().has("--mastery"):
 			_world.skill_screen._show_page(true)
+	if OS.get_cmdline_user_args().has("--team-room"):
+		Settings.set_value(&"stream", &"team_tides", true)
+		_world.stream.simulator.team_room()
+		await _seconds(0.8)
+		print("[DevCapture] Simulated TikTok room: %d gifts, %d live acts, %d waiting" % [
+				_world.stream.received, _world.chat_events.running(), _world.stream.queue.waiting.size()])
 	if OS.get_cmdline_user_args().has("--chat-trio"):
 		_world.stream_panel._trio()
 	if _chat_panel and OS.get_cmdline_user_args().has("--queue-demo"):
@@ -448,6 +455,10 @@ func _run() -> void:
 			_view(_shots[i])
 			await _frames(SETTLE_FRAMES)
 			_save("shot_%02d.png" % i)
+	if _out_dir != "" and OS.get_cmdline_user_args().has("--team-room") and _bench_seconds <= 0.0 and not _chat_panel:
+		# Photograph an actual result, not just the opening cards.
+		await _seconds(5.0)
+		_save("team_result.png")
 	if _out_dir != "" and OS.get_cmdline_user_args().has("--crew-photos"):
 		await _run_crew_photos()
 	if _record != "" or _sound_show != "":
@@ -2312,7 +2323,7 @@ func _run_chaos() -> void:
 			_save("chaos_%02d.png" % report)
 			skip_frames = 2
 			report += 1
-			print("[DevCapture] chaos %3.0f s: got %d, merged %d, helped %s, dumped %s, blocked %d, running %d, waiting %d, sea parted %d, least room %d, drawn %s (peak %s), tidied %d, scripts %.1f ms (worst %.0f), physics %.1f ms, GPU %.1f ms (worst %.0f), this minute %s" % [
+			print("[DevCapture] chaos %3.0f s: got %d, merged %d, helped %s, dumped %s, shield hits %d, running %d, waiting %d, sea parted %d, least room %d, drawn %s (peak %s), tidied %d, scripts %.1f ms (worst %.0f), physics %.1f ms, GPU %.1f ms (worst %.0f), this minute %s" % [
 					secs, m.received, m.queue.merges, Economy.group_digits(m.stats.helped),
 					Economy.group_digits(m.stats.dumped), m.stats.blocked, ev.running(), m.queue.waiting.size(), ev.rescues,
 					min_room, Economy.group_digits(renderer.stat_instances), Economy.group_digits(peak_instances),
@@ -2333,7 +2344,7 @@ func _run_chaos() -> void:
 	boat.throttle = 0.0
 	boat.steer = 0.0
 	print("[DevCapture] chaos baseline (no chat): %s; event models built at load in %.0f ms" % [_fps_text(base_ms), ev.prebuild_ms])
-	print("[DevCapture] chaos done: %.0f s, %d events (%d sent), %d merges, %d help / %d sabotage / %d blocked, room at start %d, least room %d (goal %d), squeezed %.0f s, sea parted %d, trap checks %d (slowest %.1f ms), moved %d, trimmed %d, cleaned %.4f..%.4f%%, chunks tidied %d, whole run %s" % [
+	print("[DevCapture] chaos done: %.0f s, %d events (%d sent), %d merges, %d help / %d sabotage / %d shield hits, room at start %d, least room %d (goal %d), squeezed %.0f s, sea parted %d, trap checks %d (slowest %.1f ms), moved %d, trimmed %d, cleaned %.4f..%.4f%%, chunks tidied %d, whole run %s" % [
 			_chaos_seconds, m.received, m.simulator.chaos_sent, m.queue.merges, m.stats.help_events,
 			m.stats.sabotage_events, m.stats.blocked, start_room, min_room, mini(start_room, m.def.min_escape_area),
 			squeezed, ev.rescues, ev.checks, ev.check_ms_max, ev.moved, ev.trimmed, percent_low, percent_high,

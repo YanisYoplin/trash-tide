@@ -11,7 +11,7 @@ var helped: int = 0
 var dumped: int = 0
 var help_events: int = 0
 var sabotage_events: int = 0
-## Sabotage stopped by the Chat Shield.
+## Shield activations. Keep the original save key for earlier voyages.
 var blocked: int = 0
 ## Pieces per viewer, keyed "platform<tab>name".
 var _help_by_user: Dictionary[String, int] = {}
@@ -35,11 +35,13 @@ func credit(e: Dictionary, pieces: int) -> void:
 	var total: int = 0
 	for pair: Array in users:
 		total += maxi(int(pair[1]), 1)
+	# Round cumulative shares so the last viewer in a busy room doesn't
+	# receive everyone else's rounding remainders.
 	var given: int = 0
-	for k: int in users.size():
-		var pair: Array = users[k]
-		var share: int = pieces - given if k == users.size() - 1 \
-				else int(float(pieces) * float(maxi(int(pair[1]), 1)) / float(maxi(total, 1)))
+	var weight: int = 0
+	for pair: Array in users:
+		weight += maxi(int(pair[1]), 1)
+		var share: int = roundi(float(pieces) * float(weight) / float(maxi(total, 1))) - given
 		given += share
 		var platform: String = String(pair[2]) if pair.size() > 2 else String(e.get("source", "chat"))
 		# Likes can come without a name: they count, but not on the board.

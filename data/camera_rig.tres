@@ -4,3 +4,4 @@
 
 [resource]
 script = ExtResource("1_it14s")
+drag_start_pixels = 5.0

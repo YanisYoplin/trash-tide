@@ -483,7 +483,7 @@ var branch_specs: Array = [
 		{"id": &"chat_shield", "display_name": "Chat Shield", "icon": &"shield", "cost": 4,
 			"stat": &"perk_chat_shield", "value": 1.0,
 			"needs_feature": &"streamer", "needs_text": "Opens with Streamer Mode or a live chat (Settings, Stream).",
-			"effect_text": "Blocks one sabotage, then recharges.",
+			"effect_text": "Halves the next sabotage load, then recharges.",
 			"description": "Not today."},
 		{"id": &"fan_club", "display_name": "Fan Club", "icon": &"heart", "cost": 5,
 			"stat": &"chat_coin_mult", "op": SkillNodeDef.Op.MULTIPLY, "value": 1.25, "as_percent": true,
@@ -573,7 +573,7 @@ var tool_specs: Array[Dictionary] = [
 	{
 		"id": &"cleaner_drones", "display_name": "Cleaner Drones", "tier": 6, "kind": &"drones",
 		"icon": &"drone", "min_boat_tier": 3, "passive": true, "reach": 45.0, "area": ToolDef.Area.CIRCLE,
-		"area_radius": 1.7, "pieces_per_action": 22, "cooldown": 0.0, "auto_deposit": true,
+		"area_radius": 1.7, "size_stat": &"drone_size", "pieces_per_action": 22, "cooldown": 0.0, "auto_deposit": true,
 		"combo_weight": 0.05, "strike_time": 0.0, "recover_time": 0.0,
 		"description": "Little helper drones lift off the deck on their own, scoop up clumps nearby and drop them in the Recycler. Your first idle income.",
 	},
@@ -752,7 +752,7 @@ var upgrade_specs: Array[Dictionary] = [
 	},
 	{
 		"id": &"magnet_pulse", "display_name": "Magnet Pulse", "icon": &"magnet",
-		"category": UpgradeDef.Category.TOOLS, "base_cost": 38000.0, "max_level": 1, "tool": &"magnet_pulse",
+		"category": UpgradeDef.Category.TOOLS, "base_cost": 30000.0, "max_level": 1, "tool": &"magnet_pulse",
 		"requires": &"claw_crane",
 		"description": "Yank every bit of metal in a wide circle.",
 	},
@@ -835,7 +835,7 @@ var upgrade_specs: Array[Dictionary] = [
 	{
 		"id": &"bigger_hopper", "display_name": "Second Stomach", "icon": &"hopper",
 		"category": UpgradeDef.Category.RECYCLER, "base_cost": 400.0, "growth": 1.3, "max_level": 25,
-		"stat": &"hopper_bonus", "value_start": 0.0, "value_step": 3.0, "taper_from": 10, "taper": 0.92, "stat_label": "Hopper",
+		"stat": &"hopper_bonus", "value_start": 0.0, "value_step": 8.0, "taper_from": 10, "taper": 0.92, "stat_label": "Hopper",
 		"value_suffix": " pcs",
 		"description": "The hopper is the Recycler's waiting line. A bigger one lets the conveyor keep unloading longer. Overclock speeds up recycling.",
 	},
@@ -1064,6 +1064,49 @@ var upgrade_specs: Array[Dictionary] = [
 		"requires": &"hire_crew", "stat": &"crew_reach", "stat_label": "Extra reach", "value_step": 0.7,
 		"taper_from": 10, "taper": 0.93, "value_decimals": 1, "value_suffix": " m",
 		"description": "Let every deckhand fish farther from their station. Useful when your booms have cleared the water near the hull.",
+	},
+	# Ocean+ refits multiply existing stats. Buy them before or after the original levels.
+	{
+		"id": &"riptide_pump", "display_name": "Riptide Pump", "icon": &"vacuum",
+		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 2400000.0, "growth": 1.5, "max_level": 3,
+		"requires_ocean": 2, "requires": &"vacuum_hose", "stat": &"vacuum_size", "multiplies_stat": true,
+		"value_start": 1.0, "value_step": 0.06, "stat_label": "Pump", "value_decimals": 2, "as_multiplier": true,
+		"description": "Stretch the Vacuum Hose cone and pull in more pieces per second. Stacks with Maximum Slurp.",
+	},
+	{
+		"id": &"cargo_wings", "display_name": "Cargo Wings", "icon": &"drone",
+		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 4000000.0, "growth": 1.5, "max_level": 3,
+		"requires_ocean": 2, "requires": &"cleaner_drones", "stat": &"drone_size", "multiplies_stat": true,
+		"value_start": 1.0, "value_step": 0.1, "stat_label": "Scoop radius", "value_decimals": 2, "as_multiplier": true,
+		"description": "Give every Cleaner Drone a wider scoop and a larger bag. Bring home more from each long flight.",
+	},
+	{
+		"id": &"storm_eye", "display_name": "Eye of the Storm", "icon": &"whirlpool",
+		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 5750000.0, "growth": 1.5, "max_level": 3,
+		"requires_ocean": 2, "requires": &"whirlpool_generator", "stat": &"whirlpool_size", "multiplies_stat": true,
+		"value_start": 1.0, "value_step": 0.06, "stat_label": "Vortex radius", "value_decimals": 2, "as_multiplier": true,
+		"description": "Pull two nearby patches into one whirlpool. Widens the circle even after you max Bigger Whirlpool.",
+	},
+	{
+		"id": &"relay_crew", "display_name": "Relay Crew", "icon": &"crew",
+		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 6700000.0, "growth": 1.5, "max_level": 3,
+		"requires_ocean": 3, "requires": &"hire_crew", "stat": &"crew_speed", "multiplies_stat": true,
+		"value_start": 1.0, "value_step": 0.1, "stat_label": "Work rate", "value_decimals": 2, "as_multiplier": true,
+		"description": "Shorten the wait between casts for every deckhand, whatever tool you assign. Stacks with Quick Crew.",
+	},
+	{
+		"id": &"broadside", "display_name": "Broadside", "icon": &"charges",
+		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 8000000.0, "growth": 1.5, "max_level": 3,
+		"requires_ocean": 3, "requires": &"depth_charges", "stat": &"charge_radius", "multiplies_stat": true,
+		"value_start": 1.0, "value_step": 0.07, "stat_label": "Blast radius", "value_decimals": 2, "as_multiplier": true,
+		"description": "Widen every depth charge blast and lift more pieces per barrel on both sides of the ship.",
+	},
+	{
+		"id": &"solar_lens", "display_name": "Solar Lens", "icon": &"laser",
+		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 12000000.0, "growth": 1.5, "max_level": 3,
+		"requires_ocean": 3, "requires": &"orbital_laser", "stat": &"laser_size", "multiplies_stat": true,
+		"value_start": 1.0, "value_step": 0.08, "stat_label": "Beam radius", "value_decimals": 2, "as_multiplier": true,
+		"description": "Widen the Orbital Cleanup Laser beam to clear a larger circle with each shot. Stacks with Chonky Laser.",
 	},
 ]
 

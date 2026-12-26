@@ -293,6 +293,7 @@ func _roll_lucky_duck(cell: Vector2i, chance: float) -> void:
 	var c: Vector2 = field.cell_center(cell)
 	var where := Vector3(c.x, WaveMath.height_at(c.x, c.y, WaveMath.shader_time) + 0.1, c.y)
 	juice.launch_to_hopper(_duck_type, 0.0, _rng.randf(), 1.0, where, 0.0, 1.1, 1.8, 1.0)
+	# The jackpot show supplies the words; don't announce the duck twice.
 	EventBus.perk_triggered.emit(&"lucky_duck", where)
 	EventBus.jackpot_found.emit(_duck_type, where)
 
@@ -372,23 +373,25 @@ func _update_autopilot(delta: float) -> void:
 # =============================================================================
 
 func _on_perk_triggered(perk: StringName, where: Vector3) -> void:
+	# Perks can trigger many times per second. Skip building strings in quiet
+	# modes, and never put them in line ahead of a real announcement.
+	if not juice.wants_flavor():
+		return
 	var up: Vector3 = where + Vector3.UP * 0.55
 	match perk:
 		&"crit":
 			if _crit_popup_wait <= 0.0:
 				_crit_popup_wait = def.crit_popup_gap
 				var m: float = def.crit_multiplier + GameState.progress.stat(Progress.CRIT_BONUS, 0.0)
-				juice.flavor_popup("CRIT! x%s" % SkillNodeDef.number_text(m), up, CRIT_RED, true)
+				juice.flavor_popup("CRIT! x%s" % SkillNodeDef.number_text(m), up, CRIT_RED)
 		&"bonus_coins":
 			juice.flavor_popup("LUCKY! x%s" % SkillNodeDef.number_text(def.bonus_coin_multiplier), up, GOLD)
 		&"grinder":
-			juice.flavor_popup("GOLDEN GRINDER! x%s" % SkillNodeDef.number_text(def.grinder_multiplier), up, GOLD, true)
+			juice.flavor_popup("GOLDEN GRINDER! x%s" % SkillNodeDef.number_text(def.grinder_multiplier), up, GOLD)
 		&"whirlpool":
-			juice.flavor_popup("MAELSTROM!", up + Vector3.UP * 0.4, SEA, true)
+			juice.flavor_popup("MAELSTROM!", up + Vector3.UP * 0.4, SEA)
 		&"ram":
 			juice.flavor_popup("SCOOP!", up, LIME)
-		&"lucky_duck":
-			juice.popup("LUCKY DUCK!", up + Vector3.UP * 0.5, GOLD, true)
 
 
 func _build_speed_lines() -> void:

@@ -137,6 +137,7 @@ func setup(stream_def: StreamDef, the_world: World) -> void:
 		_tags.append(l)
 	_tag_free.resize(TAG_POOL)
 	_tag_free.fill(1)
+	EventBus.settings_changed.connect(_on_tag_setting)
 	_shield_mat = ShaderMaterial.new()
 	_shield_mat.shader = SHIELD_SHADER
 	_shield = MeshInstance3D.new()
@@ -250,21 +251,22 @@ func social_running(what: StringName) -> bool:
 func focus() -> Vector3:
 	for k: int in range(_acts.size() - 1, -1, -1):
 		var tag_label: Label3D = _acts[k].name_tag
-		if tag_label != null and tag_label.visible:
+		# Even hidden labels are updated so the event camera can follow them.
+		if tag_label != null:
 			return tag_label.global_position
 	return boat.global_position
 
 
-## The Chat Shield blocked a sabotage: the bubble pops up round your boat.
-func block(e: Dictionary) -> void:
+## The bubble deflects part of a load. The viewer's act still plays in full.
+func deflect() -> void:
 	_shield_t = 0.0
 	_shield.visible = true
 	AudioBus.play(&"shield_block")
-	juice.popup("BLOCKED!", boat.global_position + Vector3.UP * 4.0, def.help_color, true, true)
+	# The viewer's card already shows the exact reduction.
+	if juice.wants_flavor():
+		juice.flavor_popup("SHIELD!  -%d%% load" % roundi((1.0 - def.shield_share) * 100.0),
+				boat.global_position + Vector3.UP * 4.0, def.help_color, true)
 	fx.flash(boat.global_position + Vector3.UP * 2.0, 2.0, Color(0.6, 1.0, 1.0))
-	var d: StreamEventDef = e["def"]
-	if d != null:
-		juice.popup(d.display_name + " bounced off!", boat.global_position + Vector3.UP * 6.0, def.sabotage_color)
 
 
 func _make_act(id: StringName) -> ChatAct:
@@ -782,6 +784,12 @@ func _part_the_sea() -> void:
 # Name tags, creatures, the shield
 # =============================================================================
 
+func _on_tag_setting(_section: StringName, key: StringName) -> void:
+	if key == &"popups":
+		for k: int in TAG_POOL:
+			_tags[k].visible = _tag_free[k] == 0 and Settings.popups == Settings.Popups.ALL
+
+
 ## A floating name over a prop (`color` = help or sabotage). Free it with untag().
 func tag(text: String, color: Color) -> Label3D:
 	for k: int in TAG_POOL:
@@ -790,7 +798,8 @@ func tag(text: String, color: Color) -> Label3D:
 			var l: Label3D = _tags[k]
 			l.text = text
 			l.modulate = color.lightened(0.35)
-			l.visible = true
+			# Cards and results already credit the viewer in quiet modes.
+			l.visible = Settings.popups == Settings.Popups.ALL
 			return l
 	return null
 

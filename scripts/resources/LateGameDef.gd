@@ -141,6 +141,8 @@ extends Resource
 @export_range(0.0, 0.2, 0.001) var sonar_unlock_share: float = 0.02
 ## Seconds between pings.
 @export var sonar_cooldown: float = 8.0
+## How often a ping checks for a closer piece as the boat moves (per second).
+@export_range(1.0, 10.0, 0.5) var sonar_updates: float = 5.0
 ## How fast the ping ring races out (m/s) and how far it goes (m).
 @export var sonar_ring_speed: float = 120.0
 @export var sonar_range: float = 420.0

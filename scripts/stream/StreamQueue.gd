@@ -4,7 +4,8 @@ extends RefCounted
 ##   - each event gets its tier from what was paid and the streamer's prices
 ##     (ChatPrices.pick); a gift under the cheapest price is turned away
 ##   - the first eligible events fill all free places, even on the same frame
-##   - when chat floods (more than `merge_at` waiting), the waiting events of
+##   - team goals wait separately, at most one per side
+##   - when chat floods (more than `merge_at` waiting), ordinary events of
 ##     each kind melt into one bigger event: every viewer still gets credit,
 ##     and the merged event is stronger ("strength" grows with each one)
 ##   - at most `sabotage_per_minute` sabotage events start in any minute;
@@ -53,20 +54,47 @@ func push(e: Dictionary) -> bool:
 	e["users"] = [[String(e.get("user", "")), amount, source]]
 	e["merged"] = 1
 	e["strength"] = 1.0
-	waiting.append(e)
-	if waiting.size() > def.merge_at or waiting.size() > def.max_waiting:
-		merge()
+	append_act(e)
 	return true
 
 
-## Melts every waiting event of each kind into one (see the top of the file).
+## Turning goals off must never remove a waiting gift.
+func clear_teams() -> void:
+	for k: int in range(waiting.size() - 1, -1, -1):
+		if waiting[k].get("team", false):
+			waiting.remove_at(k)
+
+
+## The meter owns its act until dispatch. If the queue is full it can try
+## again next frame without losing points or adding a second copy.
+func append_act(e: Dictionary) -> void:
+	if e.get("team", false):
+		if waiting.size() >= def.max_waiting:
+			return
+		for other: Dictionary in waiting:
+			if other.get("team", false) and other["kind"] == e["kind"]:
+				return
+	waiting.append(e)
+	if waiting.size() > def.merge_at or waiting.size() > def.max_waiting:
+		merge()
+	# With a very small limit, even one gift per side plus the two goals
+	# might not fit. Give the newest team slot back to its meter, never lose a gift.
+	if waiting.size() > def.max_waiting:
+		for k: int in range(waiting.size() - 1, -1, -1):
+			if waiting[k].get("team", false):
+				waiting.remove_at(k)
+				break
+
+
+## Points aren't currency: only ordinary acts of the same kind can combine.
 func merge() -> void:
+	var before: int = waiting.size()
 	for kind: String in ["help", "sabotage"]:
 		var first: int = -1
 		var k: int = 0
 		while k < waiting.size():
 			var e: Dictionary = waiting[k]
-			if String(e["kind"]) != kind:
+			if e.get("team", false) or String(e["kind"]) != kind:
 				k += 1
 				continue
 			if first < 0:
@@ -75,7 +103,8 @@ func merge() -> void:
 				continue
 			_absorb(waiting[first], e)
 			waiting.remove_at(k)
-	merges += 1
+	if waiting.size() < before:
+		merges += 1
 
 
 ## The next event allowed to start now (`now` = seconds on any steady clock),
@@ -130,15 +159,17 @@ func sabotage_last_minute(now: float = -INF) -> int:
 ## same name on two platforms is two different viewers.
 func _absorb(into: Dictionary, e: Dictionary) -> void:
 	var users: Array = into["users"]
+	# Look up each existing viewer once rather than scanning every row.
+	var index: Dictionary[String, Array] = {}
+	for mine: Array in users:
+		index[String(mine[2]) + "\t" + String(mine[0])] = mine
 	for pair: Array in e["users"]:
-		var found: bool = false
-		for mine: Array in users:
-			if String(mine[0]) == String(pair[0]) and String(mine[2]) == String(pair[2]):
-				mine[1] = int(mine[1]) + int(pair[1])
-				found = true
-				break
-		if not found:
+		var key: String = String(pair[2]) + "\t" + String(pair[0])
+		if index.has(key):
+			index[key][1] = int(index[key][1]) + int(pair[1])
+		else:
 			users.append([String(pair[0]), int(pair[1]), String(pair[2])])
+			index[key] = users.back()
 	into["amount"] = int(into["amount"]) + int(e["amount"])
 	into["merged"] = int(into["merged"]) + int(e["merged"])
 	into["strength"] = minf(1.0 + MERGE_STRENGTH_STEP * float(int(into["merged"]) - 1), MERGE_STRENGTH_MAX)
@@ -154,9 +185,10 @@ func _absorb(into: Dictionary, e: Dictionary) -> void:
 	# The biggest giver's name (and platform) goes on the banner.
 	var best: int = 0
 	for k: int in users.size():
-		if int(users[k][1]) > int(users[best][1]):
+		if not String(users[k][0]).is_empty() and (String(users[best][0]).is_empty()
+				or int(users[k][1]) > int(users[best][1])):
 			best = k
-	into["user"] = String(users[best][0])
+	into["user"] = String(users[best][0]) if not String(users[best][0]).is_empty() else def.anonymous_name
 	into["source"] = String(users[best][2])
 	# How many platforms joined in ("3 viewers from 2 platforms").
 	var seen: Dictionary[String, bool] = {}

@@ -18,6 +18,16 @@ static func coins_for_piece(trash: TrashType, recycler_multiplier: float,
 	return trash.value * recycler_multiplier * skill_multiplier * combo_multiplier
 
 
+## Don't hide a starter's fractional coins or abbreviate big combo payouts.
+## Round for display only, after adding the payments, never per piece.
+static func format_bonus(coins: float) -> String:
+	var cents: int = roundi(coins * 100.0)
+	if cents == 0 and coins > 0.0:
+		return "<0.01"
+	var whole: String = group_digits(cents / 100)
+	return whole if cents % 100 == 0 else "%s.%02d" % [whole, cents % 100]
+
+
 ## Upgrade price at level n: base x growth^n (the shop; see Progress.price).
 static func upgrade_cost(base_cost: float, growth: float, level: int) -> float:
 	return base_cost * pow(growth, float(level))

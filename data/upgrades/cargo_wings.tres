@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"cargo_wings"
+display_name = "Cargo Wings"
+description = "Give every Cleaner Drone a wider scoop and a larger bag. Bring home more from each long flight."
+icon = &"drone"
+category = 6
+base_cost = 4000000.0
+growth = 1.5
+max_level = 3
+stat = &"drone_size"
+multiplies_stat = true
+value_start = 1.0
+value_step = 0.1
+stat_label = "Scoop radius"
+value_decimals = 2
+as_multiplier = true
+requires_ocean = 2
+requires = &"cleaner_drones"

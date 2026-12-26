@@ -12,6 +12,7 @@ const SHINE := StoryBox.BRASS_SHINE
 const VIEW := Color("5ef5ff")
 const SEEK := Color("ff73db")
 const BEACON := Color("ff4a3a")
+const SONAR := Color("ffe14d")
 const CARDINALS: Array[String] = ["N", "E", "S", "W"]
 ## How many meters across the small map shows.
 const NEAR_METERS: float = 140.0
@@ -174,6 +175,38 @@ func _draw() -> void:
 	if cam != null:
 		_draw_view(at, -LookMath.heading_of(cam.global_basis))
 	_draw_bow(at, -boat.heading)
+	if sonar != null:
+		var piece: Vector2 = sonar.nearest_piece()
+		if piece.is_finite():
+			_draw_sonar(at, piece, cam)
+
+
+## The gold ring marks the piece on the north-up chart. A matching arrow
+## near the crosshair turns with the view, even when looking over the stern.
+func _draw_sonar(at: Vector2, piece: Vector2, cam: Camera3D) -> void:
+	var mark: Vector2 = _to_map(piece)
+	if at.distance_to(mark) < 33.0:
+		# Don't hide it under the boat, the view fan or the pink chevron.
+		var bearing: Vector2 = at.direction_to(mark)
+		draw_set_transform(at + bearing * 43.0, bearing.angle() + PI * 0.5)
+		draw_polyline(_bearing, INK, 7.0, true)
+		draw_polyline(_bearing, SONAR, 3.0, true)
+		draw_set_transform(Vector2.ZERO)
+	else:
+		draw_arc(mark, 8.0, 0.0, TAU, 24, INK, 6.0, true)
+		draw_arc(mark, 8.0, 0.0, TAU, 24, SONAR, 3.0, true)
+	if cam == null or _hud == null or not GameState.is_playing():
+		return
+	var here := Vector2(boat.global_position.x, boat.global_position.z)
+	if _hud.first_person:
+		# A captain walking the length of a big deck may already be past it.
+		here = Vector2(cam.global_position.x, cam.global_position.z)
+	var dir: Vector2 = here.direction_to(piece).rotated(LookMath.heading_of(cam.global_basis))
+	var middle: Vector2 = _hud.hud_size() * 0.5 - global_position
+	draw_set_transform(middle + dir * 86.0, dir.angle() + PI * 0.5)
+	draw_colored_polygon(_outline, INK)
+	draw_colored_polygon(_arrow, SONAR)
+	draw_set_transform(Vector2.ZERO)
 
 
 ## World X/Z -> HUD pixels. Pin distant buoys just inside the small compass.

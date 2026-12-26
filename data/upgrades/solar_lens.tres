@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"solar_lens"
+display_name = "Solar Lens"
+description = "Widen the Orbital Cleanup Laser beam to clear a larger circle with each shot. Stacks with Chonky Laser."
+icon = &"laser"
+category = 6
+base_cost = 12000000.0
+growth = 1.5
+max_level = 3
+stat = &"laser_size"
+multiplies_stat = true
+value_start = 1.0
+value_step = 0.08
+stat_label = "Beam radius"
+value_decimals = 2
+as_multiplier = true
+requires_ocean = 3
+requires = &"orbital_laser"
