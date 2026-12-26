@@ -59,7 +59,7 @@ and send your answers to the chat.
 ## Jaishun
 
 ### Quality of life
-- [ ] Rated the 12 ideas on the list: yes, maybe or no
+- [x] Rated the 12 ideas on the list: yes, maybe or no
 - [ ] Added at least ten of his own
 - [ ] Sent the top three to the chat
 
@@ -69,18 +69,18 @@ and send your answers to the chat.
 - [ ] Picked the best-looking moment, so we know what to show people
 
 ### UI and wording
-- [ ] Read every name in the shop and the Sea Chart, and rewrote the boring ones
+- [x] Read every name in the shop and the Sea Chart, and rewrote the boring ones
 - [ ] Read every menu and settings page, and listed anything confusing
 - [ ] Watched somebody new play for 15 minutes and wrote down where they got stuck
 
 ### Chat events
 - [ ] Tried all ten with F2: five that help and five that sabotage
 - [ ] Named the funniest one and the weakest one
-- [ ] Invented two new ones, one cheap and one expensive
+- [x] Invented two new ones, one cheap and one expensive
 
 ### New ideas
 - [ ] Answered the ten warm-up questions and starred three favorites
-- [ ] Came up with three new kinds of trash and one new animal
+- [x] Came up with three new kinds of trash and one new animal
 - [ ] Answered Bread's flow ideas and added one weird idea to his New Ocean+ pitch
 
 ---

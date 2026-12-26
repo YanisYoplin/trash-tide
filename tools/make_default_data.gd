@@ -763,14 +763,14 @@ var upgrade_specs: Array[Dictionary] = [
 		"description": "Hold to suck up a whole cone of trash.",
 	},
 	{
-		"id": &"longer_arms", "display_name": "Longer Arms", "icon": &"arms",
+		"id": &"longer_arms", "display_name": "Noodle Arms", "icon": &"arms",
 		"category": UpgradeDef.Category.TOOLS, "base_cost": 90.0, "growth": 1.32, "max_level": 25,
 		"stat": &"reach_bonus", "value_start": 0.0, "value_step": 0.25, "taper_from": 8, "taper": 0.9, "stat_label": "Extra reach",
 		"value_suffix": " m", "value_decimals": 2,
 		"description": "Stretchier arms: every tool reaches further from the boat.",
 	},
 	{
-		"id": &"quick_hands", "display_name": "Quick Hands", "icon": &"quick",
+		"id": &"quick_hands", "display_name": "Too Much Coffee", "icon": &"quick",
 		"category": UpgradeDef.Category.TOOLS, "base_cost": 140.0, "growth": 1.31, "max_level": 25,
 		"stat": &"cooldown_mult",
 		"values": PackedFloat32Array([1.0, 0.9, 0.82, 0.75, 0.69, 0.64, 0.6, 0.57, 0.54, 0.52,
@@ -780,28 +780,28 @@ var upgrade_specs: Array[Dictionary] = [
 		"description": "Less waiting between grabs, for every tool.",
 	},
 	{
-		"id": &"net_size", "display_name": "Wider Net", "icon": &"net",
+		"id": &"net_size", "display_name": "Big Mouth Net", "icon": &"net",
 		"category": UpgradeDef.Category.TOOLS, "base_cost": 300.0, "growth": 1.28, "max_level": 25,
 		"stat": &"net_size", "value_start": 1.0, "value_step": 0.1, "taper_from": 10, "taper": 0.88, "stat_label": "Net",
 		"as_multiplier": true, "value_decimals": 1, "requires": &"scoop_net",
 		"description": "A bigger hoop: a wider circle and more pieces per scoop.",
 	},
 	{
-		"id": &"claw_size", "display_name": "Bigger Claw", "icon": &"crane",
+		"id": &"claw_size", "display_name": "Mega Pincher", "icon": &"crane",
 		"category": UpgradeDef.Category.TOOLS, "base_cost": 2000.0, "growth": 1.28, "max_level": 25,
 		"stat": &"crane_size", "value_start": 1.0, "value_step": 0.12, "taper_from": 10, "taper": 0.88, "stat_label": "Claw",
 		"as_multiplier": true, "value_decimals": 1, "requires": &"claw_crane",
 		"description": "A bigger claw grabs a bigger clump.",
 	},
 	{
-		"id": &"magnet_strength", "display_name": "Magnet Strength", "icon": &"magnet",
+		"id": &"magnet_strength", "display_name": "Fridge Fancier", "icon": &"magnet",
 		"category": UpgradeDef.Category.TOOLS, "base_cost": 12500.0, "growth": 1.25, "max_level": 25,
 		"stat": &"magnet_size", "value_start": 1.0, "value_step": 0.12, "taper_from": 10, "taper": 0.88, "stat_label": "Pulse",
 		"as_multiplier": true, "value_decimals": 1, "requires": &"magnet_pulse",
 		"description": "A stronger pulse pulls metal from further away.",
 	},
 	{
-		"id": &"vacuum_power", "display_name": "Vacuum Power", "icon": &"vacuum",
+		"id": &"vacuum_power", "display_name": "Maximum Slurp", "icon": &"vacuum",
 		"category": UpgradeDef.Category.TOOLS, "base_cost": 35000.0, "growth": 1.24, "max_level": 25,
 		"stat": &"vacuum_size", "value_start": 1.0, "value_step": 0.12, "taper_from": 10, "taper": 0.88, "stat_label": "Suction",
 		"as_multiplier": true, "value_decimals": 1, "requires": &"vacuum_hose",
@@ -809,7 +809,7 @@ var upgrade_specs: Array[Dictionary] = [
 	},
 	# --- Hold ---
 	{
-		"id": &"bigger_pockets", "display_name": "Bigger Pockets", "icon": &"pockets",
+		"id": &"bigger_pockets", "display_name": "Bottomless Pants", "icon": &"pockets",
 		"category": UpgradeDef.Category.HOLD, "base_cost": 80.0, "growth": 1.35, "max_level": 25,
 		"stat": &"hold_capacity",
 		"values": PackedFloat32Array([1, 2, 3, 5, 7, 10, 13, 17, 21, 25, 30, 36, 43, 50, 60, 68,
@@ -833,7 +833,7 @@ var upgrade_specs: Array[Dictionary] = [
 		"description": "Sort the good stuff out first: more coins for every piece.",
 	},
 	{
-		"id": &"bigger_hopper", "display_name": "Bigger Hopper", "icon": &"hopper",
+		"id": &"bigger_hopper", "display_name": "Second Stomach", "icon": &"hopper",
 		"category": UpgradeDef.Category.RECYCLER, "base_cost": 400.0, "growth": 1.3, "max_level": 25,
 		"stat": &"hopper_bonus", "value_start": 0.0, "value_step": 3.0, "taper_from": 10, "taper": 0.92, "stat_label": "Hopper",
 		"value_suffix": " pcs",
@@ -841,7 +841,7 @@ var upgrade_specs: Array[Dictionary] = [
 	},
 	# --- Boat ---
 	{
-		"id": &"bigger_sails", "display_name": "Bigger Sails", "icon": &"sail",
+		"id": &"bigger_sails", "display_name": "Big Bedsheets", "icon": &"sail",
 		"category": UpgradeDef.Category.BOAT, "base_cost": 350.0, "growth": 1.32, "max_level": 20,
 		"stat": &"sail_speed", "value_start": 1.0, "value_step": 0.08, "taper_from": 8, "taper": 0.85, "stat_label": "Speed",
 		"as_multiplier": true, "value_decimals": 2,
@@ -872,7 +872,7 @@ var upgrade_specs: Array[Dictionary] = [
 		"description": "Never deposit by hand again: a belt carries your trash pile into the Recycler.",
 	},
 	{
-		"id": &"belt_speed", "display_name": "Belt Speed", "icon": &"belt",
+		"id": &"belt_speed", "display_name": "Zoomy Belt", "icon": &"belt",
 		"category": UpgradeDef.Category.AUTOMATION, "base_cost": 900.0, "growth": 1.3, "max_level": 25,
 		"stat": &"belt_speed", "value_start": 1.5, "value_step": 0.5, "taper_from": 10, "taper": 0.92, "stat_label": "Belt",
 		"value_suffix": "/s", "value_decimals": 1, "requires": &"conveyor_belt",
@@ -894,21 +894,21 @@ var upgrade_specs: Array[Dictionary] = [
 		"description": "Three helper drones that clean on their own. Needs a Trawler; they perch on your Recycler until a Cleanup Barge gives them a drone bay.",
 	},
 	{
-		"id": &"drone_count", "display_name": "More Drones", "icon": &"drone",
+		"id": &"drone_count", "display_name": "Bring a Friend", "icon": &"drone",
 		"category": UpgradeDef.Category.AUTOMATION, "base_cost": 24000.0, "growth": 1.7, "max_level": 13,
 		"stat": &"drone_count", "value_start": 3.0, "value_step": 1.0, "stat_label": "Drones",
 		"requires": &"cleaner_drones",
 		"description": "Another drone joins the swarm.",
 	},
 	{
-		"id": &"drone_speed", "display_name": "Drone Speed", "icon": &"quick",
+		"id": &"drone_speed", "display_name": "Angry Bees", "icon": &"quick",
 		"category": UpgradeDef.Category.AUTOMATION, "base_cost": 16000.0, "growth": 1.25, "max_level": 25,
 		"stat": &"drone_speed", "value_start": 1.0, "value_step": 0.12, "taper_from": 10, "taper": 0.9, "stat_label": "Drone speed",
 		"as_multiplier": true, "value_decimals": 2, "requires": &"cleaner_drones",
 		"description": "Zippier rotors: drones fly faster.",
 	},
 	{
-		"id": &"drone_range", "display_name": "Drone Range", "icon": &"drone",
+		"id": &"drone_range", "display_name": "Long Leash", "icon": &"drone",
 		"category": UpgradeDef.Category.AUTOMATION, "base_cost": 30000.0, "growth": 1.32, "max_level": 15,
 		"stat": &"drone_range", "value_start": 1.0, "value_step": 0.1, "taper_from": 8, "taper": 0.9,
 		"stat_label": "Range", "as_multiplier": true, "value_decimals": 2, "requires": &"cleaner_drones",
@@ -921,7 +921,7 @@ var upgrade_specs: Array[Dictionary] = [
 		"description": "Automatic depth charges off both rails: every few seconds each side blows up the thickest trash nearby. Needs a Trawler.",
 	},
 	{
-		"id": &"charge_radius", "display_name": "Blast Radius", "icon": &"charges",
+		"id": &"charge_radius", "display_name": "Bigger Badaboom", "icon": &"charges",
 		"category": UpgradeDef.Category.AUTOMATION, "base_cost": 65000.0, "growth": 1.19, "max_level": 25,
 		"stat": &"charge_radius", "value_start": 1.0, "value_step": 0.07, "taper_from": 6, "taper": 0.85, "stat_label": "Blast",
 		"as_multiplier": true, "value_decimals": 2, "requires": &"depth_charges",
@@ -974,7 +974,7 @@ var upgrade_specs: Array[Dictionary] = [
 		"description": "Click anywhere: a beam from the clouds vaporizes a big circle. Uses The Mothership's uplink dish.",
 	},
 	{
-		"id": &"laser_size", "display_name": "Laser Radius", "icon": &"laser",
+		"id": &"laser_size", "display_name": "Chonky Laser", "icon": &"laser",
 		"category": UpgradeDef.Category.TOOLS, "base_cost": 450000.0, "growth": 1.2, "max_level": 25,
 		"stat": &"laser_size", "value_start": 1.0, "value_step": 0.1, "taper_from": 10, "taper": 0.88, "stat_label": "Beam",
 		"as_multiplier": true, "value_decimals": 1, "requires": &"orbital_laser",

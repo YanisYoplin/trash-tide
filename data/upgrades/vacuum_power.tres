@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_ojhpq")
 id = &"vacuum_power"
-display_name = "Vacuum Power"
+display_name = "Maximum Slurp"
 description = "A longer, wider cone and much stronger suction: more trash up the hose every second."
 icon = &"vacuum"
 category = 0

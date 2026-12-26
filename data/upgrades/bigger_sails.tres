@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_0w82q")
 id = &"bigger_sails"
-display_name = "Bigger Sails"
+display_name = "Big Bedsheets"
 description = "More canvas: sail faster."
 icon = &"sail"
 category = 3

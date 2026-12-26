@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_j7iqe")
 id = &"net_size"
-display_name = "Wider Net"
+display_name = "Big Mouth Net"
 description = "A bigger hoop: a wider circle and more pieces per scoop."
 icon = &"net"
 category = 0
