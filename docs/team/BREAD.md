@@ -1,6 +1,6 @@
 # Bread's list
 
-You've got the music, the soundscape, the tech checks, the flow of the game and **New Ocean+**.
+You've got the tech checks, the flow of the game and **New Ocean+**.
 Write your answers right in this file.
 
 **Paste this to your Claude to start:**
@@ -9,35 +9,7 @@ Write your answers right in this file.
 > docs/team/BREAD.md. I'm Bread. Start me on section 1 and go one step at a time. Make a branch
 > named bread/something for any changes.
 
-## 1. Sound and music
-
-The sound effects were just rebuilt from real recordings. The Claude that made them can't hear,
-so nobody with good ears has judged them yet. That's you.
-
-Run the game from Godot (F5) and press **F3** for the sound test.
-
-- [ ] **Pick-ups:** grab ten things quickly. Do the rising pops still feel good on the hundredth?
-- [ ] **The Recycler:** there are five, and each bites differently. Which is best? Which is weakest?
-- [ ] **Upgrades:** hammer, cash register, bells. Reward, or noise?
-- [ ] **Late game:** everything firing at once. Is it exciting or just a wall of sound?
-- [ ] **The band:** it starts with squeezebox and bass, adds a melody at 25% clean, drums at 50%
-      and a fiddle at 75%. Does it get old after an hour?
-- [ ] **The sea:** does dirty water sound different from clean water? Should it?
-
-| Sound | Too loud / too quiet / annoying / perfect | What you'd do |
-|---|---|---|
-| | | |
-| | | |
-| | | |
-
-**Go further if you want:** a calmer tune for night, a tense one for sabotage, a different tune for
-every ocean. Tempo, key and tune number are in `data/audio/music.tres`, so your Claude can try a
-new one in a minute.
-
-To swap a sound, replace its file in `audio/sfx/` with a `.wav` of the same name. To remix from
-the raw recordings, ask YanisYoplin for the `sound_sources` folder.
-
-## 2. Tech checks
+## 1. Tech checks
 
 Speed has only been measured on YanisYoplin's PC (RTX 5070 Ti, High): 192 fps at the start and
 215 fps with a full late-game ship. We need other computers.
@@ -54,7 +26,7 @@ Speed has only been measured on YanisYoplin's PC (RTX 5070 Ti, High): 192 fps at
 | | | | | |
 | | | | | |
 
-## 3. Making the game flow better
+## 2. Making the game flow better
 
 A robot player finished the first ocean in 3 hours 43 minutes. It isn't a real person, but it
 shows where the game might drag:
@@ -79,7 +51,7 @@ Small ones count.
 
 - [ ] Send these to Jaishun. He answers in his own file.
 
-## 4. New Ocean+ (you own this)
+## 3. New Ocean+ (you own this)
 
 **What happens today when you start another ocean:**
 
@@ -96,7 +68,7 @@ has goals. After that there's almost nothing left to want.
 them, or throw them out:
 
 1. **Every ocean is a different place.** Icy, tropical, foggy, night-time, each with its own trash,
-   animals, light and music. This one uses your music side the most.
+   animals, light and music. (YanisYoplin makes the sounds and music for it.)
 2. **Every ocean has a twist you choose.** Double trash but double pay. No autopilot. Storms. Chat
    sabotage costs half.
 3. **Every ocean unlocks something you can't buy.** A new tool, a boat colour, a piece of a story, an
@@ -111,7 +83,7 @@ them, or throw them out:
 - In ocean 2, the player is excited because:
 - In ocean 5, the player is still here because:
 - What's new to see:
-- What's new to hear:
+- What's new to hear (YanisYoplin makes it, so just describe it):
 - What's new to do:
 - What carries over, and what doesn't:
 - The smallest version we could try first:
@@ -119,7 +91,7 @@ them, or throw them out:
 **Don't break these:** voyages people already have must still load, the boat must never get trapped, and
 the plain New Ocean+ must stay for anyone who just wants to relax.
 
-## 5. What I like and don't like
+## 4. What I like and don't like
 
 - [ ] Fill in [the review](review.html), send it to the chat and save it as `reviews/bread.txt`.
 - [ ] Answer Jaishun's ideas here. For each one: love it, maybe or no, and **why**.

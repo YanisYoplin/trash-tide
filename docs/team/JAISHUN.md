@@ -86,7 +86,7 @@ with backups, buy x10 and buy max.
 ## 4. What I like and don't like
 
 - [ ] Fill in [the review](review.html), send it to the chat and save it as `reviews/jaishun.txt`.
-- [ ] Answer **Bread's flow ideas** (BREAD.md, section 3) and his **New Ocean+ pitch** (section 4). For
+- [ ] Answer **Bread's flow ideas** (BREAD.md, section 2) and his **New Ocean+ pitch** (section 3). For
       each one: love it, maybe or no, and **why**.
 
 | Bread's idea | Love it / maybe / no | Why |

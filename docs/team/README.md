@@ -7,9 +7,9 @@ undoing each other's work.
 
 | Who | In charge of | List |
 |---|---|---|
-| **Bread** | Music and soundscape, tech checks, game flow, New Ocean+ | [BREAD.md](BREAD.md) |
+| **Bread** | Tech checks, game flow, New Ocean+ | [BREAD.md](BREAD.md) |
 | **Jaishun** | New ideas, quality of life, names and jokes, how the game looks and reads | [JAISHUN.md](JAISHUN.md) |
-| **YanisYoplin** | Final say, merging, live stream test | [below](#yanisyoplins-list) |
+| **YanisYoplin** | Sound and music, final say, merging, live stream test | [YANIS.md](YANIS.md) |
 
 ## This round, in order
 
@@ -33,17 +33,17 @@ then read what you agreed on.
 ## Working without breaking each other's stuff
 
 - **Start by getting the latest version from GitHub.** Every time.
-- **Work on your own branch**, named after you: `bread/night-music`, `jaishun/photo-mode`.
+- **Work on your own branch**, named after you: `bread/ocean-two`, `jaishun/photo-mode`.
 - **Finish with a pull request**, and let one other person play it before it's merged. The main
   version should always be playable.
-- **Only edit your own list** (BREAD.md or JAISHUN.md). Answer the other person in your own file.
+- **Only edit your own list** (BREAD.md, JAISHUN.md or YANIS.md). Answer the other person in your own file.
 - **Say so in the chat before touching someone else's area.** These are the areas:
 
-| Bread | Jaishun | Ask everybody first |
-|---|---|---|
-| `audio/`, `data/audio/`, `scripts/audio/` | `scripts/ui/`, wording, names, jokes | How saves work (`VoyageSave.gd`, `SaveSystem.gd`) |
-| `tools/sound_*`, `tools/cook_sounds.gd` | `data/trash_types/`, `data/wildlife.tres` | Prices and pacing (`data/upgrades/`, `data/pace.tres`) |
-| `data/ocean_progression.tres` and New Ocean+ code | `data/stream_events.tres` (chat events) | `project.godot`, `CLAUDE.md` |
+| Bread | Jaishun | YanisYoplin | Ask everybody first |
+|---|---|---|---|
+| `data/ocean_progression.tres` and New Ocean+ code | `scripts/ui/`, wording, names, jokes | `audio/`, `data/audio/`, `scripts/audio/` | How saves work (`VoyageSave.gd`, `SaveSystem.gd`) |
+| `data/speed_test.tres`, `data/quality_presets/` | `data/trash_types/`, `data/wildlife.tres` | `tools/sound_*`, `tools/cook_sounds.gd` | Prices and pacing (`data/upgrades/`, `data/pace.tres`) |
+| | `data/stream_events.tres` (chat events) | | `project.godot`, `CLAUDE.md` |
 
 - **Sounds must be CC0** (free for anyone to use), and every one gets listed in
   `audio/SOUND_CREDITS.txt`. No real brands, and nothing from other games.
@@ -55,11 +55,3 @@ the strict warnings check and all the tests in `tests/`, and say in the pull req
 checked and what you couldn't. A price lives in two places: `data/upgrades/<id>.tres` and
 `tools/make_default_data.gd`. If you change what gets saved, voyages people already have must
 still load.
-
-## YanisYoplin's list
-
-- [ ] Give Jaishun access to the GitHub repo (needs his GitHub username).
-- [ ] Send Bread the `sound_sources` folder (83 MB, not on GitHub). He needs it to remix sounds.
-- [ ] Fill in the review too, then run the comparison and save the summary.
-- [ ] Try chat events on a **real** stream. So far they've only been tested with pretend chats.
-- [ ] Make the call when Bread and Jaishun can't agree.
