@@ -2,7 +2,7 @@ class_name TrashRenderer
 extends Node3D
 ## Draws a million pieces of trash at 144 fps (spec section 4.3).
 ##
-## NEAR the boat: real 3D pieces. The grid is cut into 16 x 16-cell chunks.
+## NEAR the boat: real 3D pieces. The grid is cut into chunks up to 16 x 16 cells.
 ## The chunks closest to the boat (as many as the quality preset's instance
 ## budget allows) get their pieces written into ONE MultiMesh per trash type,
 ## so all ~50,000 pieces cost about 10 draw calls. Each chunk's piece data is
@@ -84,6 +84,7 @@ var stat_instances: int = 0
 var stat_chunks: int = 0
 var stat_dirty_chunks: int = 0
 var stat_near_radius: float = 0.0
+var stat_full_size_radius: float = 0.0
 ## Most chunks touched in one frame since the F1 overlay last looked (it resets this).
 var stat_dirty_peak: int = 0
 
@@ -108,6 +109,10 @@ var _included := PackedInt32Array()
 var _near_center := Vector2(INF, INF)
 var _near_radius: float = 0.0
 var _recheck_timer: float = 0.0
+# Render chunks can be smaller than the field's chunks. Gameplay (including
+# sonar and drone searches) always sees the original grid.
+var _chunk_size: int
+var _chunks_per_side: int
 var _budget: int = 50000
 var _max_radius_chunks: int = 5
 var _small_outlines: bool = true
@@ -200,13 +205,23 @@ func setup(trash_field: TrashField, trash_look: TrashLookDef, game_feel: FeelDef
 	_reupload.fill(0)
 	_mm_is_dirty.fill(0)
 	_setup_sparkles()
-	_dirty_flags.resize(field.chunks_per_side * field.chunks_per_side)
 	_init_density()
 	apply_preset(preset)
 
 
 func apply_preset(preset: QualityPreset) -> void:
 	_budget = maxi(preset.trash_instance_budget, 1000)
+	# At spawn (and any grid corner) FOUR chunks touch the boat. Skipping
+	# even one sets the shader's fade radius to zero. Subdivide until all
+	# four fit even if every cell is completely full.
+	var side: int = field.chunk_size
+	while 4 * side * side * TrashField.SLOTS > _budget:
+		side /= 2
+	if side != _chunk_size:
+		_chunks.clear() # The same chunk numbers now mean different places.
+		_chunk_size = side
+		_chunks_per_side = ceili(float(field.size) / float(side))
+		_dirty_flags.resize(_chunks_per_side * _chunks_per_side)
 	_max_radius_chunks = maxi(preset.near_field_radius_chunks, 1)
 	_small_outlines = preset.small_trash_outlines
 	for ty: int in types.size():
@@ -306,7 +321,9 @@ func _process(delta: float) -> void:
 	field.clear_dirty()
 	_recheck_timer -= delta
 	var center: Vector2 = _focus_xz()
-	if _recheck_timer <= 0.0 or center.distance_to(_near_center) > look.near_rebuild_distance:
+	# In a dense patch, refresh before the boat can sail out of its own circle.
+	var step: float = minf(look.near_rebuild_distance, _near_radius * 0.25)
+	if _recheck_timer <= 0.0 or center.distance_to(_pending_center if _has_pending else _near_center) > step:
 		_recheck_timer = look.near_recheck_seconds
 		_update_near_field(false)
 	if _has_pending:
@@ -337,7 +354,7 @@ func _apply_field_changes() -> void:
 	for k: int in n:
 		var key: int = field.pending_removed[k]
 		var ty: int = field.pending_removed_types[k]
-		var chunk: int = field.chunk_of_index(key / TrashField.SLOTS)
+		var chunk: int = _render_chunk(key / TrashField.SLOTS)
 		if _dirty_flags[chunk] == 0:
 			_dirty_flags[chunk] = 1
 			_touched.append(chunk)
@@ -397,7 +414,7 @@ func _apply_field_additions(delta: float) -> void:
 			var t: TrashType = types[ty]
 			piece_shoved.emit(Vector3(a.x, t.waterline_offset, a.y), Vector3(b.x, t.waterline_offset, b.y), ty,
 					float(paint_index(ty, lk.w)), lk.w, lerpf(t.scale_range.x, t.scale_range.y, lk.y))
-		var chunk: int = field.chunk_of_index(key / TrashField.SLOTS)
+		var chunk: int = _render_chunk(key / TrashField.SLOTS)
 		if not _chunks.has(chunk):
 			continue
 		var data: ChunkData = _chunks[chunk]
@@ -443,9 +460,14 @@ func _compact(delta: float) -> void:
 		return
 	var worst: int = -1
 	var worst_waste: int = 0
+	# A small patch can empty before it ever reaches a full chunk's limit.
+	var min_waste: int = maxi(1, look.compact_min_waste * _chunk_size * _chunk_size
+			/ (field.chunk_size * field.chunk_size))
 	for chunk: int in _included:
 		var data: ChunkData = _chunks[chunk]
-		var limit: int = maxi(look.compact_min_waste, int(float(field.chunk_counts[chunk]) * look.compact_waste_share))
+		if data.waste < min_waste:
+			continue
+		var limit: int = int(float(_piece_count(chunk)) * look.compact_waste_share)
 		if data.waste >= limit and data.waste > worst_waste:
 			worst = chunk
 			worst_waste = data.waste
@@ -628,15 +650,44 @@ func _push_field_globals() -> void:
 # Choosing and building the near field
 # =============================================================================
 
+func _render_chunk(cell: int) -> int:
+	return (cell / field.size / _chunk_size) * _chunks_per_side + (cell % field.size) / _chunk_size
+
+
+func _render_rect(chunk: int) -> Rect2i:
+	var x: int = (chunk % _chunks_per_side) * _chunk_size
+	var z: int = (chunk / _chunks_per_side) * _chunk_size
+	return Rect2i(x, z, mini(_chunk_size, field.size - x), mini(_chunk_size, field.size - z))
+
+
+## Only count the smaller patches when choosing what to draw. Normal-sized
+## chunks already have a running total in the field.
+func _piece_count(chunk: int) -> int:
+	if _chunk_size == field.chunk_size:
+		return field.chunk_counts[chunk]
+	var rect: Rect2i = _render_rect(chunk)
+	var total: int = 0
+	for z: int in range(rect.position.y, rect.end.y):
+		var row: int = z * field.size
+		for x: int in range(rect.position.x, rect.end.x):
+			total += field.count[row + x]
+	return total
+
+
 ## Picks the chunks nearest the boat that fit in the instance budget.
 func _update_near_field(force: bool) -> void:
 	var center: Vector2 = _focus_xz()
-	var cs_m: float = float(field.chunk_size) * field.cell_size
-	var max_r: float = float(_max_radius_chunks) * cs_m
+	var cs_m: float = float(_chunk_size) * field.cell_size
+	# The preset's viewing distance still uses full field chunks. Only visit
+	# the nearby square, not every small patch in the entire ocean.
+	var max_r: float = float(_max_radius_chunks * field.chunk_size) * field.cell_size
 	var order := PackedInt64Array()
-	var cps: int = field.chunks_per_side
-	for cz: int in cps:
-		for cx: int in cps:
+	var cps: int = _chunks_per_side
+	var local: Vector2 = center - field.origin
+	var lo := Vector2i(((local - Vector2.ONE * max_r) / cs_m).ceil()) - Vector2i.ONE
+	var hi := Vector2i(((local + Vector2.ONE * max_r) / cs_m).floor())
+	for cz: int in range(maxi(lo.y, 0), mini(hi.y + 1, cps)):
+		for cx: int in range(maxi(lo.x, 0), mini(hi.x + 1, cps)):
 			var x0: float = field.origin.x + float(cx) * cs_m
 			var z0: float = field.origin.y + float(cz) * cs_m
 			var dx: float = maxf(maxf(x0 - center.x, center.x - (x0 + cs_m)), 0.0)
@@ -652,7 +703,7 @@ func _update_near_field(force: bool) -> void:
 	var radius: float = max_r
 	for key: int in order:
 		var chunk: int = key & 0xFFFFFF
-		var c: int = field.chunk_counts[chunk]
+		var c: int = _piece_count(chunk)
 		if total + c > _budget:
 			radius = float(key >> 24) / 256.0
 			break
@@ -662,7 +713,10 @@ func _update_near_field(force: bool) -> void:
 			detail.append(chunk)
 	chosen.sort()
 	detail.sort()
-	if not force and chosen == _included and detail == _detail_chunks and is_equal_approx(radius, _near_radius):
+	if not force and chosen == _included and detail == _detail_chunks:
+		# Even if we need exactly the same pieces, the fade must follow the boat.
+		_has_pending = false
+		_set_near_circle(radius, center)
 		return
 	if force:
 		_rebuild_now(chosen, detail, radius, center)
@@ -694,29 +748,43 @@ func _rebuild_now(chosen: PackedInt32Array, detail: PackedInt32Array, radius: fl
 			_chunks[chunk] = _build_chunk(chunk)
 	# Forget chunks that are no longer near (they're rebuilt if we come back).
 	for chunk: int in _chunks.keys():
-		if not chosen.has(chunk):
+		var at: int = chosen.bsearch(chunk)
+		if at == chosen.size() or chosen[at] != chunk:
 			_chunks.erase(chunk)
 	_included = chosen
 	_detail_chunks = detail
-	_near_radius = radius
-	_near_center = center
 	_has_pending = false
 	_upload_all()
-	var fade_start: float = maxf(radius - look.near_fade_width, 0.0)
+	_set_near_circle(radius, center)
+	stat_chunks = _included.size()
+
+
+func _set_near_circle(radius: float, center: Vector2) -> void:
+	_near_radius = radius
+	_near_center = center
+	# Fade only the outer half of the available trash, not the clear water
+	# in front of it. New Ocean+ starts with a wide, empty turning bay.
+	var width: float = minf(look.near_fade_width, radius * 0.5)
+	if _chunk_size < field.chunk_size and radius < float(_max_radius_chunks * field.chunk_size) * field.cell_size:
+		var nearest: Vector2 = field.nearest_trash(center, radius)
+		if nearest.is_finite():
+			var span: float = radius - center.distance_to(nearest)
+			width = minf(width, maxf(field.cell_size, span * 0.5))
+	var fade_start: float = radius - width
+	stat_full_size_radius = fade_start
 	RenderingServer.global_shader_parameter_set(&"trash_near",
 			Vector4(center.x, center.y, fade_start, maxf(radius, fade_start + 0.01)))
 	stat_near_radius = radius
-	stat_chunks = _included.size()
 
 
 ## Copies every included chunk's pieces into the per-type MultiMeshes.
 func _upload_all() -> void:
-	var cs_m: float = float(field.chunk_size) * field.cell_size
+	var cs_m: float = float(_chunk_size) * field.cell_size
 	var lo := Vector2(INF, INF)
 	var hi := Vector2(-INF, -INF)
 	for chunk: int in _included:
-		var cx: int = chunk % field.chunks_per_side
-		var cz: int = chunk / field.chunks_per_side
+		var cx: int = chunk % _chunks_per_side
+		var cz: int = chunk / _chunks_per_side
 		var x0: float = field.origin.x + float(cx) * cs_m
 		var z0: float = field.origin.y + float(cz) * cs_m
 		lo = Vector2(minf(lo.x, x0), minf(lo.y, z0))
@@ -777,7 +845,7 @@ func _build_chunk(chunk: int) -> ChunkData:
 	var per_type := PackedInt32Array()
 	per_type.resize(nt)
 	per_type.fill(0)
-	var rect: Rect2i = field.chunk_rect(chunk)
+	var rect: Rect2i = _render_rect(chunk)
 	for z: int in range(rect.position.y, rect.end.y):
 		for x: int in range(rect.position.x, rect.end.x):
 			var ci: int = z * field.size + x
@@ -927,7 +995,7 @@ func _reapply_hover() -> void:
 
 
 func _write_hover(key: int, ty: int, amount: float) -> void:
-	var chunk: int = field.chunk_of_index(key / TrashField.SLOTS)
+	var chunk: int = _render_chunk(key / TrashField.SLOTS)
 	if ty < 0 or not _chunks.has(chunk) or not _included.has(chunk):
 		return
 	var data: ChunkData = _chunks[chunk]

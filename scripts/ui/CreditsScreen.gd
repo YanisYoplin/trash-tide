@@ -118,7 +118,9 @@ func jump_to(share: float) -> void:
 func _input(event: InputEvent) -> void:
 	if not _open:
 		return
-	if event.is_action_pressed(&"pause"):
+	# Credits consume input before GamepadInput can turn Back into pause.
+	var pad := event as InputEventJoypadButton
+	if event.is_action_pressed(&"pause") or (pad != null and pad.pressed and pad.button_index == JOY_BUTTON_B):
 		close()
 	# Nothing behind the credits hears the keyboard, mouse or controller.
 	if not event.is_action(&"toggle_fullscreen"):
