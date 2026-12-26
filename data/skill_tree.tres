@@ -525,7 +525,7 @@ cost = 4
 requires = Array[StringName]([&"thick_skin"])
 stat = &"perk_chat_shield"
 value = 1.0
-effect_text = "Blocks one sabotage, then recharges."
+effect_text = "Halves the next sabotage load, then recharges."
 needs_feature = &"streamer"
 needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)."
 

@@ -53,10 +53,16 @@ func push(e: Dictionary) -> bool:
 	e["users"] = [[String(e.get("user", "")), amount, source]]
 	e["merged"] = 1
 	e["strength"] = 1.0
+	append_act(e)
+	return true
+
+
+## Team acts already have a tier and a list of contributors. Like gifts,
+## they wait for a free slot, obey the sabotage cap and merge during floods.
+func append_act(e: Dictionary) -> void:
 	waiting.append(e)
 	if waiting.size() > def.merge_at or waiting.size() > def.max_waiting:
 		merge()
-	return true
 
 
 ## Melts every waiting event of each kind into one (see the top of the file).
@@ -130,15 +136,18 @@ func sabotage_last_minute(now: float = -INF) -> int:
 ## same name on two platforms is two different viewers.
 func _absorb(into: Dictionary, e: Dictionary) -> void:
 	var users: Array = into["users"]
+	# A team can bring a whole room. Look up each existing viewer once
+	# instead of comparing every incoming name with every row.
+	var index: Dictionary[String, Array] = {}
+	for mine: Array in users:
+		index[String(mine[2]) + "\t" + String(mine[0])] = mine
 	for pair: Array in e["users"]:
-		var found: bool = false
-		for mine: Array in users:
-			if String(mine[0]) == String(pair[0]) and String(mine[2]) == String(pair[2]):
-				mine[1] = int(mine[1]) + int(pair[1])
-				found = true
-				break
-		if not found:
+		var key: String = String(pair[2]) + "\t" + String(pair[0])
+		if index.has(key):
+			index[key][1] = int(index[key][1]) + int(pair[1])
+		else:
 			users.append([String(pair[0]), int(pair[1]), String(pair[2])])
+			index[key] = users.back()
 	into["amount"] = int(into["amount"]) + int(e["amount"])
 	into["merged"] = int(into["merged"]) + int(e["merged"])
 	into["strength"] = minf(1.0 + MERGE_STRENGTH_STEP * float(int(into["merged"]) - 1), MERGE_STRENGTH_MAX)
@@ -149,14 +158,17 @@ func _absorb(into: Dictionary, e: Dictionary) -> void:
 		paid[platform] = int(paid.get(platform, 0)) + int(e["paid"][platform])
 	var bought: StreamEventDef = prices.pick(kind, paid)
 	into["tier"] = maxi(bought.tier if bought != null else 1, maxi(int(into["tier"]), int(e["tier"])))
+	if e.get("team", false):
+		into["team"] = true
 	into["raw_type"] = "merged"
 	into.erase("shown")
 	# The biggest giver's name (and platform) goes on the banner.
 	var best: int = 0
 	for k: int in users.size():
-		if int(users[k][1]) > int(users[best][1]):
+		if not String(users[k][0]).is_empty() and (String(users[best][0]).is_empty()
+				or int(users[k][1]) > int(users[best][1])):
 			best = k
-	into["user"] = String(users[best][0])
+	into["user"] = String(users[best][0]) if not String(users[best][0]).is_empty() else def.anonymous_name
 	into["source"] = String(users[best][2])
 	# How many platforms joined in ("3 viewers from 2 platforms").
 	var seen: Dictionary[String, bool] = {}

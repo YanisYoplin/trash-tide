@@ -5,7 +5,7 @@ extends Node3D
 ##   * deposited trash hops from the deck into the recycler's funnel
 ##   * trash you let go of above the funnel drops in (first person)
 ##   * splash crowns + droplets + ripple rings where trash leaves the water
-##   * "+3" number popups and refusals ("Hold full!") floating up from the world
+##   * optional "+3" numbers and announcements floating up from the world
 ##   * coins that pop out of the recycler's chute (the HUD counter counts up)
 ##   * JACKPOT: big popup, a fountain of coins and a split-second hit-stop
 ##   * Phase 3: pieces spiralling in to the magnet, getting sucked into the
@@ -98,6 +98,8 @@ class TextPopup:
 	var anchor := Vector3.ZERO
 	var rise: float = 70.0
 	var big: bool = false
+	## Highest quiet setting that still shows this label, regardless of font size.
+	var allowed_through: int = Settings.Popups.OFF
 	## Seconds it stays parked at its hold height (the rolling coin counter
 	## parks while new payouts keep adding to it).
 	var hold: float = 0.0
@@ -559,30 +561,46 @@ func _place_crown(c: Crown, u: float) -> void:
 # Popups & coins (screen space)
 # =============================================================================
 
-## Floating text that rises from a point in the world.
-##   big  = an announcement ("NEW RECYCLER!"): they wait their turn in one
-##          queue, so two never sit on top of each other.
-##   must_show = a message the player needs ("Too far!"): small popups are
-##          otherwise skipped when the screen is already busy.
+## Use popup(..., true) for news like new equipment and Sonar instructions,
+## and flavor_popup for optional effects. Essential notices survive Off.
+## Big notices wait their turn; must_show lets small warnings bypass the cap.
 func popup(text: String, anchor: Vector3, color: Color, big: bool = false, must_show: bool = false) -> void:
+	var limit: int = Settings.Popups.OFF if must_show or big else Settings.Popups.ALL
+	_request_popup(text, anchor, color, big, limit)
+
+
+func wants_flavor() -> bool:
+	return Settings.popups == Settings.Popups.ALL
+
+
+## Even a large ZAP! is decoration, not news.
+func flavor_popup(text: String, anchor: Vector3, color: Color, big: bool = false) -> void:
+	_request_popup(text, anchor, color, big, Settings.Popups.ALL)
+
+
+func _request_popup(text: String, anchor: Vector3, color: Color, big: bool, allowed_through: int) -> void:
+	if Settings.popups > allowed_through:
+		return
+	# Holding a button or running a fast Recycler shouldn't stack identical words.
+	for p: TextPopup in _popups:
+		if p.time >= 0.0 and p.label.text == text:
+			return
 	if big:
 		if _announcing() or not _queue_text.is_empty():
-			_queue_announcement(text, anchor, color)
+			# Only essential messages can wait. A delayed effect would appear
+			# over old water, long after the splash and sound.
+			if allowed_through == Settings.Popups.OFF:
+				_queue_announcement(text, anchor, color)
 			return
-	elif not must_show and _small_popups_alive() >= feel.max_small_popups:
+	elif allowed_through != Settings.Popups.OFF and _small_popups_alive() >= feel.max_small_popups:
 		return
-	_show_popup(text, anchor, color, big)
+	_show_popup(text, anchor, color, big, allowed_through)
 
 
-## A "fun" popup (CRIT!, ZAP!, LUCKY!): obeys the Pop-up text setting.
-func flavor_popup(text: String, anchor: Vector3, color: Color, big: bool = false) -> void:
-	if Settings.popups == Settings.Popups.OFF or (Settings.popups == Settings.Popups.BIG_ONLY and not big):
-		return
-	popup(text, anchor, color, big)
-
-
-func _show_popup(text: String, anchor: Vector3, color: Color, big: bool) -> TextPopup:
-	if big:
+func _show_popup(text: String, anchor: Vector3, color: Color, big: bool, allowed_through: int,
+		is_tally: bool = false) -> TextPopup:
+	# A boosted payout gets larger type, but must not cut a notice short.
+	if big and not is_tally:
 		# A new announcement takes the stage: the one before it (already read
 		# for a moment, see announce_overlap) bows out at once instead of
 		# fading on top of it.
@@ -598,9 +616,10 @@ func _show_popup(text: String, anchor: Vector3, color: Color, big: bool) -> Text
 			p = q
 	p.time = 0.0
 	p.anchor = anchor
+	p.allowed_through = allowed_through
 	p.hold = 0.0
 	p.bump = 0.0
-	p.is_tally = false
+	p.is_tally = is_tally
 	p.duration = feel.popup_time * (1.8 if big else 1.0)
 	p.rise = feel.popup_rise * (1.4 if big else 1.0)
 	p.label.text = text
@@ -633,12 +652,8 @@ func _small_popups_alive() -> int:
 
 
 func _queue_announcement(text: String, anchor: Vector3, color: Color) -> void:
-	# The same words already waiting (or showing) are not repeated.
 	if _queue_text.has(text) or _queue_text.size() >= feel.announce_queue:
 		return
-	for p: TextPopup in _popups:
-		if p.time >= 0.0 and p.big and p.label.text == text:
-			return
 	_queue_text.append(text)
 	_queue_anchor.append(anchor)
 	_queue_color.append(color)
@@ -647,7 +662,7 @@ func _queue_announcement(text: String, anchor: Vector3, color: Color) -> void:
 ## Every Recycler payout adds to one rolling "+12,345" above the Recycler
 ## instead of stacking up a column of numbers.
 func _coin_popup(coins: float, where: Vector3, big: bool) -> void:
-	if Settings.popups == Settings.Popups.OFF or (Settings.popups == Settings.Popups.BIG_ONLY and not big):
+	if not wants_flavor():
 		return
 	var color: Color = POPUP_JACKPOT_COLOR if big else POPUP_COIN_COLOR
 	if _tally != null and _tally.is_tally and _tally.time >= 0.0 and _tally.hold > 0.0:
@@ -661,8 +676,7 @@ func _coin_popup(coins: float, where: Vector3, big: bool) -> void:
 			_tally.label.reset_size()
 		return
 	_tally_coins = coins
-	_tally = _show_popup("+%s" % Economy.format_big(coins), where, color, big)
-	_tally.is_tally = true
+	_tally = _show_popup("+%s" % Economy.format_big(coins), where, color, big, Settings.Popups.ALL, true)
 	_tally.hold = feel.coin_tally_hold
 
 
@@ -721,13 +735,11 @@ func _on_bulk_recycled(pieces: int, coins: float, where: Vector3) -> void:
 
 
 func _on_action_refused(reason: StringName, where: Vector3) -> void:
+	# The HUD already explains what to do. Keep the sound, not a second label.
 	match reason:
 		&"hold_full":
-			var text: String = "Hands full!" if GameState.hold_capacity <= 1 else "Hold full!"
-			popup(text, where + Vector3.UP * 0.3, POPUP_WARN_COLOR, false, true)
 			AudioBus.play(&"hold_full")
 		&"too_far":
-			popup("Too far!", where + Vector3.UP * 0.3, POPUP_WARN_COLOR, false, true)
 			AudioBus.play(&"too_far")
 		&"hold_empty":
 			AudioBus.play_at(&"tok", where)
@@ -753,7 +765,7 @@ func _on_jackpot(_type_index: int, where: Vector3) -> void:
 	if now - _jackpot_shown_at < int(feel.jackpot_show_gap * 1000.0):
 		return
 	_jackpot_shown_at = now
-	popup("JACKPOT!", where + Vector3.UP * 0.5, POPUP_JACKPOT_COLOR, true)
+	_request_popup("JACKPOT!", where + Vector3.UP * 0.5, POPUP_JACKPOT_COLOR, true, Settings.Popups.BIG_ONLY)
 	if fx != null:
 		fx.speed_lines(0.7, 0.2)
 	# Hit-stop: a split second of slow motion so the moment lands.
@@ -844,7 +856,7 @@ func _update_popups(delta: float) -> void:
 		return
 	# The next announcement steps up once the current one is on its way out.
 	if not _queue_text.is_empty() and not _announcing():
-		_show_popup(_queue_text[0], _queue_anchor[0], _queue_color[0], true)
+		_show_popup(_queue_text[0], _queue_anchor[0], _queue_color[0], true, Settings.Popups.OFF)
 		_queue_text.remove_at(0)
 		_queue_anchor.remove_at(0)
 		_queue_color.remove_at(0)
@@ -859,7 +871,7 @@ func _update_popups(delta: float) -> void:
 			p.time += delta
 		p.bump = maxf(p.bump - delta * 5.0, 0.0)
 		var u: float = p.time / p.duration
-		if u >= 1.0 or cam.is_position_behind(p.anchor):
+		if u >= 1.0 or Settings.popups > p.allowed_through or cam.is_position_behind(p.anchor):
 			p.time = -1.0
 			p.label.visible = false
 			continue

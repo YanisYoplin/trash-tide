@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"broadside"
+display_name = "Broadside"
+description = "Widen every depth charge blast and lift more pieces per barrel on both sides of the ship."
+icon = &"charges"
+category = 6
+base_cost = 8000000.0
+growth = 1.5
+max_level = 3
+stat = &"charge_radius"
+multiplies_stat = true
+value_start = 1.0
+value_step = 0.07
+stat_label = "Blast radius"
+value_decimals = 2
+as_multiplier = true
+requires_ocean = 3
+requires = &"depth_charges"

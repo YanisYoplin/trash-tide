@@ -105,7 +105,9 @@ func haul(types: PackedInt32Array, from: Vector3, source: StringName, combo_weig
 		value += t.value
 		if t.is_jackpot:
 			EventBus.jackpot_found.emit(ty, from)
-	recycler.accept_bulk(n, value * combo)
+	# Help and crew shares aren't combo multipliers, even if a streak is live.
+	var payout: float = value * combo
+	recycler.accept_bulk(n, payout, 0.0 if chat else payout - value)
 	if not chat:
 		GameState.count_collected(n)
 	EventBus.bulk_collected.emit(from, n, source)

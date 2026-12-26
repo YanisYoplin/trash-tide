@@ -14,6 +14,7 @@ extends RefCounted
 enum State { LOCKED, AVAILABLE, OWNED, BLOCKED }
 
 var def: SkillTreeDef
+var ocean_number: int = 1
 ## Stop id -> true for every stop you own (the Captain always).
 var owned: Dictionary[StringName, bool] = {}
 
@@ -50,6 +51,8 @@ func route_open(n: SkillNodeDef) -> bool:
 func state(n: SkillNodeDef, has_feature: Callable) -> State:
 	if owned.has(n.id):
 		return State.OWNED
+	if ocean_number < n.requires_ocean:
+		return State.BLOCKED
 	if not route_open(n):
 		return State.LOCKED
 	if n.needs_feature != &"" and not bool(has_feature.call(n.needs_feature)):
@@ -67,6 +70,8 @@ func lock_reason(n: SkillNodeDef, points: int, has_feature: Callable) -> String:
 					return "Buy %s first." % previous.display_name
 			return "Buy a stop next to it first."
 		State.BLOCKED:
+			if ocean_number < n.requires_ocean:
+				return "Opens in Ocean %d." % n.requires_ocean
 			return n.needs_text if n.needs_text != "" else "Not available yet."
 		State.AVAILABLE:
 			if points < n.cost:

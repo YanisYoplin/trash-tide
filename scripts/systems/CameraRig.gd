@@ -13,6 +13,9 @@ extends Node3D
 ## stays smooth at 144 fps even though the simulation ticks at 60 Hz.
 ## Bigger boats push it further back (`zoom_scale`, from BoatDef.camera_zoom).
 
+## Only a complete click on open water or the boat, never a drag or menu click.
+signal orbit_clicked
+
 @export var rig_def: CameraRigDef
 @export var target: Node3D
 
@@ -29,6 +32,10 @@ var _distance_goal: float = 10.0
 var _follow_heading: float = 0.0
 var _focus: Vector3 = Vector3.ZERO
 var _orbiting: bool = false
+var _click_pending: bool = false
+var _press_position := Vector2.ZERO
+var _drag_motion := Vector2.ZERO
+var _panel_open: bool = false
 ## Seconds since the last right-drag (the camera recenters after a while).
 var _since_look: float = 100.0
 var _shake: float = 0.0
@@ -58,7 +65,7 @@ func _ready() -> void:
 func set_active(on: bool) -> void:
 	set_process(on)
 	set_process_unhandled_input(on)
-	_orbiting = false
+	_cancel_orbit()
 	if on:
 		camera.make_current()
 	elif camera.current:
@@ -141,33 +148,62 @@ func shake(amount: float) -> void:
 	_shake = maxf(_shake, amount * Settings.screen_shake)
 
 
+func _cancel_orbit() -> void:
+	_orbiting = false
+	_click_pending = false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_cancel_orbit()
+
+
+func set_panel_open(open: bool) -> void:
+	_panel_open = open
+	_cancel_orbit()
+
+
 func _on_state_changed(_previous: int, current: int) -> void:
 	# A menu may consume the release of the right mouse button.
 	if current != GameState.State.PLAYING:
-		_orbiting = false
+		_cancel_orbit()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not GameState.is_playing() or get_tree().paused:
+	if _panel_open or not GameState.is_playing() or get_tree().paused:
 		return
+	var button := event as InputEventMouseButton
 	if event.is_action_pressed(&"camera_orbit"):
 		_orbiting = true
+		_click_pending = button != null and InputDefaults.right_click_unloads()
+		if _click_pending:
+			_press_position = button.position
+			_drag_motion = Vector2.ZERO
 	elif event.is_action_released(&"camera_orbit"):
-		_orbiting = false
+		var clicked: bool = _click_pending and button != null \
+				and button.position.distance_to(_press_position) < rig_def.drag_start_pixels
+		_cancel_orbit()
+		if clicked:
+			orbit_clicked.emit()
 	elif event.is_action_pressed(&"zoom_in"):
 		_distance_goal = _clamp_distance(_distance_goal / rig_def.zoom_step)
 	elif event.is_action_pressed(&"zoom_out"):
 		_distance_goal = _clamp_distance(_distance_goal * rig_def.zoom_step)
 	var motion := event as InputEventMouseMotion
 	if motion != null and _orbiting:
-		var sens: float = deg_to_rad(rig_def.orbit_sensitivity)
-		_look_yaw = wrapf(_look_yaw - motion.relative.x * sens, -PI, PI)
-		_since_look = 0.0
-		_pitch_goal = clampf(_pitch_goal + motion.relative.y * sens,
-				deg_to_rad(rig_def.pitch_min), deg_to_rad(rig_def.pitch_max))
+		var by: Vector2 = motion.relative
+		if _click_pending:
+			# Ignore tiny jitters. Once a drag starts, even returning to the
+			# starting point can't turn it back into an unload.
+			_drag_motion += by
+			if _drag_motion.length() < rig_def.drag_start_pixels:
+				return
+			_click_pending = false
+			by = _drag_motion
+		look_by(by * deg_to_rad(rig_def.orbit_sensitivity))
 
 
-## Circles round the boat (the controller's stick; radians).
+## Circles round the boat (mouse drag or controller stick, in radians).
 func look_by(turn: Vector2) -> void:
 	_look_yaw = wrapf(_look_yaw - turn.x, -PI, PI)
 	_since_look = 0.0

@@ -9,6 +9,8 @@ extends Resource
 @export var starting_tool: ToolDef
 ## The boat you start with.
 @export var starting_boat: BoatDef
+## Each step up from the dinghy includes cargo space without buying gear.
+@export_range(0, 20) var hold_per_tier: int = 2
 ## The Recycler you start with.
 @export var starting_recycler: RecyclerDef
 

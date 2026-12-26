@@ -62,8 +62,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"toggle_cheats") and GameState.is_playing() and not get_tree().paused:
 		# Streamer Mode hides debug screens from the viewers.
 		visible = not visible and not Settings.streamer_mode
-		if visible:
-			world.view.release_mouse()
 		get_viewport().set_input_as_handled()
 
 

@@ -2,8 +2,8 @@ class_name SettingsMenu
 extends CanvasLayer
 ## The pause menu also opens from the title screen. Settings take effect
 ## immediately and are saved separately, so resetting a voyage keeps them.
-## On the Controls page click a key, then press its replacement. If it was
-## taken the two swap.
+## On the Controls page choose a key or controller button, then press its
+## replacement. If it was taken the two swap, within that device's layout.
 
 ## The menu was closed (the title screen comes back).
 signal closed
@@ -37,6 +37,11 @@ var _presets: Array[QualityPreset] = []
 ## Waiting for a new key for this action (&"" = not waiting), and its button.
 var _waiting: StringName = &""
 var _waiting_button: Button
+## GamepadInput gives us first refusal on pad buttons while this is set.
+var _waiting_pad: StringName = &""
+var _pad_rows: Dictionary[StringName, Button] = {}
+var _pad_note: Label
+var _free_cursor: bool = false
 
 
 func _ready() -> void:
@@ -46,9 +51,50 @@ func _ready() -> void:
 	_root.visible = false
 	EventBus.settings_changed.connect(_sync_commands)
 	EventBus.controls_changed.connect(_name_keys)
+	_tabs.tab_changed.connect(_on_page_changed)
+	Input.joy_connection_changed.connect(_on_pad_connection)
+
+
+func _on_page_changed(_page: int) -> void:
+	_cancel_binding()
+	if not SaveSystem.enabled():
+		_subtitle.text = "Test session. Nothing will be saved."
+	else:
+		_subtitle.text = "Everything saves by itself." if _state_before == GameState.State.TITLE else "The trash will wait. It's very patient."
 
 
 func _name_keys() -> void:
+	if InputDefaults.using_pad:
+		_cancel_key_binding()
+	# Refresh in place: a swap or a change of button style shouldn't lose focus.
+	for action: StringName in _pad_rows:
+		var row: Button = _pad_rows[action]
+		var badge := row.get_node(^"Binding") as ShortcutBadge
+		badge.set_action(action, "", true)
+		badge.visible = action != _waiting_pad
+		badge.reset_size()
+		badge.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
+		row.text = "Press a button…" if action == _waiting_pad else ""
+		row.accessibility_name = _pad_label(action) + ": " + (badge.accessibility_name if badge.visible else row.text)
+	if _pad_note != null:
+		_pad_note.text = ("Left stick: move. Right stick: look. %s: grab or use tool. %s: unload. %s: pause.\n"
+				+ "In menus, use the D-pad or left stick to select. Press %s for the cursor.") % [
+				PadGlyphs.action_text(&"grab"), PadGlyphs.action_text(&"deposit"), PadGlyphs.action_text(&"pause"),
+				PadGlyphs.button_text(JOY_BUTTON_RIGHT_STICK)]
+	if is_binding_pad():
+		_footer.text = "Press a controller button for %s. An assigned button swaps actions.\n%s or %s: cancel" % [
+				_pad_label(_waiting_pad), PadGlyphs.action_text(&"pause"), InputDefaults.event_name(InputDefaults.main_event(&"pause"))]
+		return
+	if InputDefaults.using_pad and _free_cursor:
+		_footer.text = "Left stick: point   ·   %s: click   ·   Right stick: scroll\n%s: return to highlight   ·   %s: back" % [
+				PadGlyphs.button_text(JOY_BUTTON_A), PadGlyphs.button_text(JOY_BUTTON_RIGHT_STICK), PadGlyphs.button_text(JOY_BUTTON_B)]
+		return
+	if InputDefaults.using_pad:
+		_footer.text = ("Left stick / D-pad: move   ·   Left / right: adjust   ·   %s / %s: tabs\n"
+				+ "%s: select   ·   %s: back   ·   %s: free cursor   ·   Right stick: scroll") % [
+				PadGlyphs.button_text(JOY_BUTTON_LEFT_SHOULDER), PadGlyphs.button_text(JOY_BUTTON_RIGHT_SHOULDER),
+				PadGlyphs.button_text(JOY_BUTTON_A), PadGlyphs.button_text(JOY_BUTTON_B), PadGlyphs.button_text(JOY_BUTTON_RIGHT_STICK)]
+		return
 	var version: String = ProjectSettings.get_setting("application/config/version", "0.0.0")
 	var debug_hint: String = "" if Settings.streamer_mode else "  ·  {key:toggle_debug} performance"
 	_footer.text = InputDefaults.words("Trash Tide v" + version + "  ·  {key:pause} to go back" + debug_hint
@@ -69,17 +115,25 @@ func _process(delta: float) -> void:
 		_update_stream_status()
 
 
-# The next key or mouse button goes to the action you clicked.
+# Only GamepadInput routes controller buttons. Handle keyboard and mouse here.
 func _input(event: InputEvent) -> void:
-	if _waiting == &"" or not _is_open:
+	if not _is_open or (_waiting == &"" and _waiting_pad == &"") or not event.is_pressed():
 		return
-	var is_key: bool = event is InputEventKey and event.is_pressed() and not event.is_echo()
-	var is_click: bool = event is InputEventMouseButton and event.is_pressed()
+	var is_key: bool = event is InputEventKey
+	var is_click: bool = event is InputEventMouseButton and event.device != -7 # Not the pad's pointer.
+	if is_binding_pad():
+		if is_key or is_click:
+			get_viewport().set_input_as_handled()
+			if is_click or event.is_action_pressed(&"pause") or event.is_action_pressed(&"ui_cancel"):
+				_cancel_binding()
+		return
 	if not is_key and not is_click:
 		return
 	get_viewport().set_input_as_handled()
+	if event.is_echo():
+		return
 	var action: StringName = _waiting
-	_waiting = &""
+	_cancel_key_binding()
 	if not event.is_action_pressed(&"pause"): # Esc = never mind
 		var code: String = InputDefaults.code_of(event)
 		if InputDefaults.is_reserved(code):
@@ -94,7 +148,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if get_tree().paused and not _is_open:
 		return # A victory screen or another modal owns the pause.
 	if event.is_action_pressed(&"pause"):
-		if _is_open:
+		if is_binding_pad():
+			_cancel_binding()
+		elif _is_open:
 			close()
 		elif _may_open():
 			open()
@@ -103,6 +159,71 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func is_open() -> bool:
 	return _is_open
+
+
+func pad_cursor(on: bool) -> void:
+	if _free_cursor != on:
+		_free_cursor = on
+		_name_keys()
+
+
+func is_binding_pad() -> bool:
+	return _is_open and _waiting_pad != &""
+
+
+## GamepadInput calls this instead of navigating. Ignore the release that may
+## follow opening a row. Start cancels so even the usual Back button is usable.
+func handle_pad_binding(event: InputEventJoypadButton) -> void:
+	if not is_binding_pad():
+		return
+	get_viewport().set_input_as_handled()
+	if not event.pressed:
+		return
+	if event.button_index == JOY_BUTTON_START:
+		_cancel_binding()
+		return
+	if InputDefaults.is_pad_reserved(event.button_index):
+		EventBus.toast_requested.emit("That button is reserved. Try another one.", &"warning")
+		return
+	var action: StringName = _waiting_pad
+	var other: StringName = &""
+	for candidate: StringName in InputDefaults.PAD_REBINDABLE:
+		if candidate != action and InputDefaults.pad_button(candidate) == event.button_index:
+			other = candidate
+			break
+	_cancel_binding()
+	Settings.rebind_pad(action, event.button_index)
+	var message: String = "%s: %s" % [_pad_label(action), PadGlyphs.action_text(action)]
+	if other != &"":
+		message += "   ·   %s: %s" % [_pad_label(other), PadGlyphs.action_text(other)]
+	# Keep the confirmation here, not over the ocean or the next menu.
+	_subtitle.text = message
+	AudioBus.play(&"plip")
+
+
+func _cancel_key_binding() -> void:
+	if _waiting != &"" and is_instance_valid(_waiting_button):
+		_waiting_button.text = InputDefaults.event_name(InputDefaults.main_event(_waiting))
+	_waiting = &""
+	_waiting_button = null
+
+
+func _cancel_binding() -> void:
+	_cancel_key_binding()
+	if _waiting_pad != &"":
+		_waiting_pad = &""
+		_name_keys()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_cancel_binding()
+
+
+func _on_pad_connection(_device: int, connected: bool) -> void:
+	if not connected and is_binding_pad():
+		_cancel_binding()
+		EventBus.toast_requested.emit("Controller disconnected. Button unchanged.", &"warning")
 
 
 ## The ending and the title screen have their own buttons (the title opens
@@ -116,11 +237,10 @@ func open() -> void:
 	if _is_open:
 		return
 	_is_open = true
-	_waiting = &""
 	_state_before = GameState.state
 	var at_title: bool = _state_before == GameState.State.TITLE
 	_title.text = "SETTINGS" if at_title else "PAUSED"
-	_subtitle.text = "Everything saves by itself." if at_title else "The trash will wait. It's very patient."
+	_on_page_changed(_tabs.current_tab)
 	_rebuild_buttons(at_title)
 	_rebuild_rows()
 	_root.visible = true
@@ -136,8 +256,8 @@ func open() -> void:
 
 
 func close() -> void:
+	_cancel_binding()
 	_is_open = false
-	_waiting = &""
 	_root.visible = false
 	get_tree().paused = false
 	# Back to whatever was going on (playing, or the NEW BOAT! show).
@@ -188,7 +308,6 @@ func _build() -> void:
 	col.add_child(subtitle)
 
 	var tabs := TabContainer.new()
-	tabs.custom_minimum_size = Vector2(0, 460)
 	col.add_child(tabs)
 	_tabs = tabs
 	_game_grid = _make_tab(tabs, "Game")
@@ -209,7 +328,16 @@ func _build() -> void:
 	footer.theme_type_variation = &"SmallLabel"
 	_footer = footer
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	footer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(footer)
+	# At large text sizes, give the two-line controller help room by shortening
+	# only the scrolling area. Leave the title and bottom buttons on screen.
+	_root.resized.connect(_fit_tabs)
+	_fit_tabs()
+
+
+func _fit_tabs() -> void:
+	_tabs.custom_minimum_size.y = clampf(_root.size.y - 300.0, 240.0, 460.0)
 
 
 func _rebuild_buttons(at_title: bool) -> void:
@@ -268,9 +396,10 @@ func _make_tab(tabs: TabContainer, tab_title: String) -> GridContainer:
 
 
 func _rebuild_rows() -> void:
+	_cancel_binding()
 	_stream_status = null
-	_waiting_button = null
-	_name_keys()
+	_pad_rows.clear()
+	_pad_note = null
 	for grid: GridContainer in [_game_grid, _display_grid, _graphics_grid, _audio_grid, _controls_grid, _stream_grid, _voyage_grid]:
 		for child: Node in grid.get_children():
 			grid.remove_child(child)
@@ -282,6 +411,7 @@ func _rebuild_rows() -> void:
 	_build_controls_rows()
 	_build_stream_rows()
 	_build_voyage_rows()
+	_name_keys()
 
 
 func _build_voyage_rows() -> void:
@@ -336,8 +466,9 @@ func _build_game_rows() -> void:
 			_add_button(g, "The ocean is clean!", "See your results", _on_results)
 	_add_check(g, "Pause when you switch windows", Settings.pause_on_focus_loss,
 			_on_check.bind(&"gameplay", &"pause_on_focus_loss"))
-	_add_option(g, "Pop-up text", Settings.POPUPS_NAMES, Settings.popups,
+	var popups := _add_option(g, "Pop-up text", Settings.POPUPS_NAMES, Settings.popups,
 			_on_option.bind(&"gameplay", &"popups"))
+	popups.tooltip_text = "Big moments only hides routine payouts and perks. Off also hides jackpots and tutorial tips. Important notices and gifts always show."
 	_add_slider(g, "Screen shake", 0.0, 200.0, 10.0, Settings.screen_shake * 100.0, "%d%%",
 			_on_percent.bind(&"gameplay", &"screen_shake"))
 	_add_check(g, "Colorblind-friendly chat colors", Settings.colorblind_palette,
@@ -502,29 +633,75 @@ func _build_audio_rows() -> void:
 
 func _build_controls_rows() -> void:
 	var g := _controls_grid
-	_add_slider(g, "Mouse sensitivity", 10.0, 300.0, 5.0, Settings.mouse_sensitivity * 100.0, "%d%%",
-			_on_percent.bind(&"gameplay", &"mouse_sensitivity"))
-	_add_check(g, "Invert mouse up/down", Settings.invert_mouse_y,
-			_on_check.bind(&"gameplay", &"invert_mouse_y"))
+	_heading(g, "Controller")
+	_add_option(g, "Button style", PackedStringArray(PadGlyphs.FAMILIES),
+			Settings.pad_glyphs, func(index: int) -> void: Settings.set_value(&"gameplay", &"pad_glyphs", index))
+	_add_slider(g, "Cursor speed", 25.0, 300.0, 5.0, Settings.pad_cursor_speed * 100.0, "%d%%",
+			_on_percent.bind(&"gameplay", &"pad_cursor_speed"))
+	_add_slider(g, "Look speed", 20.0, 300.0, 5.0, Settings.pad_look_speed * 100.0, "%d%%",
+			_on_percent.bind(&"controls", &"pad_look_speed"))
+	_add_check(g, "Invert look up/down", Settings.pad_invert_y, _on_check.bind(&"controls", &"pad_invert_y"))
+	_pad_note = _add_note(g, "")
+	_heading(g, "Gameplay buttons")
+	_add_note(g, "Choose an action, then press a button. If it's taken, the two actions swap. Menu controls stay the same.")
+	for action: StringName in InputDefaults.PAD_REBINDABLE:
+		var b: Button = _add_button(g, _pad_label(action), "", _begin_pad_binding.bind(action))
+		b.name = "Pad_" + String(action)
+		# Use the same high-contrast artwork as the HUD, even on a computer
+		# whose fonts can't show the four PlayStation symbols.
+		b.custom_minimum_size.y = ShortcutBadge.HEIGHT + 16.0
+		var badge := ShortcutBadge.new()
+		badge.name = "Binding"
+		b.add_child(badge)
+		b.accessibility_description = "Change the controller button for %s" % _pad_label(action)
+		_pad_rows[action] = b
+	_add_button(g, "Controller buttons", "Reset to defaults…", _ask_reset_pad)
+	_heading(g, "Camera")
 	_add_slider(g, "Field of view", 60.0, 100.0, 1.0, Settings.field_of_view, "%d°",
 			_on_value.bind(&"gameplay", &"field_of_view"))
 	_add_slider(g, "Camera sway with the waves", 0.0, 100.0, 5.0, Settings.camera_sway * 100.0, "%d%%",
 			_on_percent.bind(&"gameplay", &"camera_sway"))
 	_add_note(g, "Feeling seasick? Turn camera sway down to keep the horizon steady, and screen shake (on the Game page) to 0% to turn it off.")
-	_heading(g, "Keys (click one to change it)")
+	_heading(g, "Mouse and keyboard")
+	_add_slider(g, "Mouse sensitivity", 10.0, 300.0, 5.0, Settings.mouse_sensitivity * 100.0, "%d%%",
+			_on_percent.bind(&"gameplay", &"mouse_sensitivity"))
+	_add_check(g, "Invert mouse up/down", Settings.invert_mouse_y,
+			_on_check.bind(&"gameplay", &"invert_mouse_y"))
+	_add_note(g, "Click a key, then press its replacement. Keys already in use swap places.")
+	if InputDefaults.right_click_unloads():
+		var orbit_button: String = InputDefaults.event_name(InputDefaults.main_event(&"camera_orbit"))
+		_add_note(g, "%s to unload. Behind the boat, drag instead to turn the camera." % orbit_button)
 	for action: StringName in InputDefaults.REBINDABLE:
 		_add_key(g, InputDefaults.REBINDABLE[action], action)
-	_add_button(g, "All keys", "Back to normal", func() -> void:
+	var reset_keys: Button = _add_button(g, "All keys", "Back to normal", func() -> void:
 		Settings.rebind(&"grab", "")
 		_refresh_later())
+	reset_keys.focus_mode = Control.FOCUS_NONE
 	_add_note(g, "The arrow keys steer too, and the mouse wheel zooms from behind the boat.")
-	_heading(g, "Controller")
-	_add_slider(g, "Look speed", 20.0, 300.0, 5.0, Settings.pad_look_speed * 100.0, "%d%%",
-			_on_percent.bind(&"controls", &"pad_look_speed"))
-	_add_check(g, "Invert look up/down", Settings.pad_invert_y, _on_check.bind(&"controls", &"pad_invert_y"))
-	_add_note(g, "Left stick: walk and sail. Right stick: look. RT: grab / use tool. LT: empty the hold. LB / RB: change tool. "
-			+ "A: jump. X: tiller. Y: shop. B: camera. D-pad: up Sea Chart, right Sonar, down big map, left results after a win. Left stick click: Nitro Gust. Start: menu.\n"
-			+ "In menus, the left stick moves the pointer, A clicks, B goes back and the right stick scrolls.")
+
+
+static func _pad_label(action: StringName) -> String:
+	match action:
+		&"previous_tool": return "Previous tool"
+		&"next_tool": return "Next tool"
+		_: return InputDefaults.REBINDABLE[action]
+
+
+func _begin_pad_binding(action: StringName) -> void:
+	_cancel_key_binding()
+	_waiting_pad = action
+	_pad_rows[action].grab_focus()
+	_name_keys()
+
+
+func _ask_reset_pad() -> void:
+	var box := StoryDialog.ask(self, "Reset controller buttons?",
+			"Restore the original gameplay buttons. Your keys, speeds and button style stay the same.",
+			"Reset buttons", "Keep mine")
+	box.answered.connect(func(yes: bool) -> void:
+		if yes:
+			Settings.reset_pad_binds()
+			_subtitle.text = "Controller buttons reset.")
 
 
 func _heading(grid: GridContainer, text: String) -> void:
@@ -544,11 +721,10 @@ func _add_key(grid: GridContainer, text: String, action: StringName) -> void:
 	b.custom_minimum_size = Vector2(CONTROL_WIDTH, 0)
 	b.focus_mode = Control.FOCUS_NONE # so Space goes to the action, not the button
 	b.pressed.connect(func() -> void:
-		if _waiting_button != null and is_instance_valid(_waiting_button):
-			_waiting_button.text = InputDefaults.event_name(InputDefaults.main_event(_waiting))
+		_cancel_binding()
 		_waiting = action
 		_waiting_button = b
-		b.text = "Press a key...  (Esc: never mind)")
+		b.text = "Press a key…  (%s: cancel)" % InputDefaults.event_name(InputDefaults.main_event(&"pause")))
 	grid.add_child(b)
 
 
@@ -566,6 +742,18 @@ func _add_button(grid: GridContainer, text: String, button_text: String, action:
 ## Streamer Mode. Each chat that is on shows its setup steps.
 func _build_stream_rows() -> void:
 	var g := _stream_grid
+	_heading(g, "Chat events")
+	_add_check(g, "Team Tides", Settings.team_tides, _on_check.bind(&"stream", &"team_tides"))
+	_add_note(g, "Likes build Help; follows build Sabotage, even with balloons off. Gifts boost their side. Fill a meter to send a team event.\n"
+			+ "Open a vote in the chat simulator. Viewers type !boost or !storm to double Help or Sabotage points, even with free chat commands off.")
+	_add_slider(g, "Gap between event starts", 0.0, Settings.MAX_EVENT_GAP, 1.0, Settings.event_gap, "%d s",
+			_on_value.bind(&"stream", &"event_gap"))
+	_add_slider(g, "Event power (both sides)", Settings.MIN_EVENT_POWER * 100.0, Settings.MAX_EVENT_POWER * 100.0,
+			5.0, Settings.event_power * 100.0, "%d%%", _on_percent.bind(&"stream", &"event_power"))
+	_add_slider(g, "Sabotage difficulty", Settings.MIN_EVENT_POWER * 100.0, Settings.MAX_EVENT_POWER * 100.0,
+			5.0, Settings.dump_power * 100.0, "%d%%", _on_percent.bind(&"stream", &"dump_power"))
+	_add_note(g, "At 0 s, events can start together. 100% is normal. Lower Sabotage difficulty for smaller dumps without weakening Help. Prices and solo play stay the same.")
+	_heading(g, "Connect chats")
 	_add_note(g, "Switch on every chat you stream to: they all work at once, and each alert and leaderboard row shows the viewer's platform.")
 	# --- Twitch (read straight from Twitch) --------------------------------------
 	_add_check(g, "Twitch", Settings.twitch_on, _on_check.bind(&"stream", &"twitch_on"))
@@ -643,7 +831,7 @@ func _build_stream_rows() -> void:
 				_add_note(g, ("Help: " if kind == &"help" else "Sabotage: ") + "  ".join(commands))
 		_add_check(g, "New followers drop trash", Settings.follow_trash, _on_check.bind(&"stream", &"follow_trash"))
 		_add_check(g, "Likes drop trash", Settings.like_trash, _on_check.bind(&"stream", &"like_trash"))
-		_add_note(g, "Set how many pieces in the event prices menu. A follow counts once per viewer. Twitch has no likes, and its follows only come through Streamer.bot or Social Stream Ninja.")
+		_add_note(g, "Set how much trash each like or follow adds to a balloon in Event prices. Follows count once per viewer. Twitch has no likes, and its follows only come through Streamer.bot or Social Stream Ninja.")
 		_add_slider(g, "Each viewer waits", 0.0, 300.0, 5.0, Settings.command_cooldown, "%d s",
 				_on_value.bind(&"stream", &"command_cooldown"))
 		_add_option(g, "Gifts with no \"clean\" or \"dump\"", Settings.KIND_NAMES, Settings.default_kind,
@@ -743,7 +931,7 @@ func _add_line(grid: GridContainer, text: String, value: String, hint: String, o
 
 
 ## A small wrapped note across the right column.
-func _add_note(grid: GridContainer, text: String) -> void:
+func _add_note(grid: GridContainer, text: String) -> Label:
 	var note := Label.new()
 	note.theme_type_variation = &"SmallLabel"
 	note.text = text
@@ -751,6 +939,7 @@ func _add_note(grid: GridContainer, text: String) -> void:
 	note.custom_minimum_size = Vector2(CONTROL_WIDTH, 0)
 	grid.add_child(Control.new())
 	grid.add_child(note)
+	return note
 
 
 func _on_text(value: String, section: StringName, key: StringName) -> void:
@@ -810,7 +999,8 @@ static func _thousands(n: int) -> String:
 
 func _on_check(on: bool, section: StringName, key: StringName) -> void:
 	Settings.set_value(section, key, on)
-	if key != &"free_chat_commands":
+	# Team Tides and the Controls toggles don't change other rows. Keep focus.
+	if key not in [&"team_tides", &"free_chat_commands", &"pad_invert_y", &"invert_mouse_y"]:
 		_refresh_later()
 	# A chat was just switched on: ask what its events should cost. The other
 	# bridge waits until we know its platform.
@@ -882,13 +1072,14 @@ func _add_slider(grid: GridContainer, text: String, min_value: float, max_value:
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var readout := Label.new()
-	readout.text = fmt % int(value)
+	readout.text = fmt % roundi(slider.value)
 	readout.custom_minimum_size = Vector2(64, 0)
 	readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var show_value := func(v: float) -> void:
 		readout.text = fmt % int(v)
 	slider.value_changed.connect(show_value)
 	# Apply when the drag ends (resizing the UI mid-drag would fight the mouse).
+	# PadMenuNav sends this same signal after a left/right step.
 	var apply_value := func(changed: bool) -> void:
 		if changed:
 			on_change.call(slider.value)

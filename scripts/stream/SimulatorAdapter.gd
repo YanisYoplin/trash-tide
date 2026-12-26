@@ -31,7 +31,7 @@ func _init(stream_def: StreamDef, chat_rules: ChatRules) -> void:
 	super(stream_def, chat_rules)
 	chaos_per_minute = def.chaos_per_minute
 	status = Status.CONNECTED
-	status_text = "Simulator (F2)"
+	status_text = "Simulator"
 	_rng.randomize()
 
 
@@ -62,6 +62,25 @@ func follow(user: String) -> void:
 ## Pretend likes.
 func like(user: String, count: int) -> void:
 	_pending.append(ChatRules.make_social("like", _platform(), user, user.to_lower(), count))
+
+
+## Offline load test. Feed a burst through the same parser as the TikTok
+## bridge, without opening a connection or touching a real channel.
+func team_room() -> void:
+	for i: int in 165:
+		var viewer: String = "Sailor%d" % i
+		var vote: String = "!storm" if i % 3 == 0 else "!boost"
+		var ballot: Dictionary = rules.from_tiktok({"event": "chat", "data": {
+				"uniqueId": viewer, "comment": vote}}, 0.0)
+		if not ballot.is_empty():
+			_pending.append(ballot)
+		_pending.append(rules.from_tiktok({"event": "like", "data": {
+				"uniqueId": viewer, "likeCount": 7}}, 0.0))
+		if i % 15 == 0:
+			_pending.append(rules.from_tiktok({"event": "follow", "data": {"uniqueId": viewer}}, 0.0))
+		if i % 10 == 0:
+			_pending.append(rules.from_tiktok({"event": "gift", "data": {
+					"uniqueId": viewer, "giftName": "Rose", "diamondCount": 1, "repeatEnd": true}}, 0.0))
 
 
 ## The platform for the next pretend event.

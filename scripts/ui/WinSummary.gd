@@ -208,6 +208,11 @@ func _choices(book: VBoxContainer, larger: bool) -> void:
 		var destination: String = "a larger ocean" if larger else "a fresh ocean"
 		var preview: String = "New Ocean+: start %s at 0%% clean with permanent %.2fx Recycler earnings."
 		_text(copy, preview % [destination, GameState.next_ocean_multiplier()], 25, SEA)
+		var next: int = GameState.ocean_number + 1
+		for upgrade: UpgradeDef in GameState.progress.shop.upgrades:
+			if upgrade.requires_ocean == next:
+				_text(copy, "Ocean %d opens new refits in Shop › Ocean+ and new Sea Chart stops." % next, 22, SEA, true)
+				break
 		_text(copy, "You keep your boat, gear, upgrades, skills, coins, Eco Points and lifetime totals.", 22, UiTheme.INK, true)
 	var actions: HBoxContainer = _row(book)
 	actions.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -228,6 +233,15 @@ func _choices(book: VBoxContainer, larger: bool) -> void:
 		b.focus_neighbor_top = b.focus_previous
 		b.focus_neighbor_bottom = b.focus_next
 	stay.grab_focus()
+	var hint: Label = _text(book, "", 21, SEA, true)
+	EventBus.controls_changed.connect(_update_hint.bind(hint))
+	_update_hint(hint)
+
+
+func _update_hint(hint: Label) -> void:
+	hint.visible = InputDefaults.using_pad
+	hint.text = "Left / right: choose   ·   %s: select   ·   %s: keep sailing" % [
+			PadGlyphs.button_text(JOY_BUTTON_A), PadGlyphs.button_text(JOY_BUTTON_B)]
 
 
 func _button(parent: HBoxContainer, caption: String, fresh: bool = false) -> Button:

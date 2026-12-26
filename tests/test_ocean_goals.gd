@@ -1,0 +1,213 @@
+extends SceneTree
+## godot --headless --path . --script res://tests/test_ocean_goals.gd
+## Buy refits and chart stops, then Continue from memory. No player files.
+
+const Save = preload("res://scripts/resources/VoyageSave.gd")
+
+var _state: Node
+var _shop: ShopDef
+var _chart: SkillTreeDef
+var _checks: int = 0
+var _failed: int = 0
+
+
+func _initialize() -> void:
+	process_frame.connect(_run, CONNECT_ONE_SHOT)
+	create_timer(30.0, true, false, true).timeout.connect(quit.bind(1))
+
+
+func _check(ok: bool, message: String) -> void:
+	_checks += 1
+	if not ok:
+		_failed += 1
+		printerr("FAIL: ", message)
+
+
+func _reset() -> void:
+	_state.reset_progress(load("res://data/balance.tres"), _shop, _chart, load("res://data/milestones.tres"))
+
+
+func _run() -> void:
+	if DisplayServer.get_name() != "headless" or root.get_node(^"Settings").get(&"persist"):
+		quit(1)
+		return
+	_state = root.get_node(^"GameState")
+	_shop = load("res://data/shop.tres") as ShopDef
+	_chart = load("res://data/skill_tree.tres") as SkillTreeDef
+	_reset()
+	_state.add_coins(500000000.0)
+	_state.grant(_shop.find(&"horizon"), 1)
+	_state.grant(_shop.find(&"scoop_net"), 1)
+	_state.grant(_shop.find(&"sweeper_booms"), 1)
+	_state.grant(_shop.find(&"vacuum_power"), 25)
+	_state.grant(_shop.find(&"crew_speed"), 4)
+	for u: UpgradeDef in _shop.upgrades:
+		if u.requires_ocean > 1:
+			_state.grant(_shop.find(u.requires), 1)
+	# A captain who charted the original routes before the update.
+	for stop: SkillNodeDef in _chart.nodes:
+		if stop.requires_ocean == 1:
+			_state.grant_skill(stop)
+	_check(_state.skills.spent() == 161, "the original chart still costs one ocean's awards")
+	var drones := CleanupTool.create(_state.progress.tool_of_kind(&"drones"), _state.progress)
+	var bag: int = drones.max_pieces()
+	var pump: UpgradeDef = _shop.find(&"riptide_pump")
+	var hose := CleanupTool.create(_state.progress.tool_of_kind(&"vacuum"), _state.progress)
+	var rate: float = hose.suction_rate()
+	_check(is_equal_approx(hose.size_multiplier(), _shop.find(&"vacuum_power").value_at(25)),
+			"unbought refits leave original max levels alone")
+	for ocean: int in [2, 3]:
+		_state.set_percent(100.0)
+		_check_locks(ocean)
+		_check(_state.start_new_ocean(), "can sail to Ocean %d" % ocean)
+		_check(_state.progress.ocean_number == ocean and _state.skills.ocean_number == ocean,
+				"shop and chart open together before the first pickup")
+		if ocean == 2:
+			_continue()
+			_check(_state.progress.level(pump.id) == 0 and _state.progress.is_unlocked(pump, 0.0),
+					"Continue with no refits offers them at level zero")
+			await _test_shop_pad(pump)
+		_buy_refits(ocean)
+		_buy_stops(ocean)
+		if ocean == 2:
+			hose = CleanupTool.create(_state.progress.tool_of_kind(&"vacuum"), _state.progress)
+			drones = CleanupTool.create(_state.progress.tool_of_kind(&"drones"), _state.progress)
+			_check(is_equal_approx(hose.suction_rate(), rate * pow(pump.value_at(pump.max_level), 2)),
+					"pump multiplies the maxed hose's real suction rate")
+			_check(drones.max_pieces() > bag and is_equal_approx(drones.size_multiplier(),
+					_shop.find(&"cargo_wings").value_at(3) * _chart.find(&"sky_baskets").value),
+					"Cargo Wings and Sky Baskets stack on the working drones")
+	var total: int = _state.skills.spent()
+	var multiplier: float = _state.combo.max_multiplier
+	_continue()
+	_check(_state.skills.spent() == total and _state.skills.owned_count() == _chart.nodes.size() - 1,
+			"all new and original stops survive Continue")
+	_check(_state.progress.ocean_number == 3 and _state.skills.ocean_number == 3
+			and is_equal_approx(_state.combo.max_multiplier, multiplier), "Ocean 3 and combo cap restored")
+	for u: UpgradeDef in _shop.upgrades:
+		if u.requires_ocean > 1:
+			_check(_state.progress.is_maxed(u), "%s survives Continue" % u.id)
+	_reset()
+	_check(_state.progress.ocean_number == 1 and _state.skills.ocean_number == 1
+			and _state.progress.level(pump.id) == 0 and _state.skills.owned_count() == 0,
+			"New Game resets both gates and all purchases")
+	print("Ocean goals: %d passed, %d failed" % [_checks - _failed, _failed])
+	quit(int(_failed > 0))
+
+
+func _check_locks(ocean: int) -> void:
+	var coins: float = _state.coins
+	var points: int = _state.eco_points
+	var reason: String = "Ocean %d" % ocean
+	for u: UpgradeDef in _shop.upgrades:
+		if u.requires_ocean == ocean:
+			_check(_state.buy(u, Progress.BUY_MAX) == 0 and _state.progress.lock_reason(u, 100.0).contains(reason),
+					"even at 100%%, %s waits for the next ocean" % u.id)
+	for stop: SkillNodeDef in _chart.nodes:
+		if stop.requires_ocean == ocean:
+			_check(not _state.buy_skill(stop) and _state.skills.lock_reason(stop, points, _state.has_feature).contains(reason),
+					"%s explains the ocean lock" % stop.id)
+	_check(_state.coins == coins and _state.eco_points == points, "locked purchases spend nothing")
+
+
+func _buy_refits(ocean: int) -> void:
+	var p: Progress = _state.progress
+	var active: int = 0
+	var automatic: int = 0
+	var budget: float = 0.0
+	for u: UpgradeDef in _shop.upgrades:
+		if u.requires_ocean != ocean:
+			continue
+		var old: int = p.level(u.id)
+		var coins: float = _state.coins
+		var before: float = p.stat(u.stat, 1.0)
+		var cost: float = Progress.price(u, old, u.max_level - old, _state.pace)
+		budget += Progress.price(u, 0, u.max_level, _state.pace)
+		_check(_state.buy(u, Progress.BUY_MAX) == u.max_level - old and _state.coins == coins - cost,
+				"MAX charges the remaining levels of %s" % u.id)
+		_check(is_equal_approx(p.stat(u.stat, 1.0), before * u.value_at(u.max_level) / u.value_at(old))
+				and p.stat(u.stat, 1.0) > before, "%s stacks with existing levels" % u.id)
+		var tool: ToolDef = _shop.find(u.requires).grants_tool
+		if tool != null and not tool.passive:
+			active += 1
+		else:
+			automatic += 1
+	_check(active > 0 and automatic > 0, "Ocean %d offers aimed and automatic gear" % ocean)
+	print("  Ocean %d refits: %s coins" % [ocean, Economy.format_big(budget)])
+
+
+func _buy_stops(ocean: int) -> void:
+	var points: int = _state.eco_points
+	var cost: int = 0
+	var count: int = 0
+	for stop: SkillNodeDef in _chart.nodes:
+		if stop.requires_ocean != ocean:
+			continue
+		var before: float = _state.progress.stat(stop.stat, 1.0)
+		_check(_state.buy_skill(stop) and not _state.buy_skill(stop), "buy %s exactly once" % stop.id)
+		_check(_state.progress.stat(stop.stat, 1.0) > before, "%s improves its live stat" % stop.id)
+		cost += stop.cost
+		count += 1
+	_check(count == 4 and _state.eco_points == points - cost, "four new stops with correct cost")
+	print("  Ocean %d routes: %d Eco Points" % [ocean, cost])
+
+
+func _test_shop_pad(pump: UpgradeDef) -> void:
+	InputDefaults.using_pad = true
+	var screen: Node = load("res://scripts/ui/ShopScreen.gd").new()
+	root.add_child(screen)
+	screen.setup(_shop, load("res://data/late_game.tres"))
+	# At the largest UI scale the shop has 1280 x 720 logical pixels.
+	screen._root.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	screen._root.size = Vector2(1280.0, 720.0)
+	screen.open()
+	await process_frame
+	screen.pad_navigate(JOY_BUTTON_LEFT_SHOULDER)
+	await process_frame
+	_check(screen._tab == UpgradeDef.Category.OCEAN_PLUS and screen._cards.size() == 6,
+			"left from Tools opens Ocean+ with the next ocean's previews")
+	var panel: Control = screen._panel
+	var min_width: float = panel.get_combined_minimum_size().x
+	_check(min_width <= 1256.0 and screen._grid.columns == 3, "Ocean+ fits at 150%% (need %.0f px)" % min_width)
+	var coins: float = _state.coins
+	screen.pad_navigate(JOY_BUTTON_DPAD_DOWN)
+	screen.pad_navigate(JOY_BUTTON_A)
+	_check(_state.coins == coins and screen._pad_hint().contains("Ocean 3"),
+			"a locked refit explains the next ocean and spends nothing")
+	screen.pad_navigate(JOY_BUTTON_DPAD_UP)
+	screen.pad_navigate(JOY_BUTTON_A)
+	_check(_state.progress.level(pump.id) == 1 and _state.coins == coins - pump.base_cost,
+			"controller buys the selected refit once")
+	screen.pad_navigate(JOY_BUTTON_RIGHT_SHOULDER)
+	_check(screen._tab == UpgradeDef.Category.TOOLS, "right from Ocean+ wraps to Tools")
+	screen.close()
+	screen.queue_free()
+	InputDefaults.using_pad = false
+	await process_frame
+
+
+## Minimal valid voyage with one piece left. Use the game's Continue path,
+## including its order of replacing the shop, chart and ocean counter.
+func _continue() -> void:
+	var saves: Node = root.get_node(^"SaveSystem")
+	var p: Progress = _state.progress
+	var rules: BalanceDef = _state.ocean_balance(load("res://data/balance.tres"), _state.ocean_number, _state.ocean_seed)
+	var cells: int = rules.grid_size * rules.grid_size
+	var overrides := PackedByteArray()
+	overrides.resize(cells * TrashField.SLOTS)
+	overrides.fill(TrashField.NO_OVERRIDE)
+	var data: Dictionary = {
+		"save_version": Save.SAVE_VERSION, "size": rules.grid_size, "ocean_seed": _state.ocean_seed,
+		"total": 1, "removed": 0, "lucky": Vector2i(-1, -1), "overrides": overrides,
+		"runs": PackedInt32Array([1, 1, cells - 1, 0]), "levels": p.levels.duplicate(),
+		"slots": p.saved_slots(), "active_slot": p.active_slot, "skills": _state.skills.owned.keys(),
+		"timestamp": 0.0, "day": 0.0, "bulk_value": 0.0, "lump_coins": 0.0, "grinder": 0,
+		"whirlpool": 0, "bulk_pieces": 0, "lump_pieces": 0, "reached": 0, "offline": {},
+		"changing_boat": false, "pose": Vector3.ZERO, "tips": [], "times": {},
+		"hold": PackedInt32Array(), "queue": PackedInt32Array(), "bags": PackedInt32Array(),
+		"hold_combo": PackedFloat32Array(), "queue_combo": PackedFloat32Array(),
+	}
+	for key: StringName in saves.COUNTERS + saves.TOTALS:
+		data[key] = _state.get(key)
+	_reset()
+	_check(saves.call(&"_restore_progress", data), "existing voyage format loads")

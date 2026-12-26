@@ -117,22 +117,23 @@ func _run() -> void:
 			"simultaneous falling trash credited to the correct trucks")
 	var state: Node = root.get_node(^"GameState")
 	state.grant_skill(state.skills.def.find(&"chat_shield"))
-	sim.send("Blocked", &"sabotage", 1)
-	sim.send("Plane", &"sabotage", 1)
+	sim.send("Shielded", &"sabotage", 1)
 	sim.send("Wave1", &"help", 5)
 	sim.send("Wave2", &"help", 5)
+	sim.send("Plane", &"sabotage", 1)
 	_manager._process(STEP)
-	_check(stats.blocked == 1 and not _manager.shield_ready() and _events.running() == 3,
-			"one shield charge blocks just one request and leaves room for the next")
-	_check(_world.stream_hud._cards.size() == 4 and _world.stream_hud._cards[0].blocked,
-			"the shield alert isn't lost when the next three viewers start together")
+	_check(stats.blocked == 1 and not _manager.shield_ready() and _events.running() == 3
+			and _manager.queue.waiting.size() == 1 and acts[0].quota == roundi(acts[0].def.pieces * _manager.def.shield_share),
+			"one charge softens one real act, without bypassing the slot limit")
+	_check(_world.stream_hud._cards.size() == 3 and _world.stream_hud._cards[0].shielded,
+			"shield alert and viewer stay visible alongside both waves")
 	_check(acts[1]._dir != acts[2]._dir, "two simultaneous waves choose different lanes")
 	_drain()
-	_check(not _credited.has("Blocked") and _credited.size() == 10 and _credited["Wave1"] > 0 and _credited["Wave2"] > 0,
-			"shared budget gives both waves work; no credit for a blocked dump")
+	_check(_credited.get("Shielded", 0) > 0 and _credited.size() == 11 and _credited["Wave1"] > 0 and _credited["Wave2"] > 0,
+			"both waves and the softened plane earn real credit")
 	# Exercise all ten kinds in triples, including the multi-part models. Fast
 	# forward between batches to let the rolling sabotage limit expire.
-	_manager._shield_wait = INF # Don't block a member of the test triples.
+	_manager._shield_wait = INF # Don't soften any member of the test triples.
 	for kind: StringName in [&"help", &"sabotage"]:
 		for tier: int in range(1, 6):
 			_manager.clock += 61.0
@@ -156,6 +157,6 @@ func _run() -> void:
 			and waiting.size() == 1 and waiting[0].users.size() == 5, "only the five waiting requests merge")
 	_drain()
 	_check(initial + stats.dumped - stats.helped == _field.remaining, "final ocean balance matches all results")
-	print("Chat overlap: %d passed, %d failed. Cleaned %d, dumped %d, blocked %d, safety checks %d." % [
+	print("Chat overlap: %d passed, %d failed. Cleaned %d, dumped %d, shield hits %d, safety checks %d." % [
 			_checks - _failed, _failed, stats.helped, stats.dumped, stats.blocked, _events.checks])
 	quit(1 if _failed > 0 else 0)

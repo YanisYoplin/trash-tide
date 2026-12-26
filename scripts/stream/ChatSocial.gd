@@ -50,12 +50,12 @@ func _init(stream_def: StreamDef) -> void:
 
 
 ## A follow or like arrived (the name already cleaned, "" = unknown).
-func add(e: Dictionary) -> void:
+func add(e: Dictionary, teams: TeamTides = null) -> void:
 	var platform: String = String(e.get("source", "chat"))
 	var user: String = String(e.get("user", ""))
 	var count: int = clampi(int(e.get("count", 1)), 0, MOST_PER_MESSAGE)
 	if String(e.get("social", "")) == String(FOLLOW):
-		_add_follow(platform, user, String(e.get("key", "")), count)
+		_add_follow(platform, user, String(e.get("key", "")), count, teams)
 		return
 	# Totals are followed even while likes are switched off, so switching them
 	# on later doesn't drop the whole evening's likes at once.
@@ -64,20 +64,27 @@ func add(e: Dictionary) -> void:
 		_ahead[platform] = _ahead.get(platform, 0) + count
 	if e.has("total"):
 		missed = _missed(platform, int(e["total"]))
-	if not likes_on:
-		return
-	_add_likes(platform, user, count)
-	_add_likes(platform, "", missed)
+	# Team goals use the same duplicate checks even with balloon drops off.
+	if teams != null:
+		teams.contribute(&"help", platform, user, count)
+		teams.contribute(&"help", platform, "", missed)
+	if likes_on:
+		_add_likes(platform, user, count)
+		_add_likes(platform, "", missed)
 
 
-func _add_follow(platform: String, user: String, key: String, count: int) -> void:
-	if not follows_on or count < 1:
+func _add_follow(platform: String, user: String, key: String, count: int, teams: TeamTides) -> void:
+	if (not follows_on and teams == null) or count < 1:
 		return
 	var id: String = "%s:%s" % [platform, key if not key.is_empty() else user.to_lower()]
 	if _followed.has(id):
 		repeats += 1
 		return
 	_followed[id] = true
+	if teams != null:
+		teams.contribute(&"sabotage", platform, user, count * def.follow_points)
+	if not follows_on:
+		return
 	follows += count
 	_new.append([user if not user.is_empty() else def.anonymous_name, count, platform])
 

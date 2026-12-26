@@ -96,6 +96,30 @@ the Shop and Sea Chart (skill tree). I also couldn't remember how to switch to t
 answers. The other 13 ratings are blank, not negative scores. To compare, paste the text into
 **Compare everyone** in [the review](review.html) after completing your own review.
 
+### Controller follow-up — Windows, simulated inputs
+
+The title fix was only the start. In this build, follow the gold outline in Settings and
+the Shop, or the teal ring on the Sea Chart. It shows what the next press will do. The
+on-deck shortcuts update when the input device or binding changes. Menu controls stay
+fixed so swapping gameplay buttons can't take away Back. No voyage format or price changes.
+
+Godot exercised both input modes at 100% and 150% UI scale, including a funded purchase,
+hotbar slots, crew assignments, switching devices without buying, and cancelling a reset.
+The chart test reached every stop by direction alone. Starting values for holding a direction:
+0.38 s before the first repeat and 0.13 s after that, in `data/feel.tres`.
+
+**Still needs a physical DualSense Edge pass:**
+
+1. Start or Continue with ✕. Without looking in Settings, find Shop, Sea Chart and camera.
+2. In Shop, tap once per card, then hold to cross a row. Try to land on a chosen item
+   ten times. If taps double-step, lengthen the initial delay. If holds overshoot more
+   than once, slow the repeats. Confirm once and check the sound, price and slot highlight.
+3. Switch tabs with L1/R1. Try □ for quantity and △ for Hide finished. Switch to the
+   cursor with R3 and back. Try the same handoff on a chart stop and inspect Mastery.
+4. In Controls, check Auto shows the right symbols. Try changing cursor speed without
+   changing look speed. Swap Shop and camera, quit, Continue and check both prompts.
+   Reset controller buttons and check the keyboard layout stays yours.
+
 ## 2. Making the game flow better
 
 A robot player finished the first ocean in 3 hours 43 minutes. It isn't a real person, but it
@@ -129,6 +153,20 @@ are possible solutions to the problems I reported, not agreed changes.
 
 - Send these to Jaishun. He answers in his own file.
 
+### Tide Turners playtest — combined branch
+
+- **Keyboard and mouse:** `godot --path . -- --playtest` goes straight to the dinghy without saving or starting live chat. Click once, turn with the mouse, press F to walk, then W. Press F again near the tiller to steer. Try closing F2 and F3 in either order, opening the shop, and switching away and back. Mouse look should return after menus. After switching windows, click once to recover it without grabbing. Automated benchmark and screenshot windows aren't playable.
+- **Quieter deck:** compare Game > Pop-up text on All, Big moments only and Off. The first click, grab and unload tips should take turns. Check that coins still arrive, a failed grab still explains why, and a milestone doesn't cover chat votes or paid gifts.
+
+The five ideas above are now playable. These are starting values, not final balance decisions.
+
+- **First load:** grab a piece, turn your back to the Recycler and right-click nearby. The piece should leave your hands once without crossing the camera. Try E and the left trigger too. Behind the boat, right-drag should turn the camera without unloading, even if you drag back to where you started. Starting value: 5 pixels of click tolerance. Try ten clicks and ten turns. If a turn unloads, lower the threshold; if ordinary clicks turn instead, raise it. Step away and try again: the prompt should explain how to get closer, not ask you to aim. Check that a normal grab still works beside the machine.
+- **Ship upgrade:** compare free hold space and the view from the tiller before and after buying a boat. Walk around the hopper on a small deck. Try a combo and watch for the extra gold when the Recycler pays, not when you grab.
+- **Last pieces:** use Trash Seeker with a lone piece between the boat and a patch. It should go around when there's room and come back for the last piece. At 98% clean, ping Sonar. Let a drone take its target and check that the gold arrow finds another one.
+- **Observer test:** turn on Team Tides in Settings → Stream with balloon drops off. Open a vote in the simulator and use different names to try both sides. Can a spectator name the winning side, the person who triggered the next event and how many pieces actually landed? If three cards feel rushed, increase the gap first. If the player can't keep up, lower Sabotage difficulty without weakening Help.
+
+**Robot results, not a human playthrough:** Ocean 1 took 3:46:50 against four hours. Magnet Pulse arrived at 72:13. First sail (12:01 vs 10:00) and Whirlpool (3:03:46 vs 2:30:00) still ran late. Check whether the Barge purchase, rather than the price of the magnet itself, is the main wait. On the same six-second Horizon sweep, crew alone collected 179 pieces, the hose alone 461 and both together 640. Repeat with different gear before treating that as a general balance result.
+
 ## 3. New Ocean+ (you own this)
 
 **What would bring me back for Ocean 3:** More upgrades to work toward. My favourite moment
@@ -160,15 +198,14 @@ them, or throw them out:
 - Fill in the pitch below, one page at most, and send it to Jaishun and YanisYoplin.
 - Once all three say yes, build the **smallest version** first: one new ocean, not five.
 
-**My pitch**
+**Pitch for playtesting: save for a different way to clean each ocean**
 
-- In ocean 2, the player is excited because:
-- In ocean 5, the player is still here because:
-- What's new to see:
-- What's new to hear (YanisYoplin makes it, so just describe it):
-- What's new to do:
-- What carries over, and what doesn't:
-- The smallest version we could try first:
+- **Ocean 2:** Decide between a stronger vacuum, bigger drone loads and a wider whirlpool. Try a manual tool first, then pair it with an automatic one. Which feels better on a crowded stretch?
+- **Ocean 3:** Save for faster deckhands, wider charge blasts or a bigger laser. The first Solar Lens costs 12 million. A player who enjoys aiming can race the crew to the next patch rather than wait for them to finish it.
+- **Ocean 5:** Keep improving the same kit through Mastery and try to beat a previous cleanup time. There's no Ocean 5 exclusive in this test. Check whether the new shopping list lasts that long before adding more levels.
+- **See and hear:** Four new Sea Chart stops per ocean in 2 and 3, visible before they unlock. Keep the current sound mix; no new recordings or constant reminders.
+- **Carry over:** Keep the ship, purchases, unspent money and chart. A new layout and fresh milestones still start each ocean. Chat challenges are optional and don't gate solo upgrades.
+- **First comparison:** Continue a finished voyage, start Ocean 2 and test the pump and drone refits separately, then together. Log cost, pieces/s, and how long until the next thing worth buying. Repeat in Ocean 3 with crew and laser. A human playtest is still needed.
 
 **Don't break these:** voyages people already have must still load, the boat must never get trapped, and
 the plain New Ocean+ must stay for anyone who just wants to relax.

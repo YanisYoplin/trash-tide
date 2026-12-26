@@ -30,6 +30,8 @@ const DOT_SPACING: float = 15.0
 const MIN_ZOOM: float = 0.45
 const MAX_ZOOM: float = 1.7
 const DRAG_START_PX: float = 6.0
+## Keep the pad ring just beyond the medallion points and price.
+const RING_SCALE: float = 1.6
 const INK_DRAW_SECONDS: float = 0.8
 const SPLASH_SECONDS: float = 0.9
 const SPLASH_BLOTS: int = 14
@@ -44,6 +46,10 @@ var zoom: float = 1.0
 ## Is the Captain allowed to buy (the screen checks Eco Points)?
 var has_feature: Callable
 
+## Native controller focus is independent of the mouse's last location.
+var pad_stop: SkillNodeDef
+# A virtual cursor sends local mouse events without moving the OS pointer.
+var hover_position: Vector2
 var _hover: SkillNodeDef
 var _time: float = 0.0
 var _dragging: bool = false
@@ -70,10 +76,13 @@ func setup(skill_tree: SkillTreeDef, feature_check: Callable) -> void:
 
 
 ## Centers the chart and zooms so the whole tree fits.
-func fit() -> void:
-	pan = Vector2.ZERO
+func fit(area: Rect2 = Rect2()) -> void:
 	var r: float = tree.chart_radius if tree != null else 640.0
-	zoom = clampf(minf(size.x, size.y) / (r * 2.0 + 60.0), MIN_ZOOM, MAX_ZOOM)
+	var room: Rect2 = area if area.has_area() else Rect2(Vector2.ZERO, size)
+	zoom = clampf(minf(room.size.x, room.size.y) / (r * 2.0 + 60.0), MIN_ZOOM, MAX_ZOOM)
+	# The controller's inspection card stays open. Center the routes in
+	# the space beside it, rather than hiding one branch behind the card.
+	pan = (size * 0.5 - room.get_center()) / zoom
 	view_changed.emit()
 	queue_redraw()
 
@@ -138,7 +147,61 @@ func _process(delta: float) -> void:
 # Input: pan, zoom, hover, click
 # =============================================================================
 
+## Choose the nearest stop in a 90-degree wedge. A straight line wins
+## over a diagonal of the same length. Include locked stops for inspection.
+func neighbor(start: SkillNodeDef, direction: Vector2) -> SkillNodeDef:
+	var best: SkillNodeDef = start
+	var best_score: float = INF
+	for n: SkillNodeDef in tree.nodes:
+		var offset: Vector2 = n.chart_position - start.chart_position
+		var forward: float = offset.dot(direction)
+		if forward <= 0.0 or absf(offset.cross(direction)) > forward:
+			continue
+		var score: float = offset.length_squared() / forward
+		if score < best_score:
+			best = n
+			best_score = score
+	return best
+
+
+## The routes are numbered clockwise, starting at the top of the chart.
+func next_branch(step: int) -> SkillNodeDef:
+	var count: int = tree.branch_names.size() - 1
+	if pad_stop == null or count <= 0:
+		return pad_stop
+	var branch: int = int(pad_stop.branch)
+	if branch == 0:
+		branch = count if step < 0 else 1
+	else:
+		branch = 1 + posmod(branch - 1 + step, count)
+	for n: SkillNodeDef in tree.nodes:
+		if int(n.branch) == branch and n.requires.has(&"captain"):
+			return n
+	return pad_stop
+
+
+func focus_stop(n: SkillNodeDef, safe_area: Rect2 = Rect2()) -> void:
+	pad_stop = n
+	_hover = null
+	_pressed = false
+	_dragging = false
+	queue_redraw()
+	mouse_default_cursor_shape = Control.CURSOR_ARROW
+	if n == null or not safe_area.has_area():
+		return
+	# Pan only when needed. Leave room at the top for the header, at the
+	# bottom for hints, and on the right for the fixed inspection panel.
+	var here: Vector2 = to_screen(n.chart_position)
+	var margin: float = RADIUS[int(n.kind)] * zoom * RING_SCALE + 12.0
+	var inset: Rect2 = safe_area.grow(-margin)
+	var shift: Vector2 = here - here.clamp(inset.position, inset.end.max(inset.position))
+	if not shift.is_zero_approx():
+		pan_by(shift / zoom)
+
+
 func _gui_input(event: InputEvent) -> void:
+	if pad_stop != null:
+		return # Stray mouse motion must not replace the selected stop.
 	var mb := event as InputEventMouseButton
 	if mb != null:
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
@@ -162,6 +225,7 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	var mm := event as InputEventMouseMotion
 	if mm != null:
+		hover_position = mm.position
 		if _pressed and mm.button_mask != 0:
 			if not _dragging and mm.position.distance_to(_press_at) > DRAG_START_PX:
 				_dragging = true
@@ -213,6 +277,12 @@ func _draw() -> void:
 				_draw_route(from, n)
 	for s: Vector4 in _splashes:
 		_draw_splash(s, false)
+	if pad_stop != null:
+		# Keep the ring behind the price and distinct from the gold glow.
+		var center: Vector2 = to_screen(pad_stop.chart_position)
+		var radius: float = RADIUS[int(pad_stop.kind)] * zoom * RING_SCALE + 4.0
+		draw_arc(center, radius, 0.0, TAU, 64, INK, 9.0, true)
+		draw_arc(center, radius, 0.0, TAU, 64, UiTheme.TEAL, 5.0, true)
 	for n: SkillNodeDef in tree.nodes:
 		_draw_medallion(n)
 	for s: Vector4 in _splashes:
@@ -255,7 +325,9 @@ func _draw_branch_labels() -> void:
 	for b: int in range(1, tree.branch_names.size()):
 		var dir := Vector2.ZERO
 		for n: SkillNodeDef in tree.nodes:
-			if int(n.branch) == b:
+			# The later oceans extend the sides of each branch. Keep the
+			# title over its original center, clear of the extra stops.
+			if int(n.branch) == b and n.requires_ocean == 1:
 				dir += n.chart_position
 		if dir == Vector2.ZERO:
 			continue

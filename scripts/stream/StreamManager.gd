@@ -8,7 +8,7 @@ extends Node
 ##   2. Every name is cleaned (ChatText) before anything shows it.
 ##   3. Events wait in a StreamQueue (tiers, flood merging, sabotage cap).
 ##   4. Ready events start together: ChatEvents shows them in the world. A Chat
-##      Shield (Streamer skill) blocks a sabotage instead.
+##      Shield (Streamer skill) softens a sabotage without cancelling it.
 ##   Follows and likes take their own way (ChatSocial): they are free, so
 ##      they never use a paid event's place, the sabotage limit or the shield.
 ##   5. When one is over, StreamStats credits the viewers (tug-of-war,
@@ -34,8 +34,14 @@ var events: ChatEvents
 var clock: float = 0.0
 ## Events received so far (the F2 panel).
 var received: int = 0
-## Gifts under the cheapest price, which bought nothing (the F2 panel).
+## Gifts under the cheapest price still get a shout-out, not a paid act.
 var too_small: int = 0
+var teams: TeamTides
+var _last_start: float = -INF
+var _thanks: int = 0
+var _last_giver: String = ""
+var _thanks_wait: float = 0.0
+signal gift_thanks(viewer: String, count: int)
 
 var _blocked_words := PackedStringArray()
 var _shield_wait: float = 0.0
@@ -87,6 +93,10 @@ func _exit_tree() -> void:
 
 ## A chat event from anywhere (adapters, tests): cleaned up and queued.
 func push(e: Dictionary) -> void:
+	if e.has("vote"):
+		if teams != null and _may_start():
+			teams.vote(String(e["key"]), String(e["vote"]))
+		return
 	if e.has("social"):
 		_push_social(e)
 		return
@@ -100,8 +110,13 @@ func push(e: Dictionary) -> void:
 		e["shown"] = ChatText.clean_name(String(e["shown"]), def.shown_max_length, _blocked_words, "")
 	var platform: String = String(e.get("source", "")).to_lower().strip_edges()
 	e["source"] = platform if not platform.is_empty() else "chat"
+	# Count the gift before a queue merge can change its name or side.
+	if teams != null and not (e.has("forced_tier") and e.get("raw_type") == "command"):
+		teams.contribute(StringName(e["kind"]), String(e["source"]), String(e["user"]), def.gift_points)
 	if not queue.push(e):
 		too_small += 1
+		_thanks += 1
+		_last_giver = String(e["user"])
 
 
 ## A follow or some likes. A name we don't know stays empty here.
@@ -109,7 +124,7 @@ func _push_social(e: Dictionary) -> void:
 	e["user"] = ChatText.clean_name(String(e.get("user", "")), def.name_max_length, _blocked_words, "")
 	var platform: String = String(e.get("source", "")).to_lower().strip_edges()
 	e["source"] = platform if not platform.is_empty() else "chat"
-	social.add(e)
+	social.add(e, teams)
 
 
 ## The Chat Shield (Streamer skill): owned, and charged?
@@ -158,7 +173,19 @@ func _process(delta: float) -> void:
 	_dispatch()
 	for e: Dictionary in _incoming:
 		push(e)
-		_dispatch()
+		if not e.has("vote") and not e.has("social"):
+			_dispatch()
+	# Tally the entire batch before spending team points. Let a busy room
+	# share one thank-you rather than burying the action under small gifts.
+	if _may_start():
+		if teams != null:
+			teams.advance(delta, queue)
+			_dispatch()
+		_thanks_wait = maxf(_thanks_wait - delta, 0.0)
+		if _thanks > 0 and _thanks_wait <= 0.0:
+			gift_thanks.emit(_last_giver, _thanks)
+			_thanks = 0
+			_thanks_wait = def.alert_seconds
 	_drop_social(delta)
 
 
@@ -177,8 +204,9 @@ func _drop_social(delta: float) -> void:
 
 
 func _dispatch() -> void:
-	# A shield block spends a charge, not a place on the water.
 	while not queue.waiting.is_empty() and events.running() < def.max_running and _may_start():
+		if clock - _last_start < Settings.event_gap:
+			break
 		var e: Dictionary = queue.next(clock, _can_run)
 		if e.is_empty():
 			break
@@ -194,15 +222,18 @@ func _may_start() -> bool:
 func _start(e: Dictionary) -> void:
 	var kind: StringName = StringName(String(e["kind"]))
 	e["def"] = def.event_for(kind, int(e["tier"]))
-	e["blocked"] = false
-	if kind == &"sabotage" and shield_ready():
-		e["blocked"] = true
-		_shield_wait = def.shield_recharge
-		stats.blocked += 1
-		events.block(e)
-		EventBus.stream_event.emit(e)
-		EventBus.stream_stats_changed.emit()
-		return
+	_last_start = clock
+	var power: float = float(e["strength"]) * Settings.event_power
+	if kind == &"sabotage":
+		power *= Settings.dump_power
+		if shield_ready():
+			e["shielded"] = true
+			power *= def.shield_share
+			_shield_wait = def.shield_recharge
+			stats.blocked += 1
+			events.deflect()
+	# Keep the viewer, tier, sound and models. Only the load gets lighter.
+	e["strength"] = power
 	events.run(e)
 	EventBus.stream_event.emit(e)
 
@@ -231,6 +262,11 @@ func _on_settings_changed(section: StringName, key: StringName) -> void:
 ## Copies the chat rules in, and (re)connects the chosen chat if needed.
 func _apply_settings(reconnect: bool) -> void:
 	rules.commands_enabled = Settings.free_chat_commands
+	rules.votes_enabled = Settings.team_tides
+	if Settings.team_tides and teams == null:
+		teams = TeamTides.new(def)
+	elif not Settings.team_tides:
+		teams = null
 	rules.command_cooldown = Settings.command_cooldown
 	rules.default_kind = &"sabotage" if Settings.default_kind == 1 else &"help"
 	rules.sabotage_gifts = ChatText.parse_word_list(Settings.sabotage_gifts)

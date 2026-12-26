@@ -22,6 +22,8 @@ var def: StreamDef
 var prices: ChatPrices
 ## Settings (copied in by StreamManager when they change).
 var commands_enabled: bool = false
+## Voting is opt-in, independent of permission to start a free event.
+var votes_enabled: bool = false
 ## Seconds before the same viewer's next command counts.
 var command_cooldown: float = 30.0
 ## What a cheer, sub or gift without "clean" or "dump" in it counts as.
@@ -84,9 +86,13 @@ func kind_from_text(text: String, fallback: StringName) -> StringName:
 ## chats, accept a burst big enough to fill the stage, then limit spam.
 ## Returns the event, or {} if it isn't a command or is still cooling down.
 func command(source: String, user_key: String, display_name: String, text: String, now: float) -> Dictionary:
-	if not commands_enabled:
+	if not commands_enabled and not votes_enabled:
 		return {}
 	var first: String = text.strip_edges().get_slice(" ", 0).to_lower()
+	if votes_enabled and first in ["!boost", "!storm"] and not user_key.is_empty():
+		return {"vote": first, "key": source + ":" + user_key.to_lower()}
+	if not commands_enabled:
+		return {}
 	var event: StreamEventDef = _commands.get(first)
 	if event == null:
 		return {}

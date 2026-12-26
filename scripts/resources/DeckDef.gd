@@ -74,3 +74,7 @@ extends Resource
 ## ... and stops when the trash is this close to the side of the hull (m),
 ## so it floats right next to you.
 @export_range(0.0, 5.0, 0.05) var seek_stop_gap: float = 0.9
+## Extra room outside the hull when passing a single piece on the way to a patch (m).
+@export_range(0.0, 3.0, 0.05) var seek_pass_margin: float = 0.65
+## Turn first rather than driving straight into the piece while turning.
+@export_range(1.0, 45.0, 1.0) var seek_pass_turn_deg: float = 10.0

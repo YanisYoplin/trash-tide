@@ -5,7 +5,7 @@ extends Node
 ## FIRST PERSON (how you normally play):
 ##   look at trash (the dot in the middle of the screen) -> it lifts and glows
 ##   left click  -> your tool goes and gets it (hold the button to keep going)
-##   look at the Recycler and click (or press E) -> drop your trash in for coins
+##   click the Recycler, or right-click nearby without lining up the crosshair
 ## THIRD PERSON (the sailing camera behind the boat, V switches):
 ##   the mouse pointer aims instead, and grabbed trash flies onto the deck.
 ## Keys 1..9 switch between the tools on your hotbar (Phase 3).
@@ -113,6 +113,7 @@ func setup(trash_field: TrashField, trash_renderer: TrashRenderer, the_boat: Boa
 	juice = the_juice
 	ocean = the_ocean
 	camera_rig = rig
+	camera_rig.orbit_clicked.connect(_press_deposit_key)
 	view = first_person_view
 	hands = deckhand_hands
 	tool_hands = hands_with_tools
@@ -130,7 +131,14 @@ func setup(trash_field: TrashField, trash_renderer: TrashRenderer, the_boat: Boa
 	tool_hands.struck.connect(_on_tool_struck)
 	EventBus.tool_changed.connect(_on_tool_changed)
 	EventBus.game_state_changed.connect(_on_state_changed)
+	EventBus.look_captured.connect(_on_look_captured)
 	_apply_tool(GameState.progress.active_tool())
+
+
+func _on_look_captured(captured: bool) -> void:
+	# A debug panel or another window can swallow the release of a click.
+	if not captured:
+		_grab_held = false
 
 
 func _on_state_changed(_previous: int, current: int) -> void:
@@ -247,7 +255,8 @@ func _reach_from_you() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not _can_act():
+	# A click beside a simulator or cheat panel isn't a grab.
+	if not _can_act() or view.panel_open():
 		return
 	if event.is_action_pressed(&"grab"):
 		_grab_held = true
@@ -256,6 +265,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_released(&"grab"):
 		_grab_held = false
 	elif event.is_action_pressed(&"deposit"):
+		_press_deposit_key()
+	elif first_person and event is InputEventMouseButton and event.is_action_pressed(&"camera_orbit") \
+			and InputDefaults.right_click_unloads():
+		# Mouse look doesn't need a drag, so unload immediately on press.
 		_press_deposit_key()
 	else:
 		for i: int in TOOL_ACTIONS.size():
@@ -614,12 +627,23 @@ func _magnetic_mesh(where: Vector3, combo: float, n: int) -> void:
 		n += 1
 
 
-## E: in first person it drops your trash in, if you're looking at the Recycler.
+## Shared by the deposit button and its HUD prompt. This never changes the
+## crosshair: a grab beside the Recycler still grabs what you're pointing at.
+func can_deposit_here() -> bool:
+	if not first_person:
+		return true # The sailing camera has always let you unload from the helm.
+	# The dedicated button only checks distance, even when looking out to sea.
+	return _hopper_in_reach(recycler.hopper_world_position() - view.camera.global_position)
+
+
+func _hopper_in_reach(toward: Vector3) -> bool:
+	return (walker == null or not walker.is_overboard()) and toward.length() <= view.def.interact_distance
+
+
 func _press_deposit_key() -> void:
-	if not first_person or _hover_recycler:
+	if GameState.hold.is_empty() or can_deposit_here():
+		# Manual drops, unlike the conveyor, can still feed a busy hopper.
 		deposit()
-	elif GameState.hold.is_empty():
-		_refuse(&"hold_empty", recycler.hopper_world_position())
 	else:
 		_refuse(&"look_at_recycler", recycler.hopper_world_position())
 		recycler.nudge()
@@ -810,7 +834,7 @@ func _update_hover(delta: float) -> void:
 	# The recycler sits in front of the water, so it wins.
 	var on_recycler: bool = recycler.hit_test(_ray_from, _ray_dir)
 	if on_recycler and first_person:
-		on_recycler = _ray_from.distance_to(recycler.hopper_world_position()) <= view.def.interact_distance
+		on_recycler = _hopper_in_reach(recycler.hopper_world_position() - _ray_from)
 	if on_recycler != _hover_recycler:
 		_hover_recycler = on_recycler
 		recycler.set_highlight(on_recycler)

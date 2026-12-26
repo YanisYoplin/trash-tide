@@ -535,7 +535,13 @@ func _drop_delta() -> Vector3:
 	var world_rot: Basis = (global_transform.basis * _carry_rot).orthonormalized()
 	var lift: float = def.drop_height + LookMath.extent_along(world_rot, _half, Vector3.UP)
 	var share: float = def.big_drop_share if _big else 1.0
-	return (_to_cam * (hopper + Vector3.UP * lift) - _carry_xf * _center_mesh) * share
+	var above: Vector3 = _to_cam * (hopper + Vector3.UP * lift)
+	var carry: Vector3 = _carry_xf * _center_mesh
+	# If you're looking away, lower the catch out of view instead of
+	# swinging it through your face. The usual toss finishes the trip.
+	# Blend as you turn so the wrists never snap across the screen.
+	var reach: float = smoothstep(0.0, -def.carry_wrist.z, -above.z)
+	return (Vector3.DOWN * def.tool_swap_drop).lerp((above - carry) * share, reach)
 
 
 ## The hand's transform in camera space (no sway), mirrored for the left hand.

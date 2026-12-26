@@ -30,7 +30,9 @@ var _box := StyleBoxFlat.new()
 var _key_font: Font
 var _keys := PackedStringArray()
 var _key_sizes := PackedInt32Array()
-var _show_bumpers: bool = false
+var _previous := ShortcutBadge.new()
+var _next := ShortcutBadge.new()
+var _side_room: float = 0.0
 var _pie := PackedVector2Array()
 var _drawn_charge: float = -1.0
 
@@ -52,6 +54,8 @@ func _init() -> void:
 	_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_name_label)
+	add_child(_previous)
+	add_child(_next)
 	EventBus.hotbar_changed.connect(_reload)
 	EventBus.tool_changed.connect(_on_tool_changed)
 	EventBus.controls_changed.connect(_name_keys)
@@ -67,21 +71,43 @@ func _reload() -> void:
 		return
 	_slots = p.slots.duplicate()
 	_active = p.active_slot
-	var n: int = _slots.size()
-	custom_minimum_size = Vector2(float(n) * (SLOT + GAP) - GAP, SLOT + LIFT)
-	_name_label.size = Vector2(maxf(custom_minimum_size.x, 360.0), 40.0)
-	_name_label.position = Vector2((custom_minimum_size.x - _name_label.size.x) * 0.5, -46.0)
-	_show_bumpers = n - _slots.count(null) > 1
-	if _keys.size() != n:
+	if _keys.size() != _slots.size():
 		_name_keys()
 	else:
-		queue_redraw()
+		_layout()
+
+
+## Count both button badges as part of the bar so chat and cargo won't cover
+## them. Allow the same room on each side to keep the tools centered.
+func _layout() -> void:
+	var stepping: bool = InputDefaults.using_pad and _slots.size() - _slots.count(null) > 1
+	_previous.visible = stepping
+	_next.visible = stepping
+	_side_room = 0.0
+	if stepping:
+		_side_room = maxf(_previous.size.x, _next.size.x) + GAP
+	var width: float = maxf(float(_slots.size()) * (SLOT + GAP) - GAP, 0.0) + 2.0 * _side_room
+	custom_minimum_size = Vector2(width, SLOT + LIFT)
+	if stepping:
+		var y: float = (SLOT - ShortcutBadge.HEIGHT) * 0.5 + LIFT
+		_previous.position = Vector2(_side_room - GAP - _previous.size.x, y)
+		_next.position = Vector2(width - _side_room + GAP, y)
+	_name_label.size = Vector2(maxf(width, 360.0), 40.0)
+	_name_label.position = Vector2((width - _name_label.size.x) * 0.5, -46.0)
+	queue_redraw()
 
 
 ## Measure when the bindings or slot count change, not on each recharge frame.
 func _name_keys() -> void:
 	_keys.resize(_slots.size())
 	_key_sizes.resize(_slots.size())
+	if InputDefaults.using_pad:
+		_previous.set_action(&"previous_tool")
+		_next.set_action(&"next_tool")
+		_previous.reset_size()
+		_next.reset_size()
+		_layout()
+		return
 	for i: int in _slots.size():
 		var key: String = InputDefaults.hint(PlayerControl.TOOL_ACTIONS[i])
 		key = key.replace("Left click", "LMB").replace("Right click", "RMB").replace("Middle click", "MMB")
@@ -92,7 +118,7 @@ func _name_keys() -> void:
 			font_size -= 1
 		_keys[i] = key
 		_key_sizes[i] = font_size
-	queue_redraw()
+	_layout()
 
 
 func _on_tool_changed(tool: ToolDef, slot: int) -> void:
@@ -100,7 +126,7 @@ func _on_tool_changed(tool: ToolDef, slot: int) -> void:
 	_active = slot
 	_pop = 1.0
 	_name_label.text = tool.display_name
-	_name_timer = NAME_SECONDS
+	_name_timer = NAME_SECONDS if Settings.popups == Settings.Popups.ALL else 0.0
 
 
 func _process(delta: float) -> void:
@@ -121,7 +147,7 @@ func _draw() -> void:
 		var lift: float = (LIFT if active else 0.0) + (_pop * 6.0 if active else 0.0)
 		var grow: float = 1.0 + (_pop * 0.12 if active else 0.0)
 		var size_now: float = SLOT * grow
-		var center := Vector2(float(i) * (SLOT + GAP) + SLOT * 0.5, SLOT * 0.5 + LIFT - lift)
+		var center := Vector2(_side_room + float(i) * (SLOT + GAP) + SLOT * 0.5, SLOT * 0.5 + LIFT - lift)
 		var r := Rect2(center - Vector2(size_now, size_now) * 0.5, Vector2(size_now, size_now))
 		var t: ToolDef = _slots[i]
 		_box.bg_color = PARCHMENT if t != null else EMPTY
@@ -140,10 +166,6 @@ func _draw() -> void:
 				draw_colored_polygon(_pie, RECHARGE)
 		if not InputDefaults.using_pad:
 			_draw_key(r.position + Vector2(8.0, 24.0), _keys[i], _key_sizes[i], active)
-	# The controller cycles through equipped tools instead of picking a slot.
-	if InputDefaults.using_pad and _show_bumpers:
-		_draw_key(Vector2(-44.0, SLOT * 0.5 + LIFT), "LB", 22, false)
-		_draw_key(Vector2(custom_minimum_size.x + 14.0, SLOT * 0.5 + LIFT), "RB", 22, false)
 
 
 func _draw_key(at: Vector2, key: String, font_size: int, active: bool) -> void:

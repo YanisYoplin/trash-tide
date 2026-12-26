@@ -39,11 +39,13 @@ func _ready() -> void:
 	add_child(Toasts.new())
 	_pad = GamepadInput.new()
 	_pad.world = _world
+	_pad.menu = _menu
 	add_child(_pad)
 	_speed_test = SpeedTest.new()
 	add_child(_speed_test)
 	_speed_test.setup(_world)
 	_credits = CreditsScreen.new()
+	_credits.pad_input = _pad
 	add_child(_credits)
 	_credits.setup(load(CreditsScreen.DEF_PATH) as CreditsDef, _world.ending_def)
 	_credits.closed.connect(_on_credits_closed)
@@ -51,8 +53,17 @@ func _ready() -> void:
 	_menu.closed.connect(_on_menu_closed)
 	DevFlow.start_if_asked(get_tree())
 	var args: PackedStringArray = OS.get_cmdline_user_args()
+	# A hands-on test is a fresh, unsaved voyage, never a camera script.
+	# Wait for a click rather than taking the pointer from another window.
+	if args.size() == 1 and args.has("--playtest"):
+		get_window().title = "Trash Tide | Playtest (not saved)"
+		if not _warmed:
+			_warmed = true # Returning to port later should still open the title.
+			_start_playing(false)
+			return
 	for arg: String in args:
 		if arg.begins_with("--capture") or arg.begins_with("--bench"):
+			get_window().title = "Trash Tide | Automated test (not playable)"
 			var capture: Node = DEV_CAPTURE_SCRIPT.new()
 			capture.name = "DevCapture"
 			add_child(capture)
@@ -152,12 +163,12 @@ func _on_new_game() -> void:
 			_curtain.cover("One million pieces of trash...", _reload.bind(true)))
 
 
-func _start_playing() -> void:
+func _start_playing(capture_mouse: bool = true) -> void:
 	if _title != null:
 		_title.queue_free()
 		_title = null
 	_playing = true
-	_world.start_playing()
+	_world.start_playing(capture_mouse)
 	SaveSystem.begin_play()
 
 
