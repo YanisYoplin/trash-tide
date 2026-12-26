@@ -196,7 +196,7 @@ func _build(stats: StreamStats) -> void:
 	_the_end.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_the_end.modulate.a = 0.0
 	_root.add_child(_the_end)
-	_hint = UiTheme.big_label("Hold Space to go faster  ·  Esc to go back", 24, NAMES, 8)
+	_hint = UiTheme.big_label("Hold Space to go faster  ·  Esc to go back.", 24, NAMES, 8)
 	_hint.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	_hint.offset_top = 18.0
 	_hint.offset_right = -28.0

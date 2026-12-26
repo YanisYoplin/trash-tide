@@ -147,7 +147,7 @@ func _refresh_station(i: int) -> void:
 		if button.disabled:
 			for upgrade: UpgradeDef in p.shop.upgrades:
 				if upgrade.grants_tool != null and upgrade.grants_tool.kind == kind:
-					button.tooltip_text = "Buy %s in Tools" % upgrade.grants_tool.display_name
+					button.tooltip_text = "Buy %s in Tools." % upgrade.grants_tool.display_name
 					break
 		else:
 			var option: ToolDef = p.tool_of_kind(kind)

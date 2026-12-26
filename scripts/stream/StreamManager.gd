@@ -299,17 +299,17 @@ func _make_source(kind: String) -> StreamAdapter:
 			return TwitchAdapter.new(def, rules, Settings.twitch_channel)
 		"tiktok":
 			var tt := WebSocketAdapter.new(def, rules, Settings.tiktok_url, null, WebSocketAdapter.Format.TIKTOK, "TikTok")
-			tt.setup_hint = "Type your TikTok bridge app's address in Settings > Stream"
+			tt.setup_hint = "Type your TikTok bridge app's address in Settings > Stream."
 			return tt
 		"social":
 			var sn := WebSocketAdapter.new(def, rules, social_stream_address(Settings.social_session), null,
 					WebSocketAdapter.Format.SOCIAL_STREAM, "Social Stream")
-			sn.setup_hint = "Paste your Social Stream Ninja session ID in Settings > Stream"
+			sn.setup_hint = "Paste your Social Stream Ninja session ID in Settings > Stream."
 			return sn
 		"streamerbot":
 			var sb := WebSocketAdapter.new(def, rules, Settings.streamerbot_url, null,
 					WebSocketAdapter.Format.STREAMER_BOT, "Streamer.bot")
-			sb.setup_hint = "Type Streamer.bot's WebSocket address in Settings > Stream"
+			sb.setup_hint = "Type Streamer.bot's WebSocket address in Settings > Stream."
 			return sb
 	var custom: Dictionary = {"user": Settings.ws_user_field, "amount": Settings.ws_amount_field,
 			"count": Settings.ws_count_field, "kind": Settings.ws_kind_field,
