@@ -90,7 +90,7 @@ and send your answers to the chat.
 ### Sound effects
 - [x] Listened to the pick-ups, all five Recyclers and the upgrades
 - [x] Listened to the late game with everything going at once
-- [ ] Listed the sounds to change, and had them changed
+- [x] Listed the sounds to change, and had them changed
 
 ### Music
 - [ ] Played a whole hour with the music on
