@@ -28,9 +28,9 @@ and send your answers to the chat.
 ## Bread
 
 ### Technical testing
-- [ ] Played 20 minutes with a controller, menus included
-- [ ] Quit in the middle of something, and Continue brought it all back
-- [ ] Watched the 100% dance on the Ocean Ark and checked that the ship doesn't tip over
+- [x] Played 20 minutes with a controller, menus included
+- [x] Quit in the middle of something, and Continue brought it all back
+- [x] Watched the 100% dance on the Ocean Ark and checked that the ship doesn't tip over
 - [ ] Tried the Linux or Mac version, or wrote down that none of us can
 
 ### Gameplay flow
@@ -45,14 +45,14 @@ and send your answers to the chat.
 - [ ] Built the smallest version, and somebody else played it
 
 ### Performance
-- [ ] Wrote down the fps (F1) at the start and late in the game
-- [ ] Measured at least one computer that isn't YanisYoplin's
-- [ ] Wrote down every stutter and what was happening when it hit
+- [x] Wrote down the fps (F1) at the start and late in the game
+- [x] Measured at least one computer that isn't YanisYoplin's
+- [x] Wrote down every stutter and what was happening when it hit (none noticed in either controller session)
 
 ### Graphics presets
-- [ ] Tried all five: Potato, Low, Medium, High and Ultra
-- [ ] Wrote down the fps for each, and anything that looks broken
-- [ ] Checked that the speed test on the first start picks a sensible one
+- [x] Tried all five: Potato, Low, Medium, High and Ultra
+- [x] Wrote down the fps for each, and anything that looks broken
+- [x] Checked that the speed test on the first start picks a sensible one
 
 ---
 
