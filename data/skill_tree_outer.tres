@@ -16,9 +16,9 @@ cost = 2
 requires = Array[StringName]([&"magnetic_mesh"])
 stat = &"hold_capacity"
 value = 8.0
-effect_text = "Your hold fits %s extra pieces"
+effect_text = "Your hold fits %s extra pieces."
 needs_feature = &"net"
-needs_text = "Needs the Scoop Net"
+needs_text = "Needs the Scoop Net."
 
 [sub_resource type="Resource" id="GlintHunter"]
 script = ExtResource("1_stop")
@@ -33,7 +33,7 @@ cost = 3
 requires = Array[StringName]([&"critical_haul"])
 stat = &"crit_chance"
 value = 0.02
-effect_text = "+%s CRIT chance on hand, stick, net and crane grabs"
+effect_text = "+%s CRIT chance on hand, stick, net and crane grabs."
 as_percent = true
 
 [sub_resource type="Resource" id="TwinRollers"]
@@ -50,7 +50,7 @@ requires = Array[StringName]([&"coin_fountain"])
 stat = &"recycler_speed"
 op = 1
 value = 1.12
-effect_text = "The Recycler processes %s more pieces per second, including bulk hauls"
+effect_text = "The Recycler processes %s more pieces per second, including bulk hauls."
 as_percent = true
 
 [sub_resource type="Resource" id="RelayRhythm"]
@@ -66,7 +66,7 @@ cost = 3
 requires = Array[StringName]([&"hot_streak"])
 stat = &"combo_window"
 value = 0.5
-effect_text = "Your combo lasts another %s s between hauls"
+effect_text = "Your combo lasts another %s s between hauls."
 
 [sub_resource type="Resource" id="Switchback"]
 script = ExtResource("1_stop")
@@ -82,7 +82,7 @@ requires = Array[StringName]([&"ram_scoop"])
 stat = &"turn_mult"
 op = 1
 value = 1.1
-effect_text = "Your boat turns %s faster"
+effect_text = "Your boat turns %s faster."
 as_percent = true
 
 [sub_resource type="Resource" id="BluewaterRun"]
@@ -99,7 +99,7 @@ requires = Array[StringName]([&"nitro_gust"])
 stat = &"sail_speed"
 op = 1
 value = 1.06
-effect_text = "Top sailing speed rises by %s, even during Nitro Gust"
+effect_text = "Top sailing speed rises by %s, even during Nitro Gust."
 as_percent = true
 
 [sub_resource type="Resource" id="FastFeed"]
@@ -116,10 +116,10 @@ requires = Array[StringName]([&"crane_autopilot"])
 stat = &"belt_speed"
 op = 1
 value = 1.2
-effect_text = "The conveyor moves trash %s faster while the hopper has room"
+effect_text = "The conveyor moves trash %s faster while the hopper has room."
 as_percent = true
 needs_feature = &"conveyor"
-needs_text = "Needs the Conveyor Belt"
+needs_text = "Needs the Conveyor Belt."
 
 [sub_resource type="Resource" id="SalvageJaws"]
 script = ExtResource("1_stop")
@@ -138,7 +138,7 @@ value = 1.08
 effect_text = "Claw radius grows by %s. The piece limit grows with the area."
 as_percent = true
 needs_feature = &"crane"
-needs_text = "Needs the Claw Crane"
+needs_text = "Needs the Claw Crane."
 
 [sub_resource type="Resource" id="HorizonScouts"]
 script = ExtResource("1_stop")
@@ -154,10 +154,10 @@ requires = Array[StringName]([&"drone_swarm"])
 stat = &"drone_range"
 op = 1
 value = 1.15
-effect_text = "Cleaner drones search %s farther from your boat"
+effect_text = "Cleaner drones search %s farther from your boat."
 as_percent = true
 needs_feature = &"drones"
-needs_text = "Needs Cleaner Drones"
+needs_text = "Needs Cleaner Drones."
 
 [sub_resource type="Resource" id="TailwindRotors"]
 script = ExtResource("1_stop")
@@ -173,10 +173,10 @@ requires = Array[StringName]([&"drone_swarm"])
 stat = &"drone_speed"
 op = 1
 value = 1.12
-effect_text = "Cleaner drones fly %s faster on the way out and back"
+effect_text = "Cleaner drones fly %s faster on the way out and back."
 as_percent = true
 needs_feature = &"drones"
-needs_text = "Needs Cleaner Drones"
+needs_text = "Needs Cleaner Drones."
 
 [sub_resource type="Resource" id="Breakwater"]
 script = ExtResource("1_stop")
@@ -192,10 +192,10 @@ requires = Array[StringName]([&"chat_shield"])
 stat = &"sabotage_mult"
 op = 1
 value = 0.9
-effect_text = "Unblocked chat sabotage can dump %s fewer pieces"
+effect_text = "Unblocked chat sabotage can dump %s fewer pieces."
 as_percent = true
 needs_feature = &"streamer"
-needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)"
+needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)."
 
 [sub_resource type="Resource" id="AllHands"]
 script = ExtResource("1_stop")
@@ -211,10 +211,10 @@ requires = Array[StringName]([&"fan_club"])
 stat = &"chat_help_mult"
 op = 1
 value = 1.1
-effect_text = "Each chat cleanup can collect %s more pieces"
+effect_text = "Each chat cleanup can collect %s more pieces."
 as_percent = true
 needs_feature = &"streamer"
-needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)"
+needs_text = "Opens with Streamer Mode or a live chat (Settings, Stream)."
 
 [resource]
 script = ExtResource("2_chart")

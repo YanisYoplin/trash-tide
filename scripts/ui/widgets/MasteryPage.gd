@@ -47,7 +47,7 @@ func refresh(mastery: CaptainMastery, skills: SkillTree, points: int) -> void:
 	if unlocked:
 		_status.text = "Total rank %d   ·   Spend Eco Points on any specialty, as often as you like." % mastery.total_rank()
 	else:
-		_status.text = "Chart any %d stops to unlock   ·   %d charted   ·   Streamer stops are optional" % [
+		_status.text = "Chart any %d stops to unlock   ·   %d charted   ·   Streamer stops are optional." % [
 				RULES.stops_needed, skills.owned_count()]
 	_status.add_theme_color_override(&"font_color", INK_TEAL if unlocked else RUST)
 	for card: Card in _cards:

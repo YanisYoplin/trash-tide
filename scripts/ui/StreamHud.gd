@@ -410,7 +410,7 @@ func _on_social(e: Dictionary) -> void:
 		_add_social_card(e, "%s new followers!" % Economy.group_digits(n), "THEY BROUGHT TRASH!",
 				"%s and more" % who, def.follow_color)
 	else:
-		_add_social_card(e, who, d.shout, "brought %s pieces of trash" % Economy.group_digits(int(e["pieces"])), def.follow_color)
+		_add_social_card(e, who, d.shout, "brought %s pieces of trash!" % Economy.group_digits(int(e["pieces"])), def.follow_color)
 
 
 static func _likes_text(n: int) -> String:
@@ -439,25 +439,25 @@ func _amount_text(e: Dictionary) -> String:
 	# What the bridge says they gave ("sent 3 Roses", "Super Chat $5.00").
 	var shown: String = String(e.get("shown", ""))
 	if not shown.is_empty() and String(e.get("raw_type", "")) != "merged":
-		return shown
+		return shown + "!" if shown.begins_with("sent ") else shown
 	match String(e.get("raw_type", "")):
 		"bits":
-			return "cheered %s bits" % digits
+			return "cheered %s bits!" % digits
 		"sub":
 			return "subscribed!"
 		"gift":
-			return "sent %s" % digits if amount > 1 else "sent a gift"
+			return "sent %s!" % digits if amount > 1 else "sent a gift!"
 		"command":
 			# Use our own command label, never the viewer's message text.
 			var event: StreamEventDef = e.get("def")
-			return "typed %s" % event.chat_command if event != null else "used a chat command"
+			return "typed %s" % event.chat_command if event != null else "used a chat command!"
 		"merged":
 			var platforms: int = int(e.get("platforms", 1))
 			if platforms > 1:
 				return "%d viewers on %d platforms! (%s)" % [merged, platforms, digits]
 			return "%d viewers at once! (%s)" % [merged, digits]
 		"money":
-			return "sent %s" % def.amount_text(String(e.get("source", "")), amount)
+			return "sent %s!" % def.amount_text(String(e.get("source", "")), amount)
 		"simulated", "chaos":
 			return def.amount_text(String(e.get("source", "")), amount)
 	return "x%s" % digits
