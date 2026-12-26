@@ -74,6 +74,8 @@ right pings Sonar, down toggles the map and left reopens your results after a wi
 B (Circle) goes back. Use the shoulder buttons to change Settings or Shop tabs. In Settings,
 left/right changes a value. Click the right stick to switch between highlighting and a free
 cursor in Settings, the Shop or Sea Chart. The right stick scrolls or zooms the chart.
+In the Shop, both modes let you cycle x1 → x10 → MAX, switch tabs and hide finished items.
+Changing the quantity updates the prices without buying anything.
 
 | In the menu | Xbox | PlayStation |
 |---|---|---|

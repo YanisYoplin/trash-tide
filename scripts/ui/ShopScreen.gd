@@ -136,14 +136,12 @@ func _update_footer() -> void:
 	if InputDefaults.using_pad:
 		var cursor: String = PadGlyphs.button_text(JOY_BUTTON_RIGHT_STICK)
 		var back: String = PadGlyphs.button_text(JOY_BUTTON_B)
-		if _pad_free:
-			_foot.text = "Left stick to point  ·  %s click  ·  Right stick to scroll  ·  %s stop using cursor  ·  %s close." % [
-					PadGlyphs.button_text(JOY_BUTTON_A), cursor, back]
-		else:
-			_foot.text = "D-pad / stick to move  ·  %s  ·  %s / %s tabs  ·  %s amount  ·  %s %s finished  ·  %s cursor  ·  %s close." % [
-					_pad_hint(), PadGlyphs.button_text(JOY_BUTTON_LEFT_SHOULDER), PadGlyphs.button_text(JOY_BUTTON_RIGHT_SHOULDER),
-					PadGlyphs.button_text(JOY_BUTTON_X), PadGlyphs.button_text(JOY_BUTTON_Y),
-					"show" if Settings.hide_finished else "hide", cursor, back]
+		var aim: String = "Left stick to point  ·  %s click  ·  Right stick to scroll" % PadGlyphs.button_text(JOY_BUTTON_A) \
+				if _pad_free else "D-pad / stick to move  ·  %s" % _pad_hint()
+		_foot.text = "%s  ·  %s amount  ·  %s / %s tabs  ·  %s %s finished  ·  %s %s  ·  %s close." % [
+				aim, PadGlyphs.button_text(JOY_BUTTON_X), PadGlyphs.button_text(JOY_BUTTON_LEFT_SHOULDER),
+				PadGlyphs.button_text(JOY_BUTTON_RIGHT_SHOULDER), PadGlyphs.button_text(JOY_BUTTON_Y),
+				"show" if Settings.hide_finished else "hide", cursor, "selection" if _pad_free else "cursor", back]
 		return
 	var tip: String = "Pick a slot number to equip a tool  ·  Automatic gear needs no slot."
 	if _tab == UpgradeDef.Category.CREW:
@@ -295,9 +293,14 @@ func pad_focus() -> void:
 
 
 func pad_navigate(button: int) -> bool:
-	if not _open or _pad_free or get_tree().paused or GameState.state != GameState.State.SHOP:
+	if not _open or get_tree().paused or GameState.state != GameState.State.SHOP:
 		return false
-	if not _pad_ring.visible:
+	# In cursor mode only the pointer can select or buy an item. The header
+	# shortcuts still use the very same buttons as directional navigation.
+	if _pad_free:
+		if button not in [JOY_BUTTON_X, JOY_BUTTON_Y, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]:
+			return false
+	elif not _pad_ring.visible:
 		pad_focus()
 	match button:
 		JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
@@ -312,7 +315,10 @@ func pad_navigate(button: int) -> bool:
 			_amount_buttons[next].button_pressed = true
 			_amount_buttons[next].pressed.emit()
 			if _amount_buttons.has(_pad_target as Button):
-				_pad_select(_amount_buttons[next])
+				if _pad_free:
+					_pad_target = _amount_buttons[next] # Remember it for the switch back, without moving the cursor.
+				else:
+					_pad_select(_amount_buttons[next])
 		JOY_BUTTON_Y:
 			_finished_button.pressed.emit()
 		JOY_BUTTON_A:
@@ -536,6 +542,8 @@ func _on_finished_button() -> void:
 	_apply_filter()
 	if _pad_ring.visible:
 		pad_focus()
+	elif _pad_free:
+		_update_footer()
 
 
 func _refresh_all() -> void:

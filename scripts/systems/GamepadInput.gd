@@ -257,6 +257,9 @@ func _panel_button(button: InputEventJoypadButton) -> void:
 	if _cursor.visible:
 		if key == JOY_BUTTON_A:
 			_cursor.click(true)
+		elif _panel == world.shop_screen and not _cursor.held:
+			# Keep shop shortcuts, but don't change an order while a click is down.
+			world.shop_screen.pad_navigate(key)
 		return
 	if key in [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN]:
 		_begin_move(key, false)

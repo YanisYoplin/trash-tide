@@ -30,6 +30,7 @@ and send your answers to the chat.
 ### Technical testing
 - [x] Played 20 minutes with a controller, menus included
 - [x] Implemented and tested controller selection, cursor, shortcuts and rebinding with simulated input on Windows
+- [x] Checked free-cursor shop shortcuts, price updates, one x10 purchase, tab changes and filtering with simulated controller input
 - [x] Checked keyboard walking, sailing, aiming, grabbing, unloading and mouse return after menus and a simulated controller disconnect
 - [x] Tested right-click unloading in both views with simulated mouse input, including camera drags and interrupted clicks
 - [x] Tested a clear launch HUD, gifts, likes and follows with 165 simulated TikTok viewers and no chat commands, plus a gift streak with team goals off

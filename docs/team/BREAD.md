@@ -114,8 +114,9 @@ The chart test reached every stop by direction alone. Starting values for holdin
 2. In Shop, tap once per card, then hold to cross a row. Try to land on a chosen item
    ten times. If taps double-step, lengthen the initial delay. If holds overshoot more
    than once, slow the repeats. Confirm once and check the sound, price and slot highlight.
-3. Switch tabs with L1/R1. Try □ for quantity and △ for Hide finished. Switch to the
-   cursor with R3 and back. Try the same handoff on a chart stop and inspect Mastery.
+3. In the Shop, switch to the cursor with R3. Point at an upgrade and tap □ to cycle
+   x1, x10 and MAX. Check that only ✕ spends coins. Try △ for Hide finished and L1/R1
+   for tabs without leaving cursor mode. Switch back with R3 and try a chart stop and Mastery.
 4. In Controls, check Auto shows the right symbols. Try changing cursor speed without
    changing look speed. Swap Shop and camera, quit, Continue and check both prompts.
    Reset controller buttons and check the keyboard layout stays yours.

@@ -12,12 +12,16 @@ func _initialize() -> void:
 	create_timer(55.0, true, false, true).timeout.connect(func() -> void: quit(1))
 
 
+func _button(key: JoyButton, down: bool) -> void:
+	var event := InputEventJoypadButton.new()
+	event.button_index = key
+	event.pressed = down
+	root.push_input(event)
+
+
 func _tap(key: JoyButton) -> void:
-	for down: bool in [true, false]:
-		var event := InputEventJoypadButton.new()
-		event.button_index = key
-		event.pressed = down
-		root.push_input(event)
+	_button(key, true)
+	_button(key, false)
 
 
 func _tilt(value: float) -> void:
@@ -195,6 +199,50 @@ func _run() -> void:
 	var item: Control = shop._pad_target
 	_tap(JOY_BUTTON_RIGHT_STICK)
 	_check(not pad._cursor.visible and ring.visible and shop._pad_target == item, "cursor handoff stays on the same shop item")
+	await process_frame
+	await process_frame
+	_tap(JOY_BUTTON_RIGHT_STICK)
+	var pointer: Vector2 = pad._cursor.position
+	_check(shop._foot.text.contains("□ amount"), "cursor hints include Square for quantity")
+	_tap(JOY_BUTTON_X)
+	_check(shop._want == Progress.BUY_MAX and shop._amount_buttons[2].button_pressed, "cursor cycles x10 to MAX")
+	_tap(JOY_BUTTON_X)
+	var single: String = shop._cards[0].price.text
+	_check(shop._want == 1 and shop._amount_buttons[0].button_pressed, "cursor wraps MAX to x1")
+	_tap(JOY_BUTTON_X)
+	_check(shop._want == 10 and shop._amount_buttons[1].button_pressed and shop._cards[0].price.text != single,
+			"cursor switches to x10 and reprices the card immediately")
+	_check(state.coins == paid and pad._cursor.position == pointer and pad._cursor.visible and not ring.visible,
+			"changing quantity leaves the wallet, cursor and selection mode alone")
+	await _photo("shop_cursor")
+	var upgrade: UpgradeDef = shop._cards[0].upgrade
+	var price: float = p.plan(upgrade, 10, paid, state.pace).y
+	_check(shop._cards[0].price.text == Economy.format_big(price), "the ten-level price matches the order")
+	pad._cursor.move_by(shop._cards[0].buy.get_global_rect().get_center() - pointer)
+	_button(JOY_BUTTON_A, true)
+	_tap(JOY_BUTTON_X)
+	_check(shop._want == 10, "a held click cannot change its own order")
+	_button(JOY_BUTTON_A, false)
+	_check(p.level(upgrade.id) == 10 and state.coins == paid - price, "one cursor click buys exactly ten levels at the displayed rate")
+	_tap(JOY_BUTTON_Y)
+	_check(settings.hide_finished == hidden and world.is_first_person() and shop._foot.text.contains("△ hide finished" if not hidden else "△ show finished"),
+			"cursor filter updates its hint and ignores the gameplay remap")
+	_tap(JOY_BUTTON_LEFT_SHOULDER)
+	_check(shop._tab == 0 and pad._cursor.visible and not ring.visible, "left bumper changes tabs under the cursor")
+	_tap(JOY_BUTTON_RIGHT_SHOULDER)
+	_check(shop._tab == 1 and shop._want == 10 and pad._cursor.visible and not ring.visible, "right bumper keeps quantity and cursor mode")
+	_tap(JOY_BUTTON_RIGHT_STICK)
+	_tap(JOY_BUTTON_DPAD_UP)
+	_tap(JOY_BUTTON_DPAD_UP)
+	_check(shop._pad_target == shop._amount_buttons[1], "selection starts on the current amount in the header")
+	_tap(JOY_BUTTON_RIGHT_STICK)
+	settings.set_value(&"gameplay", &"pad_glyphs", PadGlyphs.XBOX)
+	_tap(JOY_BUTTON_X)
+	_check(shop._foot.text.contains("X amount") and shop._want == Progress.BUY_MAX and not ring.visible,
+			"Xbox X cycles from the header without bringing back the focus ring")
+	_tap(JOY_BUTTON_RIGHT_STICK)
+	_check(ring.visible and shop._pad_target == shop._amount_buttons[2], "switching back selects the new amount")
+	settings.set_value(&"gameplay", &"pad_glyphs", PadGlyphs.PLAYSTATION)
 	_tap(JOY_BUTTON_RIGHT_STICK)
 	_tap(JOY_BUTTON_B)
 	_check(not pad._cursor.visible and state.is_playing(), "Back from the cursor closes only the shop")
