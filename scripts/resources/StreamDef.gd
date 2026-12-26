@@ -136,9 +136,6 @@ extends Resource
 @export_range(1, 4) var team_tier: int = 3
 ## Seconds between team launches on the same side, even during a flood.
 @export_range(1, 600) var team_rest: float = 45.0
-@export_range(1, 180) var vote_seconds: float = 20.0
-@export_range(1, 600) var challenge_seconds: float = 45.0
-@export_range(1, 5) var challenge_factor: int = 2
 
 @export_group("Streamer skills")
 ## Fraction of a sabotage that still comes through the shield.

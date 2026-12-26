@@ -65,7 +65,7 @@ func _run() -> void:
 	settings.set(&"streamer_mode", true)
 	show_node.play(1)
 	show_node._process(0.0)
-	_expect(hud._milestone_line.visible and not show_node._layer.visible, "stream votes stay clear even on All")
+	_expect(hud._milestone_line.visible and not show_node._layer.visible, "gift alerts stay clear even on All")
 	show_node.skip_all()
 	settings.set(&"streamer_mode", false)
 	show_node.play(1)

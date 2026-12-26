@@ -32,6 +32,7 @@ and send your answers to the chat.
 - [x] Implemented and tested controller selection, cursor, shortcuts and rebinding with simulated input on Windows
 - [x] Checked keyboard walking, sailing, aiming, grabbing, unloading and mouse return after menus and a simulated controller disconnect
 - [x] Tested right-click unloading in both views with simulated mouse input, including camera drags and interrupted clicks
+- [x] Tested gifts, likes and follows with 165 simulated TikTok viewers and no chat commands, plus a gift streak with team goals off
 - [ ] Recheck the revised menus, timing and Auto symbols on the physical DualSense Edge
 - [x] Quit in the middle of something, and Continue brought it all back
 - [x] Watched the 100% dance on the Ocean Ark and checked that the ship doesn't tip over

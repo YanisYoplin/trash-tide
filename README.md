@@ -243,7 +243,7 @@ under several platforms on F2. Chat Shield halves the next sabotage load instead
 
 **Team Tides** is optional in Settings → Stream. A like adds one Help point, a new follow adds 100 Sabotage points, and each gift message adds 100 points on its own side (a streak counts once). Balloon drops are separate: turn them off if you want likes and follows to build goals without adding trash directly. At 1,000 points the team sends a whale or a meteor shower. Each side then rests for 45 seconds while points keep building. Reach 2,000 before launch for a fleet or cargo spill instead. A crowd shares one launch and its credit; the normal queue and safety checks still apply.
 
-Open **F2 → Open vote**. For 20 seconds, viewers can type `!boost` or `!storm` in supported chats (TikTok, Twitch, Social Stream or Streamer.bot). One vote per account per platform. The winning side scores double points for 45 seconds. A tie changes nothing. Try the two vote buttons with different simulator names. Free event commands can stay off. Pausing chat holds the clock; switching Team Tides off clears unfinished meters and votes. Already queued events still play.
+**No typing needed.** Gifts work with both Team Tides and free chat commands off. To try it offline, choose TikTok in the F2 simulator and send a gift. Turn on Team Tides to see the same gift also build a shared goal. Switching Team Tides off clears unfinished meters, not queued events.
 
 **Gap between event starts** spaces out the ten regular acts, including team launches. **Event power** changes both sides and **Sabotage difficulty** further scales only dumps. Balloon amounts and gift prices stay independent.
 

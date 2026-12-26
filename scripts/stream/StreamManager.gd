@@ -93,10 +93,6 @@ func _exit_tree() -> void:
 
 ## A chat event from anywhere (adapters, tests): cleaned up and queued.
 func push(e: Dictionary) -> void:
-	if e.has("vote"):
-		if teams != null and _may_start():
-			teams.vote(String(e["key"]), String(e["vote"]))
-		return
 	if e.has("social"):
 		_push_social(e)
 		return
@@ -173,7 +169,7 @@ func _process(delta: float) -> void:
 	_dispatch()
 	for e: Dictionary in _incoming:
 		push(e)
-		if not e.has("vote") and not e.has("social"):
+		if not e.has("social"):
 			_dispatch()
 	# Tally the entire batch before spending team points. Let a busy room
 	# share one thank-you rather than burying the action under small gifts.
@@ -262,7 +258,6 @@ func _on_settings_changed(section: StringName, key: StringName) -> void:
 ## Copies the chat rules in, and (re)connects the chosen chat if needed.
 func _apply_settings(reconnect: bool) -> void:
 	rules.commands_enabled = Settings.free_chat_commands
-	rules.votes_enabled = Settings.team_tides
 	if Settings.team_tides and teams == null:
 		teams = TeamTides.new(def)
 	elif not Settings.team_tides:

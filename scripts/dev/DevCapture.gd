@@ -44,7 +44,7 @@ extends Node
 ##   --skill-tree       open the sea chart before the screenshots (--mastery for its second page)
 ##   --queue-demo       with --chat-panel: mix two simulator floods into the waiting line
 ##   --chat-trio        two whales and a Trashnado starting together (F2 Trio)
-##   --team-room        local burst of likes, follows, gifts and votes from 165 TikTok viewers
+##   --team-room        gifts, likes and follows from 165 simulated TikTok viewers, no chat messages
 ##   --crew-photos      after --buy=...: full ship and each hired sailor at their station
 ##   --milestone=N      play milestone number N (0 = 0.1%) and save milestone_NN.png
 ##   --wildlife         clean a big bay, bring every animal, photograph each one
@@ -391,12 +391,10 @@ func _run() -> void:
 			_world.skill_screen._show_page(true)
 	if OS.get_cmdline_user_args().has("--team-room"):
 		Settings.set_value(&"stream", &"team_tides", true)
-		_world.stream.teams.open_vote()
 		_world.stream.simulator.team_room()
 		await _seconds(0.8)
-		print("[DevCapture] Simulated TikTok room: %d votes, %d gifts, %d live acts, %d waiting" % [
-				_world.stream.teams.boosts + _world.stream.teams.storms, _world.stream.received,
-				_world.chat_events.running(), _world.stream.queue.waiting.size()])
+		print("[DevCapture] Simulated TikTok room: %d gifts, %d live acts, %d waiting" % [
+				_world.stream.received, _world.chat_events.running(), _world.stream.queue.waiting.size()])
 	if OS.get_cmdline_user_args().has("--chat-trio"):
 		_world.stream_panel._trio()
 	if _chat_panel and OS.get_cmdline_user_args().has("--queue-demo"):
@@ -457,11 +455,9 @@ func _run() -> void:
 			await _frames(SETTLE_FRAMES)
 			_save("shot_%02d.png" % i)
 	if _out_dir != "" and OS.get_cmdline_user_args().has("--team-room") and _bench_seconds <= 0.0 and not _chat_panel:
-		# Photograph an actual result and then the winning challenge, not just the opening cards.
+		# Photograph an actual result, not just the opening cards.
 		await _seconds(5.0)
 		_save("team_result.png")
-		await _seconds(_world.stream.teams.vote_left + 0.5)
-		_save("team_winner.png")
 	if _out_dir != "" and OS.get_cmdline_user_args().has("--crew-photos"):
 		await _run_crew_photos()
 	if _record != "" or _sound_show != "":

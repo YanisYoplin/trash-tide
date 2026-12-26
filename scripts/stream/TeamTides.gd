@@ -51,12 +51,6 @@ class TeamMeter:
 
 var help := TeamMeter.new(&"help")
 var sabotage := TeamMeter.new(&"sabotage")
-var vote_left: float = 0.0
-var challenge_left: float = 0.0
-var winner: StringName = &""
-var boosts: int = 0
-var storms: int = 0
-var _voters: Dictionary[String, bool] = {}
 var _def: StreamDef
 
 
@@ -66,41 +60,9 @@ func _init(stream_def: StreamDef) -> void:
 
 func contribute(kind: StringName, source: String, user: String, points: int) -> void:
 	var side: TeamMeter = help if kind == &"help" else sabotage
-	side.add(source, user, points * (_def.challenge_factor if winner == kind else 1))
-
-
-## The streamer opens one poll at a time. A tie (including silence) is calm.
-func open_vote() -> void:
-	if vote_left > 0.0 or challenge_left > 0.0:
-		return
-	boosts = 0
-	storms = 0
-	vote_left = _def.vote_seconds
-
-
-func vote(key: String, choice: String) -> void:
-	if vote_left <= 0.0 or key.is_empty() or _voters.has(key):
-		return
-	if choice == "!boost":
-		boosts += 1
-	elif choice == "!storm":
-		storms += 1
-	else:
-		return
-	_voters[key] = true
+	side.add(source, user, points)
 
 
 func advance(delta: float, queue: StreamQueue) -> void:
 	help.advance(delta, _def, queue)
 	sabotage.advance(delta, _def, queue)
-	if vote_left > 0.0:
-		vote_left = maxf(vote_left - delta, 0.0)
-		if vote_left <= 0.0:
-			_voters.clear()
-			if boosts != storms:
-				winner = &"help" if boosts > storms else &"sabotage"
-				challenge_left = _def.challenge_seconds
-	elif challenge_left > 0.0:
-		challenge_left = maxf(challenge_left - delta, 0.0)
-		if challenge_left <= 0.0:
-			winner = &""

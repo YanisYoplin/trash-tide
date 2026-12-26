@@ -69,11 +69,6 @@ func like(user: String, count: int) -> void:
 func team_room() -> void:
 	for i: int in 165:
 		var viewer: String = "Sailor%d" % i
-		var vote: String = "!storm" if i % 3 == 0 else "!boost"
-		var ballot: Dictionary = rules.from_tiktok({"event": "chat", "data": {
-				"uniqueId": viewer, "comment": vote}}, 0.0)
-		if not ballot.is_empty():
-			_pending.append(ballot)
 		_pending.append(rules.from_tiktok({"event": "like", "data": {
 				"uniqueId": viewer, "likeCount": 7}}, 0.0))
 		if i % 15 == 0:

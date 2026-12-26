@@ -64,24 +64,30 @@ func _run() -> void:
 	settings.set_value(&"stream", &"team_tides", true)
 	var teams: TeamTides = manager.teams
 	state.grant_skill(state.skills.def.find(&"chat_shield"))
-	_check(rules.command("tiktok", "a", "A", "!whale", 0.0).is_empty(), "voting does not enable free commands")
-	world.stream_panel._open_vote()
+	_check(rules.command("tiktok", "a", "A", "!whale", 0.0).is_empty(), "team goals do not enable free commands")
+	rules.commands_enabled = true
+	for text: String in ["!boost", "!storm"]:
+		_check(rules.from_tiktok({"event": "chat", "data": {"uniqueId": "Sailor0", "comment": text}}, 0.0).is_empty(),
+				"retired commands have no effect even with free commands enabled")
+	rules.commands_enabled = false
 	manager.simulator.team_room()
 	manager._process(0.01)
-	_check(teams.boosts == 110 and teams.storms == 55 and manager.received == 17, "165 ballots and 17 gifts")
+	_check(manager.received == 17 and manager.too_small == 0, "all 17 gifts accepted without chat commands")
 	_check(manager.queue.merges > 0 and events.running() == 1 and manager.queue.waiting.size() <= d.merge_at, "gap and flood limits")
 	_check(teams.help.rest > 0 and teams.sabotage.rest > 0 and manager.social.waiting_likes() == 0
 			and manager.social.waiting_follows() == 0, "both goals launched without extra balloon drops")
-	manager.push(rules.from_tiktok({"event": "chat", "data": {"uniqueId": "SAILOR0", "comment": "!boost"}}, 0.0))
+	hud._refresh_goals()
+	_check(hud._goals.visible and hud._goals.text == "HELP  0/%d     •     SABOTAGE  0/%d" % [d.team_goal, d.team_goal],
+			"only the two shared goals appear, with no countdown")
 	manager.push(rules.from_tiktok({"event": "follow", "data": {"uniqueId": "Sailor0"}}, 0.0))
-	_check(teams.boosts == 110 and teams.sabotage.points == 0, "no double votes or refollow farming")
+	_check(teams.sabotage.points == 0, "no refollow farming")
 	manager.push(ChatRules.make_social("like", "youtube", "", "", 0, 9000))
 	manager.push(ChatRules.make_social("like", "youtube", "", "", 0, 9001))
 	_check(teams.help.points == 1, "first stream total is not new likes")
-	var left: float = teams.vote_left
+	var left: float = teams.help.rest
 	settings.chat_paused = true
 	manager._process(1.0)
-	_check(teams.vote_left == left, "chat pause freezes vote")
+	_check(teams.help.rest == left, "chat pause freezes team cooldown")
 	settings.chat_paused = false
 	manager.prices.set_price("tiktok", "seagull_squad", 50)
 	manager.push(ChatRules.make_event("tiktok", "Kiwi", &"help", 1, "Rose", ""))
@@ -89,7 +95,6 @@ func _run() -> void:
 	_check(manager.too_small == 1 and teams.help.points == 1 + d.gift_points
 			and hud._receipt.visible and hud._receipt.text.contains("Kiwi"), "tiny gift acknowledged without buying an act")
 	var peak: int = 0
-	var checked_winner: bool = false
 	for frame: int in 4200:
 		for act: RefCounted in events._acts:
 			if act.dump != null and act.dump.job != null:
@@ -100,12 +105,8 @@ func _run() -> void:
 		manager._process(1.0 / 60.0)
 		hud._process(1.0 / 60.0)
 		peak = maxi(peak, hud._cards.size())
-		if not checked_winner and teams.vote_left <= 0.0:
-			checked_winner = true
-			teams.contribute(&"help", "tiktok", "Kiwi", 3)
-			_check(teams.winner == &"help" and teams.help.points == 1 + d.gift_points + 3 * d.challenge_factor,
-					"winning side gets a temporary boost")
-	_check(checked_winner and teams.winner == &"" and teams.challenge_left == 0.0, "boost expired")
+	_check(teams.help.rest == 0.0 and teams.help.points == 1 + d.gift_points,
+			"a gift during cooldown keeps its full contribution for the next goal")
 	_check(peak <= d.max_running and events.running() == 0 and manager.queue.waiting.is_empty(), "bounded cards and drained queue")
 	_check(_team_acts == 2 and _most_helpers == 165 and _shielded > 0 and stats.blocked == 1, "both sides kept credit and shield let the show through")
 	_check(stats.helped + stats.dumped == stats.by_platform.get("tiktok", 0)
@@ -126,13 +127,16 @@ func _run() -> void:
 	_check(hud._receipt.text.begins_with("Catch"), "small gifts leave a turn for results")
 	hud._process(d.alert_seconds)
 	_check(hud._receipt.text.contains("5 gifts"), "waiting gifts share one counted thank-you")
-	teams.open_vote()
-	teams.vote("tiktok:one", "!storm")
-	teams.vote("twitch:one", "!boost")
-	teams.advance(d.vote_seconds, manager.queue)
-	_check(teams.winner == &"" and teams.challenge_left == 0.0, "a tied vote stays calm")
 	settings.set_value(&"stream", &"team_tides", false)
-	_check(manager.teams == null and not rules.votes_enabled, "switching off clears meters and votes")
+	_check(manager.teams == null and not rules.commands_enabled, "switching off clears meters and leaves commands off")
+	# A TikTok gift works by itself, including a streak with no accompanying text.
+	var gift := {"uniqueId": "Pear", "giftName": "Rose", "diamondCount": 1, "repeatCount": 3, "repeatEnd": false}
+	_check(rules.from_tiktok({"event": "gift", "data": gift}, 0.0).is_empty(), "wait for the end of a streak")
+	gift.repeatEnd = true
+	manager.push(rules.from_tiktok({"event": "gift", "data": gift}, 0.0))
+	_check(manager.queue.waiting.size() == 1 and manager.queue.waiting[0].user == "Pear"
+			and manager.queue.waiting[0].shown == "sent 3 Rose" and manager.queue.waiting[0].paid == {"tiktok": 3},
+			"gift alone queues one paid event with viewer credit and the full streak")
 	print("TikTok simulation: 165 viewers, %d cards peak, %d cleaned, %d added, %d safety checks, %d rescues. %d passed, %d failed." % [
 			peak, stats.helped, stats.dumped, events.checks, events.rescues, _checks - _failed, _failed])
 	quit(1 if _failed > 0 else 0)

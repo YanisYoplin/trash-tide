@@ -446,7 +446,7 @@ func _update_on_the_way(delta: float) -> void:
 		_on_way.reset_size()
 
 
-## A milestone can use the existing sign rather than cover your aim or a vote.
+## Use the existing sign so a milestone doesn't cover your aim or gift alerts.
 ## Keep the rope and plaque in place so the chat rows don't jump around.
 func show_milestone(m: MilestoneDef, compact: bool) -> void:
 	_celebrating = m != null

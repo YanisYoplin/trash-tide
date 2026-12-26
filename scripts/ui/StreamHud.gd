@@ -89,7 +89,6 @@ var _lane: Control
 var _cards: Array[Card] = []
 var _status_wait: float = 0.0
 var _goals: Label
-var _poll: Label
 var _receipt: Label
 var _results: Array[String] = []
 var _result_left: float = 0.0
@@ -157,13 +156,12 @@ func _build() -> void:
 	_tug_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tug_box.add_child(_tug_bar)
 	_goals = _label(UiTheme.display_font(), 21, GOLD, 6)
-	_poll = _label(UiTheme.display_font(), 21, CREAM, 6)
 	_receipt = _label(UiTheme.body_font(800), 19, CREAM, 6)
-	for line: Label in [_goals, _poll, _receipt]:
+	for line: Label in [_goals, _receipt]:
 		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		line.clip_text = true
-		# Keep votes and receipts readable over both white foam and dark water.
+		# Keep goals and receipts readable over both white foam and dark water.
 		var backing := StyleBoxFlat.new()
 		backing.bg_color = Color(0.08, 0.05, 0.03, 0.74)
 		backing.set_corner_radius_all(8)
@@ -465,30 +463,22 @@ func _add_social_card(e: Dictionary, who: String, shout: String, how: String, ti
 func _refresh_goals() -> void:
 	var teams: TeamTides = manager.teams
 	# Show one pair of Help/Sabotage numbers in quiet modes. The rope
-	# still tracks total pieces, and votes keep their own space.
+	# still tracks total pieces.
 	var use_meters: bool = teams != null and Settings.popups != Settings.Popups.ALL
 	_help_label.get_parent_control().visible = not use_meters
 	_goals.visible = teams != null
-	_poll.visible = false
 	if teams == null:
 		return
 	_goals.text = "HELP  %s     •     SABOTAGE  %s" % [_progress(teams.help), _progress(teams.sabotage)]
-	if teams.vote_left > 0.0:
-		_poll.text = "Vote %ds   !boost %d   /   !storm %d" % [ceili(teams.vote_left), teams.boosts, teams.storms]
-		_poll.visible = true
-	elif teams.challenge_left > 0.0:
-		_poll.text = "%s scores x%d for %ds" % [String(teams.winner).capitalize(), def.challenge_factor,
-				ceili(teams.challenge_left)]
-		_poll.visible = true
 
 
 func _progress(side: TeamTides.TeamMeter) -> String:
-	var timer: String = " (%ds)" % ceili(side.rest) if side.rest > 0.0 else ""
+	# Shared events are spaced out automatically. No countdown to watch.
 	if side.points >= def.team_goal * 2:
-		return "Tier %d%s" % [def.team_tier + 1, timer]
+		return "Tier %d ready" % (def.team_tier + 1)
 	if side.points >= def.team_goal:
-		return "Tier %d%s" % [def.team_tier, timer]
-	return "%d/%d%s" % [side.points, def.team_goal, timer]
+		return "Tier %d ready" % def.team_tier
+	return "%d/%d" % [side.points, def.team_goal]
 
 
 func _on_thanks(viewer: String, count: int) -> void:

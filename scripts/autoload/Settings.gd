@@ -147,7 +147,7 @@ var custom_platform: String = ""
 # to the new ten-command set should allow viewers to trigger free events.
 var free_chat_commands: bool = false
 var command_cooldown: float = 30.0
-## Shared meters and timed votes are opt-in, separate from free event commands.
+## Shared goals are opt-in and need no chat commands.
 var team_tides: bool = false
 ## Pacing and strength change chat events, not what viewers pay. Sabotage
 ## gets its own adjustment on top of the shared power setting.

@@ -161,7 +161,7 @@ func _begin(i: int) -> void:
 	_reward.text = m.reward_text
 	_reward.visible = m.reward_text != ""
 	# Keep the finale big. During a stream the full banner would obscure
-	# votes and results, even if the player prefers all the floating text.
+	# gifts and results, even if the player prefers all the floating text.
 	_compact = i < GameState.milestones.count() - 1 and (Settings.popups != Settings.Popups.ALL \
 			or (stream_hud != null and stream_hud.is_active()))
 	_layer.visible = not _compact

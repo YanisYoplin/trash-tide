@@ -744,8 +744,7 @@ func _build_stream_rows() -> void:
 	var g := _stream_grid
 	_heading(g, "Chat events")
 	_add_check(g, "Team Tides", Settings.team_tides, _on_check.bind(&"stream", &"team_tides"))
-	_add_note(g, "Likes build Help; follows build Sabotage, even with balloons off. Gifts boost their side. Fill a meter to send a team event.\n"
-			+ "Open a vote in the chat simulator. Viewers type !boost or !storm to double Help or Sabotage points, even with free chat commands off.")
+	_add_note(g, "Gifts also count toward a shared event. Likes build Help and follows build Sabotage, even with balloons off. No typing needed.")
 	_add_slider(g, "Gap between event starts", 0.0, Settings.MAX_EVENT_GAP, 1.0, Settings.event_gap, "%d s",
 			_on_value.bind(&"stream", &"event_gap"))
 	_add_slider(g, "Event power (both sides)", Settings.MIN_EVENT_POWER * 100.0, Settings.MAX_EVENT_POWER * 100.0,
