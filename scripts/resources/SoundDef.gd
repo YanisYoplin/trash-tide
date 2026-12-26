@@ -11,7 +11,7 @@ extends Resource
 ## play picks another one, so it never sounds like a machine gun.
 @export var clips: Array[AudioStreamWAV] = []
 ## True = the clips are the same sound on higher and higher notes, and the
-## game climbs them (grab after grab, coin after coin).
+## game climbs them (grab after grab, level after level).
 @export var climbs: bool = false
 ## A climbing sound can have several versions of every note, so the same note
 ## never sounds quite the same twice. The clips are all the notes, then all of

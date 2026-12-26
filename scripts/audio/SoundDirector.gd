@@ -14,8 +14,8 @@ extends Node
 ##
 ## The satisfying part, in short:
 ##   grab     a pop that climbs a scale, plus the thing itself (crinkle, clink)
-##   grinder  the thing being crushed + this machine's own bite, then a coin
-##            that climbs its scale while the money keeps coming
+##   grinder  the thing being crushed + this machine's own bite, then real
+##            coins clinking at random (never a tune: YanisYoplin's wish)
 ##   shop     a pip-POP and bells that start higher the closer the upgrade is
 ##            to its last level (big buys and MAXED get the cash register too)
 ##
@@ -38,7 +38,7 @@ const BITES: Dictionary[StringName, StringName] = {
 	&"plasma_recycler": &"bite_plasma",
 	&"black_hole_recycler": &"swallow",
 }
-## This machine pays quietly, with one deep bell instead of a coin shower.
+## This machine pays quietly, with coins far down below instead of a shower.
 const QUIET_PAYER: StringName = &"black_hole_recycler"
 ## The shop's bells play a G chord going up: these notes of the "chime" ladder.
 const CHORD: Array[int] = [0, 2, 3, 5, 7, 8, 10]
@@ -88,10 +88,8 @@ var _grabbed := PackedInt32Array()
 var _kinds := PackedInt32Array()
 ## Bare hands: the pop waits until the fingers close on the thing.
 var _reach_frame: int = -1
-## Grabs in a row (this combo) and coins in a row: how high the notes are.
+## Grabs in a row (this combo): how high the pops are.
 var _plip_step: int = 0
-var _coin_step: int = 0
-var _coin_quiet: float = 0.0
 var _lump_quiet: float = 0.0
 var _combo_whole: int = 1
 var _rng := RandomNumberGenerator.new()
@@ -158,10 +156,7 @@ func _process(delta: float) -> void:
 	if world == null:
 		return
 	AudioBus.set_listener_focus(world.get_node(^"Boat").global_position)
-	_coin_quiet += delta
 	_lump_quiet += delta
-	if _coin_quiet > def.coin_streak_time:
-		_coin_step = 0
 	_update_machines(delta)
 	_update_sea(delta)
 
@@ -367,7 +362,6 @@ func _on_piece_recycled(type_index: int, _coins: float, where: Vector3, _combo: 
 ## A fast Recycler pays in lumps: crunch something typical of the sea.
 func _on_bulk_recycled(pieces: int, _coins: float, where: Vector3) -> void:
 	_chew(_typical_type(), where, def.lump_crush_db)
-	_coin_quiet = 0.0 # the streak goes on, even when this one is silent
 	if _lump_quiet >= def.coin_lump_gap:
 		_lump_quiet = 0.0
 		_ding(mini(pieces, def.coin_run_max))
@@ -385,13 +379,13 @@ func _chew(type_index: int, where: Vector3, volume_db: float) -> void:
 	_bite = 1.0
 
 
-## Coins! Right after the crunch, one note higher each time.
+## Coins! Right after the crunch: any coin, at any pitch, never quite on the
+## beat, so a busy Recycler clinks like a real pile of money and not like a song.
 func _ding(coins: int) -> void:
-	_coin_quiet = 0.0
 	var softer: float = def.quiet_coin_db if _quiet_payer else 0.0
 	for i: int in coins:
-		AudioBus.play_soon(def.coin_wait + float(i) * def.coin_run_gap, &"coin", _coin_step, softer)
-		_coin_step += 1
+		var late: float = randf() * def.coin_timing_random
+		AudioBus.play_soon(def.coin_wait + float(i) * def.coin_run_gap + late, &"coin", -1, softer)
 
 
 ## A trash type picked as often as the sea holds it.
