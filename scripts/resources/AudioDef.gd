@@ -85,21 +85,21 @@ extends Resource
 @export_range(1, 30) var grab_run_max: int = 9
 ## At most this many kinds of trash rattle in one run (bottle, can, crate...).
 @export_range(1, 10) var grab_kinds_max: int = 3
-## A coin rings this many seconds after the crunch that paid it.
+## A coin clinks this many seconds after the crunch that paid it.
 @export var coin_wait: float = 0.07
-## A payout drops this many coin "dings" at most, this many seconds apart.
+## A payout drops this many coins at most, this many seconds apart.
 @export_range(1, 10) var coin_run_max: int = 2
 @export var coin_run_gap: float = 0.055
-## A fast Recycler pays several times a second: it only dings this often
+## A fast Recycler pays several times a second: it only clinks this often
 ## (seconds), so a busy ship stays pleasant for hours.
 @export var coin_lump_gap: float = 0.6
-## Coins ding higher and higher while they keep coming; after this many quiet
-## seconds they start again at the bottom.
-@export var coin_streak_time: float = 1.6
+## Every coin lands up to this many seconds late, at random, so they never fall
+## into a beat.
+@export var coin_timing_random: float = 0.07
 ## A payout for at least this many pieces at once also pours a handful of coins.
 @export var coin_pour_pieces: int = 14
 ## The Black Hole pays all the time, so its coins ding this much softer
-## (decibels), and a big payout is one deep bell ("void_pay") instead.
+## (decibels), and a big payout is coins far down below ("void_pay") instead.
 @export var quiet_coin_db: float = -9.0
 ## The Recycler's hum when it has nothing to do (0..1; 1 while crunching).
 @export_range(0.0, 1.0, 0.01) var hum_idle: float = 0.4

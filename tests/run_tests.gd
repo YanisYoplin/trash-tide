@@ -2919,7 +2919,7 @@ func _test_sound_files(bank: SoundBankDef) -> void:
 	_check(loops >= 10 and seams.is_empty(), "all %d loops run on with no click at the seam%s" % [loops, _list(seams)])
 
 
-## Grabs, coins and bells climb: each file of a "climbing" sound is a higher
+## Grabs and the shop's bells climb: each file of a "climbing" sound is a higher
 ## note than the one before, and a long streak keeps moving at the top.
 func _test_sound_ladders(bank: SoundBankDef) -> void:
 	var climbing: int = 0
@@ -2928,7 +2928,7 @@ func _test_sound_ladders(bank: SoundBankDef) -> void:
 			climbing += 1
 			_check(s.clips.size() % s.variants == 0 and s.clips.size() >= 8 * s.variants, "'%s' climbs %d notes%s" % [
 					s.id, floori(float(s.clips.size()) / float(s.variants)), "" if s.variants == 1 else ", %d versions of each" % s.variants])
-	_check(climbing >= 4, "%d sounds climb a scale" % climbing)
+	_check(climbing >= 3, "%d sounds climb a scale (never the Recycler's)" % climbing)
 	var bus: GDScript = load("res://scripts/autoload/AudioBus.gd")
 	var ok: bool = true
 	var last: int = -1
@@ -2964,8 +2964,8 @@ func _test_sounds_really_play() -> void:
 	if not bus.call(&"is_ready"):
 		return
 	var voices: Dictionary = bus.get(&"_flat_voices")
-	bus.call(&"play_step", &"coin", 3)
-	_check(voices[&"coin"].size() == 1, "a coin rings")
+	bus.call(&"play", &"coin")
+	_check(voices[&"coin"].size() == 1, "a coin clinks")
 	bus.call(&"play_soon", 0.05, &"plip", 2)
 	_check(voices[&"plip"].is_empty(), "a pop that's due in a moment waits...")
 	bus.call(&"_process", 0.1)

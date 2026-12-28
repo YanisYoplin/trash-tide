@@ -15,6 +15,7 @@ extends RefCounted
 ##   meat   the real material: crackling plastic, a crushed can, splitting wood
 ##   thump  a short low punch you feel more than hear
 ##   sweet  a real bell or drip, tuned to the music, that climbs as you go
+##          (only for grabbing and buying: the Recycler never plays notes)
 ##
 ## volume_db is the mix: every cooked file is equally loud to the ear, so
 ## 0 = as loud as a crunch, -6 = clearly quieter, -12 = in the background.
@@ -53,8 +54,6 @@ const G7: float = 3135.96
 
 ## Grabs climb this as your combo grows (as high as a mouth can pop).
 const GRAB_LADDER: Array = [G4, A4, B4, D5, E5, G5, A5, B5, D6]
-## Coins climb this while they keep coming (kept low enough not to ping).
-const COIN_LADDER: Array = [G5, A5, B5, D6, E6, G6, A6, B6]
 ## The bells the shop plays its little tunes with.
 const CHIME_LADDER: Array = [G5, A5, B5, D6, E6, G6, A6, B6, D7, E7, G7]
 
@@ -354,16 +353,22 @@ static func _grinder() -> Array[Dictionary]:
 
 static func _coins_and_upgrades() -> Array[Dictionary]:
 	return [
-		# One coin: a real clink and a warm bell. One take per note, climbing.
-		{"id": &"coin", "ladder": COIN_LADDER, "volume_db": -6.0, "max_voices": 8, "min_gap": 0.03, "crowd_db": 1.0, "room": 0.1, "room_size": 0.3, "lp": 6800.0, "layers": [
-			{"rec": ["sn_coin.2@0.13", "sn_coin.7@0.11", "sn_coin.9@0.09", "sn_coin.1@0.09", "sn_coin.8@0.12", "sn_coin.3@0.10", "sn_coin.11@0.25", "sn_coin.5@0.14"],
-					"len": 0.16, "hp": 1100.0, "lp": 6500.0, "semi": -3.0, "db": -5.0},
-			{"rec": ["glock"], "step": 1.0, "len": 0.5, "decay": 0.42, "lp": 5200.0, "db": 0.0},
-			{"wave": SINE, "step": 1.0, "attack": 0.001, "decay": 0.2, "db": -4.0}]},
-		# What the Black Hole pays with instead: one soft, deep, faraway bell.
-		{"id": &"void_pay", "takes": 4, "volume_db": -13.0, "pitch_random": 0.0, "max_voices": 2, "min_gap": 1.1, "crowd_db": 1.5, "room": 0.45, "room_size": 1.4, "layers": [
-			{"rec": ["glock"], "notes": [[0.3, G4, 0.0]], "len": 1.1, "decay": 1.2, "lp": 2400.0, "db": 0.0},
-			{"rec": ["glock"], "notes": [[0.0, G4, 0.0]], "len": 0.34, "rev": true, "in": 0.3, "out": 0.02, "lp": 1800.0, "db": -5.0}]},
+		# One coin landing on the others: real clinks only, no bell and no tuned
+		# notes (YanisYoplin: "randomized instead, not melody based"). Every take is
+		# another coin at another pitch, and the game picks them at random.
+		{"id": &"coin", "takes": 14, "volume_db": -6.0, "pitch_random": 4.0, "max_voices": 8, "min_gap": 0.03, "crowd_db": 1.0, "room": 0.1, "room_size": 0.3, "lp": 6800.0, "layers": [
+			{"rec": ["sn_coin.2@0.13", "sn_coin.7@0.11", "sn_coin.9@0.09", "sn_coin.1@0.09", "sn_coin.8@0.12", "sn_coin.3@0.10", "sn_coin.11@0.25", "sn_coin.5@0.14", "sn_coin.6@0.12"],
+					"len": 0.2, "decay": 0.26, "hp": 500.0, "lp": 6500.0, "semi": -5.0, "wobble": 4.0, "db": 0.0},
+			# ...and it bounces once or twice against its neighbours.
+			{"rec": ["sn_coin.8@0.12", "sn_coin.5@0.14", "sn_coin.1@0.09", "sn_coin.6@0.12", "sn_coin.2@0.13", "sn_coin.9@0.09", "sn_coin.3@0.10"],
+					"scatter": 2, "from": 0.04, "to": 0.14, "fall": 5.0, "len": 0.12, "hp": 700.0, "semi": -4.0, "wobble": 5.0, "db": -5.0},
+			# The weight of it: a poker chip set down.
+			{"rec": ["cas_chip-lay-1", "cas_chip-lay-2", "cas_chip-lay-3@0.08"], "len": 0.09, "semi": -6.0, "wobble": 2.0, "lp": 3000.0, "db": -5.0}]},
+		# What the Black Hole pays with instead: a handful of coins tumbling
+		# somewhere deep down, far away. (No bell here either.)
+		{"id": &"void_pay", "takes": 6, "volume_db": -13.0, "pitch_random": 3.0, "max_voices": 2, "min_gap": 1.1, "crowd_db": 1.5, "room": 0.45, "room_size": 1.4, "layers": [
+			{"rec": ["418860@11.15", "211447@1.42", "rpg_item_coins_04@0.05", "190945@3.91"], "len": 0.8, "out": 0.5, "semi": -9.0, "wobble": 3.0, "hp": 200.0, "lp": 2200.0, "db": 0.0},
+			{"rec": ["v2_air_02@0.01", "v2_air_01", "v2_air_03"], "len": 0.3, "rev": true, "in": 0.24, "out": 0.02, "semi": -5.0, "lp": 1800.0, "snap": false, "db": -7.0}]},
 		# A handful of coins pouring out (big payouts).
 		{"id": &"coin_pour", "takes": 4, "volume_db": -6.0, "pitch_random": 1.0, "max_voices": 2, "min_gap": 0.9, "crowd_db": 2.0, "room": 0.12, "layers": [
 			{"rec": ["418860@11.15", "211447@1.42", "rpg_item_coins_04@0.05", "190945@3.91"], "len": 0.7, "out": 0.35, "hp": 600.0, "db": 0.0},
