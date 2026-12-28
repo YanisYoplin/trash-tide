@@ -6,7 +6,7 @@
 script = ExtResource("1_2ljdr")
 id = &"storm_coil"
 display_name = "Storm Coil"
-description = "Chain lightning from your catches. Charge it with the hose, magnet, Cutter, laser or whirlpool."
+description = "Charge lightning with the Cutter, laser or whirlpool. Hose and magnet catches count for you and your crew."
 icon = &"storm_coil"
 category = 0
 base_cost = 8500000.0

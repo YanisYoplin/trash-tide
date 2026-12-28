@@ -133,8 +133,11 @@ usual specialty or Bare Hands if you don't own it yet. Each station shows its ca
 and average pieces per second since you equipped that tool. Both reset on a tool
 change, ship change or reload and at the start of a new ocean.
 
-Deckhands work more slowly than you, leave your combo alone and send their
-catches straight to the Recycler.
+Buy a tool upgrade once and every deckhand using that tool gets it, including future hires.
+Crew training stacks with your upgrades. **Magnetic Mesh** gives each net its extra metal
+sweep. Crew hoses and magnets charge the ship's **Storm Coil** and help **Hot Swap**
+reload your Cutter. Deckhands still cast at their own pace, take short vacuum gulps,
+leave your combo alone and send their catches straight to the Recycler.
 
 Spend Eco Points on the **Sea Chart**. You can reach any of its 55 stops in Ocean 1.
 Follow the dotted routes and pick up any required gear. You don't need to finish an ocean
@@ -191,7 +194,7 @@ and Auto Echo in **Automation**. These upgrades are permanent and work together.
 - **Steer:** Bow Breaker sends a wave straight ahead under forward power. Turn to line up
   the next wave. Forward Sweep extends your booms, and Rapid Reel brings the cranes back faster.
 - **Aim:** Charge Storm Coil with real catches from the hose, magnet, Cutter, whirlpool or laser.
-  Watch the charge by your hold. Lightning jumps to nearby patches; automatic catches don't feed it.
+  Watch the charge by your hold. Crew hoses and magnets count, but drones and lightning don't.
   Aftershock adds a second sweep around a laser blast.
 - **Switch tools:** Fire the Cutter, then use the hose or magnet. With Hot Swap, each catch
   speeds up the next shot. Watch the shadow shrink on the Cutter's slot.

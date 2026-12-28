@@ -6,7 +6,7 @@
 script = ExtResource("1_yi3qv")
 id = &"cut_recovery"
 display_name = "Hot Swap"
-description = "Fire the Cutter, then catch with your hose or magnet. Each catch shaves time off that reload."
+description = "After firing the Cutter, hose and magnet catches shorten its reload. Crew catches count too."
 icon = &"quick"
 category = 0
 base_cost = 135000000.0

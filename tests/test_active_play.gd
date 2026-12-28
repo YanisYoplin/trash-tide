@@ -48,6 +48,7 @@ func _sample(manual: bool, automatic: bool) -> Vector2:
 	player._apex = Vector2(4.5, 8.0)
 	player._area_ok = true
 	for i: int in TICKS:
+		field.clear_dirty() # Simulate the renderer acknowledging last frame's catches.
 		if manual:
 			player._facing = Vector2.RIGHT.rotated(PI * float(i) / TICKS)
 			player._suck(STEP)

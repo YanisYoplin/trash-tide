@@ -1240,7 +1240,7 @@ var upgrade_specs: Array[Dictionary] = [
 		"id": &"storm_coil", "display_name": "Storm Coil", "icon": &"storm_coil",
 		"category": UpgradeDef.Category.TOOLS, "base_cost": 8500000.0, "growth": 1.35, "max_level": 5,
 		"requires_ocean": 4, "requires": &"vacuum_hose", "stat": &"storm_coil", "stat_label": "Jumps",
-		"description": "Chain lightning from your catches. Charge it with the hose, magnet, Cutter, laser or whirlpool.",
+		"description": "Charge lightning with the Cutter, laser or whirlpool. Hose and magnet catches count for you and your crew.",
 	},
 	{
 		"id": &"bow_breaker", "display_name": "Bow Breaker", "icon": &"ram",
@@ -1327,7 +1327,7 @@ var upgrade_specs: Array[Dictionary] = [
 		"category": UpgradeDef.Category.TOOLS, "base_cost": 135000000.0, "growth": 1.35, "max_level": 6,
 		"requires_ocean": 10, "requires": &"channel_cutter", "stat": &"cut_recovery", "value_step": 0.15,
 		"stat_label": "Refund cap", "as_percent": true,
-		"description": "Fire the Cutter, then catch with your hose or magnet. Each catch shaves time off that reload.",
+		"description": "After firing the Cutter, hose and magnet catches shorten its reload. Crew catches count too.",
 	},
 	{
 		"id": &"belt_batch", "display_name": "Belt Lanes", "icon": &"belt",

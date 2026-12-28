@@ -548,13 +548,13 @@ func _suck(delta: float) -> void:
 	# Paid like the big tools: one haul, no per-piece perks (a Lucky Duck roll
 	# or Whirlpool count every frame would go off far too often).
 	big_tools.haul(_haul_types, first_from, &"vacuum", tool.def.combo_weight)
-	_refund_cutter(_haul_types.size())
+	refund_cutter(_haul_types.size())
 
 
-## Only real catches by these two hand tools earn time back. The Cutter
-## keeps its own timer even while it's not the active tool.
-func _refund_cutter(pieces: int) -> void:
-	if _refund_left <= 0.0 or _cutter == null or _cutter.ready_to_use():
+## Crew and captain spend the same per-shot Hot Swap allowance. Only
+## successful hose and magnet catches earn time back, even off slot.
+func refund_cutter(pieces: int) -> void:
+	if pieces <= 0 or _refund_left <= 0.0 or _cutter == null or _cutter.ready_to_use():
 		return
 	var seconds: float = minf(_refund_left, _refund_per_piece * pieces)
 	_cutter.tick(seconds)
@@ -590,7 +590,7 @@ func _haul_pending(where: Vector3) -> void:
 		return
 	big_tools.haul(_haul_types, where, tool.def.kind, tool.def.combo_weight)
 	if tool.def.kind == &"magnet":
-		_refund_cutter(_haul_types.size())
+		refund_cutter(_haul_types.size())
 
 
 ## A swing landed (stick, net, magnet): the pieces it was aimed at leave the

@@ -1,5 +1,5 @@
 extends Node3D
-## An automatic follow-up to the captain's catches. Only feed() can arm the
+## A shared follow-up to eligible catches. Only feed() can arm the
 ## coil. A jump pays for live trash, never a planned amount or another charge.
 
 const Rules = preload("res://scripts/resources/StormCoilDef.gd")
@@ -59,8 +59,8 @@ func charge() -> float:
 	return minf(1.0, float(_stored) / float(_cost()))
 
 
-## The caller supplies only the captain's actual haul, including a launched
-## shot finishing in the shop. Never count button presses or passive catches.
+## One ship-wide charge. The captain and deckhands contribute actual catches,
+## never button presses, other automated machines or lightning itself.
 func feed(where: Vector3, pieces: int) -> void:
 	if pieces <= 0 or _big == null or not GameState.simulation_running():
 		return

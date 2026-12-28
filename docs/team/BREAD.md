@@ -305,6 +305,21 @@ A 10-second High sailing sample (RTX 3080) averaged 144.0 FPS, **32.1 FPS 1% low
    price; if an entire new row sells immediately, raise later levels. Don't assume a 30–50 hour
    run from the price list. The last levels are deliberately spread across repeat clears.
 
+### Shared crew upgrades (on top of Power Rig)
+
+In the funded kit, hire four workers and max Long Lines under Crew so they can reach
+past the empty starting water. Assign two nets and buy Big Mouth Net
+in Tools. Both stations should show the new radius and load without re-equipping.
+Check the live totals while shopping. Unlock Magnetic Mesh on the Sea Chart and
+look for the extra metal sweep. Try swapping a tool during a catch; only pieces
+already removed should be paid, with no reset of the captain's combo.
+
+Buy Storm Coil and Hot Swap, fire the Cutter, then let deckhands work with the hose
+and magnet. Check the coil meter, Cutter slot and F1 catches without firing another
+shot. Compare with nets only: their metal sweep should not power the Rig. The crew
+still have their own work pace; the per-cast times are minimums before searching
+and reeling in a big load. Compare active play against leaving four hoses unattended.
+
 ## 4. What I like and don't like
 
 - Fill in [the review](review.html), send it to the chat and save it as `reviews/bread.txt`.

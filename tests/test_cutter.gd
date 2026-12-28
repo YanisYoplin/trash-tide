@@ -189,9 +189,9 @@ func _play() -> bool:
 	_check(big.is_busy(CUTTER.kind), "The chase camera's controller aim fires the recharged tool")
 	game.select_tool(p.slot_of(&"bare_hands"))
 	_check(player.cutter_charge() == 0.0, "Hot Swap shows the empty charge off slot")
-	player._refund_cutter(floori(world.late_game.hot_swap_pieces * 0.5))
+	player.refund_cutter(floori(world.late_game.hot_swap_pieces * 0.5))
 	_check(is_equal_approx(player.cutter_charge(), 0.45), "half a batch earns half the refund")
-	player._refund_cutter(world.late_game.hot_swap_pieces * 2)
+	player.refund_cutter(world.late_game.hot_swap_pieces * 2)
 	_check(is_equal_approx(player.cutter_charge(), 0.9), "extra catches can't exceed the shot's cap")
 	InputDefaults.using_pad = false
 	# Make all three jobs compete for the same per-frame allowance.

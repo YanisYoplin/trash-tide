@@ -22,7 +22,7 @@ func _init() -> void:
 	title.text = "Deck roster"
 	header.add_child(title)
 	var note := Label.new()
-	note.text = "Pick a tool for each hire. Everyone can share. Buy locked tools in Tools."
+	note.text = "Pick a tool for each hire. Everyone shares your tools and upgrades automatically."
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	note.theme_type_variation = &"SmallLabel"
@@ -132,10 +132,25 @@ func _refresh_station(i: int) -> void:
 	var catch_text: String = "1 piece" if capacity == 1 else "up to %d pcs" % capacity
 	if gear.metal_only:
 		catch_text = "up to %d metal" % capacity
-	label.text = "%d  ·  %s  ·  %s\n%.1f m  ·  %.2f s/cast  ·  %s" % [i + 1, status,
+	label.text = "%d  ·  %s  ·  %s\n%.1f m  ·  %.2f s/cast min  ·  %s" % [i + 1, status,
 			gear.display_name, RULES.reach(tool), RULES.cycle(tool), catch_text]
 	if not hired:
 		return
+	# Keep special effects visible even when the crew is between casts.
+	var bonuses: PackedStringArray = []
+	if gear.area == ToolDef.Area.CIRCLE:
+		bonuses.append("%.1f m radius" % tool.area_radius())
+	elif gear.area == ToolDef.Area.CONE:
+		bonuses.append("%.0f° fan" % rad_to_deg(tool.cone_half_angle() * 2.0))
+	if gear.kind == &"net" and p.perk(Progress.PERK_NET_MAGNET):
+		bonuses.append("Magnetic Mesh")
+	if CrewDef.powers_rig(gear):
+		if p.level(&"storm_coil") > 0:
+			bonuses.append("Storm Coil")
+		if p.level(&"cut_recovery") > 0:
+			bonuses.append("Hot Swap")
+	if not bonuses.is_empty():
+		label.text += "\n" + "  ·  ".join(bonuses)
 	for j: int in CrewDef.KINDS.size():
 		var kind: StringName = CrewDef.KINDS[j]
 		var button := _racks[i].get_child(j) as Button
