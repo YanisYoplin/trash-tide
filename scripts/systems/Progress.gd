@@ -200,9 +200,6 @@ func is_maxed(u: UpgradeDef) -> bool:
 ## Recycler you can never buy again. A hotbar tool you own is never finished,
 ## because its card is where you pick the hotbar slot.
 func is_finished(u: UpgradeDef) -> bool:
-	if u.charter:
-		# Keep the active terms readable; the other offers cannot be bought.
-		return level(u.id) == 0 and active_charter() != null
 	if u.grants_tool != null and not u.grants_tool.passive and owns_tool(u.grants_tool.id):
 		return false
 	if u.grants_boat != null and u.grants_boat.tier <= boat.tier:
@@ -225,16 +222,6 @@ static func price(u: UpgradeDef, from_level: int, count: int, pace: float) -> fl
 	return total / maxf(pace, 0.01)
 
 
-## Rentals scale with the same coin bonus as the ocean, even after the map
-## stops growing. A permanent upgrade always keeps its original price.
-func next_price(u: UpgradeDef, lv: int, pace: float) -> float:
-	var cost: float = price(u, lv, 1, pace)
-	if u.charter:
-		const OCEANS: OceanProgressionDef = preload("res://data/ocean_progression.tres")
-		cost *= OCEANS.multiplier(maxi(ocean_number, u.requires_ocean))
-	return cost
-
-
 ## How many levels a buy button would get you, and for how much:
 ## Vector2(levels, cost). `want` = 1, 10 or BUY_MAX. If you can't afford even
 ## one, it returns (0, price of one) so the card can show what to save for.
@@ -253,30 +240,14 @@ func plan(u: UpgradeDef, want: int, coins: float, pace: float) -> Vector2:
 	var n: int = 0
 	var total: float = 0.0
 	while n < limit:
-		var next: float = next_price(u, lv + n, pace)
+		var next: float = price(u, lv + n, 1, pace)
 		if total + next > coins:
 			break
 		total += next
 		n += 1
 	if n == 0:
-		return Vector2(0.0, next_price(u, lv, pace))
+		return Vector2(0.0, price(u, lv, 1, pace))
 	return Vector2(float(n), total)
-
-
-## The regular purchase list doubles as the receipt, so Continue can't
-## remove or renew a charter. Only setting sail on another map ends it.
-func active_charter() -> UpgradeDef:
-	for u: UpgradeDef in shop.upgrades:
-		if u.charter and level(u.id) > 0:
-			return u
-	return null
-
-
-func end_charter() -> void:
-	var rental: UpgradeDef = active_charter()
-	if rental != null:
-		levels.erase(rental.id)
-		_recompute()
 
 
 # =============================================================================
@@ -292,12 +263,6 @@ func is_unlocked(u: UpgradeDef, percent: float) -> bool:
 func lock_reason(u: UpgradeDef, percent: float) -> String:
 	if ocean_number < u.requires_ocean:
 		return "Opens in Ocean %d." % u.requires_ocean
-	if u.charter:
-		var active: UpgradeDef = active_charter()
-		if active != null and active.id != u.id:
-			return "%s active." % active.display_name
-		if percent >= 100.0:
-			return "Ocean complete. Rent on the next map."
 	if u.requires != &"":
 		var need: UpgradeDef = shop.find(u.requires)
 		if need != null and level(u.requires) < u.requires_level:

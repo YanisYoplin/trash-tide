@@ -168,14 +168,13 @@ per level to your Recycler, starting with the smallest patches. No extra hotbar 
   your stern while you move. Upgrade their width or winches, train your crew,
   or save for bigger depth charge blasts and laser shots.
 - **Ocean 4:** Cut the wait between waves and volleys or speed up your drones.
-  You can also sign **one optional charter per ocean**: boost your vacuum, drones or
-  depth charges. Upgrade your choice up to level 3. Continue keeps all its levels.
-  Moving to the next ocean ends the charter and both upgrades, with no
-  automatic renewal. Charter prices rise with the ocean's coin multiplier.
+  **Turbo Pump** boosts vacuum reach and suction, **Drone Scoops** increase each
+  drone's haul, and **Wider Blasts** expand the depth charge radius. Buy all three
+  in any order, up to level 3 each.
 - **Ocean 5:** Deep Sounder can bring Sonar forward from 98% to 90% clean. Echo Array
   can raise a fully upgraded ping to 500 pieces. Wing Booms widen the sweep ahead of you.
 
-Both new tools need an Eco Clipper or larger. All purchases except charters are permanent.
+Both new tools need an Eco Clipper or larger. All upgrades carry over to the next ocean.
 
 **Try it without changing your voyage:** Run `godot --path . -- --ocean-test` with Godot 4.8
 from the project folder, or start the game executable with `-- --ocean-test --debug`.
@@ -191,8 +190,9 @@ It keeps three backups. Under **Esc > Game**, choose **Save now** for an extra c
 multiplier. Existing Phase 8.5 voyages work as before, and the game imports Phase 9 saves
 automatically. When you Continue, the game archives older saves as `savegame_before_migration.dat`
 (and matching backups) before writing the new format. Keep those copies if you plan to
-return to an older build. New saves are marked **v5** so a v4 build won't mistake new
-tools, refits or charters for a damaged voyage and restore an older backup.
+return to an older build. Saves are marked **v7** so older builds won't mistake multiple
+permanent refits for a damaged voyage. Any active charter on a v5 save becomes a permanent
+upgrade at the same level. Open Fleet Command voyages in the Fleet Command build.
 Erasing progress removes the active save and its rotating backups,
 not the archives or your settings.
 

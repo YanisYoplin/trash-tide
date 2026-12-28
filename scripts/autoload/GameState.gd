@@ -128,7 +128,6 @@ func _process(delta: float) -> void:
 ## empty ones, for tests).
 func reset_progress(balance: BalanceDef, shop: ShopDef = null, tree: SkillTreeDef = null,
 		milestone_def: MilestonesDef = null) -> void:
-	voyage_field = null
 	ocean_number = 1
 	won = false
 	ocean_grid_size = 0
@@ -196,11 +195,9 @@ func ocean_complete() -> bool:
 
 
 ## Called once, between worlds. Permanent gear, skills and slots stay put.
-## Only the optional charter ends, never on a save, reload or cancelled trip.
 func start_new_ocean() -> bool:
 	if not ocean_complete():
 		return false
-	progress.end_charter()
 	ocean_number += 1
 	won = false
 	ocean_grid_size = next_grid_override()
@@ -273,19 +270,10 @@ func count_collected(pieces: int) -> void:
 
 # --- The shop (Phase 3) ----------------------------------------------------------
 
-## During the last chat event the world waits to award 100%. Don't sell
-## a rental on an empty sea while that animation is still finishing.
-var voyage_field: TrashField
-
-
-func shop_percent() -> float:
-	return 100.0 if voyage_field != null and voyage_field.remaining == 0 else percent_cleaned
-
-
 ## Buys up to `want` levels (1, 10 or Progress.BUY_MAX). Returns how many
 ## levels were bought (0 = couldn't afford it, or it's locked / maxed).
 func buy(u: UpgradeDef, want: int) -> int:
-	if progress == null or not progress.is_unlocked(u, shop_percent() if u.charter else percent_cleaned):
+	if progress == null or not progress.is_unlocked(u, percent_cleaned):
 		return 0
 	var p: Vector2 = progress.plan(u, want, coins, pace)
 	var n: int = int(p.x)
@@ -295,7 +283,7 @@ func buy(u: UpgradeDef, want: int) -> int:
 	# full precision as plan(), or a big MAX purchase can overdraw the purse.
 	var cost: float = 0.0
 	for i: int in n:
-		cost += progress.next_price(u, progress.level(u.id) + i, pace)
+		cost += Progress.price(u, progress.level(u.id) + i, 1, pace)
 	add_coins(-cost)
 	_apply_purchase(u, n, cost)
 	return n
@@ -304,9 +292,6 @@ func buy(u: UpgradeDef, want: int) -> int:
 ## Gives levels for free (the F3 cheat panel, tests). Skips the lock checks.
 func grant(u: UpgradeDef, n: int) -> void:
 	if progress == null or n <= 0:
-		return
-	# Only grant a rental its voyage can actually support.
-	if u.charter and not progress.is_unlocked(u, shop_percent()):
 		return
 	# Even a free grant must leave a voyage that can be loaded again.
 	var cap: int = u.max_level

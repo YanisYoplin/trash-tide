@@ -345,7 +345,6 @@ func _setup_cleanup() -> void:
 	balance = GameState.ocean_balance(balance, GameState.ocean_number, GameState.ocean_seed, GameState.ocean_grid_size)
 	field = TrashField.new()
 	field.generate(balance)
-	GameState.voyage_field = field
 	if GameState.progress.boat != _boat.boat_def:
 		_boat.change_def(GameState.progress.boat)
 	# Restore before building the density texture, minimap or render chunks.
@@ -471,8 +470,6 @@ func _setup_cleanup() -> void:
 
 
 func _exit_tree() -> void:
-	if GameState.voyage_field == field:
-		GameState.voyage_field = null
 	AudioBus.free_all_loops()
 
 

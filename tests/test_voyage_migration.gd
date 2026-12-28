@@ -49,7 +49,7 @@ func _run() -> void:
 	_saves.set(&"_normal_game", false)
 	settings.set(&"persist", false)
 	_expect(_files.erase(), "scratch files removed")
-	for suffix: String in ["_before_migration", "_before_migration_2", "_before_migration_3", "_before_migration_4", "_before_migration_5", "_before_new_game"]:
+	for suffix: String in ["_before_migration", "_before_migration_2", "_before_migration_3", "_before_migration_4", "_before_migration_5", "_before_migration_6", "_before_new_game"]:
 		var archive := Save.new(_files.primary.get_basename() + suffix + ".dat")
 		_expect(archive.erase(), "scratch archive removed")
 	print("Voyage migration: %d passed, %d failed" % [_checks - _failed, _failed])
@@ -142,15 +142,15 @@ func _exercise() -> bool:
 			and FileAccess.get_sha256(_files.primary.get_basename() + "_before_migration_3.dat") == v3_digest,
 			"Continue archives v3 intact and marks the active save too new for a v3 reader")
 	world.free()
-	_expect(_write_native(native.duplicate(true), 4), "v4 fixture before charters")
+	_expect(_write_native(native.duplicate(true), 4), "v4 fixture before Ocean 4 refits")
 	var v4_digest: String = FileAccess.get_sha256(_files.primary)
 	world = _title()
-	_expect(_saves.has_loaded_game() and _state.progress.active_charter() == null
-			and FileAccess.get_sha256(_files.primary) == v4_digest, "v4 title leaves the file alone, no rental")
+	_expect(_saves.has_loaded_game() and _state.progress.level(&"pump_charter") == 0
+			and FileAccess.get_sha256(_files.primary) == v4_digest, "v4 title leaves the file alone, no free refit")
 	_saves.begin_play()
-	_expect(_saves._finish_write() and Save.read(_files.primary).save_version == 5
+	_expect(_saves._finish_write() and Save.read(_files.primary).save_version == Save.SAVE_VERSION
 			and FileAccess.get_sha256(_files.primary.get_basename() + "_before_migration_4.dat") == v4_digest,
-			"v4 kept intact before a v5 save")
+			"v4 kept intact before a new save")
 	world.free()
 	_expect(_write_native(native.duplicate(true), 1), "8.5 fixture")
 	world = _title()
@@ -159,6 +159,36 @@ func _exercise() -> bool:
 	_saves.call(&"begin_play")
 	_expect(_saves.call(&"_finish_write") and Save.read(_files.primary).get("save_version") == Save.SAVE_VERSION,
 			"8.5 upgraded after starting play")
+	world.free()
+	# A paid pump from the first preview should work on every map with no new bill.
+	world = _scene.instantiate()
+	_state.reset_progress(world.balance, world.shop, world.skill_tree, world.milestones_def)
+	_state.ocean_number = 4
+	_state.progress.apply(world.shop.find(&"eco_clipper"), 1)
+	_state.progress.apply(world.shop.find(&"vacuum_hose"), 1)
+	_state.progress.apply(world.shop.find(&"pump_charter"), 2)
+	world.fresh_ocean = true
+	_saves.defer_until_play = true # Don't start a new autosave over our fixture.
+	root.add_child(world)
+	var old_pump: Dictionary = _saves._snapshot(world)
+	world.free()
+	_expect(_write_native(old_pump, 5), "v5 pump fixture")
+	world = _title()
+	_expect(_saves.has_loaded_game() and _state.progress.level(&"pump_charter") == 2
+			and _state.coins == 123.0, "old pump levels cost nothing to keep")
+	_saves.begin_play()
+	_expect(_saves._finish_write() and Save.read(_files.primary).save_version == Save.SAVE_VERSION,
+			"old pump written in current format")
+	world.free()
+	_state.set_percent(100.0)
+	_expect(_state.start_new_ocean() and _state.progress.level(&"pump_charter") == 2,
+			"old pump is permanent on the next ocean")
+	# A preview build already used v6 for ships, which this branch cannot save.
+	_expect(_write_native(native.duplicate(true), 6), "fleet preview fixture")
+	var fleet_digest: String = FileAccess.get_sha256(_files.primary)
+	world = _title()
+	_expect(_saves.is_protected() and not _saves.has_loaded_game() and not _saves.save_now()
+			and FileAccess.get_sha256(_files.primary) == fleet_digest, "never overwrite a fleet voyage")
 	world.free()
 	# The valid older backup must not overwrite a newer game's progress.
 	_expect(_write_native(native, Save.SAVE_VERSION + 1), "newer native fixture")

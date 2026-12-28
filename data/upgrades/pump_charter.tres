@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1_b3qtc")
 id = &"pump_charter"
-display_name = "Pump Charter"
-description = "Widen the vacuum cone and boost suction for this ocean only. Choose one charter per ocean."
+display_name = "Turbo Pump"
+description = "Extend the Vacuum Hose's reach and pull in more pieces per second."
 icon = &"vacuum"
 category = 6
 base_cost = 12000000.0
@@ -23,5 +23,4 @@ stat_label = "Hose size"
 value_decimals = 2
 as_multiplier = true
 requires_ocean = 4
-charter = true
 requires = &"vacuum_hose"

@@ -215,12 +215,12 @@ the plain New Ocean+ must stay for anyone who just wants to relax.
 
 **Try the kit:** With Godot 4.8, run `godot --path . -- --ocean-test`. This is an unsaved
 Ocean 5 Clipper with 1.5B coins, its ordinary deck gear and one level of Echo. No live chat.
-Buy one thing at a time in **Shop → Ocean+**. Restart the shortcut to try a different charter.
+Buy Turbo Pump, Drone Scoops and Wider Blasts in **Shop → Ocean+** without restarting.
 Use **F3 → Leave 2% (Sonar)** to skip to the last pieces. Turn off Streamer Mode if F3 is hidden.
 
 **Starting prices.** These totals cover only new permanent purchases, not the six earlier
-Ocean+ refits, the prerequisite gear or any rentals. The 13 cards together add 50 levels
-(including the two one-time tools) costing about **811.5M** at normal pace.
+Ocean+ refits or the prerequisite gear. The 16 cards together add 59 levels
+(including the two one-time tools) costing about **961.7M** at normal pace.
 
 | First available | First level per card | All new permanent levels in that row |
 |---|---|---:|
@@ -228,13 +228,13 @@ Ocean+ refits, the prerequisite gear or any rentals. The 13 cards together add 5
 | 2 | Channel Cutter 3.5M, Wide Passage 1.6M, Polar Coils 1.7M | 26.52M |
 | 3 | Wake Net 7.5M, Outriggers 3.2M, Power Winches 3.9M | 78.18M |
 | 4 | Double Boiler 10.5M, Barrel Lift 12M, Jet Rotors 14.5M | 280.29M |
+| 4 | Turbo Pump, Drone Scoops and Wider Blasts, 12M each | 150.21M |
 | 5 | Deep Sounder 18M, Echo Array 22M, Wing Booms 24M | 424.50M |
 
-From Ocean 4, choose **none or one** of Pump (hose), Fleet (drones) or Salvo (charges).
-Each charter's three levels cost 12M, 16.2M and 21.87M times the ocean payout multiplier.
-That means 21M to sign on Ocean 4, or **100.14M total** to max one on Ocean 5. Each extra
-level adds half the previous bonus. No mid-ocean swap. Continue keeps it; starting the next
-map removes only the charter. The next one is never automatic, even after Ocean 5.
+Bread's playtest: reading terms and losing purchases broke the flow. The three Ocean 4
+boosts now use normal checkout, with no confirmation or choice between them. Each costs
+12M, 16.2M and 21.87M for its three levels, regardless of ocean. Existing paid levels
+carry over with no charge. The original IDs stay the same for Continue.
 
 **Human checks still needed:**
 
@@ -245,10 +245,10 @@ map removes only the charter. The next one is never automatic, even after Ocean 
    pieces/s. If the nets never find extra pieces, move the strips farther out before raising the rate.
 3. Try a ping with and without Echo. Can an observer tell which pieces were collected and which
    are just marked? If the end becomes waiting for pings, reduce the pull on dense patches.
-4. On a normal voyage, log what you can afford at each start, including Night Shift. If no
-   charter feels worth trying, lower the signing price. If you can max every new card immediately,
+4. Buy all three boosts by controller. Each press should buy the selected amount without a
+   prompt. Check that Continue and New Ocean+ keep every boost. On a normal voyage, log what
+   you can afford at each start, including Night Shift. If you can max every new card immediately,
    raise the later levels first. If Sonar upgrades come too late to use, lower their early prices.
-   Check cancellation and the one-ocean warning with a physical controller, too.
 
 **Windows review measurements, not a human playthrough:** High, RTX 3080, Forward+, 10 s each.
 Start: 169.0 fps average / 139.3 1% low / 5.092 ms GPU. Equipped Ocean 5 sailing:

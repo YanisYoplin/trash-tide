@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1_13h2s")
 id = &"fleet_charter"
-display_name = "Fleet Charter"
-description = "Send drones out with bigger scoops and bags for this ocean only. Choose one charter per ocean."
+display_name = "Drone Scoops"
+description = "Give each drone a wider scoop and room for more trash per trip."
 icon = &"drone"
 category = 6
 base_cost = 12000000.0
@@ -23,5 +23,4 @@ stat_label = "Drone scoop"
 value_decimals = 2
 as_multiplier = true
 requires_ocean = 4
-charter = true
 requires = &"cleaner_drones"

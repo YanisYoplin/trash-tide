@@ -1210,30 +1210,30 @@ var upgrade_specs: Array[Dictionary] = [
 		"value_start": 1.0, "value_step": 0.06, "stat_label": "Boom length", "value_decimals": 2, "as_multiplier": true,
 		"description": "Sweep a wider path ahead of the bow and raise your collection rate. Stacks with Longer Booms.",
 	},
-	# Only one charter can fly at a time. Prices are before the ocean multiplier.
+	# Keep the original IDs so earlier voyages retain their paid levels.
 	{
-		"id": &"pump_charter", "display_name": "Pump Charter", "icon": &"vacuum",
-		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 12000000.0, "growth": 1.35, "max_level": 3, "charter": true,
+		"id": &"pump_charter", "display_name": "Turbo Pump", "icon": &"vacuum",
+		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 12000000.0, "growth": 1.35, "max_level": 3,
 		"taper_from": 1, "taper": 0.5,
 		"requires_ocean": 4, "requires": &"vacuum_hose", "stat": &"vacuum_size", "multiplies_stat": true,
 		"value_start": 1.0, "value_step": 0.2, "stat_label": "Hose size", "as_multiplier": true, "value_decimals": 2,
-		"description": "Widen the vacuum cone and boost suction for this ocean only. Choose one charter per ocean.",
+		"description": "Extend the Vacuum Hose's reach and pull in more pieces per second.",
 	},
 	{
-		"id": &"fleet_charter", "display_name": "Fleet Charter", "icon": &"drone",
-		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 12000000.0, "growth": 1.35, "max_level": 3, "charter": true,
+		"id": &"fleet_charter", "display_name": "Drone Scoops", "icon": &"drone",
+		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 12000000.0, "growth": 1.35, "max_level": 3,
 		"taper_from": 1, "taper": 0.5,
 		"requires_ocean": 4, "requires": &"cleaner_drones", "stat": &"drone_size", "multiplies_stat": true,
 		"value_start": 1.0, "value_step": 0.25, "stat_label": "Drone scoop", "as_multiplier": true, "value_decimals": 2,
-		"description": "Send drones out with bigger scoops and bags for this ocean only. Choose one charter per ocean.",
+		"description": "Give each drone a wider scoop and room for more trash per trip.",
 	},
 	{
-		"id": &"salvo_charter", "display_name": "Salvo Charter", "icon": &"charges",
-		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 12000000.0, "growth": 1.35, "max_level": 3, "charter": true,
+		"id": &"salvo_charter", "display_name": "Wider Blasts", "icon": &"charges",
+		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 12000000.0, "growth": 1.35, "max_level": 3,
 		"taper_from": 1, "taper": 0.5,
 		"requires_ocean": 4, "requires": &"depth_charges", "stat": &"charge_radius", "multiplies_stat": true,
 		"value_start": 1.0, "value_step": 0.2, "stat_label": "Blast radius", "as_multiplier": true, "value_decimals": 2,
-		"description": "Widen both broadsides for this ocean only. Choose one charter per ocean.",
+		"description": "Clear a wider circle with every depth charge on both sides of the ship.",
 	},
 ]
 

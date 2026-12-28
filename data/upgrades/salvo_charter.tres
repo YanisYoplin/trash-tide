@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1_ijh42")
 id = &"salvo_charter"
-display_name = "Salvo Charter"
-description = "Widen both broadsides for this ocean only. Choose one charter per ocean."
+display_name = "Wider Blasts"
+description = "Clear a wider circle with every depth charge on both sides of the ship."
 icon = &"charges"
 category = 6
 base_cost = 12000000.0
@@ -23,5 +23,4 @@ stat_label = "Blast radius"
 value_decimals = 2
 as_multiplier = true
 requires_ocean = 4
-charter = true
 requires = &"depth_charges"

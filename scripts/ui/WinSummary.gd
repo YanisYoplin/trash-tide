@@ -209,14 +209,14 @@ func _choices(book: VBoxContainer, larger: bool) -> void:
 		var preview: String = "New Ocean+: start %s at 0%% clean with permanent %.2fx Recycler earnings."
 		_text(copy, preview % [destination, GameState.next_ocean_multiplier()], 25, SEA)
 		var next: int = GameState.ocean_number + 1
-		var offer: String = "Choose a fresh charter"
+		var offer: String = "Check your remaining upgrades"
 		match next:
 			2:
 				offer = "Cut sailing lanes with the Channel Cutter"
 			3:
 				offer = "Tow a Wake Net as you sail"
 			4:
-				offer = "Choose one of three optional charters"
+				offer = "Upgrade your vacuum, drones and depth charges"
 			5:
 				offer = "Unlock earlier Sonar and bigger ping hauls"
 		_text(copy, "Ocean %d: %s in Shop › Ocean+." % [next, offer], 22, SEA, true)
