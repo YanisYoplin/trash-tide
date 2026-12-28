@@ -63,7 +63,7 @@ func _ready() -> void:
 			if args.has("--rig-test"):
 				get_window().title = "Trash Tide | Power Rig (not saved)"
 				_world.set_first_person(false)
-				_world.shop_screen.show_tab(UpgradeDef.Category.RIG)
+				_world.shop_screen.show_tab(UpgradeDef.Category.TOOLS)
 				_world.shop_screen.open()
 			return
 	for arg: String in args:

@@ -159,7 +159,8 @@ Hires, training, mastery ranks and evolved gear all carry over to New Ocean+.
 **Echo Salvage** under Automation. Once Sonar is ready, each ping sends up to 50 pieces
 per level to your Recycler, starting with the smallest patches. No extra hotbar slot needed.
 
-**What to save for in Shop → Ocean+:**
+**What to save for in later oceans:** The shop keeps the same six tabs. Look in **Tools**
+for gear you aim, **Automation** for passive collectors and Sonar, and **Crew** for training.
 
 - **Ocean 2:** Aim the **Channel Cutter** across a trash bank. Fire along the lane markers,
   then follow the wave. Wide Passage broadens the lane. You can also improve your vacuum,
@@ -179,12 +180,13 @@ Both new tools need an Eco Clipper or larger. All upgrades carry over to the nex
 **Try it without changing your voyage:** Run `godot --path . -- --ocean-test` with Godot 4.8
 from the project folder, or start the game executable with `-- --ocean-test --debug`.
 This opens an unsaved Ocean 5 with an Eco Clipper, one Echo level and 1.5 billion coins.
-Buy the Cutter and Wake Net in Shop → Ocean+. For a quick Sonar test, choose **Leave 2%
+Buy the Cutter in **Tools** and Wake Net in **Automation**. For a quick Sonar test, choose **Leave 2%
 (Sonar)** in the debug panel. Close the game and launch normally to get back to your save.
 
-### Power Rig: Shop → Rig from Ocean 3
+### Power Rig upgrades from Ocean 3
 
-Everything on this tab stays with you. Buy the upgrades together or focus on the tools you like.
+Find Storm Coil, Hot Swap and Aftershock in **Tools**, Bow Breaker in **Boat**,
+and Auto Echo in **Automation**. These upgrades are permanent and work together.
 
 - **Steer:** Bow Breaker sends a wave straight ahead under forward power. Turn to line up
   the next wave. Forward Sweep extends your booms, and Rapid Reel brings the cranes back faster.
@@ -196,7 +198,7 @@ Everything on this tab stays with you. Buy the upgrades together or focus on the
 - **Finish:** With Auto Echo, ping once when Sonar unlocks to repeat it, then ping again to stop.
   The current catch finishes. Auto Echo switches off when the ocean is clean.
 
-**Quick test:** `godot --path . -- --rig-test --debug` opens the Rig shop on an unsaved Ocean 10
+**Quick test:** `godot --path . -- --rig-test --debug` opens **Tools** on an unsaved Ocean 10
 Horizon with the matching tools, Autopilot level 2 and 15 billion coins. Try MAX on Storm Coil,
 Bow Breaker and Hot Swap. Close the shop and try a Cutter shot. For Auto Echo use the debug
 panel's **Leave 2% (Sonar)**. Restart the test for a fresh kit.

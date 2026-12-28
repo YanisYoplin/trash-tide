@@ -15,13 +15,45 @@ extends Resource
 @export var starting_recycler: RecyclerDef
 
 
-## Keep the Rig tab out of the way until there's something to buy.
-func first_rig_ocean() -> int:
-	var first: int = 0x7fffffff
+## Keep gear and its upgrades together. On later voyages, show families
+## with a new purchase first. Prices and ownership never shuffle the cards.
+func page(tab: int, ocean: int) -> Array[UpgradeDef]:
+	var cards: Array[UpgradeDef] = []
+	var families: Dictionary[StringName, Array] = {}
+	var fresh: Dictionary[StringName, bool] = {}
+	var groups: Dictionary[StringName, StringName] = {}
+	var preview: Array[UpgradeDef] = []
 	for u: UpgradeDef in upgrades:
-		if u.category == UpgradeDef.Category.RIG:
-			first = mini(first, u.requires_ocean)
-	return first
+		if u.category != tab:
+			continue
+		if ocean == 1:
+			if u.requires_ocean == 1:
+				cards.append(u)
+			continue
+		if u.requires_ocean > ocean:
+			if u.requires_ocean == ocean + 1:
+				preview.append(u)
+			continue
+		# Storm Coil needs the hose but powers several tools, so give its
+		# lightning upgrades their own group, like a standalone tool.
+		var family: StringName = u.id
+		if u.grants_tool == null and u.id != &"storm_coil" and groups.has(u.requires):
+			family = groups[u.requires]
+		if u.id == &"early_sonar":
+			family = &"echo_salvage"
+		groups[u.id] = family
+		if not families.has(family):
+			families[family] = []
+		families[family].append(u)
+		if u.requires_ocean == ocean:
+			fresh[family] = true
+	for family: StringName in fresh:
+		cards.append_array(families[family])
+	for family: StringName in families:
+		if not fresh.has(family):
+			cards.append_array(families[family])
+	cards.append_array(preview)
+	return cards
 
 
 ## The upgrade with this id, or null.

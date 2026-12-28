@@ -215,7 +215,9 @@ the plain New Ocean+ must stay for anyone who just wants to relax.
 
 **Try the kit:** With Godot 4.8, run `godot --path . -- --ocean-test`. This is an unsaved
 Ocean 5 Clipper with 1.5B coins, its ordinary deck gear and one level of Echo. No live chat.
-Buy Turbo Pump, Drone Scoops and Wider Blasts in **Shop → Ocean+** without restarting.
+Buy Turbo Pump in **Tools**, then Drone Scoops and Wider Blasts in **Automation**.
+Check that the Cutter stays with its upgrades, Wake Net and booms are in Automation,
+and Relay Crew appears in Crew. All six tabs should be the same on every ocean.
 Use **F3 → Leave 2% (Sonar)** to skip to the last pieces. Turn off Streamer Mode if F3 is hidden.
 
 **Starting prices.** These totals cover only new permanent purchases, not the six earlier
@@ -261,7 +263,8 @@ new purchases, not how much faster a person can finish with Echo.
 ### Power Rig review (separate from the Ocean 5 kit)
 
 Run `godot --path . -- --rig-test --debug`. This is a fresh, unsaved Ocean 10 Horizon,
-15B coins, third-person view and the Rig shop already open. No other ships to manage.
+15B coins, third-person view and the shop open on Tools. Find Hot Swap with the Cutter,
+Storm Coil in Tools, Bow Breaker in Boat and Auto Echo in Automation. No extra tabs.
 All 20 cards stack and stay through Continue and New Ocean+. No new currency or extra slots.
 The kit owns level 2 Autopilot; the third-person controls and indicator are a separate PR (#11).
 

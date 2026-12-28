@@ -4,6 +4,15 @@ extends SceneTree
 
 const Save = preload("res://scripts/resources/VoyageSave.gd")
 const OCEAN_FOUR_REFITS: Array[StringName] = [&"pump_charter", &"fleet_charter", &"salvo_charter"]
+## Test the price and effect of each expansion purchase independently of its tab.
+const RIG_TOOLS: Array[StringName] = [
+	&"storm_coil", &"fan_nozzle", &"magnet_throw", &"arc_reach", &"cut_length", &"arc_load",
+	&"vortex_cast", &"arc_charge", &"cut_recovery", &"crane_reel", &"laser_echo",
+]
+const RIG_BOAT: Array[StringName] = [&"bow_breaker", &"bow_range", &"bow_reload"]
+const RIG_AUTOMATION: Array[StringName] = [
+	&"auto_echo", &"echo_limit", &"echo_cooldown", &"belt_batch", &"drone_dispatch", &"boom_reach",
+]
 const EXTRA_STOPS: Array[StringName] = [
 	&"seine_stitch", &"full_draw", &"second_wind", &"high_water",
 	&"hard_over", &"wide_wake", &"sky_baskets", &"last_patrol",
@@ -39,6 +48,7 @@ func _run() -> void:
 	_state = root.get_node(^"GameState")
 	_shop = load("res://data/shop.tres") as ShopDef
 	_chart = load("res://data/skill_tree.tres") as SkillTreeDef
+	_test_shop_pages()
 	_test_first_route()
 	_reset()
 	_state.add_coins(500000000.0)
@@ -127,7 +137,8 @@ func _test_expansion() -> void:
 		var p: Progress = _state.progress
 		var cost: float = 0.0
 		for u: UpgradeDef in _shop.upgrades:
-			if u.requires_ocean != ocean or u.id in OCEAN_FOUR_REFITS or u.category == UpgradeDef.Category.RIG:
+			if u.requires_ocean != ocean or u.id in OCEAN_FOUR_REFITS or u.id in RIG_TOOLS \
+					or u.id in RIG_BOAT or u.id in RIG_AUTOMATION:
 				continue
 			# Crew and other original gear have their own tests.
 			if u.id in [&"relay_crew", &"storm_eye", &"solar_lens"]:
@@ -201,7 +212,6 @@ func _buy_ocean_four(want: int) -> void:
 	var screen: Node = load("res://scripts/ui/ShopScreen.gd").new()
 	root.add_child(screen)
 	screen.setup(_shop, load("res://data/late_game.tres"))
-	screen.show_tab(UpgradeDef.Category.OCEAN_PLUS)
 	screen.open()
 	await process_frame
 	if want == Progress.BUY_MAX:
@@ -213,6 +223,8 @@ func _buy_ocean_four(want: int) -> void:
 	var count: int = 1 if want == 1 else 2
 	for id: StringName in OCEAN_FOUR_REFITS:
 		var u: UpgradeDef = _shop.find(id)
+		screen.show_tab(UpgradeDef.Category.TOOLS if id == &"pump_charter" else UpgradeDef.Category.AUTOMATION)
+		await process_frame
 		var button: Button = null
 		for card: Object in screen._cards:
 			if card.upgrade == u:
@@ -318,8 +330,16 @@ func _test_rig() -> void:
 	_state.ocean_number = 2
 	var p: Progress = _state.progress
 	var cards: Array[UpgradeDef] = []
-	for u: UpgradeDef in _shop.upgrades:
-		if u.category == UpgradeDef.Category.RIG:
+	for tab: int in [UpgradeDef.Category.TOOLS, UpgradeDef.Category.BOAT, UpgradeDef.Category.AUTOMATION]:
+		var expected: Array[StringName] = RIG_TOOLS
+		if tab == UpgradeDef.Category.BOAT:
+			expected = RIG_BOAT
+		elif tab == UpgradeDef.Category.AUTOMATION:
+			expected = RIG_AUTOMATION
+		var page: Array[UpgradeDef] = _shop.page(tab, 10)
+		for id: StringName in expected:
+			var u: UpgradeDef = _shop.find(id)
+			_check(page.has(u), "%s is on its equipment tab" % id)
 			cards.append(u)
 			p.ocean_number = u.requires_ocean
 			_check(not p.is_unlocked(u, 100.0), "%s needs its actual gear" % u.id)
@@ -386,9 +406,16 @@ func _rig_pad() -> void:
 	await process_frame
 	screen.pad_navigate(JOY_BUTTON_LEFT_SHOULDER)
 	await process_frame
-	_check(screen._tab == UpgradeDef.Category.RIG and screen._cards.size() == 20, "controller wraps to Rig")
+	_check(screen._tab_buttons.size() == 6 and screen._tab == UpgradeDef.Category.CREW, "Ocean 10 wraps to Crew")
+	screen.pad_navigate(JOY_BUTTON_RIGHT_SHOULDER)
+	await process_frame
 	var width: float = screen._panel.get_combined_minimum_size().x
-	_check(width <= 1256.0 and screen._grid.columns == 3, "Rig fits at 150%% (need %.0f px)" % width)
+	_check(width <= 1256.0 and screen._grid.columns == 3, "Tools fits at 150%% (need %.0f px)" % width)
+	_check(screen._cards[0].upgrade.id == &"channel_cutter", "new Hot Swap puts the Cutter group first")
+	for card: Object in screen._cards:
+		if card.upgrade.id == &"storm_coil":
+			screen._pad_select(card.buy)
+	_check(screen._pad_hint().contains("Storm Coil"), "controller finds the coil in Tools")
 	screen.pad_navigate(JOY_BUTTON_A)
 	_check(_state.progress.level(&"storm_coil") == 1, "one controller press buys the coil")
 	screen.close()
@@ -429,6 +456,27 @@ func _buy_stops() -> void:
 	_check(_state.eco_points == 0, "eight extra stops cost 144 Eco Points")
 
 
+## Every purchase has one home. Keep distant unlocks out of sight and
+## give the first voyage the same shopping list as before New Ocean+.
+func _test_shop_pages() -> void:
+	_check(UpgradeDef.Category.size() == 6, "same six shop tabs for the whole voyage")
+	for ocean: int in range(1, 12):
+		var shown: Array[UpgradeDef] = []
+		for tab: int in UpgradeDef.Category.size():
+			shown.append_array(_shop.page(tab, ocean))
+		var last: int = 1 if ocean == 1 else ocean + 1
+		for u: UpgradeDef in _shop.upgrades:
+			_check(shown.count(u) == int(u.requires_ocean <= last), "Ocean %d: %s shown once or still hidden" % [ocean, u.id])
+	var tools: Array[UpgradeDef] = _shop.page(UpgradeDef.Category.TOOLS, 5)
+	var automation: Array[UpgradeDef] = _shop.page(UpgradeDef.Category.AUTOMATION, 5)
+	_check(tools.has(_shop.find(&"channel_cutter")) and tools.has(_shop.find(&"pump_charter")), "aimed gear in Tools")
+	for id: StringName in [&"wake_net", &"wing_booms", &"echo_array", &"early_sonar", &"fleet_charter", &"salvo_charter"]:
+		_check(automation.has(_shop.find(id)), "%s in Automation" % id)
+	_check(_shop.page(UpgradeDef.Category.CREW, 3).has(_shop.find(&"relay_crew")), "Relay Crew in Crew")
+	var cutter: int = tools.find(_shop.find(&"channel_cutter"))
+	_check(tools[cutter + 1].id == &"cutter_size" and tools[cutter + 2].id == &"cutter_reload", "Cutter gear stays together")
+
+
 func _test_shop_pad(pump: UpgradeDef) -> void:
 	InputDefaults.using_pad = true
 	var screen: Node = load("res://scripts/ui/ShopScreen.gd").new()
@@ -441,25 +489,26 @@ func _test_shop_pad(pump: UpgradeDef) -> void:
 	await process_frame
 	screen.pad_navigate(JOY_BUTTON_LEFT_SHOULDER)
 	await process_frame
-	_check(screen._tab == UpgradeDef.Category.OCEAN_PLUS and screen._cards.size() == 12,
-			"left from Tools opens Ocean+ with the next ocean's previews")
+	_check(screen._tab_buttons.size() == 6 and screen._tab == UpgradeDef.Category.CREW,
+			"left from Tools wraps to Crew on later voyages")
 	var panel: Control = screen._panel
 	var min_width: float = panel.get_combined_minimum_size().x
-	_check(min_width <= 1256.0 and screen._grid.columns == 3, "Ocean+ fits at 150%% (need %.0f px)" % min_width)
+	_check(min_width <= 1256.0 and screen._grid.columns == 3, "shop fits at 150%% (need %.0f px)" % min_width)
 	var coins: float = _state.coins
-	screen.pad_navigate(JOY_BUTTON_DPAD_DOWN)
-	_check(screen._pad_hint().contains("Channel Cutter"), "second row offers the cutter by controller")
-	screen.pad_navigate(JOY_BUTTON_DPAD_DOWN)
+	for card: Object in screen._cards:
+		if card.upgrade.id == &"relay_crew":
+			screen._pad_select(screen._pad_card_target(card))
 	screen.pad_navigate(JOY_BUTTON_A)
 	_check(_state.coins == coins and screen._pad_hint().contains("Ocean 3"),
-			"a locked refit explains the next ocean and spends nothing")
-	screen.pad_navigate(JOY_BUTTON_DPAD_UP)
-	screen.pad_navigate(JOY_BUTTON_DPAD_UP)
+			"a locked crew refit explains the next ocean and spends nothing")
+	screen.pad_navigate(JOY_BUTTON_RIGHT_SHOULDER)
+	_check(screen._tab == UpgradeDef.Category.TOOLS, "right from Crew wraps to Tools")
+	for card: Object in screen._cards:
+		if card.upgrade == pump:
+			screen._pad_select(screen._pad_card_target(card))
 	screen.pad_navigate(JOY_BUTTON_A)
 	_check(_state.progress.level(pump.id) == 1 and _state.coins == coins - pump.base_cost,
 			"controller buys the selected refit once")
-	screen.pad_navigate(JOY_BUTTON_RIGHT_SHOULDER)
-	_check(screen._tab == UpgradeDef.Category.TOOLS, "right from Ocean+ wraps to Tools")
 	var hands: Object = screen._cards.back()
 	_check(hands.upgrade.grants_tool == _shop.starting_tool and not hands.buy.visible and hands.equip_row.visible,
 			"displaced Bare Hands can always be equipped, never purchased")
