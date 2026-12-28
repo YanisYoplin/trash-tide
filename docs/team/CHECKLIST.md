@@ -39,6 +39,7 @@ and send your answers to the chat.
 - [x] Verified simulator input isolation, controller price reset, and gift receipts during shopping and balloon bursts on Windows
 - [ ] Recheck the revised menus, timing and Auto symbols on the physical DualSense Edge
 - [x] Quit in the middle of something, and Continue brought it all back
+- [x] Verified a fresh Ocean 1, the temporary F3 Ocean 10 kit, Continue, New Game and Voyage reset in a separate save folder
 - [x] Verified the previous v3 build protects a v4 voyage with a new skill rather than restoring a valid older backup
 - [x] Watched the 100% dance on the Ocean Ark and checked that the ship doesn't tip over
 - [ ] Tried the Linux or Mac version, or wrote down that none of us can

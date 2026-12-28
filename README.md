@@ -95,7 +95,9 @@ of the tiller so **W A S D** move your feet. Closing the last **F2** or **F3** p
 mouse look if it was active. Windows marked **Automated test** are not playable.
 
 **Testing cheats:** use **F3** in Godot or start with `-- --debug` for an unsaved title-screen run.
-In a normal editor run, changes made with cheats will be saved.
+In a normal editor run, changes made with cheats will be saved, except for the **Ocean 10 kit**.
+That button saves your voyage first and opens a temporary Horizon with 15B coins and the shop open.
+Use **Esc → Title screen → Continue** to return to your voyage. Closing the game also discards the kit.
 
 ### Good to know
 

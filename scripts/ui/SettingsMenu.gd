@@ -57,7 +57,9 @@ func _ready() -> void:
 
 func _on_page_changed(_page: int) -> void:
 	_cancel_binding()
-	if not SaveSystem.enabled():
+	if SaveSystem.rig_preview:
+		_subtitle.text = "Ocean 10 test. Return to the title screen to leave without saving."
+	elif not SaveSystem.enabled():
 		_subtitle.text = "Test session. Nothing will be saved."
 	else:
 		_subtitle.text = "Everything saves by itself." if _state_before == GameState.State.TITLE else "The trash will wait. It's very patient."

@@ -18,6 +18,9 @@ const TOTALS: Array[StringName] = [&"coins", &"lifetime_coins", &"play_time_seco
 ## Building a title background is read-only. World requests this before
 ## prepare_run; standalone worlds and New Ocean+ start immediately as before.
 var defer_until_play: bool = false
+## An F3 Ocean 10 preview borrows the window, never the voyage slot. Main
+## sets this before World loads, and clears it on the next trip to the title.
+var rig_preview: bool = false
 var last_saved_msec: int = 0
 var last_save_ok: bool = true
 var _playing: bool = false
@@ -71,7 +74,7 @@ func _is_normal_game() -> bool:
 
 
 func has_save() -> bool:
-	if not _normal_game or not Settings.persist:
+	if not enabled():
 		return false
 	if FileAccess.file_exists(_files.primary):
 		return true
@@ -103,7 +106,7 @@ func prepare_run() -> bool:
 	_pending = {}
 	_requested = false
 	GameState.features[&"saves"] = true
-	if not _normal_game or not Settings.persist:
+	if not enabled():
 		return false
 	_finish_write()
 	_notice = ""
@@ -272,7 +275,7 @@ func restore_field(field: TrashField, boat: Boat) -> bool:
 ## World builds its boat, model, cranes and active tool from the restored
 ## Progress. A New Ocean+ scene skips prepare_run and has no pending receipt.
 func attach_world(world: World) -> void:
-	if not _normal_game or not Settings.persist:
+	if not enabled():
 		return
 	_finish_write()
 	if not is_instance_valid(_world) or _world != world:
@@ -431,7 +434,7 @@ func _restore_cargo(world: World, data: Dictionary) -> void:
 # --- Checkpoints -------------------------------------------------------------
 
 func enabled() -> bool:
-	return _normal_game and Settings.persist
+	return _normal_game and Settings.persist and not rig_preview
 
 
 func is_protected() -> bool:
@@ -521,7 +524,7 @@ func start_new_game() -> bool:
 ## Called only after both confirmations. Stop the writer before deleting,
 ## then detach the old scene so even a close request can't resurrect it.
 func reset_save() -> bool:
-	if not _normal_game or not Settings.persist:
+	if not enabled():
 		return false
 	_finish_write()
 	if not _files.erase():
