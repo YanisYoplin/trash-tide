@@ -76,6 +76,8 @@ var lifetime_eco_points: int = 0
 ## The sea-chart skill tree: which stops you own (Phase 4).
 var skills: SkillTree
 var mastery := CaptainMastery.new()
+const FleetLog = preload("res://scripts/systems/FleetLog.gd")
+var fleet := FleetLog.new()
 ## Which % milestones you've passed (Phase 4).
 var milestones: Milestones
 ## Parts of the game that later phases switch on (&"saves", &"streamer").
@@ -145,6 +147,7 @@ func reset_progress(balance: BalanceDef, shop: ShopDef = null, tree: SkillTreeDe
 	_combo_max = balance.combo_max
 	skills = SkillTree.new(tree)
 	mastery.reset()
+	fleet = FleetLog.new()
 	milestones = Milestones.new(milestone_def)
 	eco_points = 0
 	lifetime_eco_points = 0
@@ -272,6 +275,30 @@ func count_collected(pieces: int) -> void:
 
 
 # --- The shop (Phase 3) ----------------------------------------------------------
+
+## Fleet fittings are permanent, one at a time. A stale button or a second
+## confirmation can't spend while a menu covers the live shop.
+func buy_fleet(i: int, part: int) -> bool:
+	if state != State.SHOP or get_tree().paused or progress == null:
+		return false
+	var bill: float = fleet.purchase(i, part, ocean_number, progress.boat_tier(), pace, coins)
+	if bill <= 0.0:
+		return false
+	add_coins(-bill)
+	if part == FleetLog.Part.HULL:
+		AudioBus.play(&"new_tool")
+		if fleet.count() == 1:
+			EventBus.toast_requested.emit("%s at sea! Follow its flag on the map." % FleetLog.RULES.names[i], &"good")
+	elif part == FleetLog.Part.SPECIAL or fleet.rank(i, part) == FleetLog.RULES.max_rank:
+		AudioBus.play(&"upgrade_max")
+	else:
+		AudioBus.play(&"upgrade_hit")
+	return true
+
+
+func order_fleet(i: int, order: int) -> bool:
+	return state == State.SHOP and not get_tree().paused and fleet.set_order(i, order)
+
 
 ## During the last chat event the world waits to award 100%. Don't sell
 ## a rental on an empty sea while that animation is still finishing.

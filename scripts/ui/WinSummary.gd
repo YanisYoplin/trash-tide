@@ -219,8 +219,13 @@ func _choices(book: VBoxContainer, larger: bool) -> void:
 				offer = "Choose one of three optional charters"
 			5:
 				offer = "Unlock earlier Sonar and bigger ping hauls"
-		_text(copy, "Ocean %d: %s in Shop › Ocean+." % [next, offer], 22, SEA, true)
-		_text(copy, "You keep your boat, gear, upgrades, skills, coins, Eco Points and lifetime totals.", 22, UiTheme.INK, true)
+		const FleetLog = preload("res://scripts/systems/FleetLog.gd")
+		var hull: int = FleetLog.RULES.oceans.find(next)
+		var news: String = "Ocean %d: %s in Shop › Ocean+." % [next, offer]
+		if hull >= 0 and GameState.progress.boat_tier() >= FleetLog.RULES.min_tier:
+			news = "Ocean %d: send your %s back to work in Shop › Fleet." % [next, FleetLog.RULES.names[hull]]
+		_text(copy, news, 22, SEA, true)
+		_text(copy, "You keep your boat, fleet, gear, upgrades, skills, coins, Eco Points and lifetime totals.", 22, UiTheme.INK, true)
 	var actions: HBoxContainer = _row(book)
 	actions.alignment = BoxContainer.ALIGNMENT_CENTER
 	actions.add_theme_constant_override(&"separation", 34)

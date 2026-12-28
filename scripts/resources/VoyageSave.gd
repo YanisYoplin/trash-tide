@@ -6,8 +6,9 @@ extends RefCounted
 ## V3 adds Captain's Mastery and crew ships. Older builds must not discard these.
 ## V4 protects new skills, refits and larger holds from v3 backup recovery.
 ## V5 protects the new tools and charters from v4 backup recovery.
-## The data layout stays the same; older voyages still load and get archived.
-const SAVE_VERSION: int = 5
+## V6 keeps Fleet Command purchases, orders and lifetime catches together.
+## Older voyages still load and get archived before their first new checkpoint.
+const SAVE_VERSION: int = 6
 const BACKUP_COUNT: int = 3
 const DIGEST_SIZE: int = 32 # SHA-256 of the compressed file, including its header.
 const MAX_BYTES: int = 128 * 1024 * 1024 # File format safety limit, not a gameplay cap.

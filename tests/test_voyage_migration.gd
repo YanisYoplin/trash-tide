@@ -52,7 +52,7 @@ func _run() -> void:
 	for suffix: String in ["_before_migration", "_before_migration_2", "_before_migration_3", "_before_migration_4", "_before_migration_5", "_before_new_game"]:
 		var archive := Save.new(_files.primary.get_basename() + suffix + ".dat")
 		_expect(archive.erase(), "scratch archive removed")
-	print("Voyage migration: %d passed, %d failed" % [_checks - _failed, _failed])
+	print("%s: %d passed, %d failed" % [get_script().resource_path.get_file(), _checks - _failed, _failed])
 	quit(1 if _failed > 0 else 0)
 
 
@@ -148,9 +148,9 @@ func _exercise() -> bool:
 	_expect(_saves.has_loaded_game() and _state.progress.active_charter() == null
 			and FileAccess.get_sha256(_files.primary) == v4_digest, "v4 title leaves the file alone, no rental")
 	_saves.begin_play()
-	_expect(_saves._finish_write() and Save.read(_files.primary).save_version == 5
+	_expect(_saves._finish_write() and Save.read(_files.primary).save_version == Save.SAVE_VERSION
 			and FileAccess.get_sha256(_files.primary.get_basename() + "_before_migration_4.dat") == v4_digest,
-			"v4 kept intact before a v5 save")
+			"v4 kept intact before a new save")
 	world.free()
 	_expect(_write_native(native.duplicate(true), 1), "8.5 fixture")
 	world = _title()
@@ -185,6 +185,8 @@ func _exercise() -> bool:
 
 ## Match the old compressed framing, not the current version written by Save.write().
 func _write_native(data: Dictionary, version: int) -> bool:
+	if version < 6:
+		data.erase("fleet")
 	if version < 3:
 		data.erase("mastery")
 	if version == 1:

@@ -4,6 +4,7 @@ extends Node
 ## once those nodes exist. No purchase, milestone or win show is replayed.
 
 const Save = preload("res://scripts/resources/VoyageSave.gd")
+const FleetLog = preload("res://scripts/systems/FleetLog.gd")
 const Phase9Import = preload("res://scripts/save/Phase9Import.gd")
 const KEEP_VIEWERS: int = 25
 const RULES: SaveDef = preload("res://data/save.tres")
@@ -123,7 +124,8 @@ func prepare_run() -> bool:
 			var legacy: SaveCodec.Loaded = SaveCodec.read_file(path)
 			newer = legacy.status == SaveCodec.Status.NEWER
 			if legacy.status == SaveCodec.Status.OK:
-				data = Phase9Import.convert(legacy.data, GameState.OCEANS.max_side, SAVE_VERSION)
+				# The importer produces the v2 layout, before Mastery and Fleet Command.
+				data = Phase9Import.convert(legacy.data, GameState.OCEANS.max_side, 2)
 		else:
 			data = Save.read(path)
 			newer = data.get("save_version") is int and data.save_version > SAVE_VERSION
@@ -168,6 +170,12 @@ func _restore_progress(data: Dictionary) -> bool:
 	var mastery := CaptainMastery.new()
 	if not data.get("mastery", {}) is Dictionary or not mastery.restore(data.get("mastery", {})):
 		return false
+	# An empty log is normal before v6. In v6 even an empty fleet is written
+	# explicitly, so a missing record must not silently wipe paid-for ships.
+	var fleet := FleetLog.new()
+	if data.save_version >= 6:
+		if not data.get("fleet") is Dictionary or not fleet.restore(data.fleet, data.ocean_number, progress.boat_tier()):
+			return false
 	var adds: Dictionary[StringName, float] = {}
 	var multipliers: Dictionary[StringName, float] = {}
 	skills.collect_mods(adds, multipliers)
@@ -179,6 +187,7 @@ func _restore_progress(data: Dictionary) -> bool:
 	GameState.progress = progress
 	GameState.skills = skills
 	GameState.mastery = mastery
+	GameState.fleet = fleet
 	GameState._apply_skills()
 	for key: StringName in COUNTERS:
 		GameState.set(key, data[key])
@@ -341,7 +350,7 @@ func _snapshot(world: World) -> Dictionary:
 		"grid_override": GameState.ocean_grid_size, "won": GameState.won,
 		"stream": world.stream.stats.save_state(KEEP_VIEWERS),
 		"levels": p.levels.duplicate(), "active_slot": p.active_slot, "slots": slots,
-		"crew_tools": p.crew_tools.duplicate(),
+		"crew_tools": p.crew_tools.duplicate(), "fleet": GameState.fleet.snapshot(),
 		"skills": GameState.skills.owned.keys(), "mastery": GameState.mastery.snapshot(),
 		"times": GameState.milestone_times.duplicate(),
 		"tips": GameState.tips_seen.keys(), "reached": GameState.milestones.reached,

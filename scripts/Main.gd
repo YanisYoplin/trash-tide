@@ -60,6 +60,10 @@ func _ready() -> void:
 		if not _warmed:
 			_warmed = true # Returning to port later should still open the title.
 			_start_playing(false)
+			if args.has("--fleet-test"):
+				get_window().title = "Trash Tide | Fleet Command (not saved)"
+				_world.shop_screen.show_tab(ShopScreen.FLEET_TAB)
+				_world.shop_screen.open()
 			return
 	for arg: String in args:
 		if arg.begins_with("--capture") or arg.begins_with("--bench"):

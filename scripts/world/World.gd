@@ -12,6 +12,7 @@ extends Node3D
 signal new_ocean_requested
 
 const WakeNet = preload("res://scripts/entities/WakeNet.gd")
+const Fleet = preload("res://scripts/entities/Fleet.gd")
 ## The world_time shader global wraps after this many seconds (keeps float precision).
 const WORLD_TIME_WRAP: float = 3600.0
 ## Cloud-shadow noise repeats every this many pattern units (see noise.gdshaderinc).
@@ -105,6 +106,7 @@ var big_tools: BigTools
 var drones: CleanerDrones
 var booms: SweeperBooms
 var wake_net: WakeNet
+var fleet: Fleet
 var crew: DeckCrew
 ## The Depth Charge Racks (Phase 5.5).
 var charges: DepthCharges
@@ -191,7 +193,7 @@ func _ready() -> void:
 ## The title shows the live ocean and sky, but the crew waits for Continue.
 func _set_at_port(at_port: bool) -> void:
 	_at_port = at_port
-	for machine: Node in [recycler, perks, drones, charges, booms, wake_net, big_tools, conveyor, crew]:
+	for machine: Node in [recycler, perks, drones, charges, booms, wake_net, big_tools, conveyor, crew, fleet]:
 		if machine != null:
 			machine.process_mode = Node.PROCESS_MODE_DISABLED if at_port else Node.PROCESS_MODE_PAUSABLE
 
@@ -340,8 +342,12 @@ func _setup_cleanup() -> void:
 		GameState.reset_progress(balance, shop, skill_tree, milestones_def)
 		SaveSystem.prepare_run()
 		# Build the real Ocean+ map and shop for reviews, without opening a save.
-		if not Settings.persist and OS.get_cmdline_user_args().has("--ocean-test"):
-			_setup_ocean_test()
+		if not Settings.persist:
+			var args: PackedStringArray = OS.get_cmdline_user_args()
+			if args.has("--fleet-test") or args.has("--fleet-demo"):
+				_setup_fleet_test(args.has("--fleet-demo"))
+			elif args.has("--ocean-test"):
+				_setup_ocean_test()
 	balance = GameState.ocean_balance(balance, GameState.ocean_number, GameState.ocean_seed, GameState.ocean_grid_size)
 	field = TrashField.new()
 	field.generate(balance)
@@ -537,6 +543,11 @@ func _setup_phase_5() -> void:
 	minimap.name = "MiniMap"
 	hud.add_top_right(minimap)
 	minimap.setup(field, _boat, sonar, late_game, trash_renderer.density_texture)
+	fleet = Fleet.new()
+	fleet.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(fleet)
+	fleet.setup(_boat, field, big_tools, player_control)
+	minimap.fleet = fleet
 	_recycler_confetti = ConfettiBurst.new()
 	_recycler_confetti.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(_recycler_confetti)
@@ -627,6 +638,23 @@ func _add_wildlife() -> void:
 	add_child(wildlife)
 	wildlife.setup(wildlife_def, field, _boat, juice, _camera_rig, view, amount)
 	wildlife.dance_finished.connect(_on_dance_finished)
+
+
+## --fleet-test is hands-on. --fleet-demo also launches the whole fleet for
+## repeatable map, shop and benchmark shots. Neither reads a player's voyage.
+func _setup_fleet_test(demo: bool) -> void:
+	const FleetLog = preload("res://scripts/systems/FleetLog.gd")
+	GameState.ocean_number = FleetLog.RULES.oceans[-1]
+	for i: int in GameState.ocean_number - 1:
+		GameState.ocean_seed = GameState.OCEANS.next_seed(GameState.ocean_seed)
+	for id: StringName in [&"horizon", &"black_hole_recycler", &"vacuum_hose", &"channel_cutter", &"wake_net", &"sweeper_booms"]:
+		GameState.grant(shop.find(id), 1)
+	GameState.tips_seen[&"grab"] = true
+	GameState.coins = 20000000000.0
+	if demo:
+		for i: int in FleetLog.IDS.size():
+			GameState.fleet.purchase(i, FleetLog.Part.HULL, GameState.ocean_number,
+					GameState.progress.boat_tier(), GameState.pace, GameState.coins)
 
 
 ## --ocean-test: unsaved review kit. Leave the new tools in the shop so a

@@ -199,6 +199,14 @@ func _add_pace_lines(lines: PackedStringArray) -> void:
 		var elapsed: float = GameState.ocean_time_seconds
 		lines.append("Ocean %d   cleanup time %s   %.2fx base coins" % [
 				GameState.ocean_number, _clock(elapsed), GameState.ocean_multiplier()])
+		if GameState.fleet.count() > 0 and world.fleet != null:
+			var sailing: int = 0
+			var landed: int = 0
+			for i: int in world.fleet.landed.size():
+				sailing += int(world.fleet.active(i))
+				landed += world.fleet.landed[i]
+			lines.append("   Fleet %d/%d at sea   %s pieces this session" % [
+				sailing, GameState.fleet.count(), Economy.group_digits(landed)])
 		var rental: UpgradeDef = GameState.progress.active_charter()
 		if rental != null:
 			lines.append("   %s Lv %d until next ocean" % [rental.display_name, GameState.progress.level(rental.id)])

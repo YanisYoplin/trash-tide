@@ -183,6 +183,25 @@ This opens an unsaved Ocean 5 with an Eco Clipper, one Echo level and 1.5 billio
 Buy the Cutter and Wake Net in Shop → Ocean+. For a quick Sonar test, choose **Leave 2%
 (Sonar)** in the debug panel. Close the game and launch normally to get back to your save.
 
+## Fleet Command
+
+From Ocean 2, **Shop → Fleet** previews six support ships. Buy the **Horizon** to command
+one or more of them without giving up your flagship. The Dinghy opens in Ocean 3, the Skiff
+in 4, Trawler in 5, Barge in 6, Clipper in 8 and Mothership in 10.
+
+- Send a ship to a corner, keep it near you, or have it look for thick trash or strays.
+  Change orders for free. **Dock** stops a ship. **Auto** sends it out again.
+- Match its flag color to the dots on the compass. Expand the map to see numbered ships and routes.
+- Each ship has five levels each of speed, haul rate and reach. Its own lifetime catches
+  unlock an extra ability to buy. Ships work while you shop, but not on pause or offline.
+- They're clearing the same ocean as you. The Recycler pays for each real catch without
+  your combo, so send them to far-off scraps if you want to keep the big streaks for yourself.
+- Continue and New Ocean+ keep your ships, upgrades, orders and catches. They set out again
+  from near the Horizon. These ships are separate from the temporary drone charter.
+
+**Try the shipyard without saving:** `godot --path . -- --fleet-test` starts Ocean 10
+with the Horizon and 20 billion coins. It opens **Shop → Fleet** for your first launch.
+
 ## Saving and starting another ocean
 
 The game saves every 30 seconds, at milestones, when you switch windows and when you quit.
@@ -191,8 +210,8 @@ It keeps three backups. Under **Esc > Game**, choose **Save now** for an extra c
 multiplier. Existing Phase 8.5 voyages work as before, and the game imports Phase 9 saves
 automatically. When you Continue, the game archives older saves as `savegame_before_migration.dat`
 (and matching backups) before writing the new format. Keep those copies if you plan to
-return to an older build. New saves are marked **v5** so a v4 build won't mistake new
-tools, refits or charters for a damaged voyage and restore an older backup.
+return to an older build. New saves are marked **v6** to protect fleet records from older
+builds. Pre-fleet voyages start with an empty shipyard.
 Erasing progress removes the active save and its rotating backups,
 not the archives or your settings.
 

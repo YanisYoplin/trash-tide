@@ -258,6 +258,53 @@ The Ocean 1 bot finished in **3:47:06** vs **3:46:50** before, earning 44.1M and
 with 403K. It bought three Echo levels but does not ping, so this checks the cost of the
 new purchases, not how much faster a person can finish with Echo.
 
+### Fleet Command — separate review after the coin sinks
+
+**Starting values, not a playtime promise.** Six launches, 90 fitting levels and six sea-trial
+specials cost **6,729,996,420 coins** at normal pace. The first price pass left the casual
+model saving for the Mothership for two whole oceans. Lower launch prices let it buy
+something in every ocean without removing the long-term targets. No time gates or upkeep.
+
+`godot --headless --path . --script res://tools/fleet_pace.gd` estimates spending starting
+in Ocean 5 with Horizon, max sorting, Black Hole, longer booms, Recycler chart, **zero**
+coins and no ships. It spends on hulls first, then the cheapest available fitting. The
+fleet competes for the same pieces without combo. No other purchases or offline income.
+
+| Assumed flagship output | First three ships (minutes) | Last ship | All upgrades from Ocean 5 |
+|---|---|---|---|
+| 123 pieces/s, short streaks | 12 / 52 / 129 | Ocean 10 | Ocean 20, about 26 hours |
+| 245 pieces/s, longer streaks | 3 / 14 / 36 | Ocean 10 | Ocean 15, about 12 hours |
+| 500 pieces/s continuously at 4.5× | 2 / 6 / 15 | Ocean 10 | Ocean 13, about 6 hours |
+
+**Windows check:** 1600×900, High, RTX 3080, ten seconds sailing in Ocean 10. Without
+support ships: 142.5 FPS average / 107.5 low 1%. With six at base level: 128.3 / 85.5,
+6.58 ms GPU and 474 draw calls. Another playtest was open on the same GPU, so retest
+alone before release. The fleet run was below the 144 FPS target.
+F1 shows how many ships are at sea and the fleet's actual catch this session.
+
+In `tests/test_fleet_full.gd` the six fully upgraded ships on Auto collected 20,784
+pieces in one simulated minute on Ocean 10. They also cleared a separate scatter of
+1,000 single pieces (including all four corners) in 257.6 simulated seconds without
+help. This checks that the fleet can finish the search, not how every map will play.
+
+This is a spending model, **not additional hours of unique content**. It estimates travel
+and assumes steady flagship output even at the last scraps. Someone with banked coins or
+Mastery might skip most of the saving. All six launches still need the right oceans and
+all six specials need actual work. Try the following before agreeing on the balance:
+
+1. Open `godot --path . -- --fleet-test`. Without help, commission two ships, match each to
+   the chart, then send one northwest and one southeast. Try the controller, too. If you
+   can't tell where they went, improve course visibility before changing their speed.
+2. Compare Auto to Stray patrol with 1,000 pieces left. Does the Skiff beat your own
+   manual search? Try docking and recalling it. If travel dominates, raise scout speed;
+   if both orders choose the same work on a mixed map, increase the priority of strays.
+3. On a normal voyage, record the opening purse, F1 ocean averages, time between meaningful
+   purchases and when the sea trials finish. If a player runs out of interesting choices for
+   an hour, bring forward a launch or lower its cost rather than adding more levels.
+4. Try to buy a special early. Try two rapid confirms, a tool on the same patch, pause,
+   Continue and a new ocean. No duplicate catches, charges, lost ships or automatic renewal
+   of the separate Fleet charter. Check on a spare save, not the unsaved review kit.
+
 ## 4. What I like and don't like
 
 - Fill in [the review](review.html), send it to the chat and save it as `reviews/bread.txt`.

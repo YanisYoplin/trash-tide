@@ -177,7 +177,7 @@ func _on_new_ocean() -> void:
 	var expiry: String = " Your %s ends here." % rental.display_name if rental != null else ""
 	var box := StoryDialog.ask(self, "Sail to ocean %d?" % next,
 			("Start at 0%% clean with %s pieces of trash. Recycler earnings rise from %.2fx to %.2fx permanently.\n\n" \
-			+ "Keep your boat, gear, upgrades, skills, coins, Eco Points and lifetime records. " \
+			+ "Keep your boat, fleet, gear, upgrades, skills, coins, Eco Points and lifetime records. " \
 			+ "The map and milestones start fresh." + expiry) % [
 			Economy.group_digits(plan.total_trash), GameState.ocean_multiplier(), GameState.next_ocean_multiplier()],
 			"Set sail!", "Not yet", &"sail")

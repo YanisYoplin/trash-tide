@@ -326,8 +326,11 @@ func _test_shop_pad(pump: UpgradeDef) -> void:
 	await process_frame
 	screen.pad_navigate(JOY_BUTTON_LEFT_SHOULDER)
 	await process_frame
+	_check(screen._tab == 7, "left from Tools opens the Fleet preview")
+	screen.pad_navigate(JOY_BUTTON_LEFT_SHOULDER)
+	await process_frame
 	_check(screen._tab == UpgradeDef.Category.OCEAN_PLUS and screen._cards.size() == 12,
-			"left from Tools opens Ocean+ with the next ocean's previews")
+			"left from Fleet opens Ocean+ with the next ocean's previews")
 	var panel: Control = screen._panel
 	var min_width: float = panel.get_combined_minimum_size().x
 	_check(min_width <= 1256.0 and screen._grid.columns == 3, "Ocean+ fits at 150%% (need %.0f px)" % min_width)
@@ -344,7 +347,9 @@ func _test_shop_pad(pump: UpgradeDef) -> void:
 	_check(_state.progress.level(pump.id) == 1 and _state.coins == coins - pump.base_cost,
 			"controller buys the selected refit once")
 	screen.pad_navigate(JOY_BUTTON_RIGHT_SHOULDER)
-	_check(screen._tab == UpgradeDef.Category.TOOLS, "right from Ocean+ wraps to Tools")
+	_check(screen._tab == 7, "right from Ocean+ returns to Fleet")
+	screen.pad_navigate(JOY_BUTTON_RIGHT_SHOULDER)
+	_check(screen._tab == UpgradeDef.Category.TOOLS, "right from Fleet wraps to Tools")
 	var hands: Object = screen._cards.back()
 	_check(hands.upgrade.grants_tool == _shop.starting_tool and not hands.buy.visible and hands.equip_row.visible,
 			"displaced Bare Hands can always be equipped, never purchased")
@@ -375,6 +380,7 @@ func _continue() -> void:
 		"total": 1, "removed": 0, "lucky": Vector2i(-1, -1), "overrides": overrides,
 		"runs": PackedInt32Array([1, 1, cells - 1, 0]), "levels": p.levels.duplicate(),
 		"slots": p.saved_slots(), "active_slot": p.active_slot, "skills": _state.skills.owned.keys(),
+		"fleet": _state.fleet.snapshot(),
 		"timestamp": 0.0, "day": 0.0, "bulk_value": 0.0, "lump_coins": 0.0, "grinder": 0,
 		"whirlpool": 0, "bulk_pieces": 0, "lump_pieces": 0, "reached": 0, "offline": {},
 		"changing_boat": false, "pose": Vector3.ZERO, "tips": [], "times": {},

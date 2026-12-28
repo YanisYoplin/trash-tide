@@ -2,7 +2,7 @@ class_name ShopScreen
 extends CanvasLayer
 ## The shop (spec section 10). Press Tab (Esc or Tab again to close).
 ##
-## Six tabs, plus Ocean+ after the first clear. Every upgrade is a
+## Six tabs, plus Ocean+ and Fleet after the first clear. Every upgrade is a
 ## chunky parchment card: picture, name, level, what it does next
 ## ("Hold 3 -> 5 pcs"), and a price button. Pick how many levels a click
 ## buys at the top: x1, x10 or MAX (as many as you can afford).
@@ -16,7 +16,9 @@ extends CanvasLayer
 ## The world keeps running behind the shop (the Recycler keeps crunching, so
 ## your coins can tick up while you browse); you just can't grab or steer.
 
-const TAB_NAMES: PackedStringArray = ["Tools", "Hold", "Recycler", "Boat", "Automation", "Crew", "Ocean+"]
+const FleetRoster = preload("res://scripts/ui/FleetRoster.gd")
+const FLEET_TAB: int = 7
+const TAB_NAMES: PackedStringArray = ["Tools", "Hold", "Recycler", "Boat", "Automation", "Crew", "Ocean+", "Fleet"]
 const BUY_AMOUNTS: Array[int] = [1, 10, Progress.BUY_MAX]
 const BUY_LABELS: PackedStringArray = ["x1", "x10", "MAX"]
 const CARD_SIZE := Vector2(372, 250)
@@ -97,6 +99,9 @@ var _time: float = 0.0
 var _rates: LiveRates
 var _live_label: Label
 var _roster: CrewRoster
+var _fleet: FleetRoster
+var _fleet_summary: Label
+var _buy_label: Label
 var crew: DeckCrew
 
 
@@ -146,6 +151,11 @@ func _update_footer() -> void:
 		var back: String = PadGlyphs.button_text(JOY_BUTTON_B)
 		var aim: String = "Left stick to point  ·  %s click  ·  Right stick to scroll" % PadGlyphs.button_text(JOY_BUTTON_A) \
 				if _pad_free else "D-pad / stick to move  ·  %s" % _pad_hint()
+		if _tab == FLEET_TAB:
+			_foot.text = "%s  ·  %s / %s tabs  ·  %s %s  ·  %s close." % [aim,
+					PadGlyphs.button_text(JOY_BUTTON_LEFT_SHOULDER), PadGlyphs.button_text(JOY_BUTTON_RIGHT_SHOULDER),
+					cursor, "selection" if _pad_free else "cursor", back]
+			return
 		_foot.text = "%s  ·  %s amount  ·  %s / %s tabs  ·  %s %s finished  ·  %s %s  ·  %s close." % [
 				aim, PadGlyphs.button_text(JOY_BUTTON_X), PadGlyphs.button_text(JOY_BUTTON_LEFT_SHOULDER),
 				PadGlyphs.button_text(JOY_BUTTON_RIGHT_SHOULDER), PadGlyphs.button_text(JOY_BUTTON_Y),
@@ -156,6 +166,8 @@ func _update_footer() -> void:
 		tip = "Switch tools for free  ·  Counts and averages restart with each tool, ship or session."
 	elif _tab == UpgradeDef.Category.OCEAN_PLUS:
 		tip = "Keep tools and refits forever  ·  A charter lasts one ocean."
+	elif _tab == FLEET_TAB:
+		tip = "Ships and upgrades carry over  ·  Buy one level at a time  ·  At sea, {key:toggle_map} shows each ship's number."
 	_foot.text = InputDefaults.words("{key:open_shop} or {key:pause} to close  ·  " + tip)
 
 
@@ -194,7 +206,7 @@ func close() -> void:
 	EventBus.shop_toggled.emit(false)
 
 
-## Opens on a tab (0 = Tools ... 5 = Crew, 6 = Ocean+). Used by dev screenshots.
+## Opens on a tab (0 = Tools ... 5 = Crew, 6 = Ocean+, 7 = Fleet). Used by dev screenshots.
 func show_tab(i: int) -> void:
 	_tab = clampi(i, 0, _tab_buttons.size() - 1)
 	if _open:
@@ -264,6 +276,8 @@ func _build_pad_ring() -> void:
 	# Recheck after the grid has actually reflowed (filter, resize, upgrades).
 	_grid.sort_children.connect(_pad_reveal, CONNECT_DEFERRED)
 	_roster._grid.sort_children.connect(_pad_reveal, CONNECT_DEFERRED)
+	if _fleet != null:
+		_fleet.sort_children.connect(_pad_reveal, CONNECT_DEFERRED)
 
 
 func _hide_pad_ring() -> void:
@@ -289,8 +303,8 @@ func pad_focus() -> void:
 	_pad_free = false
 	var current: Control = get_viewport().gui_get_focus_owner()
 	var rows: Array[PadRow] = _pad_rows()
-	# Two header rows, then the first card (or Show finished on an empty page).
-	var fallback: Control = rows[2].targets[0]
+	# Fleet has no quantity picker. Return to the ship we were inspecting.
+	var fallback: Control = _fleet.ships[_fleet.selected] if _tab == FLEET_TAB else rows[2].targets[0]
 	for row: PadRow in rows:
 		if row.targets.has(current):
 			_pad_select(current)
@@ -303,6 +317,8 @@ func pad_focus() -> void:
 func pad_navigate(button: int) -> bool:
 	if not _open or get_tree().paused or GameState.state != GameState.State.SHOP:
 		return false
+	if _tab == FLEET_TAB and (button == JOY_BUTTON_X or button == JOY_BUTTON_Y):
+		return false # No bulk buys or finished-card filter on the workbench.
 	# In cursor mode only the pointer can select or buy an item. The header
 	# shortcuts still use the very same buttons as directional navigation.
 	if _pad_free:
@@ -356,12 +372,25 @@ func _pad_card_target(c: Card) -> Control:
 
 
 func _pad_rows() -> Array[PadRow]:
-	var amounts := PadRow.new()
-	for b: Button in _amount_buttons:
-		amounts.add(b, 0)
 	var tabs := PadRow.new()
 	for b: Button in _tab_buttons:
 		tabs.add(b, 0)
+	if _tab == FLEET_TAB:
+		var fleet_rows: Array[PadRow] = [tabs, PadRow.new(), PadRow.new()]
+		for ship: Button in _fleet.ships:
+			fleet_rows[1].add(ship, 0)
+		if _fleet.commission.is_visible_in_tree():
+			fleet_rows[2].add(_fleet.commission, 0)
+		else:
+			for order: Button in _fleet.orders:
+				fleet_rows[2].add(order, 0)
+			fleet_rows.append(PadRow.new())
+			for item: Button in _fleet.fittings:
+				fleet_rows[3].add(item, 0)
+		return fleet_rows
+	var amounts := PadRow.new()
+	for b: Button in _amount_buttons:
+		amounts.add(b, 0)
 	var rows: Array[PadRow] = [amounts, tabs]
 	var shown: int = 0
 	for c: Card in _cards:
@@ -409,6 +438,14 @@ func _pad_move(dx: int, dy: int) -> void:
 			target = row.targets[clampi(x + dx, 0, row.targets.size() - 1)]
 		elif y + dy < 0 or y + dy >= rows.size():
 			return
+		elif _tab == FLEET_TAB:
+			# Go back to the highlighted ship or its current orders, not the
+			# first column. Moving across orders only previews their effect.
+			target = rows[y + dy].targets[0]
+			for option: Control in rows[y + dy].targets:
+				if (option as Button).button_pressed:
+					target = option
+					break
 		elif y + dy == 0:
 			target = _amount_buttons[BUY_AMOUNTS.find(_want)]
 		elif y + dy == 1:
@@ -422,6 +459,8 @@ func _pad_move(dx: int, dy: int) -> void:
 
 
 func _pad_select(target: Control) -> void:
+	if _tab == FLEET_TAB and _fleet.ships.has(target as Button):
+		_fleet.select_ship(_fleet.ships.find(target as Button))
 	_pad_target = target
 	if _pad_ring.get_parent() != target:
 		_pad_ring.reparent(target, false)
@@ -468,6 +507,8 @@ func _pad_hint() -> String:
 	var button := _pad_target as Button
 	if _amount_buttons.has(button) or _tab_buttons.has(button):
 		return confirm + " select " + button.text
+	if _tab == FLEET_TAB:
+		return _fleet.pad_hint(_pad_target, confirm)
 	if _roster.is_ancestor_of(_pad_target):
 		var gear := _pad_target as Button
 		if gear == null:
@@ -536,7 +577,15 @@ func _rebuild() -> void:
 		_cards.append(c)
 	for i: int in _tab_buttons.size():
 		_tab_buttons[i].button_pressed = i == _tab
+	var fleet_page: bool = _tab == FLEET_TAB
+	if _fleet != null:
+		_fleet.visible = fleet_page
+	_fleet_summary.visible = fleet_page
+	_grid.visible = not fleet_page
+	_finished_button.visible = not fleet_page
+	_buy_label.visible = not fleet_page
 	for i: int in _amount_buttons.size():
+		_amount_buttons[i].visible = not fleet_page
 		_amount_buttons[i].button_pressed = BUY_AMOUNTS[i] == _want
 	_update_footer()
 	_roster.visible = _tab == UpgradeDef.Category.CREW
@@ -558,7 +607,7 @@ func _apply_filter() -> void:
 		c.root.visible = not (Settings.hide_finished and GameState.progress.is_finished(c.upgrade))
 		if c.root.visible:
 			shown += 1
-	_all_done.visible = shown == 0
+	_all_done.visible = shown == 0 and _tab != FLEET_TAB
 	_name_finished_button()
 
 
@@ -583,6 +632,13 @@ func _on_finished_button() -> void:
 
 func _refresh_all() -> void:
 	_coins_label.text = Economy.format_big(GameState.coins)
+	if _tab == FLEET_TAB:
+		_fleet.refresh()
+		var catches: int = 0
+		for n: int in GameState.fleet.catches:
+			catches += n
+		_fleet_summary.text = "Fleet Command  ·  %d / %d ships\n%s lifetime catches" % [
+				GameState.fleet.count(), _fleet.ships.size(), Economy.group_digits(catches)]
 	if _roster.visible and crew != null:
 		for i: int in crew.count():
 			_roster.set_tally(i, crew.station_catches(i), crew.station_seconds(i))
@@ -596,7 +652,11 @@ func _refresh_all() -> void:
 	if _pad_ring.visible:
 		# Buying a tool replaces the price button with its hotbar row. Follow
 		# the very same card, so repeated presses can never buy a neighbour.
-		if not _pad_target.is_visible_in_tree():
+		if _tab == FLEET_TAB and not _pad_target.is_visible_in_tree():
+			# After launch, a second confirm should never buy another item.
+			_pad_select(_fleet.orders[GameState.fleet.orders[_fleet.selected]] if GameState.fleet.owned(_fleet.selected)
+					else _fleet.ships[_fleet.selected])
+		elif not _pad_target.is_visible_in_tree():
 			for c: Card in _cards:
 				if c.root.is_ancestor_of(_pad_target):
 					_pad_select(_pad_card_target(c))
@@ -726,13 +786,15 @@ func _refresh_tab_badges() -> void:
 	var p: Progress = GameState.progress
 	var counts := PackedInt32Array()
 	counts.resize(TAB_NAMES.size())
+	if _fleet != null:
+		counts[FLEET_TAB] = _fleet.affordable_count()
 	for u: UpgradeDef in _shop.upgrades:
 		if p.is_maxed(u) or not p.is_unlocked(u, GameState.shop_percent() if u.charter else GameState.percent_cleaned):
 			continue
 		if p.plan(u, 1, GameState.coins, GameState.pace).x > 0.0:
 			counts[int(u.category)] += 1
 	for i: int in _tab_buttons.size():
-		_tab_buttons[i].text = TAB_NAMES[i] + ("  (%d)" % counts[i] if counts[i] > 0 else "")
+		_tab_buttons[i].text = TAB_NAMES[i] + (" (%d)" % counts[i] if counts[i] > 0 else "")
 
 
 ## Use the same numbers as the working tool, including Sea Chart bonuses.
@@ -766,6 +828,13 @@ func _boat_line(b: BoatDef) -> String:
 # =============================================================================
 # Buying
 # =============================================================================
+
+func _on_fleet_purchase(button: Button) -> void:
+	_coin_burst(button)
+	_refresh_all()
+	if _pad_ring.visible and _pad_target == button and button.disabled:
+		_pad_select(button) # Keep the highlight when the final level disables the price.
+
 
 func _on_buy(c: Card) -> void:
 	var u: UpgradeDef = c.upgrade
@@ -899,11 +968,16 @@ func _build() -> void:
 	_live_label.add_theme_color_override(&"font_color", EFFECT_COLOR)
 	_live_label.clip_text = true
 	head.add_child(_live_label)
-	var buy_label := Label.new()
-	buy_label.theme_type_variation = &"HeaderLabel"
-	buy_label.text = "Buy"
-	buy_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	head.add_child(buy_label)
+	_fleet_summary = Label.new()
+	_fleet_summary.theme_type_variation = &"HeaderLabel"
+	_fleet_summary.add_theme_font_size_override(&"font_size", 22)
+	_fleet_summary.hide()
+	head.add_child(_fleet_summary)
+	_buy_label = Label.new()
+	_buy_label.theme_type_variation = &"HeaderLabel"
+	_buy_label.text = "Buy"
+	_buy_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(_buy_label)
 	var amounts := ButtonGroup.new()
 	for i: int in BUY_AMOUNTS.size():
 		var b := Button.new()
@@ -953,16 +1027,16 @@ func _build() -> void:
 	# A new world builds a fresh shop on Continue and New Ocean+. Keep
 	# the original six tabs (and bumper wrap to Crew) on the first ocean.
 	for i: int in TAB_NAMES.size():
-		if i == UpgradeDef.Category.OCEAN_PLUS and GameState.ocean_number == 1:
-			continue
+		if i >= UpgradeDef.Category.OCEAN_PLUS and GameState.ocean_number == 1:
+			break
 		var b := Button.new()
 		b.text = TAB_NAMES[i]
-		# Leave room for all seven price badges at 150% UI scale.
+		# Leave room for all eight tabs and price badges at 150% UI scale.
 		if GameState.ocean_number > 1:
 			b.add_theme_font_size_override(&"font_size", 20)
 		b.toggle_mode = true
 		b.button_group = group
-		b.custom_minimum_size = Vector2(120, 50)
+		b.custom_minimum_size = Vector2(100 if GameState.ocean_number > 1 else 120, 50)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_selected_look(b)
 		b.pressed.connect(_on_tab.bind(i))
@@ -994,6 +1068,11 @@ func _build() -> void:
 	_roster = CrewRoster.new()
 	_roster.visible = false
 	content.add_child(_roster)
+	if GameState.ocean_number > 1:
+		_fleet = FleetRoster.new()
+		_fleet.hide()
+		_fleet.purchased.connect(_on_fleet_purchase)
+		content.add_child(_fleet)
 	_scroll.resized.connect(_fit_columns)
 
 	var foot := Label.new()
@@ -1152,6 +1231,8 @@ func _fit_columns() -> void:
 		return
 	_grid.columns = maxi(1, int((w + float(CARD_GAP)) / (CARD_SIZE.x + float(CARD_GAP))))
 	_roster.fit(mini(_grid.columns, CrewDef.SPECIALTIES.size()))
+	if _fleet != null:
+		_fleet.fit(_scroll.size)
 
 
 func _on_tab(i: int) -> void:

@@ -1,0 +1,38 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/FleetDef.gd" id="1_rules"]
+
+[resource]
+script = ExtResource("1_rules")
+names = PackedStringArray("Leaky Dinghy", "Fishing Skiff", "Trawler", "Cleanup Barge", "Eco Clipper", "Mothership")
+icons = Array[StringName]([&"boat", &"net", &"crane", &"barge", &"clipper", &"mothership"])
+colors = PackedColorArray(1, 0.82, 0.16, 1, 0.23, 0.94, 1, 1, 1, 0.39, 0.21, 1, 0.89, 0.6, 1, 1, 0.48, 1, 0.44, 1, 1, 0.51, 0.76, 1)
+roles = PackedStringArray("Your first boat, back for the last scraps.", "A fast scout for scattered pieces.", "Hauls thick banks of trash.", "A wide sweep for crowded waters.", "Races across open water.", "Long reach and the biggest catch.")
+specials = PackedStringArray("Double reach on strays", "Double reach on strays", "Double haul rate in thick trash", "Double reach in thick trash", "Double speed on long runs", "Double reach everywhere")
+order_names = PackedStringArray("Auto", "Escort", "Heavy cleanup", "Stray patrol", "Northwest", "Northeast", "Southwest", "Southeast", "Dock")
+order_tips = PackedStringArray("Find work independently.", "Stay near the flagship.", "Favor the thickest patches.", "Favor scattered pieces.", "Clean only the upper left.", "Clean only the upper right.", "Clean only the lower left.", "Clean only the lower right.", "Stop work until recalled.")
+min_tier = 10
+oceans = PackedInt32Array(3, 4, 5, 6, 8, 10)
+hull_prices = PackedFloat64Array(15000000, 55000000, 110000000, 180000000, 275000000, 400000000)
+cost_factors = PackedFloat64Array(1, 0.13, 0.22, 0.17, 0.8)
+cost_growth = 1.3
+max_rank = 5
+sea_trials = PackedInt64Array(10000, 25000, 50000, 85000, 125000, 200000)
+speeds = PackedFloat64Array(4, 9, 4.5, 3.5, 12, 6)
+rates = PackedFloat64Array(10, 16, 36, 44, 32, 65)
+radii = PackedFloat64Array(2.5, 3.5, 4, 6, 5, 8)
+speed_step = 0.15
+rate_step = 0.2
+radius_step = 0.12
+special_mult = 2.0
+sprint_distance = 30.0
+think_seconds = 0.45
+sweep_seconds = 0.15
+scan_budget = 1800
+take_budget = 24
+escort_distance = 24.0
+separation = 7.0
+spread = 10.0
+approach = 0.65
+stray_limit = 3
+dense_limit = 12

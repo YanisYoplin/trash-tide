@@ -24,6 +24,9 @@ const REDRAWS: float = 20.0
 
 var field: TrashField
 var boat: Boat
+const Fleet = preload("res://scripts/entities/Fleet.gd")
+const FleetLog = preload("res://scripts/systems/FleetLog.gd")
+var fleet: Fleet
 var sonar: Sonar
 var late: LateGameDef
 var big: bool = false
@@ -39,6 +42,8 @@ var _timer: float = 0.0
 var _clock: float = 0.0
 var _seeking: bool = false
 var _map_hint: String
+# Reuse label positions while the six ships sail out of their launch formation.
+var _fleet_labels := PackedVector2Array()
 
 # Reuse these shapes. The drawing transform turns them to face each bearing.
 var _arrow := PackedVector2Array([Vector2(0, -11), Vector2(8, 8), Vector2(0, 5), Vector2(-8, 8)])
@@ -162,6 +167,7 @@ func _draw() -> void:
 	var uv: Vector2 = (_center - field.origin) / span
 	_mat.set_shader_parameter(&"view", Vector3(uv.x, uv.y, 0.5 * _map.size.x / (_pixels_per_meter * span)))
 	_draw_compass()
+	_draw_fleet()
 	var blink: bool = fmod(_clock, 0.8) < 0.55
 	for b: Vector3 in _beacons:
 		var mark: Vector2 = _to_map(Vector2(b.x, b.z))
@@ -179,6 +185,64 @@ func _draw() -> void:
 		var piece: Vector2 = sonar.nearest_piece()
 		if piece.is_finite():
 			_draw_sonar(at, piece, cam)
+
+
+## The same pennant colors as the Fleet page and the actual boats. Show
+## courses and ship numbers on the large chart, just dots on the compass.
+func _draw_fleet() -> void:
+	if fleet == null or GameState.fleet.count() == 0:
+		return
+	var bow: Vector2 = _to_map(Vector2(boat.global_position.x, boat.global_position.z))
+	_fleet_labels.resize(fleet.positions.size())
+	for i: int in fleet.positions.size():
+		_fleet_labels[i] = Vector2.INF
+		if not fleet.active(i):
+			continue
+		var at: Vector2 = _to_map(fleet.positions[i])
+		var flag: Color = FleetLog.RULES.colors[i]
+		if not big:
+			draw_circle(at, 5.5, INK)
+			draw_circle(at, 3.5, flag)
+			continue
+		if fleet.targets[i].is_finite():
+			var goal: Vector2 = _to_map(fleet.targets[i])
+			if at.distance_squared_to(goal) > 225.0:
+				draw_line(at, goal, INK, 3.0, true)
+				draw_dashed_line(at, goal, flag, 1.5, 4.0)
+				draw_circle(goal, 3.0, flag)
+		var badge: Vector2 = _label_spot(i, at, bow)
+		_fleet_labels[i] = badge
+		if badge != at:
+			draw_line(at, badge, INK, 2.0, true)
+			draw_circle(at, 3.0, flag)
+	# Paint the labels last, so a neighbouring ship's route cannot cover a number.
+	for i: int in _fleet_labels.size():
+		var badge: Vector2 = _fleet_labels[i]
+		if badge.is_finite():
+			draw_circle(badge, 11.0, INK)
+			draw_circle(badge, 9.0, FleetLog.RULES.colors[i])
+			draw_string(UiTheme.display_font(), badge + Vector2(-8, 5), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 16, 15, INK)
+
+
+## When ships bunch up, move just the number, not the end of the route.
+func _label_spot(i: int, at: Vector2, bow: Vector2) -> Vector2:
+	var bearing: float = (at - bow).angle()
+	var bounds := Rect2(Vector2.ZERO, size).grow(-38.0)
+	for attempt: int in 25:
+		var spot: Vector2 = at
+		if attempt > 0:
+			var angle: float = bearing + (attempt - 1) % 12 * TAU / 12.0
+			spot += Vector2.from_angle(angle) * (26.0 if attempt <= 12 else 42.0)
+		if not bounds.has_point(spot) or spot.distance_squared_to(bow) < 37.0 * 37.0:
+			continue
+		var free: bool = true
+		for j: int in i:
+			if spot.distance_squared_to(_fleet_labels[j]) < 24.0 * 24.0:
+				free = false
+				break
+		if free:
+			return spot
+	return at
 
 
 ## The gold ring marks the piece on the north-up chart. A matching arrow

@@ -34,7 +34,9 @@ extends Node
 ##                      bigger_pockets:5); tools land on the hotbar, boats swap in
 ##                      (the NEW BOAT! show is skipped)
 ##   --shop             open the shop before the screenshots (--shop-tab=N: 0 = Tools
-##                      ... 4 = Automation, 5 = Crew)
+##                      ... 4 = Automation, 5 = Crew, 6 = Ocean+, 7 = Fleet)
+##   --fleet-demo       Ocean 10 with all six support ships at sea
+##   --fleet-map        unfold the big chart so the patrol routes are visible
 ##   --showcase         play the NEW BOAT! show for the next boat and save show_00.png ...
 ##   --tools            use every owned tool for real, first person (net, magnet, crane,
 ##                      vacuum...), then let the conveyor work; saves tool_NN_*.png and
@@ -364,6 +366,8 @@ func _run() -> void:
 		var cheats := get_tree().root.find_child("CheatPanel", true, false) as CanvasLayer
 		if cheats != null:
 			cheats.visible = true
+	if OS.get_cmdline_user_args().has("--fleet-map"):
+		_world.minimap.toggle()
 	if _show_overlay:
 		var overlay := get_tree().root.find_child("DebugOverlay", true, false) as CanvasLayer
 		if overlay != null:
@@ -527,6 +531,8 @@ func _run() -> void:
 		await _bench()
 	if _sounds != null:
 		_sounds.finish()
+	if GameState.fleet.count() > 0:
+		print("[DevCapture] Fleet pieces by ship: ", _world.fleet.landed)
 	print("[DevCapture] sounds played: ", AudioBus.played_summary())
 	get_tree().quit()
 
