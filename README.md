@@ -6,8 +6,9 @@ Upgrade your way to nets, cranes, magnets, vacuum hoses, drones, depth charges, 
 generator, an orbital laser and ever bigger ships, until the whole ocean sparkles blue again
 and the wildlife comes back (and dances).
 
-A full clean-up takes about 3.5 to 4 hours. Streamers can let their chat help, or make it
-much worse.
+Your first ocean takes about 3.5 to 4 hours to clean. Start **New Ocean+** to keep your
+ship and crew, cut lanes through trash banks and unlock new upgrades through Ocean 10.
+Streamers can let chat help with a hungry whale or send a Trashnado straight into the action.
 
 Made with [Godot 4.8](https://godotengine.org). All the art is made in code, and the
 music, sea and wind are played live by the game itself. The sound effects are mixed from real
@@ -19,6 +20,8 @@ Font License). See `LICENSES.txt`.
 ---
 
 ## Playing it
+
+[Controls](#controls) · [Finding trash](#finding-trash) · [Sonar](#finding-the-last-pieces-with-sonar) · [New Ocean+ upgrades](#what-to-save-for-in-new-ocean) · [Playing with chat](#playing-with-chat)
 
 **The easy way:** if there's a ready-made build on this page's **Releases** (on the right),
 download the .zip for your computer, unzip it, and double-click `TrashTide`.
@@ -48,7 +51,7 @@ You can change gameplay keys and mouse buttons in **Settings > Controls**.
 | Left click | Grab trash / drop it into the Recycler / use your tool |
 | W A S D | Walk around the deck (at the tiller: sail the boat) |
 | Space | Jump (over the rail = man overboard!) |
-| F | Take or let go of the tiller |
+| F | Take or leave the tiller in first person. Behind the boat, toggle Autopilot once purchased. |
 | V | Switch between first person and the camera behind the boat |
 | Right drag, mouse wheel | Turn and zoom the camera behind the boat |
 | 1 - 8 | Pick a tool |
@@ -56,7 +59,7 @@ You can change gameplay keys and mouse buttons in **Settings > Controls**.
 | Shift | Nitro Gust (once you've unlocked it) |
 | Tab | Shop |
 | K | Sea Chart (skill tree, spend Eco Points) |
-| R | Sonar Ping (finds the last bits of trash, near the end) |
+| R | Ping Sonar to find the last pieces. With Auto Echo, press once to start repeating and again to stop. |
 | M | Switch between the local compass and a full chart of the ocean |
 | Esc | Pause and settings |
 | F1 | Performance and pace. From Ocean 2 on, see this ocean's cleanup time, average rates and coin bonus instead of first-ocean purchase targets. |
@@ -95,9 +98,8 @@ of the tiller so **W A S D** move your feet. Closing the last **F2** or **F3** p
 mouse look if it was active. Windows marked **Automated test** are not playable.
 
 **Testing cheats:** use **F3** in Godot or start with `-- --debug` for an unsaved title-screen run.
-In a normal editor run, changes made with cheats will be saved, except for the **Ocean 10 kit**.
-That button saves your voyage first and opens a temporary Horizon with 15B coins and the shop open.
-Use **Esc → Title screen → Continue** to return to your voyage. Closing the game also discards the kit.
+In a normal editor run, cheats affect your save. The [Ocean 10 kit](#try-late-game-gear-without-changing-your-voyage)
+is the exception.
 
 ### Good to know
 
@@ -160,53 +162,68 @@ Max out a machine's own upgrades to evolve it for free:
 
 Hires, training, mastery ranks and evolved gear all carry over to New Ocean+.
 
-**Chasing the last few pieces?** At 90% clean with an Eco Clipper or larger, look for
-**Echo Salvage** under Automation. Once Sonar is ready, each ping sends up to 50 pieces
-per level to your Recycler, starting with the smallest patches. No extra hotbar slot needed.
+### Finding the last pieces with Sonar
 
-**What to save for in later oceans:** The shop keeps the same six tabs. Look in **Tools**
-for gear you aim, **Automation** for passive collectors and Sonar, and **Crew** for training.
+At **98% clean**, press **R** to mark the biggest patches and follow the gold arrow to the
+nearest piece. Want Sonar to collect trash too? With an Eco Clipper or larger, you can buy
+**Echo Salvage** in **Shop > Automation** at **90% clean**, even in Ocean 1. You still need
+to wait for Sonar to wake up. Each ping sends up to 50 pieces per level straight to the
+Recycler, starting with the smallest patches. It doesn't take a hotbar slot.
 
-- **Ocean 2:** Aim the **Channel Cutter** across a trash bank. Fire along the lane markers,
-  then follow the wave. Wide Passage broadens the lane. You can also improve your vacuum,
-  drone loads, whirlpool and magnet.
-- **Ocean 3:** Buy a **Wake Net** and sail along the edge of a patch. Two nets skim behind
-  your stern while you move. Upgrade their width or winches, train your crew,
-  or save for bigger depth charge blasts and laser shots.
-- **Ocean 4:** Cut the wait between waves and volleys or speed up your drones.
-  **Turbo Pump** boosts vacuum reach and suction, **Drone Scoops** increase each
-  drone's haul, and **Wider Blasts** expand the depth charge radius. Buy all three
-  in any order, up to level 3 each.
-- **Ocean 5:** Deep Sounder can bring Sonar forward from 98% to 90% clean. Echo Array
-  can raise a fully upgraded ping to 500 pieces. Wing Booms widen the sweep ahead of you.
+- **Ocean 5:** Max **Deep Sounder** to start pinging at 90%. **Echo Array** raises a fully
+  upgraded Echo Salvage from 250 to 500 pieces per ping. Buy **Auto Echo** to repeat pings
+  with one press of **R**. Press again to stop after the current catch.
+- **Ocean 6:** With Auto Echo, **Deep Haul** adds 200 pieces per level, up to **1,500 per ping**
+  with all three capacity upgrades maxed.
+- **Ocean 8:** **Fast Return** also needs Auto Echo. At full power it cuts the wait between
+  pings from eight seconds to four.
 
-Both new tools need an Eco Clipper or larger. All upgrades carry over to the next ocean.
+If a chat dump pushes you below the cleanup threshold, Auto Echo waits until Sonar is ready
+again. It switches off when the ocean is clean.
 
-**Try it without changing your voyage:** Run `godot --path . -- --ocean-test` with Godot 4.8
-from the project folder, or start the game executable with `-- --ocean-test --debug`.
-This opens an unsaved Ocean 5 with an Eco Clipper, one Echo level and 1.5 billion coins.
-Buy the Cutter in **Tools** and Wake Net in **Automation**. For a quick Sonar test, choose **Leave 2%
-(Sonar)** in the debug panel. Close the game and launch normally to get back to your save.
+### What to save for in New Ocean+
 
-### Power Rig upgrades from Ocean 3
+From Ocean 2 on, look near the top of each shop tab for gear with new upgrades. Scroll to
+the bottom for a preview of the next ocean. Buy the gear first, then pick the upgrades
+that suit how you play. Purchases carry over.
 
-Find Storm Coil, Hot Swap and Aftershock in **Tools**, Bow Breaker in **Boat**,
-and Auto Echo in **Automation**. These upgrades are permanent and work together.
+| Ocean | What opens up |
+|---|---|
+| **2** | Buy the **Channel Cutter** in **Tools** and aim down a bank. Fire along the lane markers, then follow the wave. **Wide Passage** makes room to turn. You can also improve your hose, magnet, whirlpool and drone loads. |
+| **3** | With the Cutter, buy **Bow Breaker** in **Boat** to fire waves as you steer. In **Automation**, **Wake Net** skims both sides of the stern while you move. **Belt Lanes** lets the conveyor carry several pieces at once. In **Crew**, **Relay Crew** speeds up every deckhand. |
+| **4** | With the Vacuum Hose, buy **Storm Coil** in **Tools** to turn catches into lightning. **Fan Nozzle** lets the hose pull from a wider area and **Rapid Reel** brings cranes back sooner. **Turbo Pump**, **Drone Scoops** and **Wider Blasts** each have three levels. |
+| **5** | **Long Swell** sends bow waves farther. **Magnet Sling** lets you reach distant metal. **Wing Booms** widens your sweep. Buy **Auto Echo** to automate Sonar. |
+| **6** | **Deep Cut** opens longer lanes, **Forked Bolt** lets lightning jump wider gaps, and **Quick Launch** shortens the wait between drone trips. |
+| **7** | **Far Tide** lets you cast whirlpools farther away. **Thunderhead** collects more per lightning strike. **Forward Sweep** extends the booms ahead of your ship. |
+| **8** | **Surge Pump** shortens the wait between Bow Breaker waves. Pair it with Long Swell to keep a route open through thick trash. |
+| **9** | **Flash Charge** takes fewer catches to trigger lightning. **Aftershock** adds a second sweep around the edge of an orbital laser blast. Try aiming between two patches. |
+| **10** | **Hot Swap** lets you and your crew reload the Cutter faster by catching trash with hoses and magnets. |
 
-- **Steer:** Bow Breaker sends a wave straight ahead under forward power. Turn to line up
-  the next wave. Forward Sweep extends your booms, and Rapid Reel brings the cranes back faster.
-- **Aim:** Charge Storm Coil with real catches from the hose, magnet, Cutter, whirlpool or laser.
-  Watch the charge by your hold. Crew hoses and magnets count, but drones and lightning don't.
-  Aftershock adds a second sweep around a laser blast.
-- **Switch tools:** Fire the Cutter, then use the hose or magnet. With Hot Swap, each catch
-  speeds up the next shot. Watch the shadow shrink on the Cutter's slot.
-- **Finish:** With Auto Echo, ping once when Sonar unlocks to repeat it, then ping again to stop.
-  The current catch finishes. Auto Echo switches off when the ocean is clean.
+The Channel Cutter and Wake Net both need an Eco Clipper or larger. The Cutter uses a
+hotbar slot. The net works automatically.
 
-**Quick test:** `godot --path . -- --rig-test --debug` opens **Tools** on an unsaved Ocean 10
-Horizon with the matching tools, Autopilot level 2 and 15 billion coins. Try MAX on Storm Coil,
-Bow Breaker and Hot Swap. Close the shop and try a Cutter shot. For Auto Echo use the debug
-panel's **Leave 2% (Sonar)**. Restart the test for a fresh kit.
+### Putting the Power Rig to work
+
+- **Steer down a bank.** Bow Breaker fires straight ahead under forward power. Once a wave
+  leaves the bow, you can turn to line up the next one without moving the first.
+- **Chain catches.** Watch the Storm Coil meter by your hold. Catches from your hose,
+  magnet, Cutter, whirlpool and laser charge it. Crew hoses and magnets count too.
+  Drones, lightning and the laser's second pulse don't.
+- **Reload while you work.** With Hot Swap, fire the Cutter and switch to your hose or magnet.
+  Watch the shadow shrink on the Cutter's slot. You and your crew share one allowance per
+  shot: 500 pieces earn the full reduction, up to 90% of the reload at level 6.
+
+### Try late-game gear without changing your voyage
+
+- **Ocean 5:** Run `godot --path . -- --ocean-test` from the project folder or start the
+  executable with `-- --ocean-test --debug`. You get an Eco Clipper, one Echo Salvage level
+  and 1.5 billion coins. Try buying the Cutter and Wake Net together.
+- **Ocean 10:** In Godot, choose **F3 > Ocean 10 kit** to save your voyage and try the Horizon
+  with Autopilot level 2 and 15 billion coins. Choose **Esc > Title screen > Continue** to
+  return. To start directly in the temporary kit, run `godot --path . -- --rig-test --debug`.
+
+In either test, choose **F3 > Leave 2% (Sonar)** to try a ping. If F3 is hidden, turn off
+Streamer Mode. Close the game and launch normally to leave a command-line test.
 
 ## Saving and starting another ocean
 
@@ -234,18 +251,34 @@ Points. Each clear adds 25% of the original coin value: the first three oceans p
 
 ## Playing with chat
 
-Press **F2** to try any of the ten events or let imaginary viewers loose in **Chaos Mode**.
-No stream needed. To connect real chats, open **Esc > Stream**. You can use several at once:
-Twitch, TikTok LIVE via a local bridge, YouTube and Kick via Streamer.bot, or multiple
-platforms including Facebook via Social Stream Ninja. **Streamer Mode** leaves room for a
-webcam and hides F1 and F3. Platform tags show who's helping or sabotaging you.
+### Before you go live
 
-For Twitch, turn it on and enter your channel. The game reads chat without posting. The
-counter under the compass counts messages since connecting, even if they aren't commands.
-You don't need to be live.
+1. **Practice offline.** Simulated events change your ocean. To protect your save, start
+   with `godot --path . -- --playtest` from the project folder. Press **F2**, set **Pretend
+   platform** to Twitch or TikTok and hover over an event to see its price. Try **Trio** for
+   two whales and a Trashnado, or **Chaos Mode** for a steady stream of pretend viewers.
+   Restart normally before connecting to real chats.
+2. **Set up your screen.** In **Esc > Stream**, turn on **Streamer Mode** to enlarge the HUD,
+   reserve a corner for your webcam and match the capture window to your recorder. This
+   hides F1 and F3. You can still use F2.
+3. **Connect your chats.** Switch on each platform in **Esc > Stream** and follow its setup
+   steps. Several can run together. Alerts and leaderboard entries show the viewer's platform.
+   Check **Connections** and use **Reconnect** if a feed goes quiet.
+
+| Where you stream | How to connect |
+|---|---|
+| Twitch | Enter your channel name. The game reads chat without logging in or posting. The counter under the compass counts all messages, even when you're offline. |
+| TikTok LIVE | Connect a local bridge such as TikFinity and copy its WebSocket address into the game. A gift streak counts once, at its full value, when it ends. |
+| YouTube or Kick | Connect your account in Streamer.bot and start its WebSocket server. |
+| Several platforms, including Facebook | Open your chats in Social Stream Ninja. Enable remote API control and sending chat messages to the API server. Enter your session ID in the game and keep it private. |
+
+### Commands and gifts
 
 **Free chat commands are off by default.** Turn them on in **Esc > Stream** or **F2**.
-Paid events and the simulator work either way.
+Gifts and the simulator work either way. Viewers can start a message with one command.
+By default each viewer waits 30 seconds between commands on the same platform. The game
+accepts up to three free commands across all chats in 1.5 seconds and ignores any extras.
+Paid events skip both limits.
 
 | Help | Event | Sabotage | Event | Normal price |
 |---|---|---|---|---|
@@ -261,16 +294,23 @@ Each platform has its own list in its own currency: Bits on Twitch, coins on Tik
 on YouTube (100 in the table = $1.00), KICKs on Kick and Stars on Facebook. You also choose
 what a sub or membership counts as (normally 500, or $5.00).
 
-A gift buys the priciest event it can pay for. Smaller gifts get a thank-you and count toward active team goals. A burst of small gifts shares a thank-you.
-Give every event on one side a different price: if two match, only the bigger one happens.
-New prices count from the next gift, and **Back to the game's prices** undoes your changes.
+**Pick a side.** Gifts help by default. In **Esc > Stream**, list gift names under
+**Gifts that sabotage** or change the default. When a message comes with a gift, viewers
+can say `clean` or `dump` to pick a side unless the gift name already decides it.
 
-**Follows and likes bring trash too.** A new follower's star balloon drops 25 pieces with
-their name on it, once per viewer until you close the game. Each like adds 1 piece: likes are
-added up and dropped together by a heart balloon every few seconds. Switch either one off, or
-change the pieces, at the bottom of **Event prices**. A busy TikTok can send thousands of
-likes, so turn that number down or off if the sea fills up too fast. They never use up a paid
-event's place, and they never land next to your boat.
+A gift buys the priciest event it can afford on that side. For example, at the default
+Twitch prices, **500 Bits** with `clean` sends a whale. The same amount with `dump` sends
+meteors. Give events on the same side different prices: if two match, only the bigger one
+happens. Changes apply from the next gift. **Back to the game's prices** resets that platform.
+Gifts below the cheapest event still get a thank-you and count toward active team goals.
+
+### Follows, likes and Team Tides
+
+By default a new follower's star balloon drops **25 pieces** with their name on it. Each
+viewer counts once per platform per session. Each like adds **one piece** to a heart
+balloon that drops every few seconds. Balloons have their own slots and stay clear of your
+boat. To change the amounts or turn off either drop, open **F2 > Event prices**. These
+settings apply across platforms.
 
 What arrives depends on the platform:
 
@@ -282,23 +322,45 @@ What arrives depends on the platform:
 | Twitch | through Streamer.bot or Social Stream Ninja | Twitch has none |
 | Facebook | only if your chat app passes them on | only if your chat app passes them on |
 
-Start a message with one command. A viewer can use one free command every 30 seconds by
-default, per platform. Up to three free commands can arrive together in any 1.5 seconds
-across all chats. Commands sent too soon are ignored. Paid events skip those cooldowns.
+Turn on **Team Tides** in **Esc > Stream** for bonus events without typing. A like adds
+**1 Help point**, a new follow adds **100 Sabotage points**, and each gift adds **100 points**
+to its own side. A streak counts once. Gifts still trigger their usual events.
 
-**Up to three chat events run at once**, even three of the same kind. Try **F2 → Trio**
-to send two whales and a Trashnado together. F2 shows the shared queue and how many
-slots are in use. Each free slot takes the next eligible event immediately.
-At six sabotage starts in a rolling minute, further sabotage waits but help
-can go ahead. When a fifth event waits, ordinary help events combine into one stronger event
-and ordinary sabotage into another. Team goals stay separate. Each viewer keeps credit. A combined event can count
-under several platforms on F2. Chat Shield halves the next sabotage load instead of cancelling the show. The viewer still gets credit for what lands. The line under the tug-of-war reports actual pieces, not the advertised maximum. Gift receipts and thank-yous wait while the Shop covers the HUD. Free balloon results can't displace paid receipts. If a long shopping trip fills the receipt queue, extra results show as combined cleanup and dump totals.
+| Team | At 1,000 points | If the team reaches 2,000 before launch |
+|---|---|---|
+| Help | Hungry Whale | Cleanup Fleet |
+| Sabotage | Trash Meteor Shower | Cargo Ship Spill |
 
-**Team Tides** is optional in Settings → Stream. A like adds one Help point, a new follow adds 100 Sabotage points, and each gift message adds 100 points on its own side (a streak counts once). Balloon drops are separate: turn them off if you want likes and follows to build goals without adding trash directly. At 1,000 points the team sends a whale or a meteor shower. Each side then rests for 45 seconds while points keep building. Reach 2,000 before launch for a fleet or cargo spill instead. A crowd shares one launch and its credit; the normal queue and safety checks still apply.
+Each side waits 45 seconds after launching before it can launch again. Points keep building
+in the background. Viewers see the bonus event and its results, not a countdown. Switching
+Team Tides off clears unlaunched goals but leaves queued gifts and running events alone.
 
-**No typing needed.** Gifts work with both Team Tides and free chat commands off. To try it offline, choose TikTok in the F2 simulator and send a gift. Team Tides tracks points in the background. Only the bonus event and its results appear, not a points target or timer. Team points never compete with gifts for credit. Switching Team Tides off clears unlaunched goals, not queued gifts or acts already running.
+**Want likes to help without adding trash?** Turn on Team Tides and turn off **Likes drop
+trash**. Likes still earn Help points. The same trick works for follows and Sabotage points.
 
-**Gap between event starts** spaces out the ten regular acts, including team launches. **Event power** changes both sides and **Sabotage difficulty** further scales only dumps. Balloon amounts and gift prices stay independent.
+### Keeping up with a busy chat
+
+Press **F2** to see the shared queue. Up to three regular events can run together, even
+three of the same kind. After six sabotage starts in a rolling minute, further sabotage
+waits while Help can still go ahead. When a fifth event waits, ordinary events combine by
+side. Team bonuses stay separate, and each viewer keeps credit.
+
+| If you want to… | Change this in **Esc > Stream** |
+|---|---|
+| Give viewers time to see each event | Raise **Gap between event starts**. At zero, events can start together. This also applies to team bonuses. |
+| Make dumps smaller without weakening Help | Lower **Sabotage difficulty**. Use **Event power** to scale both sides. Neither changes gift prices or balloon amounts. |
+| Take a break without disconnecting | Turn on **Pause chat events**. New events wait in the queue while those already running finish. |
+| Manage names on screen | Set **Blocked words in names** or hide **Top helpers / saboteurs**. |
+
+Turn on **Streamer Mode** or a chat to open the **Streamer** branch of the Sea Chart.
+Follow the route through **Thick Skin**, then spend **4 Eco Points** on **Chat Shield**.
+It halves the next sabotage load and recharges in two minutes. The viewer still gets
+credit for what lands. The line under the tug-of-war shows actual pieces, not the maximum
+an event could move.
+
+Events keep running while you shop. Gift results and thank-yous wait until you're back
+on deck. A burst of small gifts can share a thank-you. If the queue of results fills up,
+extra results appear as combined cleanup and dump totals.
 
 ## Finding trash
 The white arrow points where the boat is headed. The blue fan shows where you're
