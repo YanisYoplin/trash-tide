@@ -33,6 +33,8 @@ and send your answers to the chat.
 - [x] Checked free-cursor shop shortcuts, price updates, one x10 purchase, tab changes and filtering with simulated controller input
 - [x] Checked keyboard walking, sailing, aiming, grabbing, unloading and mouse return after menus and a simulated controller disconnect
 - [x] Tested right-click unloading in both views with simulated mouse input, including camera drags and interrupted clicks
+- [x] Checked third-person Cruise Control and Trash Seeker, camera switching, steering takeover, controller remaps and Sweeper Booms during shopping with simulated input
+- [x] Separated the third-person steering status from the button to start or stop automatic steering
 - [x] Tested a clear launch HUD, gifts, likes and follows with 165 simulated TikTok viewers and no chat commands, plus a gift streak with team goals off
 - [x] Verified simulator input isolation, controller price reset, and gift receipts during shopping and balloon bursts on Windows
 - [ ] Recheck the revised menus, timing and Auto symbols on the physical DualSense Edge

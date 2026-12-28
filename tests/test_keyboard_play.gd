@@ -239,7 +239,132 @@ func _run() -> void:
 	_key(KEY_D, false)
 	await physics_frame
 	_check(boat.throttle == 0.0 and boat.steer == 0.0, "releasing both keys stops steering")
+	await _test_chase_pilot(world, state, settings)
 	main.queue_free()
 	await process_frame
 	print("Keyboard and mouse: %d passed, %d failed" % [_checks - _failed, _failed])
 	quit(int(_failed > 0))
+
+
+func _stick(axis: JoyAxis, value: float) -> void:
+	var event := InputEventJoypadMotion.new()
+	event.axis = axis
+	event.axis_value = value
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+func _pad_tap(button: JoyButton) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventJoypadButton.new()
+		event.button_index = button
+		event.pressed = down
+		root.push_input(event)
+
+
+func _test_chase_pilot(world: Node, state: Node, settings: Node) -> void:
+	var boat: Node = world.boat_node()
+	var walker: Node = world.walker
+	var pilot: Autopilot = boat.autopilot
+	var badge: Control = world.hud._steering_switch
+	var status: Label = world.hud._steering
+	var upgrade: UpgradeDef = world.shop.find(&"autopilot")
+	_tap(KEY_F)
+	_tap(KEY_V)
+	_tap(KEY_F)
+	await process_frame
+	await process_frame
+	_check(boat.at_helm and walker.at_tiller and not badge.is_visible_in_tree(), "chase view without Autopilot stays manual")
+
+	state.grant(upgrade, 1)
+	_key(KEY_W, true)
+	await physics_frame
+	await physics_frame
+	_tap(KEY_F)
+	var throttle: float = pilot.held_throttle
+	await physics_frame
+	_key(KEY_W, false)
+	_tap(KEY_V)
+	_tap(KEY_V)
+	await process_frame
+	await process_frame
+	_check(not boat.at_helm and throttle > 0.0 and pilot.held_throttle == throttle and is_equal_approx(boat.throttle, throttle),
+			"Cruise keeps the captured speed across camera changes even when engaged while holding W")
+	_check(badge.is_visible_in_tree() and status.text == "CRUISE" and badge.accessibility_name == "Take over: F",
+			"chase shows current Cruise mode separately from taking over")
+	_tap(KEY_F)
+	_check(boat.at_helm and walker.at_tiller, "F takes manual control in chase view")
+
+	state.grant(upgrade, 1)
+	_tap(KEY_V)
+	_tap(KEY_F)
+	_key(KEY_W, true)
+	for i: int in 6:
+		await physics_frame
+	var feet: Vector3 = walker.pos
+	var goal: Vector2 = pilot.target
+	_tap(KEY_V)
+	_tap(KEY_SPACE)
+	await physics_frame
+	await physics_frame
+	_key(KEY_W, false)
+	_check(goal.is_finite() and pilot.target == goal and not boat.at_helm and world.minimap._target() == goal,
+			"V preserves the real Trash Seeker route and a held walking key cannot cancel it")
+	_check(walker.on_ground and walker.pos == feet and feet != walker.tiller_spot(), "no jumping or walking from chase view")
+	var rig: Node = world.player_control.camera_rig
+	var distance: float = rig._distance_goal
+	var center: Vector2 = root.get_visible_rect().get_center()
+	_click(center, MOUSE_BUTTON_WHEEL_UP)
+	_mouse(center, MOUSE_BUTTON_RIGHT, true)
+	_move(center, Vector2(60, 0))
+	_mouse(center, MOUSE_BUTTON_RIGHT, false)
+	_check(rig._look_yaw != 0.0 and rig._distance_goal < distance and not boat.at_helm, "orbit and zoom without taking over")
+	var pieces: Array[Vector2i] = []
+	var player: Node = world.player_control
+	world.field.gather_capsule(player.reach_segment(), player.reach_radius(), 1, -1, pieces)
+	_check(not pieces.is_empty() and player.grab(pieces[0]) and state.hold.size() == 1, "grab from the hull while seeking")
+	_tap(KEY_E)
+	_check(state.hold.is_empty() and not boat.at_helm, "unload without taking over")
+	_tap(KEY_F2)
+	_key(KEY_D, true)
+	_tap(KEY_F2)
+	await physics_frame
+	_key(KEY_D, false)
+	_check(not boat.at_helm, "closing the simulator with a direction held cannot steal the tiller")
+	_tap(KEY_V)
+	_check(not walker.at_tiller and walker.pos == feet and world.is_first_person(), "back on deck where you left off")
+	_tap(KEY_V)
+	_key(KEY_A, true)
+	await physics_frame
+	await physics_frame
+	_key(KEY_A, false)
+	_check(boat.at_helm and walker.at_tiller and boat.steer < 0.0 and not world.minimap._target().is_finite(),
+			"a fresh steering key takes over and clears the route")
+
+	await process_frame
+	_check(status.is_visible_in_tree() and status.text == "MANUAL" and badge.accessibility_name == "Start Auto: F",
+			"manual takeover shows the exact action to start seeking again")
+	_pad_tap(JOY_BUTTON_X)
+	_stick(JOY_AXIS_RIGHT_X, 0.8)
+	_stick(JOY_AXIS_RIGHT_X, 0.0)
+	_stick(JOY_AXIS_LEFT_X, InputDefaults.DEADZONE * 0.5)
+	await process_frame
+	await process_frame
+	_check(not boat.at_helm and status.text == "AUTO · Trash Seeker" and badge.accessibility_name.begins_with("Take over:"),
+			"pad look and stick drift leave seeking on")
+	_stick(JOY_AXIS_LEFT_X, 0.8)
+	await physics_frame
+	await physics_frame
+	_check(boat.at_helm and boat.steer > 0.0, "left stick takes over and steers")
+	_pad_tap(JOY_BUTTON_X)
+	await process_frame
+	_stick(JOY_AXIS_LEFT_X, 0.9)
+	_check(not boat.at_helm, "a stick still held after engaging the pilot is not a fresh turn")
+	_stick(JOY_AXIS_LEFT_X, 0.0)
+	_pad_tap(JOY_BUTTON_X)
+	settings.rebind_pad(&"tiller", JOY_BUTTON_B)
+	_pad_tap(JOY_BUTTON_B)
+	_check(not boat.at_helm and not world.is_first_person(), "rebound tiller engages seeking in chase view")
+	_pad_tap(JOY_BUTTON_X)
+	_check(not boat.at_helm and world.is_first_person(), "rebound camera returns to deck without interrupting seeking")
+	settings.reset_pad_binds()

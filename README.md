@@ -262,7 +262,15 @@ Level 2 (Trash Seeker) heads for the pink mark on the map and stops beside trash
 so you can pick it up. It steers around a lone piece when there's a clear way past it
 to a larger patch. With **Sweeper Booms** fitted, it keeps sweeping instead. Near the
 end, ping **Sonar** once to track the nearest remaining piece with a gold arrow.
-Press **F** beside the tiller or switch to the chase camera with **V** to steer yourself.
+
+Switch cameras with **V** (Xbox **B** / PlayStation **Circle**) without interrupting
+Autopilot. In third person, **F** (Xbox **X** / PlayStation **Square**) toggles it
+on or off. Look under the cleanup meter: **MANUAL** means you're steering, **CRUISE**
+holds your current speed (including zero), and **AUTO · Trash Seeker** follows the pink target.
+The button beside the status shows what pressing it will do. Orbit the camera, use tools
+or shop while the boat steers. Press **W A S D** or move the left stick to take over.
+In first person, movement still walks the deck while Autopilot is on. Press **F**
+near the tiller to steer again.
 
 ---
 

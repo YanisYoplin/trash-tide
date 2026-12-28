@@ -6,7 +6,7 @@ extends Node3D
 ##   mouse wheel = zoom in / out (clamped)
 ##
 ## It swings around to stay behind the boat as you turn. After you look
-## around, it drifts back behind the boat once you sail on. It looks a little
+## around, it drifts back behind you when you steer manually. It looks a little
 ## ahead while you sail, and shakes when you bump into trash.
 ## Everything is damped (eased), so motion always feels buttery. The camera is
 ## updated every rendered frame from the boat's *interpolated* position, so it
@@ -214,12 +214,12 @@ func _process(delta: float) -> void:
 	# Frame-rate independent easing: same feel at 60 or 240 fps.
 	var d: CameraRigDef = rig_def
 	_follow_heading = lerp_angle(_follow_heading, _target_heading(), 1.0 - exp(-d.chase_turn_sharpness * delta))
-	# Looked around? Once the boat sails on, drift back behind it.
+	# Keep the captain's chosen viewing angle while Autopilot steers.
 	var boat := target as Boat
-	var moving: bool = boat != null and absf(boat.forward_speed()) > d.recenter_min_speed
+	var recenter: bool = boat != null and boat.at_helm and absf(boat.forward_speed()) > d.recenter_min_speed
 	if not _orbiting:
 		_since_look += delta
-	if moving and not _orbiting and _since_look > d.recenter_delay:
+	if recenter and not _orbiting and _since_look > d.recenter_delay:
 		_look_yaw = lerp_angle(_look_yaw, 0.0, 1.0 - exp(-d.recenter_sharpness * delta))
 	var goal: Vector3 = _target_focus()
 	if boat != null:

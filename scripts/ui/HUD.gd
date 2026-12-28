@@ -68,6 +68,10 @@ var _arrow: EdgeArrow
 ## Phase 5.5: you on deck, the tiller prompt, the overboard flash.
 var _walker: DeckWalker
 var _tiller_badge: ShortcutBadge
+var _steering: Label
+var _steering_switch: ShortcutBadge
+var _steering_action: String = ""
+var _steering_pill: PanelContainer
 var _tiller_action: String = ""
 var _milestone_line: Label
 var _milestone_detail: Label
@@ -591,6 +595,7 @@ func _name_keys() -> void:
 		var badge := child as ShortcutBadge
 		badge.set_action(badge.name, SHORTCUTS[badge.name])
 	_tiller_action = ""
+	_steering_action = ""
 	_update_tiller_badge()
 	_layout_footer()
 	_refresh_look_prompt()
@@ -710,6 +715,22 @@ func _build() -> void:
 	_top_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(_top_col)
 	_top_col.add_child(_plaque)
+	# Keep the steering state beside the action that changes it. This stays
+	# readable on a stream even when the footer has to shrink for a webcam.
+	_steering_pill = PanelContainer.new()
+	_steering_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_steering_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_steering_pill.add_theme_stylebox_override(&"panel", UiTheme.panel_box(Color("173c42"), GOLD, 2, 12))
+	_steering_pill.hide()
+	_top_col.add_child(_steering_pill)
+	var helm := HBoxContainer.new()
+	helm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	helm.add_theme_constant_override(&"separation", 16)
+	_steering_pill.add_child(helm)
+	_steering = _label(UiTheme.body_font(900), 21, GOLD, 0)
+	helm.add_child(_steering)
+	_steering_switch = ShortcutBadge.new()
+	helm.add_child(_steering_switch)
 	var col := VBoxContainer.new()
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.add_theme_constant_override(&"separation", 2)
@@ -923,7 +944,22 @@ func _fit_row(row: Control, left: float, width: float, bottom: float) -> void:
 ## Keep Walk / Steer with the other keys, not in front of the boat.
 func _update_tiller_badge() -> void:
 	var text: String = ""
-	if _walker != null and first_person and not _walker.is_overboard():
+	var chase: bool = not first_person and _walker != null and not _walker.is_overboard() and _walker.has_autopilot()
+	if chase:
+		var seeking: bool = _walker.boat.autopilot.level == 2
+		var automatic: bool = not _walker.at_tiller
+		var mode: String = "AUTO · Trash Seeker" if seeking else "CRUISE"
+		if not automatic:
+			mode = "MANUAL"
+		var action: String = "Take over" if automatic else ("Start Auto" if seeking else "Start Cruise")
+		if not _steering_pill.visible or mode != _steering.text or action != _steering_action:
+			_steering.text = mode
+			_steering.add_theme_color_override(&"font_color", Color("85ffac") if automatic else GOLD)
+			_steering_action = action
+			_steering_switch.set_action(&"tiller", action)
+	if _steering_pill.visible != chase:
+		_steering_pill.visible = chase
+	if first_person and _walker != null and not _walker.is_overboard():
 		var pilot: Autopilot = _walker.boat.autopilot
 		if _walker.at_tiller:
 			text = "Walk"
