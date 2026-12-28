@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_aaa3j"]
+
+[resource]
+script = ExtResource("1_aaa3j")
+id = &"fan_nozzle"
+display_name = "Fan Nozzle"
+description = "Open the hose into a wider fan. Sweep across a whole bank without turning as far."
+icon = &"vacuum"
+category = 0
+base_cost = 8000000.0
+growth = 1.35
+max_level = 5
+stat = &"fan_nozzle"
+values = PackedFloat32Array()
+value_step = 5.0
+stat_label = "Each side"
+value_suffix = "°"
+requires_ocean = 4
+requires = &"vacuum_hose"

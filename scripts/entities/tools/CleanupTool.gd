@@ -49,7 +49,20 @@ static func create(tool_def: ToolDef, bought: Progress) -> CleanupTool:
 
 ## How far past the hull you can grab (m).
 func reach() -> float:
-	return def.reach + _stat(Progress.REACH_BONUS, 0.0)
+	var meters: float = def.reach + _stat(Progress.REACH_BONUS, 0.0)
+	match def.kind:
+		&"magnet":
+			return meters + _stat(&"magnet_throw", 0.0)
+		&"whirlpool":
+			return meters + _stat(&"vortex_cast", 0.0)
+		&"cutter":
+			return meters + _stat(&"cut_length", 0.0)
+	return meters
+
+
+## Both the lit preview and the real catch use this angle.
+func cone_half_angle() -> float:
+	return deg_to_rad(def.cone_half_angle_deg + _stat(&"fan_nozzle", 0.0))
 
 
 ## Seconds between uses.
@@ -83,7 +96,11 @@ func suction_rate() -> float:
 ## area (radius squared).
 func max_pieces() -> int:
 	var m: float = size_multiplier()
-	return maxi(roundi(float(def.pieces_per_action) * m * m * _stat(Progress.PIECES_MULT, 1.0)), 1)
+	var load_scale: float = m * m * _stat(Progress.PIECES_MULT, 1.0)
+	if def.kind == &"cutter" and def.reach > 0.0:
+		# A longer lane needs a proportionally bigger haul to stay navigable.
+		load_scale *= 1.0 + _stat(&"cut_length", 0.0) / def.reach
+	return maxi(roundi(float(def.pieces_per_action) * load_scale), 1)
 
 
 func is_area() -> bool:
@@ -153,7 +170,7 @@ func targets(field: TrashField, hovered: Vector2i, center: Vector2, apex: Vector
 			return field.gather_capsule(Vector4(center.x, center.y, center.x, center.y), area_radius(),
 					most, type_mask(field), out)
 		ToolDef.Area.CONE:
-			return field.gather_cone(apex, facing, area_radius(), deg_to_rad(def.cone_half_angle_deg),
+			return field.gather_cone(apex, facing, area_radius(), cone_half_angle(),
 					most, type_mask(field), out)
 	if hovered.x >= 0:
 		out.append(hovered)

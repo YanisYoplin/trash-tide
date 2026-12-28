@@ -636,8 +636,9 @@ func _refresh_card(c: Card) -> void:
 		c.effect.text = "Sonar at %d%% (max)" % now if maxed else "Sonar: %d%% -> %d%%" % [now, after]
 	elif u.stat == &"echo_salvage":
 		var factor: float = p.stat(u.stat, 0.0) / u.value_at(lv) if u.value_at(lv) > 0.0 else 1.0
-		var now: int = roundi(u.value_at(lv) * factor)
-		var after: int = roundi(u.value_at(mini(lv + gets, u.max_level)) * factor)
+		var extra: int = roundi(p.stat(&"echo_limit", 0.0))
+		var now: int = roundi(u.value_at(lv) * factor) + extra
+		var after: int = roundi(u.value_at(mini(lv + gets, u.max_level)) * factor) + extra
 		c.effect.text = "%d per ping (max)" % now if maxed else "Per ping: %d -> %d" % [now, after]
 		if u.multiplies_stat and now == 0:
 			c.effect.text = "Up to %s per ping" % u.format_value(u.value_at(u.max_level))

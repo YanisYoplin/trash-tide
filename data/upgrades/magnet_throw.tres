@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_dtaqg"]
+
+[resource]
+script = ExtResource("1_dtaqg")
+id = &"magnet_throw"
+display_name = "Magnet Sling"
+description = "Throw a Magnet Pulse across open water. Aim at distant metal to start a chain with Storm Coil."
+icon = &"magnet"
+category = 0
+base_cost = 13000000.0
+growth = 1.35
+max_level = 6
+stat = &"magnet_throw"
+values = PackedFloat32Array()
+value_step = 6.0
+stat_label = "Extra reach"
+value_suffix = " m"
+requires_ocean = 5
+requires = &"magnet_pulse"

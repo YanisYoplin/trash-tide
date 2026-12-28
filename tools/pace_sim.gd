@@ -736,7 +736,7 @@ func _drones(dt: float) -> void:
 	var far: float = reach * DRONE_TRIP_SHARE
 	if next < _cells.size():
 		far = minf(pos.distance_to(field.cell_center(field.cell_of_index(_cells[next]))), reach)
-	drone_trip = 2.0 * far / maxf(speed, 0.1) + late.drone_dip_seconds + late.drone_drop_seconds + DRONE_PAD_SECONDS
+	drone_trip = 2.0 * far / maxf(speed, 0.1) + late.drone_dip_seconds + (late.drone_drop_seconds + DRONE_PAD_SECONDS) * _stat(&"drone_dispatch", 1.0)
 	_haul(_types, def.combo_weight)
 
 

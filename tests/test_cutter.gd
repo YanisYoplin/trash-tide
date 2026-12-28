@@ -141,6 +141,7 @@ func _play() -> bool:
 	world.view.snap_to(90.0, -30.0)
 	var peak: int = 0
 	for i: int in 600:
+		field.clear_dirty() # Acknowledge the last frame's removals like TrashRenderer.
 		var before: int = field.removed
 		big._process(DT)
 		player._process(DT)
@@ -181,16 +182,24 @@ func _play() -> bool:
 			and is_equal_approx(tool.cooldown(), expected) and expected < CUTTER.cooldown, "Width, capacity and stacked reload upgrades apply")
 	world.set_first_person(false)
 	InputDefaults.using_pad = true
+	game.grant(shop.find(&"cut_recovery"), 6)
 	player.camera_rig.snap_to(90.0, 40.0, 30.0)
 	player._process(CUTTER.cooldown)
 	_tap(player)
 	_check(big.is_busy(CUTTER.kind), "The chase camera's controller aim fires the recharged tool")
+	game.select_tool(p.slot_of(&"bare_hands"))
+	_check(player.cutter_charge() == 0.0, "Hot Swap shows the empty charge off slot")
+	player._refund_cutter(floori(world.late_game.hot_swap_pieces * 0.5))
+	_check(is_equal_approx(player.cutter_charge(), 0.45), "half a batch earns half the refund")
+	player._refund_cutter(world.late_game.hot_swap_pieces * 2)
+	_check(is_equal_approx(player.cutter_charge(), 0.9), "extra catches can't exceed the shot's cap")
 	InputDefaults.using_pad = false
 	# Make all three jobs compete for the same per-frame allowance.
 	var vortex: bool = big.fire(&"whirlpool", Vector3(30.0, 0.0, -30.0), 14.0, 3000)
 	var laser: bool = big.fire(&"laser", Vector3(-30.0, 0.0, -30.0), 14.0, 3000)
 	peak = 0
 	for i: int in 600:
+		field.clear_dirty() # Acknowledge the last frame's removals like TrashRenderer.
 		var before: int = field.removed
 		big._process(DT)
 		peak = maxi(peak, field.removed - before)

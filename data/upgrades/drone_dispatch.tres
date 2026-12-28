@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_nphwm"]
+
+[resource]
+script = ExtResource("1_nphwm")
+id = &"drone_dispatch"
+display_name = "Quick Launch"
+description = "Cut time on deck between drone trips. Your next wave of drones gets out to the bank sooner."
+icon = &"drone"
+category = 4
+base_cost = 16000000.0
+growth = 1.35
+max_level = 5
+stat = &"drone_dispatch"
+values = PackedFloat32Array()
+value_start = 1.0
+value_step = -0.12
+stat_label = "Launch wait"
+as_percent = true
+requires_ocean = 6
+requires = &"cleaner_drones"

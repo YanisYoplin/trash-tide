@@ -34,9 +34,10 @@ func page(tab: int, ocean: int) -> Array[UpgradeDef]:
 			if u.requires_ocean == ocean + 1:
 				preview.append(u)
 			continue
-		# A tool can require another tool, but still gets its own group.
+		# Storm Coil needs the hose but powers several tools, so give its
+		# lightning upgrades their own group, like a standalone tool.
 		var family: StringName = u.id
-		if u.grants_tool == null and groups.has(u.requires):
+		if u.grants_tool == null and u.id != &"storm_coil" and groups.has(u.requires):
 			family = groups[u.requires]
 		if u.id == &"early_sonar":
 			family = &"echo_salvage"

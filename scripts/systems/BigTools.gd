@@ -22,6 +22,9 @@ extends Node3D
 const WHIRLPOOL_SHADER: Shader = preload("res://shaders/whirlpool.gdshader")
 const BEAM_SHADER: Shader = preload("res://shaders/laser_beam.gdshader")
 const CUTTER_SHADER: Shader = preload("res://shaders/channel_cutter.gdshader")
+const StormCoil = preload("res://scripts/systems/StormCoil.gd")
+var coil: StormCoil
+
 const CutterSweep = preload("res://scripts/systems/CutterSweep.gd")
 ## The whirlpool art: arms, colors (a bigger, wilder cousin of Maelstrom Hands').
 const WHIRL_ARMS: float = 6.0
@@ -56,6 +59,9 @@ var _whirl_flights_left: int = 0
 var _whirl_flight_timer: float = 0.0
 
 # --- The laser ---
+const LaserEcho = preload("res://scripts/systems/LaserEcho.gd")
+var _laser_echo: LaserEcho
+var _echo_share: float = 0.0
 var _laser_job: ClearJob
 var _laser_t: float = -1.0
 var _laser_hit: bool = false
@@ -86,6 +92,9 @@ func setup(late_def: LateGameDef, trash_field: TrashField, trash_renderer: Trash
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_rng.randomize()
 	_build()
+	coil = StormCoil.new()
+	add_child(coil)
+	coil.setup(self)
 	RenderingServer.global_shader_parameter_set(&"vortex", Vector4.ZERO)
 	RenderingServer.global_shader_parameter_set(&"laser_burn", Vector4.ZERO)
 
@@ -121,6 +130,10 @@ func haul(types: PackedInt32Array, from: Vector3, source: StringName, combo_weig
 	recycler.accept_bulk(n, payout, 0.0 if chat else payout - value)
 	if not chat:
 		GameState.count_collected(n)
+		# Only a captain's own tools feed the coil. Its strikes, automatic
+		# gear and gifts can never start a second chain by themselves.
+		if coil != null and source in [&"vacuum", &"magnet", &"cutter", &"whirlpool", &"laser"]:
+			coil.feed(from, n)
 	EventBus.bulk_collected.emit(from, n, source)
 	return combo
 
@@ -217,6 +230,8 @@ func fire(kind: StringName, where: Vector3, radius: float, max_pieces: int) -> b
 			_laser_job.reach_share = 0.0
 			_laser_t = 0.0
 			_laser_hit = false
+			_laser_echo = null
+			_echo_share = GameState.progress.stat(&"laser_echo", 0.0) if GameState.progress != null else 0.0
 			_reticle.global_position = Vector3(at.x, where.y + RETICLE_LIFT, at.y)
 			_reticle.visible = true
 			_beam.visible = true
@@ -236,7 +251,8 @@ func fire(kind: StringName, where: Vector3, radius: float, max_pieces: int) -> b
 func _process(delta: float) -> void:
 	if late == null:
 		return
-	var budget: int = late.pieces_per_frame
+	# Earlier collectors may already have spent some of this frame's allowance.
+	var budget: int = maxi(0, late.pieces_per_frame - field.pending_removed.size())
 	if _laser_t >= 0.0:
 		budget -= _update_laser(delta, budget)
 	if _whirl_t >= 0.0:
@@ -328,10 +344,6 @@ func _update_laser(delta: float, budget: int) -> int:
 		_reticle.rotation.y = u * PI
 		power = 0.15 + 0.1 * sin(t * 60.0)
 	elif t < charge + burn:
-		if not _laser_hit:
-			_laser_hit = true
-			_impact(Vector3(at.x, WaveMath.height_at(at.x, at.y, WaveMath.shader_time), at.y), r)
-			AudioBus.play(&"laser_burn")
 		var u2: float = (t - charge) / maxf(burn, 0.01)
 		_laser_job.reach_share = u2
 		power = 1.0 + 0.15 * sin(t * 40.0)
@@ -348,14 +360,33 @@ func _update_laser(delta: float, budget: int) -> int:
 	_beam_mat.set_shader_parameter(&"power", power)
 	RenderingServer.global_shader_parameter_set(&"laser_burn", Vector4(at.x, at.y, r, heat))
 	var n: int = 0
-	if t >= charge:
+	if t >= charge and not _laser_hit:
+		_laser_hit = true
+		_impact(Vector3(at.x, WaveMath.height_at(at.x, at.y, WaveMath.shader_time), at.y), r)
+		AudioBus.play(&"laser_burn")
+	if t >= charge and not _laser_job.is_done():
 		_types.clear()
 		_keys.clear()
 		n = _laser_job.step(field, budget, _types, _keys)
 		if n > 0:
 			haul(_types, Vector3(at.x, 0.0, at.y), &"laser", late.laser_combo_weight)
+	# Wait for the actual burn to finish, not just its animation. A dense
+	# patch can take longer. Sample the surrounding water only at that point.
+	if _echo_share > 0.0 and t >= charge + burn and _laser_job.is_done():
+		if _laser_echo == null:
+			_laser_echo = LaserEcho.new(field, _laser_job, _echo_share)
+			var where := Vector3(at.x, WaveMath.height_at(at.x, at.y, WaveMath.shader_time), at.y)
+			juice.pulse_ring(where, _laser_echo.radius, true)
+			AudioBus.play(&"magnet_pulse")
+		elif not _laser_echo.is_done():
+			_types.clear()
+			_keys.clear()
+			var extra: int = _laser_echo.step(field, delta, juice.feel.magnet_pulse_time, budget - n, _types, _keys)
+			if extra > 0:
+				haul(_types, Vector3(at.x, 0.0, at.y), &"laser_echo", 0.0)
+				n += extra
 	if t >= charge + burn + fade:
-		if _laser_job.is_done():
+		if _laser_job.is_done() and (_laser_echo == null or _laser_echo.is_done()):
 			_laser_t = -1.0
 			_beam.visible = false
 			_reticle.visible = false
@@ -369,7 +400,8 @@ func _update_laser(delta: float, budget: int) -> int:
 ## The beam hits the sea: flash of foam, a splash ring, smoke, a big shake.
 func _impact(where: Vector3, radius: float) -> void:
 	juice.splash(where, 3.0)
-	juice.pulse_ring(where, radius * 1.6, true)
+	# With an echo the two foam rings mark the two actual edges, in order.
+	juice.pulse_ring(where, radius if _echo_share > 0.0 else radius * 1.6, true)
 	ocean.add_ripple(where, 3.0)
 	juice.flavor_popup("ZAP!", where + Vector3.UP * 2.0, Color("7df9ff"), true)
 	_shake(late.laser_shake)

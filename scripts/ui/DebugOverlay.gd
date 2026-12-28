@@ -139,6 +139,11 @@ func _refresh_text() -> void:
 		lines.append("%s   crew %d/%d   crew catches this session %s   evolved %d/4   mastery %d" % [
 				p.boat.display_name, world.crew.count(), p.boat.crew_stations.size(),
 				Economy.group_digits(world.crew.pieces_collected), evolved, GameState.mastery.total_rank()])
+		if p.level(&"storm_coil") > 0 or p.level(&"bow_breaker") > 0 or p.level(&"auto_echo") > 0:
+			lines.append("Rig: %d strikes / %s pieces   %d waves / %s pieces   Auto Echo %s" % [
+					world.big_tools.coil.strikes, Economy.group_digits(world.big_tools.coil.pieces_collected),
+					world.bow_breaker.waves, Economy.group_digits(world.bow_breaker.pieces_collected),
+					"on" if world.sonar.repeating else "off"])
 	_add_audio_line(lines)
 	_add_stream_line(lines)
 	_add_pace_lines(lines)

@@ -1086,7 +1086,7 @@ const KNOWN_ICONS: Array[StringName] = [&"hands", &"stick", &"net", &"crane", &"
 	&"drone", &"sticky", &"moon", &"chat", &"shield", &"heart", &"star", &"duck",
 	&"booms", &"laser", &"shredder", &"steam", &"plasma", &"black_hole", &"barge", &"clipper",
 	&"mothership", &"sonar", &"charges", &"tidebreaker", &"ark", &"sentinel", &"horizon", &"crew",
-	&"echo", &"cutter", &"wake_net"]
+	&"echo", &"cutter", &"wake_net", &"storm_coil"]
 const KNOWN_KINDS: Array[StringName] = [&"hands", &"stick", &"net", &"crane", &"magnet", &"vacuum",
 	&"drones", &"booms", &"whirlpool", &"laser", &"charges", &"cutter", &"wake_net"]
 

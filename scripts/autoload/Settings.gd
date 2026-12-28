@@ -280,8 +280,9 @@ func _ready() -> void:
 
 func is_playtest(args: PackedStringArray) -> bool:
 	# Exports need the extra --debug switch to use the last-mile cheats.
-	return (args.size() == 1 and args[0] in ["--playtest", "--ocean-test"]) \
-			or (args.size() == 2 and args.has("--ocean-test") and args.has("--debug"))
+	var kit: bool = args.has("--ocean-test") or args.has("--rig-test")
+	return (args.size() == 1 and (args[0] == "--playtest" or kit)) \
+			or (args.size() == 2 and kit and args.has("--debug"))
 
 
 func load_presets() -> void:

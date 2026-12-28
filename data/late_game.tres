@@ -8,4 +8,5 @@ wake_min_speed = 0.35
 wake_splash_gap = 0.75
 wake_splash_strength = 0.6
 charge_spacing_cap = 6.5
+hot_swap_pieces = 500
 sonar_updates = 5.0

@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_yi3qv"]
+
+[resource]
+script = ExtResource("1_yi3qv")
+id = &"cut_recovery"
+display_name = "Hot Swap"
+description = "Fire the Cutter, then catch with your hose or magnet. Each catch shaves time off that reload."
+icon = &"quick"
+category = 0
+base_cost = 135000000.0
+growth = 1.35
+max_level = 6
+stat = &"cut_recovery"
+values = PackedFloat32Array()
+value_step = 0.15
+stat_label = "Refund cap"
+as_percent = true
+requires_ocean = 10
+requires = &"channel_cutter"

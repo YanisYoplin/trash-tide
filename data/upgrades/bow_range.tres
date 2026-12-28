@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_05fk4"]
+
+[resource]
+script = ExtResource("1_05fk4")
+id = &"bow_range"
+display_name = "Long Swell"
+description = "Send Bow Breaker waves farther ahead. Line up the next bank before you reach it."
+icon = &"cutter"
+category = 3
+base_cost = 19000000.0
+growth = 1.35
+max_level = 6
+stat = &"bow_range"
+values = PackedFloat32Array()
+value_start = 18.0
+value_step = 4.0
+stat_label = "Wave reach"
+value_suffix = " m"
+requires_ocean = 5
+requires = &"bow_breaker"

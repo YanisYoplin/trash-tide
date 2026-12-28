@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_urscv"]
+
+[resource]
+script = ExtResource("1_urscv")
+id = &"echo_cooldown"
+display_name = "Fast Return"
+description = "Cut the wait between Sonar pings, even while Auto Echo is running."
+icon = &"echo"
+category = 4
+base_cost = 85000000.0
+growth = 1.35
+max_level = 5
+stat = &"echo_cooldown"
+values = PackedFloat32Array()
+value_start = 1.0
+value_step = -0.1
+stat_label = "Ping wait"
+as_percent = true
+requires_ocean = 8
+requires = &"auto_echo"

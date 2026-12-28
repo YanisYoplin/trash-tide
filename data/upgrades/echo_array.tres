@@ -6,7 +6,7 @@
 script = ExtResource("1_go7ro")
 id = &"echo_array"
 display_name = "Echo Array"
-description = "Boost Echo Salvage in Automation. A fully upgraded ping can recover up to 500 pieces."
+description = "Raise Echo Salvage to 500 pieces per ping at full power. Deep Haul adds more on top."
 icon = &"echo"
 category = 4
 base_cost = 22000000.0

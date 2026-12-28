@@ -2,9 +2,8 @@ class_name Conveyor
 extends Node3D
 ## The Auto-Deposit Conveyor (Phase 3): a little belt on deck from the trash
 ## pile to the Recycler. Once you own it you never have to deposit by hand
-## again: it takes pieces off the pile one at a time (Belt Speed pieces per
-## second) and they ride into the hopper, as long as the Recycler has room
-## (Bigger Hopper). The big relief beat of the early game.
+## again: Belt Speed sets how often it picks up, and Belt Lanes sets how
+## many pieces ride together. Each needs a free spot in the hopper.
 ##
 ## A child of the boat, ticking at 60 Hz (physics interpolation keeps it on
 ## the bobbing deck). The slats are one MultiMesh that scrolls along.
@@ -70,24 +69,43 @@ func _physics_process(delta: float) -> void:
 	_timer += delta * speed
 	if _timer < 1.0:
 		return
-	if not recycler.has_room():
+	var room: int = _hopper_room()
+	if room <= 0:
 		_timer = 1.0
 		return
 	_timer -= 1.0
-	_send_one()
+	var batch: int = roundi(GameState.progress.stat(&"belt_batch", 1.0)) if GameState.progress != null else 1
+	_send_batch(mini(batch, mini(room, pile.count())))
 
 
-## The oldest piece on the pile hops on the belt and rides into the hopper.
-func _send_one() -> void:
-	var info: Vector4 = pile.piece_info(0)
-	var combo: float = pile.piece_combo(0)
-	if not GameState.hold_remove_type(int(info.x)):
-		return
-	var boat: Node3D = get_parent() as Node3D
-	var from: Vector3 = boat.global_transform * _start + Vector3.UP * 0.06
-	pile.remove_first()
-	juice.launch_to_hopper(int(info.x), info.y, info.z, info.w * HoldPile.PILE_SCALE, from, 0.0,
-			feel.belt_ride_time, 0.12, combo)
+## Pieces already riding the belt (or dropping from a crane) haven't joined
+## the queue yet. Reserve their places too, but not purely decorative flights.
+func _hopper_room() -> int:
+	var room: int = recycler.capacity() - recycler.queue.size()
+	if room <= 0:
+		return 0
+	for flight: Juice.Flight in juice._flights:
+		if flight.active and flight.goal == Juice.Goal.HOPPER:
+			room -= 1
+			if room == 0:
+				break
+	return room
+
+
+## Start side by side, oldest first. Each rider keeps its own combo and
+## uses the usual delivery path, even if the animation pool is full.
+func _send_batch(count: int) -> void:
+	var from: Vector3 = global_position + Vector3.UP * 0.06
+	for i: int in count:
+		var info: Vector4 = pile.piece_info(0)
+		var combo: float = pile.piece_combo(0)
+		if not GameState.hold_remove_type(int(info.x)):
+			break
+		pile.remove_first()
+		var lane: float = (float(i) + 0.5) / float(count) - 0.5
+		var start: Vector3 = from + global_basis.x * (BELT_WIDTH * lane)
+		juice.launch_to_hopper(int(info.x), info.y, info.z, info.w * HoldPile.PILE_SCALE, start, 0.0,
+				feel.belt_ride_time, 0.12, combo)
 
 
 func _place_slats() -> void:

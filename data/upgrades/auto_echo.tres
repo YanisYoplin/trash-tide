@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_4ydl8"]
+
+[resource]
+script = ExtResource("1_4ydl8")
+id = &"auto_echo"
+display_name = "Auto Echo"
+description = "Press {key:sonar_ping} once to keep fishing out the last scraps with Sonar. Press again to stop."
+icon = &"echo"
+category = 4
+base_cost = 14000000.0
+max_level = 1
+stat = &"auto_echo"
+values = PackedFloat32Array()
+requires_ocean = 5
+requires = &"echo_salvage"

@@ -21,6 +21,8 @@ const PIE_STEPS: int = 24
 
 ## Reads how recharged the tool in your hands is (0..1). Set by the HUD.
 var charge_source: Callable
+var cutter_source: Callable
+var _drawn_cutter: float = 1.0
 var _slots: Array[ToolDef] = []
 var _active: int = 0
 var _pop: float = 0.0
@@ -135,13 +137,15 @@ func _process(delta: float) -> void:
 	_name_label.modulate.a = clampf(_name_timer / 0.4, 0.0, 1.0)
 	# Redraw only while something moves.
 	var charge: float = charge_source.call() if charge_source.is_valid() else 1.0
-	if _pop > 0.0 or charge != _drawn_charge:
+	var cutter: float = cutter_source.call() if cutter_source.is_valid() else 1.0
+	if _pop > 0.0 or charge != _drawn_charge or cutter != _drawn_cutter:
 		queue_redraw()
 
 
 func _draw() -> void:
 	var charge: float = charge_source.call() if charge_source.is_valid() else 1.0
 	_drawn_charge = charge
+	_drawn_cutter = cutter_source.call() if cutter_source.is_valid() else 1.0
 	for i: int in _slots.size():
 		var active: bool = i == _active
 		var lift: float = (LIFT if active else 0.0) + (_pop * 6.0 if active else 0.0)
@@ -157,11 +161,12 @@ func _draw() -> void:
 		draw_style_box(_box, r)
 		if t != null:
 			ShopIcons.paint(self, t.icon, r.grow(-size_now * 0.14))
-			if active and charge < 0.98:
+			var fill: float = charge if active else (_drawn_cutter if t.kind == &"cutter" else 1.0)
+			if fill < 0.98:
 				# Recharge sweep: a shadow pie that shrinks as the tool gets ready.
 				_pie[0] = center
 				for k: int in PIE_STEPS + 1:
-					var a: float = -PI * 0.5 + TAU * (1.0 - charge) * float(k) / float(PIE_STEPS)
+					var a: float = -PI * 0.5 + TAU * (1.0 - fill) * float(k) / float(PIE_STEPS)
 					_pie[k + 1] = center + Vector2(cos(a), sin(a)) * size_now * 0.42
 				draw_colored_polygon(_pie, RECHARGE)
 		if not InputDefaults.using_pad:

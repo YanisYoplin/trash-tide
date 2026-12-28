@@ -49,7 +49,7 @@ func _run() -> void:
 	_saves.set(&"_normal_game", false)
 	settings.set(&"persist", false)
 	_expect(_files.erase(), "scratch files removed")
-	for suffix: String in ["_before_migration", "_before_migration_2", "_before_migration_3", "_before_migration_4", "_before_migration_5", "_before_migration_6", "_before_new_game"]:
+	for suffix: String in ["_before_migration", "_before_migration_2", "_before_migration_3", "_before_migration_4", "_before_migration_5", "_before_migration_6", "_before_migration_7", "_before_new_game"]:
 		var archive := Save.new(_files.primary.get_basename() + suffix + ".dat")
 		_expect(archive.erase(), "scratch archive removed")
 	print("Voyage migration: %d passed, %d failed" % [_checks - _failed, _failed])
@@ -172,7 +172,7 @@ func _exercise() -> bool:
 	root.add_child(world)
 	var old_pump: Dictionary = _saves._snapshot(world)
 	world.free()
-	_expect(_write_native(old_pump, 5), "v5 pump fixture")
+	_expect(_write_native(old_pump.duplicate(true), 5), "v5 pump fixture")
 	world = _title()
 	_expect(_saves.has_loaded_game() and _state.progress.level(&"pump_charter") == 2
 			and _state.coins == 123.0, "old pump levels cost nothing to keep")
@@ -183,6 +183,19 @@ func _exercise() -> bool:
 	_state.set_percent(100.0)
 	_expect(_state.start_new_ocean() and _state.progress.level(&"pump_charter") == 2,
 			"old pump is permanent on the next ocean")
+	_expect(_write_native(old_pump, 7), "permanent v7 pump fixture")
+	world = _title()
+	_expect(_saves.has_loaded_game() and _state.progress.level(&"pump_charter") == 2
+			and _state.progress.level(&"storm_coil") == 0, "v7 keeps purchases, no free Rig gear")
+	_saves.begin_play()
+	_state.grant(world.shop.find(&"storm_coil"), 2)
+	_expect(_saves.save_now() and _saves._finish_write() and Save.read(_files.primary).save_version == 8,
+			"Rig purchase saved as v8")
+	world.free()
+	world = _title()
+	_expect(_saves.has_loaded_game() and _state.progress.level(&"storm_coil") == 2
+			and _state.progress.level(&"pump_charter") == 2, "Continue restores both generations of gear")
+	world.free()
 	# A preview build already used v6 for ships, which this branch cannot save.
 	_expect(_write_native(native.duplicate(true), 6), "fleet preview fixture")
 	var fleet_digest: String = FileAccess.get_sha256(_files.primary)

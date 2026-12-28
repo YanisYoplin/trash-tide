@@ -65,6 +65,8 @@ var big_tools: BigTools
 var tool: CleanupTool
 ## Keep the Cutter's long recharge running even if the captain swaps slots.
 var _cutter: CleanupTool
+var _refund_left: float = 0.0
+var _refund_per_piece: float = 0.0
 ## True = first-person play (view + hands); false = third-person overview.
 var first_person: bool = true
 
@@ -207,6 +209,13 @@ func crane_goals(out: PackedVector2Array) -> void:
 	for c: DeckCrane in cranes:
 		if c.is_busy():
 			out.append(Vector2(c.work_spot().x, c.work_spot().z))
+
+
+## Keep the Cutter's recharge visible while the hose or magnet earns it back.
+func cutter_charge() -> float:
+	if _cutter == null or GameState.progress.level(&"cut_recovery") == 0:
+		return 1.0
+	return _cutter.charge()
 
 
 ## 0..1: how ready the tool in your hands is (the hotbar's recharge sweep).
@@ -458,6 +467,10 @@ func _use_area() -> bool:
 			if not big_tools.fire_cutter(_apex, _area_center, tool):
 				_area_has = false
 				return false
+			# Hot Swap is earned on this shot only. Switching empty-handed
+			# can't bank a refund or reset the original reload.
+			_refund_left = tool.cooldown() * GameState.progress.stat(&"cut_recovery", 0.0)
+			_refund_per_piece = _refund_left / float(big_tools.late.hot_swap_pieces)
 		elif not big_tools.fire(tool.def.kind, where, tool.area_radius(), tool.max_pieces()):
 			return false
 		if first_person:
@@ -535,6 +548,17 @@ func _suck(delta: float) -> void:
 	# Paid like the big tools: one haul, no per-piece perks (a Lucky Duck roll
 	# or Whirlpool count every frame would go off far too often).
 	big_tools.haul(_haul_types, first_from, &"vacuum", tool.def.combo_weight)
+	_refund_cutter(_haul_types.size())
+
+
+## Only real catches by these two hand tools earn time back. The Cutter
+## keeps its own timer even while it's not the active tool.
+func _refund_cutter(pieces: int) -> void:
+	if _refund_left <= 0.0 or _cutter == null or _cutter.ready_to_use():
+		return
+	var seconds: float = minf(_refund_left, _refund_per_piece * pieces)
+	_cutter.tick(seconds)
+	_refund_left -= seconds
 
 
 ## Tools that fling their whole catch straight into the Recycler (the magnet,
@@ -565,6 +589,8 @@ func _haul_pending(where: Vector3) -> void:
 	if _haul_types.is_empty():
 		return
 	big_tools.haul(_haul_types, where, tool.def.kind, tool.def.combo_weight)
+	if tool.def.kind == &"magnet":
+		_refund_cutter(_haul_types.size())
 
 
 ## A swing landed (stick, net, magnet): the pieces it was aimed at leave the
@@ -928,7 +954,7 @@ func _update_area(delta: float) -> void:
 					and big_tools.cutter_has_target(_apex, _area_center, tool.area_radius())
 		elif tool.def.area == ToolDef.Area.CONE:
 			_area_has = field.has_any_cone(_apex, _facing, tool.area_radius(),
-					deg_to_rad(tool.def.cone_half_angle_deg), mask)
+					tool.cone_half_angle(), mask)
 		else:
 			_area_has = field.has_any_capsule(Vector4(_area_center.x, _area_center.y, _area_center.x,
 					_area_center.y), tool.area_radius(), mask)
@@ -971,7 +997,7 @@ func _push_area_globals(can: bool) -> void:
 		RenderingServer.global_shader_parameter_set(&"tool_area",
 				Vector4(_apex.x, _apex.y, tool.area_radius(), strength))
 		RenderingServer.global_shader_parameter_set(&"tool_area_shape", Vector4(_facing.x, _facing.y,
-				cos(deg_to_rad(tool.def.cone_half_angle_deg)), float(AREA_CONE | _metal_flag())))
+				cos(tool.cone_half_angle()), float(AREA_CONE | _metal_flag())))
 	else:
 		RenderingServer.global_shader_parameter_set(&"tool_area",
 				Vector4(_area_center.x, _area_center.y, tool.area_radius() if tool.is_area() else 0.0, strength))

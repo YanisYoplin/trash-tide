@@ -22,6 +22,7 @@ var juice: Juice
 var ocean: Ocean
 
 var _tool: CleanupTool
+var _extra_reach: float = 0.0
 var _floats: MultiMeshInstance3D
 var _tips: Array[MeshInstance3D] = []
 var _timer: float = 0.0
@@ -79,6 +80,7 @@ func refresh() -> void:
 	var p: Progress = GameState.progress
 	var def: ToolDef = p.tool_of_kind(&"booms") if p != null else null
 	_tool = CleanupTool.create(def, p) if def != null else null
+	_extra_reach = p.stat(&"boom_reach", 0.0) if _tool != null else 0.0
 	visible = _tool != null and boat.boat_def.has_boom_mounts
 	_evolved = Evolution.active(Evolution.BOOMS, p)
 	if boat.autopilot != null:
@@ -87,9 +89,13 @@ func refresh() -> void:
 		boat.autopilot.sweep_reach = reach if visible else 0.0
 
 
-## How long each arm is (m): the tool's reach, made longer by Boom Length.
+## The rig adds metres straight ahead, after all size upgrades. The angled
+## floats need a little more chain to reach that line. This same length sets
+## the visible tips, Trash Seeker's lookahead and the real catch.
 func arm_length() -> float:
-	return _tool.reach() * _tool.size_multiplier() if _tool != null else 0.0
+	if _tool == null:
+		return 0.0
+	return _tool.reach() * _tool.size_multiplier() + _extra_reach / cos(deg_to_rad(late.boom_angle_deg))
 
 
 ## True while the booms are out.
@@ -101,6 +107,8 @@ func _process(delta: float) -> void:
 	if not is_working():
 		return
 	var xf: Transform3D = boat.get_global_transform_interpolated()
+	# The chains float on the sea. Rolling the deck shouldn't shorten one arm.
+	xf.basis = Basis(Vector3.UP, LookMath.heading_of(xf.basis))
 	_place_floats(xf)
 	_sweep(delta, xf)
 	if _evolved:
@@ -121,9 +129,7 @@ func _place_floats(xf: Transform3D) -> void:
 		var s: float = -1.0 if side == 0 else 1.0
 		var mount: Vector3 = xf * Vector3(d.boom_mount.x * s, 0.0, d.boom_mount.z)
 		var dir_local := Vector3(sin(ang) * s, 0.0, -cos(ang))
-		var dir: Vector3 = (xf.basis * dir_local)
-		dir.y = 0.0
-		dir = dir.normalized()
+		var dir: Vector3 = xf.basis * dir_local
 		var spacing: float = length / float(n)
 		if _float_pos.size() != n:
 			_float_pos.resize(n)
@@ -177,7 +183,11 @@ func _collect(delta: float, xf: Transform3D) -> bool:
 	var speed: float = boat.velocity.length()
 	var moving: float = clampf(speed / maxf(boat.boat_def.max_speed * 0.5, 0.1), 0.0, 1.0)
 	var pushing: float = absf(boat.throttle)
-	var work: float = maxf(moving, pushing * 0.8) if _sweeping(speed, pushing) else 0.0
+	# Stored allowance must not start a sweep when the captain buys reach
+	# at a standstill. Pushing against a bank still counts as sailing.
+	if not _sweeping(speed, pushing):
+		return false
+	var work: float = maxf(moving, pushing * 0.8)
 	_allowance = minf(_allowance + late.boom_rate * _tool.size_multiplier() * work * delta, late.boom_rate)
 	_flight_allowance = minf(_flight_allowance + late.boom_flights_per_second * work * delta, 4.0)
 	_timer -= delta
@@ -187,18 +197,25 @@ func _collect(delta: float, xf: Transform3D) -> bool:
 	var d: BoatDef = boat.boat_def
 	var length: float = arm_length()
 	var ang: float = deg_to_rad(late.boom_angle_deg)
-	var apex3: Vector3 = xf * Vector3(0.0, 0.0, d.boom_mount.z + d.boom_mount.x / maxf(tan(ang), 0.05))
+	var back: float = d.boom_mount.x / maxf(tan(ang), 0.05)
+	var apex3: Vector3 = xf * Vector3(0.0, 0.0, d.boom_mount.z + back)
 	var fwd3: Vector3 = -xf.basis.z
 	var fwd := Vector2(fwd3.x, fwd3.z).normalized()
 	var apex := Vector2(apex3.x, apex3.z)
-	var reach: float = length * cos(ang) + d.boom_mount.x / maxf(tan(ang), 0.05)
-	field.cells_in_cone(apex, fwd, reach, ang, _cells)
+	var reach: float = length * cos(ang) + back
+	# The ordinary cone has a rounded front. With the rig, search all the
+	# way to both tips, then stop at the straight line between them. Simply
+	# increasing the radius would miss the corners or scoop beyond the floats.
+	var radius: float = reach / cos(ang) if _extra_reach > 0.0 else reach
+	field.cells_in_cone(apex, fwd, radius, ang, _cells)
 	_types.clear()
 	_keys.clear()
 	var want: int = int(_allowance)
 	for i: int in _cells:
 		if _types.size() >= want:
 			break
+		if _extra_reach > 0.0 and (field.cell_center(field.cell_of_index(i)) - apex).dot(fwd) > reach:
+			continue
 		field.take_from_cell(i, apex, INF, want - _types.size(), _types, _keys)
 	_allowance -= float(_types.size())
 	return not _types.is_empty()

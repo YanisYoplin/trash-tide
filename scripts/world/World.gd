@@ -11,6 +11,7 @@ extends Node3D
 @warning_ignore("unused_signal") # WinSequence emits this after confirmation.
 signal new_ocean_requested
 
+const BowBreaker = preload("res://scripts/entities/BowBreaker.gd")
 const WakeNet = preload("res://scripts/entities/WakeNet.gd")
 ## The world_time shader global wraps after this many seconds (keeps float precision).
 const WORLD_TIME_WRAP: float = 3600.0
@@ -105,6 +106,7 @@ var big_tools: BigTools
 var drones: CleanerDrones
 var booms: SweeperBooms
 var wake_net: WakeNet
+var bow_breaker: BowBreaker
 var crew: DeckCrew
 ## The Depth Charge Racks (Phase 5.5).
 var charges: DepthCharges
@@ -191,7 +193,7 @@ func _ready() -> void:
 ## The title shows the live ocean and sky, but the crew waits for Continue.
 func _set_at_port(at_port: bool) -> void:
 	_at_port = at_port
-	for machine: Node in [recycler, perks, drones, charges, booms, wake_net, big_tools, conveyor, crew]:
+	for machine: Node in [recycler, perks, drones, charges, booms, wake_net, bow_breaker, big_tools, conveyor, crew]:
 		if machine != null:
 			machine.process_mode = Node.PROCESS_MODE_DISABLED if at_port else Node.PROCESS_MODE_PAUSABLE
 
@@ -340,7 +342,9 @@ func _setup_cleanup() -> void:
 		GameState.reset_progress(balance, shop, skill_tree, milestones_def)
 		SaveSystem.prepare_run()
 		# Build the real Ocean+ map and shop for reviews, without opening a save.
-		if not Settings.persist and OS.get_cmdline_user_args().has("--ocean-test"):
+		if not Settings.persist and OS.get_cmdline_user_args().has("--rig-test"):
+			_setup_rig_test()
+		elif not Settings.persist and OS.get_cmdline_user_args().has("--ocean-test"):
 			_setup_ocean_test()
 	balance = GameState.ocean_balance(balance, GameState.ocean_number, GameState.ocean_seed, GameState.ocean_grid_size)
 	field = TrashField.new()
@@ -530,6 +534,10 @@ func _setup_phase_5() -> void:
 	add_child(sonar)
 	sonar.setup(late_game, field, _boat, juice)
 	sonar.big_tools = big_tools
+	hud.sonar = sonar
+	bow_breaker = BowBreaker.new()
+	add_child(bow_breaker)
+	bow_breaker.setup(big_tools, _boat)
 	minimap = MiniMap.new()
 	minimap.name = "MiniMap"
 	hud.add_top_right(minimap)
@@ -637,6 +645,24 @@ func _setup_ocean_test() -> void:
 		GameState.grant(shop.find(id), 1)
 	GameState.tips_seen[&"grab"] = true
 	GameState.coins = 1500000000.0
+
+
+## --rig-test: jump straight to a funded ship, but buy its Rig yourself.
+## Keep the other automatic tools modest so they leave nearby targets.
+func _setup_rig_test() -> void:
+	GameState.ocean_number = 10
+	for i: int in GameState.ocean_number - 1:
+		GameState.ocean_seed = GameState.OCEANS.next_seed(GameState.ocean_seed)
+	for id: StringName in [&"horizon", &"black_hole_recycler", &"vacuum_hose", &"channel_cutter",
+			&"magnet_pulse", &"orbital_laser", &"whirlpool_generator", &"claw_crane", &"scoop_net",
+			&"cleaner_drones", &"sweeper_booms", &"conveyor_belt", &"bigger_pockets"]:
+		GameState.grant(shop.find(id), 1)
+	for id: StringName in [&"vacuum_power", &"magnet_strength", &"echo_salvage", &"early_sonar", &"echo_array"]:
+		GameState.grant(shop.find(id), shop.find(id).max_level)
+	GameState.grant(shop.find(&"autopilot"), 2)
+	GameState.progress.select_slot(GameState.progress.slot_of(&"channel_cutter"))
+	GameState.tips_seen[&"grab"] = true
+	GameState.coins = 15000000000.0
 
 
 ## Sails, rudder, keel and wind tricks from the shop and the sea chart.

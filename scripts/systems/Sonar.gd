@@ -7,6 +7,7 @@ extends Node3D
 ##                  its clump is cleaned up.
 ##   Echo Salvage   optional: the same ping sends scattered pieces straight
 ##                  to the Recycler, starting with the sparsest patches.
+##                  With Auto Echo, ping once to start and again to stop.
 ##   Light pillars  once fewer than 1,000 pieces are left, every spot that
 ##                  still holds trash (one pillar per 1 m cell, so a little
 ##                  clump doesn't stack into a blinding wall) gets a tall
@@ -31,6 +32,8 @@ var field: TrashField
 var boat: Boat
 var juice: Juice
 var big_tools: BigTools
+## The upgrade is permanent, but repeating starts only with a player's ping.
+var repeating: bool = false
 
 # One job per ping. Rank chunks once, but only look up their live pieces
 # when there's room in this frame's removal budget.
@@ -38,10 +41,12 @@ var _echo_chunks := PackedInt64Array()
 var _echo_next: int = 0
 var _echo_limit: int = 0
 var _echo_taken: int = 0
+var _echo_automatic: bool = false
 var _echo_keys := PackedInt32Array()
 var _echo_types := PackedInt32Array()
 
 var _cooldown: float = 0.0
+var _cooldown_duration: float = 0.0
 var _was_unlocked: bool = false
 # A successful ping starts tracking. Keep the actual slot, not a clump
 # centre: a drone may take one piece while leaving its neighbours behind.
@@ -92,7 +97,7 @@ func is_unlocked() -> bool:
 
 ## 0..1: how recharged the Sonar is.
 func charge() -> float:
-	return 1.0 - clampf(_cooldown / maxf(late.sonar_cooldown, 0.01), 0.0, 1.0)
+	return 1.0 - clampf(_cooldown / maxf(_cooldown_duration, 0.01), 0.0, 1.0)
 
 
 ## Where the buoys are (x, z) and how big each clump is (y). Only the ones
@@ -116,8 +121,10 @@ func _update_nearest(delta: float) -> void:
 	if not _tracking:
 		return
 	if not is_unlocked():
-		_tracking = false
+		# After a chat dump, restore the bearing when the catch can resume.
+		_tracking = field.remaining > 0 and (repeating or _echo_limit > 0)
 		_nearest = Vector2i(-1, -1)
+		_nearest_timer = 0.0
 		return
 	_nearest_timer -= delta
 	if _nearest_timer > 0.0:
@@ -126,17 +133,41 @@ func _update_nearest(delta: float) -> void:
 	_nearest = field.nearest_piece(Vector2(boat.global_position.x, boat.global_position.z))
 
 
-## Sends out a ping. False (with a little popup) if it can't yet.
+## True only if this press sent a ping. Stopping cancels future pings,
+## not the catch already on its way or the time left to recharge.
 func ping() -> bool:
+	# A standalone map can be pinged without a voyage. During a voyage,
+	# menus own the controls, even when the simulation keeps running.
+	if GameState.progress != null and not GameState.is_playing():
+		return false
 	var top: Vector3 = boat.global_position + Vector3.UP * 2.0
+	if repeating:
+		repeating = false
+		EventBus.toast_requested.emit(InputDefaults.words("Auto Echo off. Press {key:sonar_ping} when ready to restart."), &"info")
+		return false
 	if not is_unlocked():
 		var reason: String = "Ocean clean!" if field.remaining == 0 else "Sonar wakes up at %s%% clean." % _unlock_text()
 		juice.popup(reason, top, Juice.POPUP_WARN_COLOR, false, true)
 		return false
-	if _cooldown > 0.0:
-		juice.popup("Sonar recharging...", top, Juice.POPUP_WARN_COLOR, false, true)
+	if _cooldown > 0.0 or _echo_limit > 0:
+		var wait_text: String = "Sonar recharging..." if _cooldown > 0.0 else "Echo Salvage still collecting..."
+		juice.popup(wait_text, top, Juice.POPUP_WARN_COLOR, false, true)
 		return false
-	_cooldown = late.sonar_cooldown
+	_send_ping(false)
+	return true
+
+
+func _send_ping(automatic: bool) -> void:
+	# Take the upgrades once per ping. Buying more in the live shop won't
+	# shift a moving charge bar or change a half-finished haul.
+	_echo_automatic = automatic
+	_start_echo()
+	repeating = _echo_limit > 0 and GameState.progress.stat(&"auto_echo", 0.0) > 0.0
+	_cooldown_duration = late.sonar_cooldown
+	if _echo_limit > 0:
+		_cooldown_duration *= GameState.progress.stat(&"echo_cooldown", 1.0)
+	_cooldown = _cooldown_duration
+	_was_unlocked = true
 	_tracking = true
 	_nearest_timer = 0.0
 	_update_nearest(0.0)
@@ -152,12 +183,11 @@ func ping() -> bool:
 	# A second ping can have fewer targets. Hide any leftover buoy models.
 	_beacons.multimesh.visible_instance_count = _clumps.size()
 	_beams.multimesh.visible_instance_count = _clumps.size()
-	_start_echo()
-	if _echo_limit == 0:
+	if _echo_limit == 0 and not automatic:
+		var top: Vector3 = boat.global_position + Vector3.UP * 2.0
 		var count_text: String = "1 clump" if _clumps.size() == 1 else "%d clumps" % _clumps.size()
 		juice.popup("PING! %s!\nGold arrow: nearest piece." % count_text, top, Color("7df9ff"), true)
 	EventBus.sonar_pinged.emit(_clumps.size())
-	return true
 
 
 func _unlock_text() -> String:
@@ -173,14 +203,22 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if late == null:
 		return
-	_cooldown = maxf(_cooldown - delta, 0.0)
-	if _echo_limit > 0:
-		_step_echo()
-	var unlocked: bool = is_unlocked()
-	if unlocked and not _was_unlocked:
-		juice.popup(InputDefaults.words("SONAR READY! Press {key:sonar_ping}."), boat.global_position + Vector3.UP * 2.5, Color("7df9ff"), true)
-	_was_unlocked = unlocked
-	_update_nearest(delta)
+	if GameState.simulation_running():
+		_cooldown = maxf(_cooldown - delta, 0.0)
+		var unlocked: bool = is_unlocked()
+		# A chat dump can temporarily put us outside Sonar range. Keep the
+		# player's choice, but don't ping or collect again until it's unlocked.
+		if repeating and unlocked and _cooldown == 0.0 and _echo_limit == 0:
+			_send_ping(true)
+		if _echo_limit > 0 and (unlocked or field.remaining == 0):
+			_step_echo()
+			unlocked = is_unlocked()
+		if unlocked and not _was_unlocked and not repeating:
+			juice.popup(InputDefaults.words("SONAR READY! Press {key:sonar_ping}."), boat.global_position + Vector3.UP * 2.5, Color("7df9ff"), true)
+		_was_unlocked = unlocked
+		_update_nearest(delta)
+	if field.remaining == 0:
+		repeating = false
 	_update_ring(delta)
 	_update_beacons(delta)
 	_update_pillars(delta)
@@ -196,6 +234,8 @@ func _start_echo() -> void:
 	_echo_limit = roundi(GameState.progress.stat(&"echo_salvage", 0.0))
 	if _echo_limit <= 0:
 		return
+	# Extra capacity is flat, not doubled again by Echo Array.
+	_echo_limit += roundi(GameState.progress.stat(&"echo_limit", 0.0))
 	_echo_taken = 0
 	_echo_next = 0
 	_echo_chunks.clear()
@@ -233,9 +273,11 @@ func _step_echo() -> void:
 	if _echo_taken >= _echo_limit or _echo_next >= _echo_chunks.size() or field.remaining == 0:
 		_echo_limit = 0
 		_nearest_timer = 0.0
-		if _echo_taken > 0:
+		if _echo_taken > 0 and not _echo_automatic:
 			var amount: String = "1 piece" if _echo_taken == 1 else "%d pieces" % _echo_taken
 			var hint: String = " Gold arrow: nearest piece." if is_unlocked() else ""
+			if repeating and field.remaining > 0:
+				hint = InputDefaults.words(" Press {key:sonar_ping} to stop Auto Echo.")
 			EventBus.toast_requested.emit("Echo Salvage sent %s to the Recycler.%s" % [amount, hint], &"good")
 
 

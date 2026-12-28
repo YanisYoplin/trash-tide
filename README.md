@@ -183,6 +183,26 @@ This opens an unsaved Ocean 5 with an Eco Clipper, one Echo level and 1.5 billio
 Buy the Cutter in **Tools** and Wake Net in **Automation**. For a quick Sonar test, choose **Leave 2%
 (Sonar)** in the debug panel. Close the game and launch normally to get back to your save.
 
+### Power Rig upgrades from Ocean 3
+
+Find Storm Coil, Hot Swap and Aftershock in **Tools**, Bow Breaker in **Boat**,
+and Auto Echo in **Automation**. These upgrades are permanent and work together.
+
+- **Steer:** Bow Breaker sends a wave straight ahead under forward power. Turn to line up
+  the next wave. Forward Sweep extends your booms, and Rapid Reel brings the cranes back faster.
+- **Aim:** Charge Storm Coil with real catches from the hose, magnet, Cutter, whirlpool or laser.
+  Watch the charge by your hold. Lightning jumps to nearby patches; automatic catches don't feed it.
+  Aftershock adds a second sweep around a laser blast.
+- **Switch tools:** Fire the Cutter, then use the hose or magnet. With Hot Swap, each catch
+  speeds up the next shot. Watch the shadow shrink on the Cutter's slot.
+- **Finish:** With Auto Echo, ping once when Sonar unlocks to repeat it, then ping again to stop.
+  The current catch finishes. Auto Echo switches off when the ocean is clean.
+
+**Quick test:** `godot --path . -- --rig-test --debug` opens **Tools** on an unsaved Ocean 10
+Horizon with the matching tools, Autopilot level 2 and 15 billion coins. Try MAX on Storm Coil,
+Bow Breaker and Hot Swap. Close the shop and try a Cutter shot. For Auto Echo use the debug
+panel's **Leave 2% (Sonar)**. Restart the test for a fresh kit.
+
 ## Saving and starting another ocean
 
 The game saves every 30 seconds, at milestones, when you switch windows and when you quit.
@@ -191,8 +211,8 @@ It keeps three backups. Under **Esc > Game**, choose **Save now** for an extra c
 multiplier. Existing Phase 8.5 voyages work as before, and the game imports Phase 9 saves
 automatically. When you Continue, the game archives older saves as `savegame_before_migration.dat`
 (and matching backups) before writing the new format. Keep those copies if you plan to
-return to an older build. Saves are marked **v7** so older builds won't mistake multiple
-permanent refits for a damaged voyage. Any active charter on a v5 save becomes a permanent
+return to an older build. Saves are marked **v8** so older builds won't mistake new
+Rig purchases for a damaged voyage. Ocean+ v7 saves keep all their permanent refits. Any active charter on a v5 save becomes a permanent
 upgrade at the same level. Open Fleet Command voyages in the Fleet Command build.
 Erasing progress removes the active save and its rotating backups,
 not the archives or your settings.

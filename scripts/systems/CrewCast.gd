@@ -41,7 +41,7 @@ func scan(field: TrashField, strike: bool, hovered: Vector2i, pending: Array[Vec
 	var end: int = width * width
 	var home: Vector2i = field.world_to_cell(center.x, center.y)
 	var facing: Vector2 = (aim - rail).normalized()
-	var spread: float = cos(deg_to_rad(tool.def.cone_half_angle_deg))
+	var spread: float = cos(tool.cone_half_angle())
 	var limit: int = RULES.capacity(tool) if strike else 1
 	var slots: int = RULES.slots_per_search
 	var first: int = 0 if strike else cursor

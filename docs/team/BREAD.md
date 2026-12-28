@@ -260,6 +260,51 @@ The Ocean 1 bot finished in **3:47:06** vs **3:46:50** before, earning 44.1M and
 with 403K. It bought three Echo levels but does not ping, so this checks the cost of the
 new purchases, not how much faster a person can finish with Echo.
 
+### Power Rig review (separate from the Ocean 5 kit)
+
+Run `godot --path . -- --rig-test --debug`. This is a fresh, unsaved Ocean 10 Horizon,
+15B coins, third-person view and the shop open on Tools. Find Hot Swap with the Cutter,
+Storm Coil in Tools, Bow Breaker in Boat and Auto Echo in Automation. No extra tabs.
+All 20 cards stack and stay through Continue and New Ocean+. No new currency or extra slots.
+The kit owns level 2 Autopilot; the third-person controls and indicator are a separate PR (#11).
+
+**Starting prices**, normal pace, not a playtime estimate. 101 purchases total 8.949B.
+
+| Opens | New options | Cost to max these cards |
+|---|---|---:|
+| 3 | Bow Breaker, Belt Lanes | 78.30M |
+| 4 | Storm Coil, Fan Nozzle, Rapid Reel | 210.04M |
+| 5 | Auto Echo, Magnet Sling, Long Swell | 476.03M |
+| 6 | Forked Bolt, Deep Cut, Deep Haul, Quick Launch | 902.45M |
+| 7 | Thunderhead, Far Tide, Forward Sweep | 1,602.66M |
+| 8 | Surge Pump, Fast Return | 1,493.16M |
+| 9 | Flash Charge, Aftershock | 2,236.69M |
+| 10 | Hot Swap | 1,949.19M |
+
+**Scale check:** the standard Ocean 10 seed has 1,777,778 pieces worth 3,947,785 before
+multipliers. With Black Hole, max sorting, full chart and no Mastery, those pieces would
+pay about 188M at no combo or 848M at an unbroken 4.5×. That's a comparison for bulk
+hauls, not a prediction: it excludes Night Shift, other rewards and different payout shares.
+A 16-second busy stretch with upgraded hose, coil, bow wave, drones, booms, sorting and
+chart averaged 1,374 pieces/s and 818K coins/s; it does not include searching a sparse ocean.
+A 10-second High sailing sample (RTX 3080) averaged 144.0 FPS, **32.1 FPS 1% low**,
+5.178 ms GPU. Recheck stutters on a quiet machine before treating that as typical.
+
+**Human checks still needed:**
+
+1. Fire the Cutter beside a bank, then switch to the hose or magnet. Watch the Cutter slot,
+   coil charge and lightning. Compare with an empty swing. If the reload benefit isn't clear,
+   improve the slot feedback before making it stronger.
+2. Compare the same approach with and without Bow Breaker and Forward Sweep. Try manual
+   steering, then Trash Seeker. F1 shows waves, strikes and actual catches. Aim the laser
+   between banks and check the second ring visibly reaches new pieces.
+3. Use F3 → Leave 2% and toggle Auto Echo twice, including during recharge. Check the
+   status goes away immediately and a live catch finishes only once.
+4. In normal play record balances at 0/50/100%, play time, Night Shift, purchases and
+   time between them. If saving for a single first level takes a whole ocean, lower its opening
+   price; if an entire new row sells immediately, raise later levels. Don't assume a 30–50 hour
+   run from the price list. The last levels are deliberately spread across repeat clears.
+
 ## 4. What I like and don't like
 
 - Fill in [the review](review.html), send it to the chat and save it as `reviews/bread.txt`.

@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_k0jft"]
+
+[resource]
+script = ExtResource("1_k0jft")
+id = &"bow_breaker"
+display_name = "Bow Breaker"
+description = "Steer into a bank. Your bow fires waves straight ahead while you sail, leaving your hands free."
+icon = &"ram"
+category = 3
+base_cost = 6000000.0
+growth = 1.35
+max_level = 5
+stat = &"bow_breaker"
+values = PackedFloat32Array()
+value_step = 450.0
+stat_label = "Per wave"
+requires_ocean = 3
+requires = &"channel_cutter"
