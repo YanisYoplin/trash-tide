@@ -52,6 +52,8 @@ var _rates: LiveRates
 var _income_label: Label
 var _hopper_label: Label
 var _queue_label: Label
+var _rig_label: Label
+var sonar: Sonar
 var _aim: StringName = &"none"
 var _rate_started: bool = false
 var _piece_rate: String = "0"
@@ -174,6 +176,7 @@ func refresh_progress() -> void:
 func track_player(player: PlayerControl) -> void:
 	_player = player
 	_hotbar.charge_source = player.tool_charge
+	_hotbar.cutter_source = player.cutter_charge
 
 
 ## Shows the "F" tiller prompt for you walking the deck (Phase 5.5).
@@ -411,6 +414,15 @@ func _refresh_rates() -> void:
 	if status != _queue_label.text:
 		_queue_label.text = status
 		_queue_label.visible = bulk > 0
+	# Share the cargo panel (and its webcam avoidance), not another popup.
+	var rig: String = ""
+	if GameState.progress.level(&"storm_coil") > 0 and _player != null and _player.big_tools != null:
+		rig = "Coil %d%%" % floori(_player.big_tools.coil.charge() * 100.0)
+	if sonar != null and sonar.repeating:
+		rig += ("  ·  " if not rig.is_empty() else "") + "Auto Echo"
+	if rig != _rig_label.text:
+		_rig_label.text = rig
+		_rig_label.visible = not rig.is_empty()
 
 
 func _refresh_coins(bump: bool) -> void:
@@ -802,6 +814,9 @@ func _build() -> void:
 	_queue_label = _label(UiTheme.body_font(800), 16, INK, 0)
 	_queue_label.visible = false
 	hold_col.add_child(_queue_label)
+	_rig_label = _label(UiTheme.body_font(900), 16, Color("285282"), 0)
+	_rig_label.visible = false
+	hold_col.add_child(_rig_label)
 	_hold_box.resized.connect(_place_hold_box)
 	_place_hold_box()
 

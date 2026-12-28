@@ -1,0 +1,13 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/BowBreakerDef.gd" id="1_wave"]
+
+[resource]
+script = ExtResource("1_wave")
+base_range = 18.0
+base_reload = 6.0
+retry_seconds = 0.2
+min_throttle = 0.05
+metres_per_second = 36.0
+min_travel_seconds = 0.4
+splash_strength = 1.6

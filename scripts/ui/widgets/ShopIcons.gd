@@ -108,6 +108,11 @@ static func paint(ci: CanvasItem, id: StringName, rect: Rect2, fade: float = 0.0
 			_charges(p)
 		&"laser":
 			_laser(p)
+		&"storm_coil":
+			p.circle(Vector2(0.5, 0.5), 0.43, Color("285282"))
+			p.arc(Vector2(0.5, 0.5), 0.34, 30.0, 320.0, 0.055, WATER)
+			p.poly(PackedVector2Array([Vector2(0.53, 0.03), Vector2(0.76, 0.03), Vector2(0.55, 0.4),
+					Vector2(0.8, 0.4), Vector2(0.29, 0.98), Vector2(0.42, 0.57), Vector2(0.19, 0.57)]), GOLD)
 		&"cutter":
 			_cutter(p)
 		&"wake_net":

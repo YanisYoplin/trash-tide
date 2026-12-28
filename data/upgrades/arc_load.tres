@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_p4m20"]
+
+[resource]
+script = ExtResource("1_p4m20")
+id = &"arc_load"
+display_name = "Thunderhead"
+description = "Pull more trash into the Recycler at each lightning strike. Aim beside a dense patch."
+icon = &"storm_coil"
+category = 7
+base_cost = 41000000.0
+growth = 1.35
+max_level = 6
+stat = &"arc_load"
+values = PackedFloat32Array()
+value_start = 80.0
+value_step = 40.0
+stat_label = "Per strike"
+requires_ocean = 7
+requires = &"storm_coil"

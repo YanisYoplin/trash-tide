@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_ga3nb"]
+
+[resource]
+script = ExtResource("1_ga3nb")
+id = &"echo_limit"
+display_name = "Deep Haul"
+description = "Add room on every ping, on top of Echo Array. Pick up faraway scraps while you work the big patches."
+icon = &"sonar"
+category = 7
+base_cost = 26000000.0
+growth = 1.35
+max_level = 5
+stat = &"echo_limit"
+values = PackedFloat32Array()
+value_step = 200.0
+stat_label = "Extra per ping"
+requires_ocean = 6
+requires = &"auto_echo"

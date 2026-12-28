@@ -15,6 +15,15 @@ extends Resource
 @export var starting_recycler: RecyclerDef
 
 
+## Keep the Rig tab out of the way until there's something to buy.
+func first_rig_ocean() -> int:
+	var first: int = 0x7fffffff
+	for u: UpgradeDef in upgrades:
+		if u.category == UpgradeDef.Category.RIG:
+			first = mini(first, u.requires_ocean)
+	return first
+
+
 ## The upgrade with this id, or null.
 func find(upgrade_id: StringName) -> UpgradeDef:
 	for u: UpgradeDef in upgrades:

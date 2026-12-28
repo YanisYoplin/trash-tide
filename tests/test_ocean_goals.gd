@@ -95,6 +95,7 @@ func _run() -> void:
 			_check(_state.progress.is_maxed(u), "%s survives Continue" % u.id)
 	await _test_expansion()
 	_test_refit_limits()
+	await _test_rig()
 	_reset()
 	for id: StringName in OCEAN_FOUR_REFITS:
 		_check(_state.progress.level(id) == 0 and _state.progress.stat(_shop.find(id).stat, 1.0) == 1.0,
@@ -126,7 +127,7 @@ func _test_expansion() -> void:
 		var p: Progress = _state.progress
 		var cost: float = 0.0
 		for u: UpgradeDef in _shop.upgrades:
-			if u.requires_ocean != ocean or u.id in OCEAN_FOUR_REFITS:
+			if u.requires_ocean != ocean or u.id in OCEAN_FOUR_REFITS or u.category == UpgradeDef.Category.RIG:
 				continue
 			# Crew and other original gear have their own tests.
 			if u.id in [&"relay_crew", &"storm_eye", &"solar_lens"]:
@@ -308,6 +309,92 @@ func _buy_refits(ocean: int) -> void:
 			automatic += 1
 	_check(active > 0 and automatic > 0, "Ocean %d offers aimed and automatic gear" % ocean)
 	print("  Ocean %d refits: %s coins" % [ocean, Economy.format_big(budget)])
+
+
+## Buy every Rig card at its first opportunity, using the same prices as the
+## shop. Level zero must never change a tool on an older voyage.
+func _test_rig() -> void:
+	_reset()
+	_state.ocean_number = 2
+	var p: Progress = _state.progress
+	var cards: Array[UpgradeDef] = []
+	for u: UpgradeDef in _shop.upgrades:
+		if u.category == UpgradeDef.Category.RIG:
+			cards.append(u)
+			p.ocean_number = u.requires_ocean
+			_check(not p.is_unlocked(u, 100.0), "%s needs its actual gear" % u.id)
+			_check(p.stat(u.stat, -1.0) == u.value_at(0), "%s starts at level zero" % u.id)
+	p.ocean_number = 2
+	for id: StringName in [&"horizon", &"vacuum_hose", &"channel_cutter", &"magnet_pulse", &"orbital_laser",
+			&"whirlpool_generator", &"claw_crane", &"conveyor_belt", &"sweeper_booms", &"cleaner_drones", &"echo_salvage"]:
+		_state.grant(_shop.find(id), 1)
+	var bar: PackedStringArray = p.saved_slots()
+	var hose := CleanupTool.create(p.tool_of_kind(&"vacuum"), p)
+	var cutter := CleanupTool.create(p.tool_of_kind(&"cutter"), p)
+	var magnet := CleanupTool.create(p.tool_of_kind(&"magnet"), p)
+	var vortex := CleanupTool.create(p.tool_of_kind(&"whirlpool"), p)
+	var starting_load: int = cutter.max_pieces()
+	var levels: int = 0
+	var total: float = 0.0
+	for ocean: int in range(3, 11):
+		_state.set_percent(100.0)
+		_check_locks(ocean)
+		_check(_state.start_new_ocean(), "advance to Rig ocean %d" % ocean)
+		var cost: float = 0.0
+		for u: UpgradeDef in cards:
+			if u.requires_ocean != ocean:
+				continue
+			_state.coins = u.base_cost - 1.0
+			_check(_state.buy(u, Progress.BUY_MAX) == 0 and _state.coins == u.base_cost - 1.0,
+					"%s rejects a short purse" % u.id)
+			var bill: float = Progress.price(u, 0, u.max_level, _state.pace)
+			_state.coins = bill
+			_check(_state.buy(u, Progress.BUY_MAX) == u.max_level and _state.coins == 0.0,
+					"%s exact MAX checkout" % u.id)
+			_check(is_equal_approx(p.stat(u.stat, -1.0), u.value_at(u.max_level)), "%s live effect" % u.id)
+			cost += bill
+			levels += u.max_level
+		print("  Rig Ocean %d: %.2f" % [ocean, cost])
+		total += cost
+	_check(cards.size() == 20 and levels == 101, "all twenty cards ready")
+	print("Rig: %d cards, %d levels, %.2f coins" % [cards.size(), levels, total])
+	_check(is_equal_approx(rad_to_deg(hose.cone_half_angle()), 53.0), "fan adds 25 degrees each side")
+	_check(magnet.reach() == magnet.def.reach + 36.0 and vortex.reach() == vortex.def.reach + 72.0,
+			"both aiming upgrades reach across the gap")
+	_check(cutter.reach() == cutter.def.reach + 60.0 and cutter.max_pieces() > starting_load,
+			"longer cutter carries more")
+	_continue()
+	_state.set_percent(100.0)
+	_check(_state.start_new_ocean() and _state.progress.saved_slots() == bar, "Ocean 11 keeps every hotbar slot")
+	for u: UpgradeDef in cards:
+		_check(_state.progress.is_maxed(u), "Continue and New Ocean+ keep %s" % u.id)
+	await _rig_pad()
+
+
+func _rig_pad() -> void:
+	_reset()
+	_state.ocean_number = 10
+	_state.grant(_shop.find(&"vacuum_hose"), 1)
+	_state.add_coins(15000000000.0)
+	InputDefaults.using_pad = true
+	var screen: Node = load("res://scripts/ui/ShopScreen.gd").new()
+	root.add_child(screen)
+	screen.setup(_shop, load("res://data/late_game.tres"))
+	screen._root.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	screen._root.size = Vector2(1280.0, 720.0)
+	screen.open()
+	await process_frame
+	screen.pad_navigate(JOY_BUTTON_LEFT_SHOULDER)
+	await process_frame
+	_check(screen._tab == UpgradeDef.Category.RIG and screen._cards.size() == 20, "controller wraps to Rig")
+	var width: float = screen._panel.get_combined_minimum_size().x
+	_check(width <= 1256.0 and screen._grid.columns == 3, "Rig fits at 150%% (need %.0f px)" % width)
+	screen.pad_navigate(JOY_BUTTON_A)
+	_check(_state.progress.level(&"storm_coil") == 1, "one controller press buys the coil")
+	screen.close()
+	screen.queue_free()
+	InputDefaults.using_pad = false
+	await process_frame
 
 
 ## Take one route from the Captain using only milestone points, without a single ocean clear.

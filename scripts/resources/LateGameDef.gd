@@ -146,6 +146,9 @@ extends Resource
 @export_range(0.0, 1.0, 0.01) var laser_shake: float = 0.45
 @export_range(0.0, 1.0, 0.005) var laser_combo_weight: float = 0.003
 
+## A full Hot Swap refund takes this many hose or magnet catches.
+@export_range(1, 5000) var hot_swap_pieces: int = 500
+
 @export_group("Sonar Ping")
 ## Sonar unlocks once this share of the trash (or less) is left (0.02 = the last 2%).
 @export_range(0.0, 0.2, 0.001) var sonar_unlock_share: float = 0.02

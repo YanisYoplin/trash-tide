@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_u0xbw"]
+
+[resource]
+script = ExtResource("1_u0xbw")
+id = &"crane_reel"
+display_name = "Rapid Reel"
+description = "Get every deck crane back sooner, whether you aim the claw or leave it to Crane Autopilot."
+icon = &"crane"
+category = 7
+base_cost = 4600000.0
+growth = 1.35
+max_level = 5
+stat = &"crane_reel"
+values = PackedFloat32Array()
+value_start = 1.0
+value_step = -0.08
+stat_label = "Travel time"
+as_percent = true
+requires_ocean = 4
+requires = &"claw_crane"

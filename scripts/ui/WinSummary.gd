@@ -214,12 +214,23 @@ func _choices(book: VBoxContainer, larger: bool) -> void:
 			2:
 				offer = "Cut sailing lanes with the Channel Cutter"
 			3:
-				offer = "Tow a Wake Net as you sail"
+				offer = "Steer waves through trash with Bow Breaker"
 			4:
-				offer = "Upgrade your vacuum, drones and depth charges"
+				offer = "Turn your catches into lightning with Storm Coil"
 			5:
-				offer = "Unlock earlier Sonar and bigger ping hauls"
-		_text(copy, "Ocean %d: %s in Shop › Ocean+." % [next, offer], 22, SEA, true)
+				offer = "Keep Sonar fishing with Auto Echo"
+			6:
+				offer = "Cut longer lanes and pull in bigger Sonar hauls"
+			7:
+				offer = "Cast whirlpools farther and boost your lightning"
+			8:
+				offer = "Fire bow waves and Sonar pings sooner"
+			9:
+				offer = "Charge your lightning with fewer catches"
+			10:
+				offer = "Reload the Cutter with your hose or magnet"
+		var tab: String = "Ocean+" if next == 2 else "Rig"
+		_text(copy, "Ocean %d: %s in Shop › %s." % [next, offer, tab], 22, SEA, true)
 		_text(copy, "You keep your boat, gear, upgrades, skills, coins, Eco Points and lifetime totals.", 22, UiTheme.INK, true)
 	var actions: HBoxContainer = _row(book)
 	actions.alignment = BoxContainer.ALIGNMENT_CENTER

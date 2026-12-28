@@ -127,6 +127,101 @@ func _run() -> void:
 		recycler.call(&"_physics_process", DT)
 	_check(game.pieces_recycled == 605 and is_equal_approx(game.coins, value * combo.multiplier() * recycler.value_multiplier()),
 			"The Recycler pays once, including the final haul and Ocean 5 bonus")
+	if not _test_repeat(game, sonar, field, balance, late):
+		rig.free()
+		return
 	rig.free()
 	print("Echo Salvage: %d failed" % _failed)
 	quit(1 if _failed > 0 else 0)
+
+
+# Keep the real Renderer budget, but advance the clock separately from it.
+func _frames(sonar: Node3D, field: TrashField, count: int, seconds: float = 0.0) -> void:
+	for frame: int in count:
+		field.clear_dirty()
+		sonar.call(&"_process", seconds)
+
+
+func _test_repeat(game: Node, sonar: Node3D, field: TrashField, balance: BalanceDef, late: LateGameDef) -> bool:
+	# Start exactly at 90%, with enough pieces for several full-size catches.
+	balance.total_trash = 51000
+	field.generate(balance)
+	field.clear_nearest(Vector2.ZERO, 45900, field.size)
+	game.ocean_number = 8
+	var p: Progress = game.progress
+	var shop: ShopDef = p.shop
+	p.apply(shop.find(&"auto_echo"), 1)
+	_pings = 0
+	_reported = 0
+	_messages.clear()
+	late.pieces_per_frame = 250
+	var fast: float = late.sonar_cooldown * 0.5
+	var press := InputEventAction.new()
+	press.action = &"sonar_ping"
+	press.pressed = true
+	_frames(sonar, field, 1, late.sonar_cooldown)
+	_check(sonar.is_unlocked() and not sonar.repeating and _pings == 0, "Buying Auto Echo doesn't fire it")
+	var center: int = field.index_of(field.world_to_cell(0.0, 0.0))
+	var slot: int = field.add_piece(center, 0)
+	_check(not sonar.ping() and not sonar.repeating, "A chat dump above the threshold blocks starting Auto Echo")
+	field.remove_piece(center, slot)
+	sonar.call(&"_unhandled_input", press)
+	_check(sonar.repeating and _pings == 1 and is_zero_approx(sonar.charge()), "One press starts the repeater")
+	slot = field.add_piece(center, 0)
+	_frames(sonar, field, 1)
+	_check(_reported == 0 and sonar.repeating and not sonar.is_unlocked(), "A chat drop also suspends a catch already in progress")
+	field.remove_piece(center, slot)
+
+	game.set_state(game.State.PAUSED)
+	sonar.call(&"_unhandled_input", press)
+	_frames(sonar, field, 1, late.sonar_cooldown)
+	_check(not sonar.ping() and sonar.repeating and is_zero_approx(sonar.charge()) and _reported == 0,
+			"Pause freezes input, recharge and collection")
+	game.set_state(game.State.SHOP)
+	sonar.call(&"_unhandled_input", press)
+	for id: StringName in [&"echo_limit", &"echo_cooldown"]:
+		p.apply(shop.find(id), shop.find(id).max_level)
+	_frames(sonar, field, 2, fast * 0.5)
+	_check(sonar.repeating and _reported == 500 and is_equal_approx(sonar.charge(), 0.5) and _messages.size() == 1,
+			"Shop ignores the key but finishes the original 500-piece ping on its original timer")
+	_check(sonar.nearest_piece().is_finite() and _messages.size() == 1 and _messages[0].contains("stop"),
+			"The bearing returns after chat and the first result explains how to stop")
+
+	_frames(sonar, field, 1, fast)
+	_check(_pings == 2 and _reported == 750 and is_zero_approx(sonar.charge()), "Shop starts the next ping when charged")
+	# Don't acknowledge these removals. Other tools can use up an entire frame,
+	# even for longer than the new, shorter recharge time.
+	sonar.call(&"_process", fast)
+	_check(_pings == 2 and _reported == 750 and is_equal_approx(sonar.charge(), 1.0), "A full budget stalls work, not the clock")
+	_frames(sonar, field, 5)
+	_check(_pings == 2 and _reported == 2000 and _messages.size() == 1,
+			"A charged repeater waits for the whole 500 + 1000 catch without a second toast")
+	game.set_state(game.State.PLAYING)
+	_frames(sonar, field, 1)
+	_frames(sonar, field, 1, fast * 0.5)
+	_check(_pings == 3 and _reported == 2500 and is_equal_approx(sonar.charge(), 0.5), "Repeat uses half the normal cooldown")
+	sonar.call(&"_unhandled_input", press)
+	_check(not sonar.repeating and not sonar.ping() and _messages.size() == 2 and _messages.back().contains("restart"),
+			"Press during recharge stops repeating, explains restart and cannot bypass cooldown")
+	_frames(sonar, field, 1, fast)
+	_check(not sonar.ping() and not sonar.repeating and _pings == 3, "A manual restart cannot replace a busy job either")
+	_frames(sonar, field, 4, fast)
+	_check(_reported == 3500 and _pings == 3 and _messages.size() == 2, "Stopping finishes just the pending automatic catch")
+
+	_check(sonar.ping() and sonar.repeating, "A fresh manual ping restarts Auto Echo")
+	_frames(sonar, field, 6)
+	_check(_reported == 5000 and field.remaining == 100 and _messages.size() == 3, "Manual pings also get exactly 1500 pieces")
+	# Chat can temporarily relock Sonar. Nothing should fire out of range,
+	# and taking those pieces away restores the original manual choice.
+	for i: int in 6000:
+		field.add_piece(1000 + i % 300, 0)
+	_frames(sonar, field, 1, fast)
+	_check(not sonar.is_unlocked() and sonar.repeating and _pings == 4 and _reported == 5000, "Chat suspends automatic pings")
+	field.clear_nearest(Vector2.ZERO, field.remaining - 100, field.size)
+	_frames(sonar, field, 2, fast)
+	_check(field.remaining == 0 and _reported == 5100 and _pings == 5 and not sonar.repeating and _messages.size() == 3,
+			"The first eligible repeat cleans up once and switches itself off without extra text")
+	field.add_piece(center, 0)
+	_frames(sonar, field, 1, fast)
+	_check(field.remaining == 1 and _pings == 5 and not sonar.repeating, "A later chat drop cannot restart a finished repeater")
+	return true

@@ -81,7 +81,7 @@ static func _automated_intake(p: Progress, late: LateGameDef, perks: PerksDef) -
 				var drones: int = clampi(roundi(p.stat(Progress.DRONE_COUNT, float(late.drone_count))), 0, late.max_drones)
 				var speed: float = late.drone_speed * p.stat(Progress.DRONE_SPEED, 1.0)
 				var trip: float = 2.0 * tool.reach * RULES.drone_trip_share / speed
-				trip += late.drone_dip_seconds + late.drone_drop_seconds + RULES.drone_pad_seconds
+				trip += late.drone_dip_seconds + (late.drone_drop_seconds + RULES.drone_pad_seconds) * p.stat(&"drone_dispatch", 1.0)
 				intake += drones * CleanupTool.create(tool, p).max_pieces() / trip
 			&"crane":
 				if p.perk(Progress.PERK_AUTOCRANE):

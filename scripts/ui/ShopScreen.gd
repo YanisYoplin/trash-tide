@@ -2,7 +2,7 @@ class_name ShopScreen
 extends CanvasLayer
 ## The shop (spec section 10). Press Tab (Esc or Tab again to close).
 ##
-## Six tabs, plus Ocean+ after the first clear. Every upgrade is a
+## Six tabs, plus Ocean+ after the first clear and Rig after two. Each is a
 ## chunky parchment card: picture, name, level, what it does next
 ## ("Hold 3 -> 5 pcs"), and a price button. Pick how many levels a click
 ## buys at the top: x1, x10 or MAX (as many as you can afford).
@@ -16,7 +16,7 @@ extends CanvasLayer
 ## The world keeps running behind the shop (the Recycler keeps crunching, so
 ## your coins can tick up while you browse); you just can't grab or steer.
 
-const TAB_NAMES: PackedStringArray = ["Tools", "Hold", "Recycler", "Boat", "Automation", "Crew", "Ocean+"]
+const TAB_NAMES: PackedStringArray = ["Tools", "Hold", "Recycler", "Boat", "Automation", "Crew", "Ocean+", "Rig"]
 const BUY_AMOUNTS: Array[int] = [1, 10, Progress.BUY_MAX]
 const BUY_LABELS: PackedStringArray = ["x1", "x10", "MAX"]
 const CARD_SIZE := Vector2(372, 250)
@@ -156,6 +156,8 @@ func _update_footer() -> void:
 		tip = "Switch tools for free  ·  Counts and averages restart with each tool, ship or session."
 	elif _tab == UpgradeDef.Category.OCEAN_PLUS:
 		tip = "All Ocean+ upgrades carry over to the next ocean."
+	elif _tab == UpgradeDef.Category.RIG:
+		tip = "Permanent gear for your ship  ·  No extra hotbar slots needed."
 	_foot.text = InputDefaults.words("{key:open_shop} or {key:pause} to close  ·  " + tip)
 
 
@@ -194,7 +196,7 @@ func close() -> void:
 	EventBus.shop_toggled.emit(false)
 
 
-## Opens on a tab (0 = Tools ... 5 = Crew, 6 = Ocean+). Used by dev screenshots.
+## Opens on a tab (0 = Tools ... 5 = Crew, 6 = Ocean+, 7 = Rig). Used by dev screenshots.
 func show_tab(i: int) -> void:
 	_tab = clampi(i, 0, _tab_buttons.size() - 1)
 	if _open:
@@ -509,7 +511,13 @@ func _rebuild() -> void:
 	for u: UpgradeDef in _shop.upgrades:
 		if int(u.category) != _tab:
 			continue
-		if _tab != UpgradeDef.Category.OCEAN_PLUS or u.requires_ocean == GameState.ocean_number:
+		if _tab == UpgradeDef.Category.RIG:
+			# Keep the three core machines together in the funded review kit.
+			if u.requires_ocean <= GameState.ocean_number:
+				page.append(u)
+			elif u.requires_ocean == GameState.ocean_number + 1:
+				preview.append(u)
+		elif _tab != UpgradeDef.Category.OCEAN_PLUS or u.requires_ocean == GameState.ocean_number:
 			page.append(u)
 		elif u.requires_ocean < GameState.ocean_number:
 			older.append(u)
@@ -653,8 +661,9 @@ func _refresh_card(c: Card) -> void:
 		c.effect.text = "Sonar at %d%% (max)" % now if maxed else "Sonar: %d%% -> %d%%" % [now, after]
 	elif u.stat == &"echo_salvage":
 		var factor: float = p.stat(u.stat, 0.0) / u.value_at(lv) if u.value_at(lv) > 0.0 else 1.0
-		var now: int = roundi(u.value_at(lv) * factor)
-		var after: int = roundi(u.value_at(mini(lv + gets, u.max_level)) * factor)
+		var extra: int = roundi(p.stat(&"echo_limit", 0.0))
+		var now: int = roundi(u.value_at(lv) * factor) + extra
+		var after: int = roundi(u.value_at(mini(lv + gets, u.max_level)) * factor) + extra
 		c.effect.text = "%d per ping (max)" % now if maxed else "Per ping: %d -> %d" % [now, after]
 		if u.multiplies_stat and now == 0:
 			c.effect.text = "Up to %s per ping" % u.format_value(u.value_at(u.max_level))
@@ -926,11 +935,13 @@ func _build() -> void:
 	for i: int in TAB_NAMES.size():
 		if i == UpgradeDef.Category.OCEAN_PLUS and GameState.ocean_number == 1:
 			continue
+		if i == UpgradeDef.Category.RIG and GameState.ocean_number < _shop.first_rig_ocean():
+			continue
 		var b := Button.new()
 		b.text = TAB_NAMES[i]
-		# Leave room for all seven price badges at 150% UI scale.
+		# Leave room for the price badges at 150% UI scale.
 		if GameState.ocean_number > 1:
-			b.add_theme_font_size_override(&"font_size", 20)
+			b.add_theme_font_size_override(&"font_size", 18 if GameState.ocean_number >= _shop.first_rig_ocean() else 20)
 		b.toggle_mode = true
 		b.button_group = group
 		b.custom_minimum_size = Vector2(120, 50)

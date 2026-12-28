@@ -144,7 +144,11 @@ func busy_count() -> int:
 func _process(delta: float) -> void:
 	if _drones.is_empty() or _tool == null:
 		return
-	_launch_gap = maxf(_launch_gap - delta, 0.0)
+	# Dispatch speeds up only the waits. Count them in ordinary pad seconds
+	# so a purchase also shortens a wait that's already under way.
+	var dispatch: float = GameState.progress.stat(&"drone_dispatch", 1.0)
+	var dispatch_delta: float = delta / dispatch if dispatch > 0.0 else delta
+	_launch_gap = maxf(_launch_gap - dispatch_delta, 0.0)
 	# Faster rotors should help even on short flights between nearby clumps.
 	var tuning: float = GameState.progress.stat(Progress.DRONE_SPEED, 1.0)
 	var speed: float = late.drone_speed * tuning
@@ -152,7 +156,8 @@ func _process(delta: float) -> void:
 	var hop: Vector3 = recycler.hopper_world_position()
 	for i: int in _drones.size():
 		var d: Drone = _drones[i]
-		d.timer += delta
+		# Busy drones relaunch straight from the hopper, never visiting a pad.
+		d.timer += dispatch_delta if d.state == State.PARKED or d.state == State.DROP else delta
 		match d.state:
 			State.PARKED:
 				d.pos = _pad_world(i)

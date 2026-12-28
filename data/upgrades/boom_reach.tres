@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_oaieg"]
+
+[resource]
+script = ExtResource("1_oaieg")
+id = &"boom_reach"
+display_name = "Forward Sweep"
+description = "Stretch the booms ahead of your ship. Catch trash sooner as you steer into a bank."
+icon = &"booms"
+category = 7
+base_cost = 34000000.0
+growth = 1.35
+max_level = 6
+stat = &"boom_reach"
+values = PackedFloat32Array()
+value_step = 2.0
+stat_label = "Extra reach"
+value_suffix = " m"
+requires_ocean = 7
+requires = &"sweeper_booms"

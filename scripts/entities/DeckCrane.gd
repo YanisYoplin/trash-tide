@@ -56,6 +56,7 @@ var hopper_local := Vector3.ZERO
 var _mode: Mode = Mode.PARKED
 var _t: float = 0.0
 var _dur: float = 0.0
+var _reel_time: float = 1.0
 ## The crane's pose: turret yaw, jib tilt (rad), telescope (m), cable (m), finger opening 0..1.
 var _yaw: float = 0.0
 var _luff: float = 0.0
@@ -101,6 +102,9 @@ func setup(claw_tool: ToolDef, the_juice: Juice, trash_renderer: TrashRenderer, 
 func grab_at(where: Vector3) -> bool:
 	if is_busy():
 		return false
+	# Both manual and automatic grabs come here. Keep one speed for the
+	# whole trip, even if another reel level is bought during the swing.
+	_reel_time = GameState.progress.stat(&"crane_reel", 1.0) if GameState.progress != null else 1.0
 	_goal_world = where
 	_load.clear()
 	_begin(Mode.SWING_OUT, tool.strike_time * SWING_SHARE)
@@ -302,7 +306,7 @@ func _place() -> void:
 func _begin(mode: Mode, duration: float) -> void:
 	_mode = mode
 	_t = 0.0
-	_dur = duration
+	_dur = duration * _reel_time
 	_from = Vector4(_yaw, _luff, _extend, 0.0)
 	_from_cable = _cable
 

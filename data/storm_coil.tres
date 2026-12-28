@@ -1,0 +1,15 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/StormCoilDef.gd" id="1_rules"]
+
+[resource]
+script = ExtResource("1_rules")
+patch_radius = 4.5
+preferred_jump = 9.0
+jump_seconds = 0.14
+rest_seconds = 0.55
+bolt_seconds = 0.23
+spark_height = 0.55
+flash_size = 1.35
+pulse_db = -5.0
+note_db = -8.0
