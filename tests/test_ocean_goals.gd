@@ -47,7 +47,7 @@ func _run() -> void:
 	_state.grant(_shop.find(&"vacuum_power"), 25)
 	_state.grant(_shop.find(&"crew_speed"), 4)
 	for u: UpgradeDef in _shop.upgrades:
-		if u.requires_ocean > 1:
+		if u.requires_ocean in [2, 3] and u.multiplies_stat:
 			_state.grant(_shop.find(u.requires), 1)
 	# A captain who charted the original routes before the update.
 	for stop: SkillNodeDef in _chart.nodes:
@@ -90,13 +90,159 @@ func _run() -> void:
 	_check(_state.progress.ocean_number == 3 and _state.ocean_number == 3
 			and is_equal_approx(_state.combo.max_multiplier, multiplier), "Ocean 3 and combo cap restored")
 	for u: UpgradeDef in _shop.upgrades:
-		if u.requires_ocean > 1:
+		if u.requires_ocean in [2, 3] and u.multiplies_stat:
 			_check(_state.progress.is_maxed(u), "%s survives Continue" % u.id)
+	await _test_expansion()
+	_test_charter_limits()
 	_reset()
+	_check(_state.progress.active_charter() == null and not _state.progress.owns_tool(&"channel_cutter")
+			and not _state.progress.owns_tool(&"wake_net"), "New Game clears Ocean+ gear and charter")
 	_check(_state.progress.ocean_number == 1 and _state.progress.level(pump.id) == 0
 			and _state.skills.owned_count() == 0, "New Game resets the shop and all purchases")
 	print("Ocean goals: %d passed, %d failed" % [_checks - _failed, _failed])
 	quit(int(_failed > 0))
+
+
+## Exercise the real checkout, not grants, including a MAX worth more than
+## a 32-bit float can represent exactly. All balances are in memory.
+func _test_expansion() -> void:
+	_reset()
+	_state.grant(_shop.find(&"eco_clipper"), 1)
+	for id: StringName in [&"vacuum_hose", &"cleaner_drones", &"depth_charges", &"sweeper_booms", &"magnet_pulse"]:
+		_state.grant(_shop.find(id), 1)
+	_state.add_coins(2000000000.0)
+	var echo: UpgradeDef = _shop.find(&"echo_salvage")
+	_check(_state.buy(echo, 1) == 0, "Echo waits for the late game")
+	_state.set_percent(90.0)
+	_check(_state.buy(echo, 10) == 5 and _state.progress.stat(echo.stat, 0.0) == 250.0, "Echo opens in Ocean 1")
+	var pump: UpgradeDef = _shop.find(&"pump_charter")
+	for ocean: int in range(2, 7):
+		_state.set_percent(100.0)
+		_check_locks(ocean)
+		_check(_state.start_new_ocean(), "start Ocean %d" % ocean)
+		var p: Progress = _state.progress
+		_check(p.active_charter() == null, "no automatic renewal on Ocean %d" % ocean)
+		var cost: float = 0.0
+		for u: UpgradeDef in _shop.upgrades:
+			if u.requires_ocean != ocean or u.charter:
+				continue
+			# Crew and other original gear have their own tests.
+			if u.id in [&"relay_crew", &"storm_eye", &"solar_lens"]:
+				continue
+			var bill: float = Progress.price(u, 0, u.max_level, _state.pace)
+			var before: float = _state.coins
+			_check(_state.buy(u, Progress.BUY_MAX) == u.max_level and _state.coins == before - bill,
+					"exact payment for %s" % u.id)
+			cost += bill
+		print("  Ocean %d permanent purchases in this run: %.0f" % [ocean, cost])
+		_check(p.slot_of(&"channel_cutter") >= 0 and p.slot_of(&"wake_net") < 0, "only cutter needs a slot")
+		if ocean < 4:
+			continue
+		var rental: UpgradeDef = [pump, _shop.find(&"fleet_charter"), _shop.find(&"salvo_charter")][ocean - 4]
+		var price: float = rental.base_cost * _state.ocean_multiplier()
+		_state.voyage_field = TrashField.new()
+		_check(_state.buy(rental, 1) == 0, "last chat act can't sell a rental on empty water")
+		_state.voyage_field = null
+		var original: float = p.stat(rental.stat, 1.0)
+		var wallet: float = _state.coins
+		_state.coins = price - 1.0
+		_check(_state.buy(rental, 1) == 0 and _state.coins == price - 1.0, "one coin short cannot sign")
+		_state.coins = price
+		if ocean == 4:
+			await _sign_with_pad()
+		else:
+			_check(_state.buy(rental, Progress.BUY_MAX) == 1, "one charter at MAX")
+		_check(_state.coins == 0.0 and p.active_charter() == rental and not p.is_finished(rental),
+				"charge exact ocean price, active terms stay visible")
+		_state.coins = wallet - price
+		_check(not _state.start_new_ocean() and p.active_charter() == rental, "failed trip keeps the charter")
+		_continue()
+		p = _state.progress
+		_check(p.active_charter() == rental and is_equal_approx(p.stat(rental.stat, 1.0), original * rental.value_at(1)),
+				"Continue restores %s once" % rental.id)
+		_check(p.owns_tool(&"wake_net") and p.slot_of(&"channel_cutter") >= 0, "Continue restores tools")
+		for u: UpgradeDef in _shop.upgrades:
+			if u.charter and u != rental:
+				_check(_state.buy(u, 1) == 0 and _state.coins == wallet - price, "cannot stack %s" % u.id)
+		var full_price: float = Progress.price(rental, 0, rental.max_level, _state.pace) * _state.ocean_multiplier()
+		_check(_state.buy(rental, Progress.BUY_MAX) == 2 and _state.coins == wallet - full_price
+				and _state.buy(rental, 1) == 0, "only the signed charter can be upgraded, with exact MAX price")
+		_continue()
+		p = _state.progress
+		_check(p.is_maxed(rental) and is_equal_approx(p.stat(rental.stat, 1.0), original * rental.value_at(3)),
+				"all charter levels survive Continue")
+		if ocean == 5:
+			_check(p.stat(echo.stat, 0.0) == 500.0 and is_equal_approx(p.stat(&"early_sonar", 0.0), 0.08),
+					"Ocean 5 doubles Echo and unlocks Sonar earlier")
+			var bad: Dictionary = {"levels": p.levels.duplicate(), "ocean_number": ocean,
+					"slots": p.saved_slots(), "active_slot": p.active_slot}
+			bad.levels[pump.id] = 1
+			_check(Save.unpack_progress(bad, _shop) == null, "a second charter invalidates the receipt")
+
+
+## A full set of upgrades must not silently lose a rack or run into
+## the per-frame vacuum limit even on a 30 fps machine.
+func _test_charter_limits() -> void:
+	var p: Progress = _state.progress
+	for id: StringName in [&"horizon", &"charge_racks", &"charge_radius", &"quick_hands", &"vacuum_power"]:
+		_state.grant(_shop.find(id), _shop.find(id).max_level)
+	for id: StringName in [&"wide_sweep", &"packed_nets", &"full_draw"]:
+		_state.grant_skill(_chart.find(id))
+	var late := load("res://data/late_game.tres") as LateGameDef
+	var balance := load("res://data/balance.tres").duplicate() as BalanceDef
+	balance.grid_size = 96
+	balance.total_trash = 100000
+	var field := TrashField.new()
+	field.generate(balance)
+	var charges := CleanupTool.create(p.tool_of_kind(&"charges"), p)
+	var radius: float = charges.area_radius()
+	var near: float = p.boat.waterline_half_width + late.charge_range_min + radius * 0.5
+	for side: float in [-1.0, 1.0]:
+		var chosen := PackedVector2Array()
+		for rack: int in p.boat.charge_mounts.size():
+			var target := ChargeAim.find_target(field, late, Vector2.ZERO, 0.0, side, near, charges.reach(), radius, chosen)
+			_check(target != Vector2.INF, "Salvo Charter leaves a target for rack %d on side %s" % [rack, side])
+			chosen.append(target)
+	p.end_charter()
+	_state.grant(_shop.find(&"pump_charter"), 3)
+	var hose := CleanupTool.create(p.tool_of_kind(&"vacuum"), p)
+	var feel := load("res://data/feel.tres") as FeelDef
+	_check(hose.suction_rate() <= float(feel.vacuum_max_per_frame * 30), "Pump Charter fits the 30 fps budget")
+
+
+func _sign_with_pad() -> void:
+	InputDefaults.using_pad = true
+	var screen: Node = load("res://scripts/ui/ShopScreen.gd").new()
+	root.add_child(screen)
+	screen.setup(_shop, load("res://data/late_game.tres"))
+	screen.show_tab(UpgradeDef.Category.OCEAN_PLUS)
+	screen.open()
+	await process_frame
+	var before: float = _state.coins
+	screen._want = Progress.BUY_MAX
+	for attempt: int in 3:
+		for card: Object in screen._cards:
+			if card.upgrade.id == &"pump_charter":
+				screen._pad_select(card.buy)
+		screen.pad_navigate(JOY_BUTTON_A)
+		var box: Node = screen.get_node_or_null(^"StoryDialog")
+		_check(box != null and _state.coins == before, "controller asks before spending")
+		if box != null:
+			# Cancel, then try confirming while paused, then let the live shop
+			# earn enough for extra levels after it has quoted just one.
+			paused = attempt == 1
+			if attempt == 2:
+				_state.coins += before * 3.0
+			box._answer(attempt > 0)
+			paused = false
+			if attempt == 2:
+				_check(_state.coins == before * 3.0, "MAX honors the original quote as the shop earns")
+				_state.coins -= before * 3.0
+		await process_frame
+	screen.close()
+	screen.queue_free()
+	InputDefaults.using_pad = false
+	await process_frame
 
 
 func _check_locks(ocean: int) -> void:
@@ -116,7 +262,7 @@ func _buy_refits(ocean: int) -> void:
 	var automatic: int = 0
 	var budget: float = 0.0
 	for u: UpgradeDef in _shop.upgrades:
-		if u.requires_ocean != ocean:
+		if u.requires_ocean != ocean or not u.multiplies_stat:
 			continue
 		var old: int = p.level(u.id)
 		var coins: float = _state.coins
@@ -180,22 +326,34 @@ func _test_shop_pad(pump: UpgradeDef) -> void:
 	await process_frame
 	screen.pad_navigate(JOY_BUTTON_LEFT_SHOULDER)
 	await process_frame
-	_check(screen._tab == UpgradeDef.Category.OCEAN_PLUS and screen._cards.size() == 6,
+	_check(screen._tab == UpgradeDef.Category.OCEAN_PLUS and screen._cards.size() == 12,
 			"left from Tools opens Ocean+ with the next ocean's previews")
 	var panel: Control = screen._panel
 	var min_width: float = panel.get_combined_minimum_size().x
 	_check(min_width <= 1256.0 and screen._grid.columns == 3, "Ocean+ fits at 150%% (need %.0f px)" % min_width)
 	var coins: float = _state.coins
 	screen.pad_navigate(JOY_BUTTON_DPAD_DOWN)
+	_check(screen._pad_hint().contains("Channel Cutter"), "second row offers the cutter by controller")
+	screen.pad_navigate(JOY_BUTTON_DPAD_DOWN)
 	screen.pad_navigate(JOY_BUTTON_A)
 	_check(_state.coins == coins and screen._pad_hint().contains("Ocean 3"),
 			"a locked refit explains the next ocean and spends nothing")
+	screen.pad_navigate(JOY_BUTTON_DPAD_UP)
 	screen.pad_navigate(JOY_BUTTON_DPAD_UP)
 	screen.pad_navigate(JOY_BUTTON_A)
 	_check(_state.progress.level(pump.id) == 1 and _state.coins == coins - pump.base_cost,
 			"controller buys the selected refit once")
 	screen.pad_navigate(JOY_BUTTON_RIGHT_SHOULDER)
 	_check(screen._tab == UpgradeDef.Category.TOOLS, "right from Ocean+ wraps to Tools")
+	var hands: Object = screen._cards.back()
+	_check(hands.upgrade.grants_tool == _shop.starting_tool and not hands.buy.visible and hands.equip_row.visible,
+			"displaced Bare Hands can always be equipped, never purchased")
+	var wallet: float = _state.coins
+	_check(_state.buy(hands.upgrade, Progress.BUY_MAX) == 0, "checkout rejects the equip-only card")
+	screen._pad_select(hands.equip_row.get_child(2))
+	screen.pad_navigate(JOY_BUTTON_A)
+	_check(_state.coins == wallet and _state.progress.slot_of(_shop.starting_tool.id) == 1
+			and not _state.progress.levels.has(_shop.starting_tool.id), "controller re-equips hands without a receipt")
 	screen.close()
 	screen.queue_free()
 	InputDefaults.using_pad = false

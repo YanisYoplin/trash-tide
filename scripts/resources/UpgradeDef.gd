@@ -64,6 +64,9 @@ enum Category { TOOLS, HOLD, RECYCLER, BOAT, AUTOMATION, CREW, OCEAN_PLUS }
 @export_group("Unlocks when")
 ## Ocean+ refits stay open on later seas, even before a fresh map's first catch.
 @export var requires_ocean: int = 1
+## A charter is an optional rental, not permanent gear. Only one per map.
+## Its price grows at the same rate as New Ocean+ Recycler earnings.
+@export var charter: bool = false
 ## Needs another upgrade first (its id), at least at requires_level.
 @export var requires: StringName = &""
 @export var requires_level: int = 1

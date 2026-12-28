@@ -55,7 +55,7 @@ func _ready() -> void:
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	# A hands-on test is a fresh, unsaved voyage, never a camera script.
 	# Wait for a click rather than taking the pointer from another window.
-	if args.size() == 1 and args.has("--playtest"):
+	if Settings.is_playtest(args):
 		get_window().title = "Trash Tide | Playtest (not saved)"
 		if not _warmed:
 			_warmed = true # Returning to port later should still open the title.

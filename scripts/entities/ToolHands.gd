@@ -219,7 +219,7 @@ func _rest_pose() -> Array[Vector3]:
 
 ## Tools you use by pressing a button (or blowing a horn): no swing.
 static func _is_button(tool_kind: StringName) -> bool:
-	return tool_kind == &"crane" or tool_kind == &"whirlpool" or tool_kind == &"laser"
+	return tool_kind == &"crane" or tool_kind == &"whirlpool" or tool_kind == &"laser" or tool_kind == &"cutter"
 
 
 ## Where the hand goes so the tool's business end lands on `target` (camera space).
@@ -388,6 +388,7 @@ func _build() -> void:
 	_add_prop(&"crane", ToolModels.remote(), mat)
 	_add_prop(&"whirlpool", ToolModels.horn(), mat)
 	_add_prop(&"laser", ToolModels.laser_remote(), mat)
+	_add_prop(&"cutter", ToolModels.cutter_remote(), mat)
 	_show_prop(&"")
 
 

@@ -50,6 +50,7 @@ and send your answers to the chat.
 - [x] Tested all eight extra Sea Chart stops in Ocean 1, including a full path to Full Draw by 50% clean, Continue and separate shop unlocks
 - [ ] Played a second ocean and wrote down when it got boring
 - [x] Wrote the one-page pitch: why would anybody start ocean 3?
+- [x] Built the optional coin sinks on a review branch and checked Ocean 1–6 purchases, charter expiry and Continue in automated tests
 - [ ] All three of us said yes to the pitch
 - [ ] Built the smallest version, and somebody else played it
 

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Resource" path="res://data/tools/channel_cutter.tres" id="1_e470c"]
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="2_rxgpv"]
+
+[resource]
+script = ExtResource("2_rxgpv")
+id = &"channel_cutter"
+display_name = "Channel Cutter"
+description = "Aim across a trash bank and fire. A wave cuts a straight lane from your ship and sends the catch to the Recycler."
+icon = &"cutter"
+category = 6
+base_cost = 3500000.0
+max_level = 1
+values = PackedFloat32Array()
+grants_tool = ExtResource("1_e470c")
+requires_ocean = 2
+requires_boat_tier = 5

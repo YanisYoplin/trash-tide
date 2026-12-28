@@ -129,7 +129,15 @@ func _on_controls_changed() -> void:
 func _name_keys() -> void:
 	_update_footer()
 	for c: Card in _cards:
-		c.about.text = InputDefaults.words(c.upgrade.description)
+		c.about.text = _description(c.upgrade)
+
+
+func _description(u: UpgradeDef) -> String:
+	var text: String = InputDefaults.words(u.description)
+	if u.id == &"echo_salvage":
+		var share: float = _late.sonar_unlock_share + GameState.progress.stat(&"early_sonar", 0.0)
+		text = text.replace("{clean}", "%d%%" % roundi(100.0 * (1.0 - share)))
+	return text
 
 
 func _update_footer() -> void:
@@ -147,7 +155,7 @@ func _update_footer() -> void:
 	if _tab == UpgradeDef.Category.CREW:
 		tip = "Switch tools for free  ·  Counts and averages restart with each tool, ship or session."
 	elif _tab == UpgradeDef.Category.OCEAN_PLUS:
-		tip = "Refits multiply your existing upgrades  ·  You keep them on every future ocean."
+		tip = "Keep tools and refits forever  ·  A charter lasts one ocean."
 	_foot.text = InputDefaults.words("{key:open_shop} or {key:pause} to close  ·  " + tip)
 
 
@@ -493,9 +501,36 @@ func _rebuild() -> void:
 		c.root.hide()
 		c.root.queue_free()
 	_cards.clear()
+	# Keep card order stable for the controller. Lead with this ocean's gear
+	# and charter choices, then older gear and a preview of the next ocean.
+	var page: Array[UpgradeDef] = []
+	var older: Array[UpgradeDef] = []
+	var preview: Array[UpgradeDef] = []
 	for u: UpgradeDef in _shop.upgrades:
 		if int(u.category) != _tab:
 			continue
+		if _tab != UpgradeDef.Category.OCEAN_PLUS:
+			page.append(u)
+		elif u.requires_ocean == GameState.ocean_number or (u.charter and u.requires_ocean < GameState.ocean_number):
+			page.append(u)
+		elif u.requires_ocean < GameState.ocean_number:
+			older.append(u)
+		elif u.requires_ocean == GameState.ocean_number + 1:
+			preview.append(u)
+	# Hands have no purchase card. A ninth active tool can displace them
+	# even on the largest ship, so offer the same free slot picker here.
+	if _tab == UpgradeDef.Category.TOOLS and _shop.starting_tool != null and GameState.progress.owned_tools.size() > 1:
+		var hands := UpgradeDef.new()
+		hands.id = _shop.starting_tool.id
+		hands.grants_tool = _shop.starting_tool
+		hands.display_name = hands.grants_tool.display_name
+		hands.description = hands.grants_tool.description
+		hands.icon = hands.grants_tool.icon
+		hands.max_level = 1
+		page.append(hands)
+	page.append_array(older)
+	page.append_array(preview)
+	for u: UpgradeDef in page:
 		var c: Card = _make_card(u)
 		_grid.add_child(c.root)
 		_cards.append(c)
@@ -573,8 +608,8 @@ func _refresh_card(c: Card) -> void:
 	var p: Progress = GameState.progress
 	var u: UpgradeDef = c.upgrade
 	var lv: int = p.level(u.id)
-	var maxed: bool = p.is_maxed(u)
-	var reason: String = p.lock_reason(u, GameState.percent_cleaned)
+	var maxed: bool = p.is_maxed(u) or (u.grants_tool != null and u.grants_tool == _shop.starting_tool)
+	var reason: String = p.lock_reason(u, GameState.shop_percent() if u.charter else GameState.percent_cleaned)
 	var plan: Vector2 = p.plan(u, _want, GameState.coins, GameState.pace)
 	var gets: int = maxi(int(plan.x), 1)
 	c.affordable = not maxed and reason.is_empty() and plan.x > 0.0
@@ -584,7 +619,9 @@ func _refresh_card(c: Card) -> void:
 				else ("New boat" if u.grants_boat != null else "One-time"))
 	else:
 		c.level.text = "Level %d / %d" % [lv, u.max_level]
-	if u.requires_ocean > 1:
+	if u.charter:
+		c.level.text = ("ACTIVE" if lv > 0 else "ONE OCEAN") + "  ·  %d / %d" % [lv, u.max_level]
+	elif u.requires_ocean > 1:
 		c.level.text = "Ocean %d  ·  %s" % [u.requires_ocean, c.level.text]
 	if u.id == &"hire_crew":
 		c.level.text = "%d / %d stations filled" % [lv, p.boat.crew_stations.size()] if not p.boat.crew_stations.is_empty() else "No stations on this ship."
@@ -614,6 +651,18 @@ func _refresh_card(c: Card) -> void:
 		var extra: float = u.value_at(mini(lv + gets, u.max_level)) - u.value_at(lv)
 		var after: int = p.recycler.queue_capacity + int(bonus + extra)
 		c.effect.text = "Belt limit: %d (max)" % now if maxed else "Belt limit: %d -> %d pcs" % [now, after]
+	elif u.id == &"early_sonar":
+		var now: int = roundi(100.0 * (1.0 - _late.sonar_unlock_share - u.value_at(lv)))
+		var after: int = roundi(100.0 * (1.0 - _late.sonar_unlock_share - u.value_at(mini(lv + gets, u.max_level))))
+		c.effect.text = "Sonar at %d%% (max)" % now if maxed else "Sonar: %d%% -> %d%%" % [now, after]
+	elif u.stat == &"echo_salvage":
+		var factor: float = p.stat(u.stat, 0.0) / u.value_at(lv) if u.value_at(lv) > 0.0 else 1.0
+		var now: int = roundi(u.value_at(lv) * factor)
+		var after: int = roundi(u.value_at(mini(lv + gets, u.max_level)) * factor)
+		c.effect.text = "%d per ping (max)" % now if maxed else "Per ping: %d -> %d" % [now, after]
+		if u.multiplies_stat and now == 0:
+			c.effect.text = "Up to %s per ping" % u.format_value(u.value_at(u.max_level))
+
 	elif u.is_one_time():
 		c.effect.text = "On" if maxed else "Off -> On"
 	elif maxed:
@@ -630,12 +679,14 @@ func _refresh_card(c: Card) -> void:
 	if maxed:
 		c.note.text = "" if owned_tool else ("YOUR BOAT" if u.grants_boat != null and p.boat == u.grants_boat
 				else ("OWNED" if u.is_one_time() else "MAXED OUT"))
+		if u.charter:
+			c.note.text = "ACTIVE"
 		c.note.add_theme_color_override(&"font_color", EFFECT_COLOR)
 	elif not reason.is_empty():
 		c.note.text = reason
 		c.note.add_theme_color_override(&"font_color", NOTE_RED)
 		c.buy.disabled = true
-		c.price.text = Economy.format_big(Progress.price(u, lv, 1, GameState.pace))
+		c.price.text = Economy.format_big(p.next_price(u, lv, GameState.pace))
 		c.price.add_theme_color_override(&"font_color", PRICE_POOR)
 	else:
 		c.note.text = ("x%d" % int(plan.x)) if plan.x > 1.0 else ""
@@ -676,7 +727,7 @@ func _refresh_tab_badges() -> void:
 	var counts := PackedInt32Array()
 	counts.resize(TAB_NAMES.size())
 	for u: UpgradeDef in _shop.upgrades:
-		if p.is_maxed(u) or not p.is_unlocked(u, GameState.percent_cleaned):
+		if p.is_maxed(u) or not p.is_unlocked(u, GameState.shop_percent() if u.charter else GameState.percent_cleaned):
 			continue
 		if p.plan(u, 1, GameState.coins, GameState.pace).x > 0.0:
 			counts[int(u.category)] += 1
@@ -687,6 +738,11 @@ func _refresh_tab_badges() -> void:
 ## Use the same numbers as the working tool, including Sea Chart bonuses.
 func _tool_line(tool: CleanupTool) -> String:
 	match tool.def.kind:
+		&"cutter":
+			return "Up to %.0f m / %.1f m wide / %.1f s" % [tool.reach(), tool.area_radius() * 2.0, tool.cooldown()]
+		&"wake_net":
+			var rate: float = tool.def.pieces_per_action * GameState.progress.stat(&"wake_rate", 1.0)
+			return "Both nets: up to %.0f pieces/s" % rate
 		&"booms":
 			return "Sailing: up to %.0f pieces/s" % (_late.boom_rate * tool.size_multiplier())
 		&"drones":
@@ -713,8 +769,31 @@ func _boat_line(b: BoatDef) -> String:
 
 func _on_buy(c: Card) -> void:
 	var u: UpgradeDef = c.upgrade
+	if u.charter:
+		# You can't swap mid-voyage. Make the price and expiry explicit.
+		var quote: Vector2 = GameState.progress.plan(u, _want, GameState.coins, GameState.pace)
+		var levels: int = int(quote.x)
+		if levels <= 0:
+			return
+		var lv: int = GameState.progress.level(u.id)
+		var verb: String = "Sign" if lv == 0 else "Upgrade"
+		var box := StoryDialog.ask(self, "%s the %s?" % [verb, u.display_name],
+				"Level %d: %s %s for %s coins.\n%.2f%% clean. You can't switch charters until New Ocean+, when all charter levels expire." % [
+				lv + levels, u.stat_label, u.format_value(u.value_at(lv + levels)), Economy.format_big(quote.y),
+				GameState.percent_cleaned], verb, "Not yet", u.icon)
+		# Never re-quote MAX after the live shop earns more during the dialog.
+		box.answered.connect(func(yes: bool) -> void:
+			if yes and _open and not get_tree().paused and GameState.state == GameState.State.SHOP \
+					and _cards.has(c) and GameState.progress.level(u.id) == lv:
+				_purchase(c, levels))
+		return
+	_purchase(c, _want)
+
+
+func _purchase(c: Card, amount: int) -> void:
+	var u: UpgradeDef = c.upgrade
 	var before: String = c.evolution.text
-	var bought: int = GameState.buy(u, _want)
+	var bought: int = GameState.buy(u, amount)
 	if bought <= 0:
 		_shake(c.root)
 		return
@@ -997,7 +1076,7 @@ func _make_card(u: UpgradeDef) -> Card:
 	c.effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	names.add_child(c.effect)
 	c.about = Label.new()
-	c.about.text = InputDefaults.words(u.description)
+	c.about.text = _description(u)
 	c.about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	c.about.add_theme_font_override(&"font", UiTheme.body_font(650))
 	c.about.add_theme_font_size_override(&"font_size", 16)

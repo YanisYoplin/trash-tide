@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_u1iwf"]
+
+[resource]
+script = ExtResource("1_u1iwf")
+id = &"echo_salvage"
+display_name = "Echo Salvage"
+description = "At {clean} clean, press {key:sonar_ping} to retrieve scattered trash from across the map. No sailing required."
+icon = &"echo"
+category = 4
+base_cost = 200000.0
+growth = 1.35
+max_level = 5
+stat = &"echo_salvage"
+values = PackedFloat32Array()
+value_step = 50.0
+stat_label = "Pieces per ping"
+requires_boat_tier = 5
+requires_percent = 90.0

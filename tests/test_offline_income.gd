@@ -93,6 +93,11 @@ func _run() -> void:
 	p.apply(shop.find(&"autopilot"), 1)
 	var full: float = _rate(income, world)
 	_check(full > racks, "Trash Seeker can run mounted booms")
+	p.apply(shop.find(&"channel_cutter"), 1)
+	_check(_rate(income, world) == full, "Channel Cutter needs the captain")
+	p.apply(shop.find(&"wake_net"), 1)
+	_check(_rate(income, world) > full, "Trash Seeker tows the Wake Net")
+	full = _rate(income, world)
 	game.ocean_number = 2
 	_check(is_equal_approx(_rate(income, world), full * game.ocean_multiplier()), "New Ocean+ applies exactly once")
 	game.ocean_number = 1

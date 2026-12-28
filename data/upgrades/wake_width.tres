@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_y3f0u"]
+
+[resource]
+script = ExtResource("1_y3f0u")
+id = &"wake_width"
+display_name = "Outriggers"
+description = "Spread your Wake Net farther to each side to catch pieces along wide channels."
+icon = &"wake_net"
+category = 6
+base_cost = 3200000.0
+growth = 1.35
+max_level = 5
+stat = &"wake_width"
+values = PackedFloat32Array()
+value_start = 1.0
+value_step = 0.15
+stat_label = "Net width"
+value_decimals = 2
+as_multiplier = true
+requires_ocean = 3
+requires = &"wake_net"

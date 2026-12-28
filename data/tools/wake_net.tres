@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="ToolDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ToolDef.gd" id="1_uba5e"]
+
+[resource]
+script = ExtResource("1_uba5e")
+id = &"wake_net"
+display_name = "Wake Net"
+description = "Tow a pair of nets behind your ship to catch trash on both sides as you sail."
+tier = 11
+kind = &"wake_net"
+icon = &"wake_net"
+min_boat_tier = 5
+reach = 3.0
+pieces_per_action = 150
+cooldown = 0.15
+auto_deposit = true
+passive = true
+area = 1
+area_radius = 5.0
+size_stat = &"wake_width"
+combo_weight = 0.0
+strike_time = 0.0
+recover_time = 0.0

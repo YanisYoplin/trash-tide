@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_qqsxk"]
+
+[resource]
+script = ExtResource("1_qqsxk")
+id = &"cutter_reload"
+display_name = "Double Boiler"
+description = "Fire the Channel Cutter more often to carve a winding route. Stacks with Too Much Coffee."
+icon = &"cutter"
+category = 6
+base_cost = 10500000.0
+growth = 1.35
+max_level = 5
+stat = &"cutter_reload"
+values = PackedFloat32Array()
+value_start = 1.0
+value_step = -0.08
+stat_label = "Wait time"
+as_percent = true
+requires_ocean = 4
+requires = &"channel_cutter"

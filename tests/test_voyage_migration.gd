@@ -49,7 +49,7 @@ func _run() -> void:
 	_saves.set(&"_normal_game", false)
 	settings.set(&"persist", false)
 	_expect(_files.erase(), "scratch files removed")
-	for suffix: String in ["_before_migration", "_before_migration_2", "_before_migration_3", "_before_migration_4", "_before_new_game"]:
+	for suffix: String in ["_before_migration", "_before_migration_2", "_before_migration_3", "_before_migration_4", "_before_migration_5", "_before_new_game"]:
 		var archive := Save.new(_files.primary.get_basename() + suffix + ".dat")
 		_expect(archive.erase(), "scratch archive removed")
 	print("Voyage migration: %d passed, %d failed" % [_checks - _failed, _failed])
@@ -138,9 +138,19 @@ func _exercise() -> bool:
 	_expect(_saves.call(&"has_loaded_game") and _state.get(&"coins") == 123.0
 			and FileAccess.get_sha256(_files.primary) == v3_digest, "v3 title stays read-only")
 	_saves.call(&"begin_play")
-	_expect(_saves.call(&"_finish_write") and Save.read(_files.primary).save_version == 4
+	_expect(_saves.call(&"_finish_write") and Save.read(_files.primary).save_version == Save.SAVE_VERSION
 			and FileAccess.get_sha256(_files.primary.get_basename() + "_before_migration_3.dat") == v3_digest,
 			"Continue archives v3 intact and marks the active save too new for a v3 reader")
+	world.free()
+	_expect(_write_native(native.duplicate(true), 4), "v4 fixture before charters")
+	var v4_digest: String = FileAccess.get_sha256(_files.primary)
+	world = _title()
+	_expect(_saves.has_loaded_game() and _state.progress.active_charter() == null
+			and FileAccess.get_sha256(_files.primary) == v4_digest, "v4 title leaves the file alone, no rental")
+	_saves.begin_play()
+	_expect(_saves._finish_write() and Save.read(_files.primary).save_version == 5
+			and FileAccess.get_sha256(_files.primary.get_basename() + "_before_migration_4.dat") == v4_digest,
+			"v4 kept intact before a v5 save")
 	world.free()
 	_expect(_write_native(native.duplicate(true), 1), "8.5 fixture")
 	world = _title()

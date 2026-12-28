@@ -98,6 +98,8 @@ func _run() -> void:
 	if DisplayServer.get_name() != "headless" or settings.persist or settings.any_chat_on():
 		printerr("Run headless with no live chats.")
 		return
+	# The quiet HUD check must not depend on the tester's saved popup setting.
+	settings.popups = settings.Popups.BIG_ONLY
 	var world: Node = (load("res://scenes/World.tscn") as PackedScene).instantiate()
 	root.add_child(world)
 	world.start_playing()

@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_oocax"]
+
+[resource]
+script = ExtResource("1_oocax")
+id = &"early_sonar"
+display_name = "Deep Sounder"
+description = "Wake Sonar earlier on every map. At full power, start hunting stragglers at 90% clean instead of 98%."
+icon = &"sonar"
+category = 6
+base_cost = 18000000.0
+growth = 1.35
+max_level = 4
+stat = &"early_sonar"
+values = PackedFloat32Array()
+value_step = 0.02
+stat_label = "Earlier by"
+as_percent = true
+requires_ocean = 5

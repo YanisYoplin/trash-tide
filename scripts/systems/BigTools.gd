@@ -5,6 +5,8 @@ extends Node3D
 ##                        you aim, drags the trash round and round and swallows
 ##                        it from the middle out; a waterspout of pieces flies
 ##                        into the Recycler.
+##   Channel Cutter       aim a pair of channel markers, then send a foaming
+##                        wave through them to open a sailing lane.
 ##   Orbital Laser        press FIRE: a target ring locks on, a beam slams down
 ##                        from space, the trash floats up glowing and is gone
 ##                        (vaporized straight into the Recycler's account).
@@ -14,11 +16,13 @@ extends Node3D
 ## actually fly (for the show).
 ##
 ## Clearing thousands of pieces in one frame would stutter, so every big
-## clear is a ClearJob worked off at most LateGameDef.pieces_per_frame
+## clear is a ClearJob or CutterSweep worked off at most LateGameDef.pieces_per_frame
 ## pieces per frame (well under the renderer's mass-rebuild threshold).
 
 const WHIRLPOOL_SHADER: Shader = preload("res://shaders/whirlpool.gdshader")
 const BEAM_SHADER: Shader = preload("res://shaders/laser_beam.gdshader")
+const CUTTER_SHADER: Shader = preload("res://shaders/channel_cutter.gdshader")
+const CutterSweep = preload("res://scripts/systems/CutterSweep.gd")
 ## The whirlpool art: arms, colors (a bigger, wilder cousin of Maelstrom Hands').
 const WHIRL_ARMS: float = 6.0
 const WHIRL_TURNS_PER_SECOND: float = 0.9
@@ -58,6 +62,13 @@ var _laser_hit: bool = false
 var _beam: MeshInstance3D
 var _beam_mat: ShaderMaterial
 var _reticle: MeshInstance3D
+
+# The same strip previews a shot and carries its wave when fired.
+var _cutter := CutterSweep.new()
+var _cutting: bool = false
+var _cut_weight: float
+var _lane: MeshInstance3D
+var _lane_mat: ShaderMaterial
 
 
 func setup(late_def: LateGameDef, trash_field: TrashField, trash_renderer: TrashRenderer,
@@ -140,7 +151,46 @@ func is_busy(kind: StringName) -> bool:
 			return _whirl_t >= 0.0
 		&"laser":
 			return _laser_t >= 0.0
+		&"cutter":
+			return _cutting
 	return false
+
+
+func cutter_has_target(from: Vector2, to: Vector2, radius: float) -> bool:
+	return _cutter.has_target(field, from, to, radius)
+
+
+## A shot in progress owns the strip, even when the player turns or swaps tools.
+func preview_cutter(on: bool, from: Vector2, to: Vector2, radius: float) -> void:
+	if _cutting:
+		return
+	_lane.visible = on
+	if on:
+		_place_lane(from, to, radius)
+
+
+func _place_lane(from: Vector2, to: Vector2, radius: float) -> void:
+	var mid: Vector2 = (from + to) * 0.5
+	var delta_xz: Vector2 = to - from
+	var facing := Vector3(delta_xz.x, 0.0, delta_xz.y)
+	var size := Vector3(radius * 2.0, 1.0, delta_xz.length())
+	_lane.global_transform = Transform3D(Basis.looking_at(facing).scaled_local(size), Vector3(mid.x, 0.0, mid.y))
+
+
+## A lane uses two points rather than a target circle. A miss leaves the
+## remote charged, so the captain can keep steering toward the next bank.
+func fire_cutter(from: Vector2, to: Vector2, tool: CleanupTool) -> bool:
+	if _cutting or not _cutter.launch(field, from, to, tool):
+		return false
+	_cutting = true
+	_cut_weight = tool.def.combo_weight
+	var end: Vector2 = from + _cutter.direction * _cutter.distance
+	_place_lane(from, end, _cutter.radius)
+	_lane_mat.set_shader_parameter(&"front", 0.0)
+	_lane.visible = true
+	AudioBus.play(&"perk_whoosh")
+	EventBus.big_tool_fired.emit(&"cutter", Vector3(end.x, 0.0, end.y), _cutter.radius)
+	return true
 
 
 ## Fires a big tool at `where` (on the water). `radius` and `max_pieces` come
@@ -190,10 +240,30 @@ func _process(delta: float) -> void:
 	if _laser_t >= 0.0:
 		budget -= _update_laser(delta, budget)
 	if _whirl_t >= 0.0:
-		_update_whirlpool(delta, maxi(budget, 0))
+		budget -= _update_whirlpool(delta, maxi(budget, 0))
+	if _cutting:
+		_update_cutter(delta, maxi(budget, 0))
 
 
-func _update_whirlpool(delta: float, budget: int) -> void:
+func _update_cutter(delta: float, budget: int) -> void:
+	_types.clear()
+	_keys.clear()
+	_cutter.step(field, delta, budget, _types, _keys)
+	_lane_mat.set_shader_parameter(&"front", _cutter.front)
+	var at: Vector2 = _cutter.start + _cutter.direction * _cutter.front
+	var where := Vector3(at.x, WaveMath.height_at(at.x, at.y, WaveMath.shader_time), at.y)
+	if not _types.is_empty():
+		haul(_types, where, &"cutter", _cut_weight)
+	if _cutter.is_done():
+		_cutting = false
+		_lane.visible = false
+		_lane_mat.set_shader_parameter(&"front", -1.0)
+		juice.splash(where, late.charge_splash)
+		juice.pulse_ring(where, _cutter.radius, true)
+		ocean.add_ripple(where, late.charge_ripple)
+
+
+func _update_whirlpool(delta: float, budget: int) -> int:
 	_whirl_t += delta
 	var life: float = maxf(late.vortex_seconds, 0.1)
 	var u: float = minf(_whirl_t / life, 1.0)
@@ -223,6 +293,7 @@ func _update_whirlpool(delta: float, budget: int) -> void:
 		RenderingServer.global_shader_parameter_set(&"vortex", Vector4.ZERO)
 	elif u >= 1.0:
 		_whirl_mat.set_shader_parameter(&"age", 0.8) # (budget-limited: hold it open)
+	return n
 
 
 ## A waterspout: some of the pieces it just took spiral up into the hopper.
@@ -335,6 +406,15 @@ func _shake(amount: float) -> void:
 # =============================================================================
 
 func _build() -> void:
+	# A single wave-following strip, scaled to the current shot.
+	var strip := PlaneMesh.new()
+	strip.size = Vector2.ONE
+	strip.subdivide_width = 18
+	strip.subdivide_depth = 96
+	_lane_mat = ShaderMaterial.new()
+	_lane_mat.shader = CUTTER_SHADER
+	_lane = _add_mesh("ChannelCutter", strip, _lane_mat)
+	_lane.extra_cull_margin = 3.0
 	# The whirlpool: a big spinning foam disc on the waves.
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(2.0, 2.0)

@@ -36,7 +36,7 @@ static func create(tool_def: ToolDef, bought: Progress) -> CleanupTool:
 			return MagnetPulse.new(tool_def, bought)
 		&"vacuum":
 			return VacuumHose.new(tool_def, bought)
-		&"whirlpool", &"laser", &"drones", &"booms", &"charges":
+		&"whirlpool", &"laser", &"cutter", &"drones", &"booms", &"charges", &"wake_net":
 			# Phase 5: the base rules are all they need (BigTools, the drones
 			# and the booms do the work).
 			return CleanupTool.new(tool_def, bought)
@@ -54,7 +54,8 @@ func reach() -> float:
 
 ## Seconds between uses.
 func cooldown() -> float:
-	return def.cooldown * _stat(Progress.COOLDOWN_MULT, 1.0)
+	var seconds: float = def.cooldown * _stat(Progress.COOLDOWN_MULT, 1.0)
+	return seconds * _stat(&"cutter_reload", 1.0) if def.kind == &"cutter" else seconds
 
 
 ## The tool's own size upgrade (Net Size, Bigger Claw...), as a multiplier.
@@ -93,7 +94,7 @@ func is_area() -> bool:
 ## mount; the whirlpool and laser are fired from the ship) rather than from
 ## where you stand on deck (hands, stick, net, magnet, vacuum).
 func reaches_from_boat() -> bool:
-	return def.kind == &"crane" or def.kind == &"whirlpool" or def.kind == &"laser"
+	return def.kind == &"crane" or def.kind == &"whirlpool" or def.kind == &"laser" or def.kind == &"cutter"
 
 
 ## Hold the button down to keep it going (the vacuum).

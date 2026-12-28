@@ -124,7 +124,7 @@ signal bulk_collected(world_position: Vector3, pieces: int, source: StringName)
 ## The Recycler paid for a lot of pieces at once (one popup, one coin shower).
 @warning_ignore("unused_signal")
 signal bulk_recycled(pieces: int, coins: float, world_position: Vector3)
-## A big tool went off: &"whirlpool" or &"laser" (the HUD, deckhand and
+## A big tool went off: &"whirlpool", &"laser" or &"cutter" (the HUD, deckhand and
 ## camera react).
 @warning_ignore("unused_signal")
 signal big_tool_fired(kind: StringName, world_position: Vector3, radius: float)

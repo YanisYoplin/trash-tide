@@ -155,11 +155,33 @@ Max out a machine's own upgrades to evolve it for free:
 
 Hires, training, mastery ranks and evolved gear all carry over to New Ocean+.
 
-**What to save for:** In Ocean 2, **Riptide Pump** improves the Vacuum Hose, **Cargo Wings**
-increases drone loads, and **Eye of the Storm** widens whirlpools. In Ocean 3, **Relay Crew**
-speeds up deckhands, **Broadside** improves depth charges, and **Solar Lens** widens laser
-shots. These upgrades stack with the gear you already own. You can keep using your tools
-while your crew and automatic equipment work.
+**Chasing the last few pieces?** At 90% clean with an Eco Clipper or larger, look for
+**Echo Salvage** under Automation. Once Sonar is ready, each ping sends up to 50 pieces
+per level to your Recycler, starting with the smallest patches. No extra hotbar slot needed.
+
+**What to save for in Shop → Ocean+:**
+
+- **Ocean 2:** Aim the **Channel Cutter** across a trash bank. Fire along the lane markers,
+  then follow the wave. Wide Passage broadens the lane. You can also improve your vacuum,
+  drone loads, whirlpool and magnet.
+- **Ocean 3:** Buy a **Wake Net** and sail along the edge of a patch. Two nets skim behind
+  your stern while you move. Upgrade their width or winches, train your crew,
+  or save for bigger depth charge blasts and laser shots.
+- **Ocean 4:** Cut the wait between waves and volleys or speed up your drones.
+  You can also sign **one optional charter per ocean**: boost your vacuum, drones or
+  depth charges. Upgrade your choice up to level 3. Continue keeps all its levels.
+  Moving to the next ocean ends the charter and both upgrades, with no
+  automatic renewal. Charter prices rise with the ocean's coin multiplier.
+- **Ocean 5:** Deep Sounder can bring Sonar forward from 98% to 90% clean. Echo Array
+  can raise a fully upgraded ping to 500 pieces. Wing Booms widen the sweep ahead of you.
+
+Both new tools need an Eco Clipper or larger. All purchases except charters are permanent.
+
+**Try it without changing your voyage:** Run `godot --path . -- --ocean-test` with Godot 4.8
+from the project folder, or start the game executable with `-- --ocean-test --debug`.
+This opens an unsaved Ocean 5 with an Eco Clipper, one Echo level and 1.5 billion coins.
+Buy the Cutter and Wake Net in Shop → Ocean+. For a quick Sonar test, choose **Leave 2%
+(Sonar)** in the debug panel. Close the game and launch normally to get back to your save.
 
 ## Saving and starting another ocean
 
@@ -169,8 +191,8 @@ It keeps three backups. Under **Esc > Game**, choose **Save now** for an extra c
 multiplier. Existing Phase 8.5 voyages work as before, and the game imports Phase 9 saves
 automatically. When you Continue, the game archives older saves as `savegame_before_migration.dat`
 (and matching backups) before writing the new format. Keep those copies if you plan to
-return to an older build. New saves are marked **v4** so a v3 build won't mistake new
-skills, refits or a larger hold for a damaged voyage and restore an older backup.
+return to an older build. New saves are marked **v5** so a v4 build won't mistake new
+tools, refits or charters for a damaged voyage and restore an older backup.
 Erasing progress removes the active save and its rotating backups,
 not the archives or your settings.
 

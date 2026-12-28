@@ -4,6 +4,7 @@
 
 [resource]
 script = ExtResource("1_oingo")
+vacuum_max_per_frame = 72
 pad_repeat_delay = 0.38
 pad_repeat_every = 0.13
 rate_window_seconds = 8.0

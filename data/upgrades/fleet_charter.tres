@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_13h2s"]
+
+[resource]
+script = ExtResource("1_13h2s")
+id = &"fleet_charter"
+display_name = "Fleet Charter"
+description = "Send drones out with bigger scoops and bags for this ocean only. Choose one charter per ocean."
+icon = &"drone"
+category = 6
+base_cost = 12000000.0
+growth = 1.35
+max_level = 3
+taper_from = 1
+taper = 0.5
+stat = &"drone_size"
+multiplies_stat = true
+values = PackedFloat32Array()
+value_start = 1.0
+value_step = 0.25
+stat_label = "Drone scoop"
+value_decimals = 2
+as_multiplier = true
+requires_ocean = 4
+charter = true
+requires = &"cleaner_drones"

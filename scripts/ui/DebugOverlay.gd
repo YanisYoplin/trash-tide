@@ -199,6 +199,9 @@ func _add_pace_lines(lines: PackedStringArray) -> void:
 		var elapsed: float = GameState.ocean_time_seconds
 		lines.append("Ocean %d   cleanup time %s   %.2fx base coins" % [
 				GameState.ocean_number, _clock(elapsed), GameState.ocean_multiplier()])
+		var rental: UpgradeDef = GameState.progress.active_charter()
+		if rental != null:
+			lines.append("   %s Lv %d until next ocean" % [rental.display_name, GameState.progress.level(rental.id)])
 		if elapsed > 0.0:
 			lines.append("   ocean avg  %.1f removed/s (incl. help)   %s coins/s (incl. Night Shift)" % [
 					float(world.field.removed) / elapsed, _short((GameState.lifetime_coins - GameState.ocean_start_coins) / elapsed)])

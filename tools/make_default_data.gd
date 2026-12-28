@@ -605,6 +605,20 @@ var tool_specs: Array[Dictionary] = [
 		"size_stat": &"laser_size", "combo_weight": 0.003, "strike_time": 0.1, "recover_time": 0.3,
 		"description": "Click anywhere you can see: a beam from the clouds vaporizes a big circle of trash. God mode.",
 	},
+	{
+		"id": &"channel_cutter", "display_name": "Channel Cutter", "tier": 10, "kind": &"cutter",
+		"icon": &"cutter", "min_boat_tier": 5, "reach": 85.0, "area": ToolDef.Area.CIRCLE,
+		"area_radius": 6.0, "pieces_per_action": 7500, "cooldown": 15.0, "auto_deposit": true,
+		"size_stat": &"cutter_size", "combo_weight": 0.001, "strike_time": 1.5,
+		"description": "Aim across a trash bank and cut a straight lane for your ship.",
+	},
+	{
+		"id": &"wake_net", "display_name": "Wake Net", "tier": 11, "kind": &"wake_net",
+		"icon": &"wake_net", "min_boat_tier": 5, "reach": 3.0, "area": ToolDef.Area.CIRCLE,
+		"area_radius": 5.0, "pieces_per_action": 150, "cooldown": 0.15, "auto_deposit": true,
+		"passive": true, "size_stat": &"wake_width", "combo_weight": 0.0, "strike_time": 0.0, "recover_time": 0.0,
+		"description": "Tow a pair of nets behind your ship to catch trash on both sides as you sail.",
+	},
 ]
 
 
@@ -1065,6 +1079,13 @@ var upgrade_specs: Array[Dictionary] = [
 		"taper_from": 10, "taper": 0.93, "value_decimals": 1, "value_suffix": " m",
 		"description": "Let every deckhand fish farther from their station. Useful when your booms have cleared the water near the hull.",
 	},
+	{
+		"id": &"echo_salvage", "display_name": "Echo Salvage", "icon": &"echo",
+		"category": UpgradeDef.Category.AUTOMATION, "base_cost": 200000.0, "growth": 1.35, "max_level": 5,
+		"requires_boat_tier": 5, "requires_percent": 90.0, "stat": &"echo_salvage", "value_step": 50.0,
+		"stat_label": "Pieces per ping",
+		"description": "At {clean} clean, press {key:sonar_ping} to retrieve scattered trash from across the map. No sailing required.",
+	},
 	# Ocean+ refits multiply existing stats. Buy them before or after the original levels.
 	{
 		"id": &"riptide_pump", "display_name": "Riptide Pump", "icon": &"vacuum",
@@ -1107,6 +1128,112 @@ var upgrade_specs: Array[Dictionary] = [
 		"requires_ocean": 3, "requires": &"orbital_laser", "stat": &"laser_size", "multiplies_stat": true,
 		"value_start": 1.0, "value_step": 0.08, "stat_label": "Beam radius", "value_decimals": 2, "as_multiplier": true,
 		"description": "Widen the Orbital Cleanup Laser beam to clear a larger circle with each shot. Stacks with Chonky Laser.",
+	},
+	{
+		"id": &"channel_cutter", "display_name": "Channel Cutter", "icon": &"cutter",
+		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 3500000.0, "max_level": 1,
+		"requires_ocean": 2, "requires_boat_tier": 5, "tool": &"channel_cutter",
+		"description": "Aim across a trash bank and fire. A wave cuts a straight lane from your ship and sends the catch to the Recycler.",
+	},
+	{
+		"id": &"cutter_size", "display_name": "Wide Passage", "icon": &"cutter",
+		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 1600000.0, "growth": 1.35, "max_level": 5,
+		"requires_ocean": 2, "requires": &"channel_cutter", "stat": &"cutter_size",
+		"value_start": 1.0, "value_step": 0.08, "stat_label": "Lane width", "value_decimals": 2, "as_multiplier": true,
+		"description": "Give a wide hull room to turn. Each wave clears a broader path and carries more trash.",
+	},
+	{
+		"id": &"polar_coils", "display_name": "Polar Coils", "icon": &"magnet",
+		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 1700000.0, "growth": 1.35, "max_level": 3,
+		"requires_ocean": 2, "requires": &"magnet_pulse", "stat": &"magnet_size", "multiplies_stat": true,
+		"value_start": 1.0, "value_step": 0.1, "stat_label": "Pulse radius", "value_decimals": 1, "as_multiplier": true,
+		"description": "Pull in metal from farther out with each Magnet Pulse. Stacks with Fridge Fancier.",
+	},
+	{
+		"id": &"wake_net", "display_name": "Wake Net", "icon": &"wake_net",
+		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 7500000.0, "max_level": 1,
+		"requires_ocean": 3, "requires_boat_tier": 5, "tool": &"wake_net",
+		"description": "Skim the edge of a patch. Nets trail both sides of your stern while you sail. No hotbar slot needed.",
+	},
+	{
+		"id": &"wake_width", "display_name": "Outriggers", "icon": &"wake_net",
+		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 3200000.0, "growth": 1.35, "max_level": 5,
+		"requires_ocean": 3, "requires": &"wake_net", "stat": &"wake_width",
+		"value_start": 1.0, "value_step": 0.15, "stat_label": "Net width", "value_decimals": 2, "as_multiplier": true,
+		"description": "Spread your Wake Net farther to each side to catch pieces along wide channels.",
+	},
+	{
+		"id": &"wake_rate", "display_name": "Power Winches", "icon": &"gears",
+		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 3900000.0, "growth": 1.35, "max_level": 5,
+		"requires_ocean": 3, "requires": &"wake_net", "stat": &"wake_rate",
+		"value_start": 1.0, "value_step": 0.2, "stat_label": "Haul rate", "value_decimals": 1, "as_multiplier": true,
+		"description": "Reel in your Wake Net faster. Skim thick patches without leaving as much behind.",
+	},
+	{
+		"id": &"cutter_reload", "display_name": "Double Boiler", "icon": &"cutter",
+		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 10500000.0, "growth": 1.35, "max_level": 5,
+		"requires_ocean": 4, "requires": &"channel_cutter", "stat": &"cutter_reload",
+		"value_start": 1.0, "value_step": -0.08, "stat_label": "Wait time", "as_percent": true,
+		"description": "Fire the Channel Cutter more often to carve a winding route. Stacks with Too Much Coffee.",
+	},
+	{
+		"id": &"supply_lift", "display_name": "Barrel Lift", "icon": &"charges",
+		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 12000000.0, "growth": 1.35, "max_level": 4,
+		"requires_ocean": 4, "requires": &"depth_charges", "stat": &"charge_reload", "multiplies_stat": true,
+		"value_start": 1.0, "value_step": -0.07, "stat_label": "Reload time", "as_percent": true,
+		"description": "Keep both rails supplied. Shorten the wait between volleys even with Reload Speed maxed out.",
+	},
+	{
+		"id": &"jet_rotors", "display_name": "Jet Rotors", "icon": &"drone",
+		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 14500000.0, "growth": 1.35, "max_level": 4,
+		"requires_ocean": 4, "requires": &"cleaner_drones", "stat": &"drone_speed", "multiplies_stat": true,
+		"value_start": 1.0, "value_step": 0.1, "stat_label": "Drone speed", "value_decimals": 1, "as_multiplier": true,
+		"description": "Give every drone more speed and acceleration on the trip out and back.",
+	},
+	{
+		"id": &"early_sonar", "display_name": "Deep Sounder", "icon": &"sonar",
+		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 18000000.0, "growth": 1.35, "max_level": 4,
+		"requires_ocean": 5, "stat": &"early_sonar", "value_step": 0.02, "stat_label": "Earlier by", "as_percent": true,
+		"description": "Wake Sonar earlier on every map. At full power, start hunting stragglers at 90% clean instead of 98%.",
+	},
+	{
+		"id": &"echo_array", "display_name": "Echo Array", "icon": &"echo",
+		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 22000000.0, "growth": 1.35, "max_level": 4,
+		"requires_ocean": 5, "requires": &"echo_salvage", "stat": &"echo_salvage", "multiplies_stat": true,
+		"value_start": 1.0, "value_step": 0.25, "stat_label": "Ping haul", "value_decimals": 2, "as_multiplier": true,
+		"description": "Boost Echo Salvage in Automation. A fully upgraded ping can recover up to 500 pieces.",
+	},
+	{
+		"id": &"wing_booms", "display_name": "Wing Booms", "icon": &"booms",
+		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 24000000.0, "growth": 1.35, "max_level": 4,
+		"requires_ocean": 5, "requires": &"sweeper_booms", "stat": &"boom_size", "multiplies_stat": true,
+		"value_start": 1.0, "value_step": 0.06, "stat_label": "Boom length", "value_decimals": 2, "as_multiplier": true,
+		"description": "Sweep a wider path ahead of the bow and raise your collection rate. Stacks with Longer Booms.",
+	},
+	# Only one charter can fly at a time. Prices are before the ocean multiplier.
+	{
+		"id": &"pump_charter", "display_name": "Pump Charter", "icon": &"vacuum",
+		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 12000000.0, "growth": 1.35, "max_level": 3, "charter": true,
+		"taper_from": 1, "taper": 0.5,
+		"requires_ocean": 4, "requires": &"vacuum_hose", "stat": &"vacuum_size", "multiplies_stat": true,
+		"value_start": 1.0, "value_step": 0.2, "stat_label": "Hose size", "as_multiplier": true, "value_decimals": 2,
+		"description": "Widen the vacuum cone and boost suction for this ocean only. Choose one charter per ocean.",
+	},
+	{
+		"id": &"fleet_charter", "display_name": "Fleet Charter", "icon": &"drone",
+		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 12000000.0, "growth": 1.35, "max_level": 3, "charter": true,
+		"taper_from": 1, "taper": 0.5,
+		"requires_ocean": 4, "requires": &"cleaner_drones", "stat": &"drone_size", "multiplies_stat": true,
+		"value_start": 1.0, "value_step": 0.25, "stat_label": "Drone scoop", "as_multiplier": true, "value_decimals": 2,
+		"description": "Send drones out with bigger scoops and bags for this ocean only. Choose one charter per ocean.",
+	},
+	{
+		"id": &"salvo_charter", "display_name": "Salvo Charter", "icon": &"charges",
+		"category": UpgradeDef.Category.OCEAN_PLUS, "base_cost": 12000000.0, "growth": 1.35, "max_level": 3, "charter": true,
+		"taper_from": 1, "taper": 0.5,
+		"requires_ocean": 4, "requires": &"depth_charges", "stat": &"charge_radius", "multiplies_stat": true,
+		"value_start": 1.0, "value_step": 0.2, "stat_label": "Blast radius", "as_multiplier": true, "value_decimals": 2,
+		"description": "Widen both broadsides for this ocean only. Choose one charter per ocean.",
 	},
 ]
 
