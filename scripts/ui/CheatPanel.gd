@@ -86,7 +86,8 @@ func _build() -> void:
 			["Clean a big area", _clean_around.bind(BIG_CLEAN_RADIUS)]])
 	_row(box, [["+1% cleaned", _clean_percent.bind(ONE_PERCENT)], ["Boat back to start", _back_to_start]])
 	_row(box, [["+10 Eco Points", _add_eco.bind(10)], ["All skills", _all_skills], ["Whirlpool", _whirlpool]])
-	_row(box, [["Clean to next milestone", _clean_to_milestone]])
+	var preview: String = "Back to title" if SaveSystem.rig_preview else "Ocean 10 kit"
+	_row(box, [["Clean to next milestone", _clean_to_milestone], [preview, _rig_kit]])
 	_row(box, [["Late-game kit", _late_kit], ["Next Recycler", _next_recycler]])
 	_row(box, [["Leave 2% (Sonar)", _leave_share.bind(SONAR_SHARE)], ["Leave 1,000 pieces", _leave.bind(LEAVE_PIECES)]])
 	# Phase 6: jump the clock ahead (sunset, night, dawn, day, then round again).
@@ -181,6 +182,16 @@ func _whirlpool() -> void:
 
 
 # --- Phase 5 ------------------------------------------------------------------
+
+## Main checkpoints the voyage and builds a separate, temporary ocean.
+func _rig_kit() -> void:
+	if not GameState.is_playing() or get_tree().paused:
+		return
+	if SaveSystem.rig_preview:
+		get_tree().call_group(&"game_root", &"quit_to_title")
+	else:
+		get_tree().call_group(&"game_root", &"preview_rig")
+
 
 ## The Mothership (with its show), every tool, and the Black Hole Recycler.
 func _late_kit() -> void:

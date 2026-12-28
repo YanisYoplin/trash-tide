@@ -342,7 +342,7 @@ func _setup_cleanup() -> void:
 		GameState.reset_progress(balance, shop, skill_tree, milestones_def)
 		SaveSystem.prepare_run()
 		# Build the real Ocean+ map and shop for reviews, without opening a save.
-		if not Settings.persist and OS.get_cmdline_user_args().has("--rig-test"):
+		if SaveSystem.rig_preview or (not Settings.persist and OS.get_cmdline_user_args().has("--rig-test")):
 			_setup_rig_test()
 		elif not Settings.persist and OS.get_cmdline_user_args().has("--ocean-test"):
 			_setup_ocean_test()

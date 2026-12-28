@@ -7,6 +7,7 @@ const DEV_CAPTURE_SCRIPT: GDScript = preload("res://scripts/dev/DevCapture.gd")
 
 static var _warmed: bool = false
 static var _skip_title: bool = false
+static var _next_rig_preview: bool = false
 var _splash: BootSplash
 var _title: TitleScreen
 var _credits: CreditsScreen
@@ -24,6 +25,8 @@ func _enter_tree() -> void:
 	# World is ready before Main. Don't let an unopened Continue earn coins,
 	# spend the offline receipt or overwrite a save behind the title screen.
 	add_to_group(&"game_root")
+	SaveSystem.rig_preview = _next_rig_preview
+	_next_rig_preview = false
 	SaveSystem.defer_until_play = SaveSystem.enabled()
 	GameState.set_state(GameState.State.BOOT)
 
@@ -55,16 +58,19 @@ func _ready() -> void:
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	# A hands-on test is a fresh, unsaved voyage, never a camera script.
 	# Wait for a click rather than taking the pointer from another window.
+	if SaveSystem.rig_preview:
+		_open_rig_kit()
+		_curtain.lift()
+		return
+	get_window().title = ProjectSettings.get_setting("application/config/name")
 	if Settings.is_playtest(args):
 		get_window().title = "Trash Tide | Playtest (not saved)"
 		if not _warmed:
 			_warmed = true # Returning to port later should still open the title.
-			_start_playing(false)
 			if args.has("--rig-test"):
-				get_window().title = "Trash Tide | Power Rig (not saved)"
-				_world.set_first_person(false)
-				_world.shop_screen.show_tab(UpgradeDef.Category.TOOLS)
-				_world.shop_screen.open()
+				_open_rig_kit()
+			else:
+				_start_playing(false)
 			return
 	for arg: String in args:
 		if arg.begins_with("--capture") or arg.begins_with("--bench"):
@@ -92,6 +98,37 @@ func _ready() -> void:
 	add_child(_splash)
 	_splash.done.connect(_on_splash_done)
 	_splash.start_warmup.call_deferred(_world, get_viewport().get_camera_3d())
+
+
+## F3 uses the same funded start as --rig-test, but for one scene only.
+## Checkpoint before leaving. The title will load that voyage, not the kit.
+func preview_rig() -> void:
+	if _changing or not CheatPanel.allowed() or not GameState.is_playing() or SaveSystem.rig_preview:
+		return
+	var message: String = "Try the Horizon with 15B coins. Test progress won't be saved."
+	if SaveSystem.enabled() and not SaveSystem.is_protected():
+		message += "\nWe'll save this voyage first. Return to the title and choose Continue to get it back."
+	else:
+		message += "\nThis voyage is not being saved. Switching will discard it."
+	get_tree().paused = true
+	StoryDialog.ask(self, "Try Ocean 10?", message, "Try Ocean 10", "Cancel").answered.connect(_confirm_rig)
+
+
+func _confirm_rig(yes: bool) -> void:
+	if not yes or _changing or not _checkpoint():
+		get_tree().paused = false
+		return
+	_changing = true
+	_next_rig_preview = true
+	_curtain.cover("Sailing to Ocean 10...", _reload.bind(false))
+
+
+func _open_rig_kit() -> void:
+	get_window().title = "Trash Tide | Ocean 10 test (not saved)"
+	_start_playing(false)
+	_world.set_first_person(false)
+	_world.shop_screen.show_tab(UpgradeDef.Category.TOOLS)
+	_world.shop_screen.open()
 
 
 func _on_splash_done() -> void:
@@ -212,7 +249,8 @@ func _notification(what: int) -> void:
 		NOTIFICATION_WM_CLOSE_REQUEST:
 			quit_game()
 		NOTIFICATION_APPLICATION_FOCUS_OUT:
-			if Settings.pause_on_focus_loss and GameState.simulation_running() and SaveSystem.enabled() and not _menu.is_open():
+			if Settings.pause_on_focus_loss and GameState.simulation_running() and SaveSystem.enabled() \
+					and not get_tree().paused and not _menu.is_open():
 				_menu.open()
 
 
