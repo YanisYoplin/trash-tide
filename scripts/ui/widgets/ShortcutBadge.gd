@@ -13,7 +13,6 @@ const FILL := Color("173c42")
 const BRASS := Color("ffcf65")
 const DIRECTIONS: Array[Vector2] = [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]
 
-var title_color: Color = UiTheme.CREAM
 var _key: String
 var _title: String
 var _button: int = -1
@@ -85,7 +84,7 @@ func _draw() -> void:
 	if not _title.is_empty():
 		var at := Vector2(_key_width + GAP, center.y + (font.get_ascent(TEXT_SIZE) - font.get_descent(TEXT_SIZE)) * 0.5)
 		draw_string_outline(font, at, _title, HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_SIZE, 7, UiTheme.INK)
-		draw_string(font, at, _title, HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_SIZE, title_color)
+		draw_string(font, at, _title, HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_SIZE, UiTheme.CREAM)
 
 
 func _draw_face(c: Vector2) -> void:

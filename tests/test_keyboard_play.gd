@@ -266,14 +266,15 @@ func _test_chase_pilot(world: Node, state: Node, settings: Node) -> void:
 	var boat: Node = world.boat_node()
 	var walker: Node = world.walker
 	var pilot: Autopilot = boat.autopilot
-	var badge: Control = world.hud._tiller_badge
+	var badge: Control = world.hud._steering_switch
+	var status: Label = world.hud._steering
 	var upgrade: UpgradeDef = world.shop.find(&"autopilot")
 	_tap(KEY_F)
 	_tap(KEY_V)
 	_tap(KEY_F)
 	await process_frame
 	await process_frame
-	_check(boat.at_helm and walker.at_tiller and not badge.visible, "chase view without Autopilot stays manual")
+	_check(boat.at_helm and walker.at_tiller and not badge.is_visible_in_tree(), "chase view without Autopilot stays manual")
 
 	state.grant(upgrade, 1)
 	_key(KEY_W, true)
@@ -289,7 +290,8 @@ func _test_chase_pilot(world: Node, state: Node, settings: Node) -> void:
 	await process_frame
 	_check(not boat.at_helm and throttle > 0.0 and pilot.held_throttle == throttle and is_equal_approx(boat.throttle, throttle),
 			"Cruise keeps the captured speed across camera changes even when engaged while holding W")
-	_check(badge.visible and badge.accessibility_name == "Cruise on: F", "chase shortcut shows active Cruise")
+	_check(badge.is_visible_in_tree() and status.text == "CRUISE" and badge.accessibility_name == "Take over: F",
+			"chase shows current Cruise mode separately from taking over")
 	_tap(KEY_F)
 	_check(boat.at_helm and walker.at_tiller, "F takes manual control in chase view")
 
@@ -339,13 +341,17 @@ func _test_chase_pilot(world: Node, state: Node, settings: Node) -> void:
 	_check(boat.at_helm and walker.at_tiller and boat.steer < 0.0 and not world.minimap._target().is_finite(),
 			"a fresh steering key takes over and clears the route")
 
+	await process_frame
+	_check(status.is_visible_in_tree() and status.text == "MANUAL" and badge.accessibility_name == "Start Auto: F",
+			"manual takeover shows the exact action to start seeking again")
 	_pad_tap(JOY_BUTTON_X)
 	_stick(JOY_AXIS_RIGHT_X, 0.8)
 	_stick(JOY_AXIS_RIGHT_X, 0.0)
 	_stick(JOY_AXIS_LEFT_X, InputDefaults.DEADZONE * 0.5)
 	await process_frame
 	await process_frame
-	_check(not boat.at_helm and badge.accessibility_name.begins_with("Trash Seeker on:"), "pad look and stick drift leave seeking on")
+	_check(not boat.at_helm and status.text == "AUTO · Trash Seeker" and badge.accessibility_name.begins_with("Take over:"),
+			"pad look and stick drift leave seeking on")
 	_stick(JOY_AXIS_LEFT_X, 0.8)
 	await physics_frame
 	await physics_frame

@@ -265,7 +265,9 @@ end, ping **Sonar** once to track the nearest remaining piece with a gold arrow.
 
 Switch cameras with **V** (Xbox **B** / PlayStation **Circle**) without interrupting
 Autopilot. In third person, **F** (Xbox **X** / PlayStation **Square**) toggles it
-on or off. The green shortcut shows which mode is on. Orbit the camera, use tools
+on or off. Look under the cleanup meter: **MANUAL** means you're steering, **CRUISE**
+holds your current speed (including zero), and **AUTO · Trash Seeker** follows the pink target.
+The button beside the status shows what pressing it will do. Orbit the camera, use tools
 or shop while the boat steers. Press **W A S D** or move the left stick to take over.
 In first person, movement still walks the deck while Autopilot is on. Press **F**
 near the tiller to steer again.
