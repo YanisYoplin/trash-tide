@@ -108,6 +108,12 @@ static func paint(ci: CanvasItem, id: StringName, rect: Rect2, fade: float = 0.0
 			_charges(p)
 		&"laser":
 			_laser(p)
+		&"cutter":
+			_cutter(p)
+		&"wake_net":
+			_wake_net(p)
+		&"echo":
+			_echo(p)
 		&"shredder":
 			_recycler_icon(p, Color("3f9e5a"), Color("ffd23f"))
 		&"steam":
@@ -632,6 +638,38 @@ static func _booms(p: Pen) -> void:
 			Vector2(0.38, 0.98), Vector2(0.38, 0.72)]), Color("2e6b4f"))
 	p.box(Vector2(0.4, 0.28), Vector2(0.08, 0.1), RED)
 	p.box(Vector2(0.58, 0.2), Vector2(0.1, 0.08), Color("9fdcff"))
+
+
+## Channel Cutter: the gold leading edge of a lane of clear water.
+static func _cutter(p: Pen) -> void:
+	p.poly(PackedVector2Array([Vector2(0.33, 0.12), Vector2(0.67, 0.12), Vector2(0.88, 0.9),
+			Vector2(0.12, 0.9)]), TEAL)
+	for side: float in [-1.0, 1.0]:
+		p.line(Vector2(0.5 + side * 0.17, 0.12), Vector2(0.5 + side * 0.38, 0.9), 0.05, CREAM)
+	p.poly(PackedVector2Array([Vector2(0.06, 0.46), Vector2(0.5, 0.06), Vector2(0.94, 0.46),
+			Vector2(0.86, 0.59), Vector2(0.5, 0.33), Vector2(0.14, 0.59)]), GOLD)
+	p.thin(Vector2(0.5, 0.49), Vector2(0.5, 0.78), CREAM)
+
+
+## Two floats towing a net behind the stern.
+static func _wake_net(p: Pen) -> void:
+	p.poly(PackedVector2Array([Vector2(0.12, 0.42), Vector2(0.88, 0.42), Vector2(0.72, 0.82),
+			Vector2(0.5, 0.95), Vector2(0.28, 0.82)]), WATER)
+	for side: float in [-1.0, 1.0]:
+		p.thin(Vector2(0.5 + side * 0.24, 0.42), Vector2(0.5 - side * 0.12, 0.87), BLUE)
+		p.thin(Vector2(0.5, 0.42), Vector2(0.5 + side * 0.25, 0.74), BLUE)
+		p.line(Vector2(0.5, 0.12), Vector2(0.5 + side * 0.38, 0.42), 0.04, NET)
+		p.circle(Vector2(0.5 + side * 0.38, 0.42), 0.09, ORANGE)
+	p.box(Vector2(0.5, 0.13), Vector2(0.4, 0.14), TEAL)
+
+
+## A second ping coming back to the receiver.
+static func _echo(p: Pen) -> void:
+	var c := Vector2(0.5, 0.5)
+	p.circle(c, 0.1, GOLD)
+	for angle: float in [0.0, 180.0]:
+		p.arc(c, 0.25, angle - 56.0, angle + 56.0, 0.06, TEAL)
+		p.arc(c, 0.43, angle - 56.0, angle + 56.0, 0.06, WATER)
 
 
 ## Orbital Laser: a beam from a little satellite down to a target ring.

@@ -95,6 +95,9 @@ static func _automated_intake(p: Progress, late: LateGameDef, perks: PerksDef) -
 				var reload_time: float = late.charge_reload * p.stat(Progress.CHARGE_RELOAD, 1.0)
 				# Every mount has a matching rack on the opposite rail.
 				intake += 2.0 * racks * CleanupTool.create(tool, p).max_pieces() / reload_time
+			&"wake_net":
+				if seeker:
+					intake += float(tool.pieces_per_action) * p.stat(&"wake_rate", 1.0)
 			&"booms":
 				if seeker and p.boat.has_boom_mounts:
 					intake += late.boom_rate * CleanupTool.create(tool, p).size_multiplier()

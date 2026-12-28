@@ -17,8 +17,8 @@ enum Area { SINGLE, CIRCLE, CONE }
 @export_multiline var description: String = "Grab one piece at a time. Slow and tedious, on purpose."
 @export var tier: int = 0
 ## Which tool script runs it AND which prop your hands hold in first person:
-## hands, stick, net, crane, magnet, vacuum, whirlpool or laser. (drones and
-## booms are passive deck gear: see LateGameDef.)
+## hands, stick, net, crane, magnet, vacuum, whirlpool, laser or cutter.
+## Drones, booms, charges and wake_net are passive deck gear.
 @export var kind: StringName = &"hands"
 ## Which little picture the shop and hotbar draw (see scripts/ui/ShopIcons.gd).
 @export var icon: StringName = &"hands"
@@ -29,7 +29,7 @@ enum Area { SINGLE, CIRCLE, CONE }
 ## How far from the edge of your boat you can grab (m). Your stretchy cartoon
 ## arms reach anything inside the dashed line around the hull.
 @export var reach: float = 1.5
-## Most pieces one use can take.
+## Most pieces one use can take (for Wake Net: pieces per second).
 @export var pieces_per_action: int = 1
 ## Seconds between uses (for the vacuum: 1 / the pieces it sucks up per second
 ## before upgrades; see CleanupTool.suction_rate).

@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_go7ro"]
+
+[resource]
+script = ExtResource("1_go7ro")
+id = &"echo_array"
+display_name = "Echo Array"
+description = "Boost Echo Salvage in Automation. A fully upgraded ping can recover up to 500 pieces."
+icon = &"echo"
+category = 4
+base_cost = 22000000.0
+growth = 1.35
+max_level = 4
+stat = &"echo_salvage"
+multiplies_stat = true
+values = PackedFloat32Array()
+value_start = 1.0
+value_step = 0.25
+stat_label = "Ping haul"
+value_decimals = 2
+as_multiplier = true
+requires_ocean = 5
+requires = &"echo_salvage"

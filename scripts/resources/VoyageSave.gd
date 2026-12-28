@@ -5,8 +5,10 @@ extends RefCounted
 ## V1 = Phase 8.5. V2 keeps the ending flag, stream stats and imported grid size.
 ## V3 adds Captain's Mastery and crew ships. Older builds must not discard these.
 ## V4 protects new skills, refits and larger holds from v3 backup recovery.
-## The data layout stays the same; older voyages still load and get archived.
-const SAVE_VERSION: int = 4
+## V5 protects the new tools and charters from v4 backup recovery.
+## V6 belongs to the Fleet Command preview. V7 lets players own all three
+## permanent refits without older builds rejecting the save as damaged.
+const SAVE_VERSION: int = 7
 const BACKUP_COUNT: int = 3
 const DIGEST_SIZE: int = 32 # SHA-256 of the compressed file, including its header.
 const MAX_BYTES: int = 128 * 1024 * 1024 # File format safety limit, not a gameplay cap.

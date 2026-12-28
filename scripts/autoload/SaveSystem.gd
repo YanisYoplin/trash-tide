@@ -126,7 +126,9 @@ func prepare_run() -> bool:
 				data = Phase9Import.convert(legacy.data, GameState.OCEANS.max_side, SAVE_VERSION)
 		else:
 			data = Save.read(path)
-			newer = data.get("save_version") is int and data.save_version > SAVE_VERSION
+			# The separate Fleet Command preview owns v6. Never roll a fleet
+			# back to a backup or save over it with a build that lacks ships.
+			newer = data.get("save_version") is int and (data.save_version > SAVE_VERSION or data.save_version == 6)
 		if newer:
 			# Never replace a newer game's progress with a blank or older run.
 			_notice = "This voyage needs a newer game. Autosave is off to protect it."

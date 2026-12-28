@@ -11,6 +11,7 @@ extends Node3D
 @warning_ignore("unused_signal") # WinSequence emits this after confirmation.
 signal new_ocean_requested
 
+const WakeNet = preload("res://scripts/entities/WakeNet.gd")
 ## The world_time shader global wraps after this many seconds (keeps float precision).
 const WORLD_TIME_WRAP: float = 3600.0
 ## Cloud-shadow noise repeats every this many pattern units (see noise.gdshaderinc).
@@ -103,6 +104,7 @@ var deckhand: Deckhand
 var big_tools: BigTools
 var drones: CleanerDrones
 var booms: SweeperBooms
+var wake_net: WakeNet
 var crew: DeckCrew
 ## The Depth Charge Racks (Phase 5.5).
 var charges: DepthCharges
@@ -189,7 +191,7 @@ func _ready() -> void:
 ## The title shows the live ocean and sky, but the crew waits for Continue.
 func _set_at_port(at_port: bool) -> void:
 	_at_port = at_port
-	for machine: Node in [recycler, perks, drones, charges, booms, big_tools, conveyor, crew]:
+	for machine: Node in [recycler, perks, drones, charges, booms, wake_net, big_tools, conveyor, crew]:
 		if machine != null:
 			machine.process_mode = Node.PROCESS_MODE_DISABLED if at_port else Node.PROCESS_MODE_PAUSABLE
 
@@ -337,6 +339,9 @@ func _setup_cleanup() -> void:
 	if not fresh_ocean:
 		GameState.reset_progress(balance, shop, skill_tree, milestones_def)
 		SaveSystem.prepare_run()
+		# Build the real Ocean+ map and shop for reviews, without opening a save.
+		if not Settings.persist and OS.get_cmdline_user_args().has("--ocean-test"):
+			_setup_ocean_test()
 	balance = GameState.ocean_balance(balance, GameState.ocean_number, GameState.ocean_seed, GameState.ocean_grid_size)
 	field = TrashField.new()
 	field.generate(balance)
@@ -513,6 +518,9 @@ func _setup_phase_5() -> void:
 	booms.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(booms)
 	booms.setup(late_game, field, _boat, big_tools, juice, _ocean)
+	wake_net = WakeNet.new()
+	add_child(wake_net)
+	wake_net.setup(late_game, field, _boat, big_tools, juice)
 	charges = DepthCharges.new()
 	charges.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(charges)
@@ -521,6 +529,7 @@ func _setup_phase_5() -> void:
 	sonar.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(sonar)
 	sonar.setup(late_game, field, _boat, juice)
+	sonar.big_tools = big_tools
 	minimap = MiniMap.new()
 	minimap.name = "MiniMap"
 	hud.add_top_right(minimap)
@@ -570,12 +579,14 @@ func ocean_node() -> Ocean:
 	return _ocean
 
 
-## Drones and booms match what you own (and what your boat can carry).
+## Passive gear matches what you own (and what your boat can carry).
 func _refresh_late_gear() -> void:
 	if drones != null:
 		drones.refresh()
 	if booms != null:
 		booms.refresh()
+	if wake_net != null:
+		wake_net.refresh()
 	if charges != null:
 		charges.refresh()
 
@@ -613,6 +624,19 @@ func _add_wildlife() -> void:
 	add_child(wildlife)
 	wildlife.setup(wildlife_def, field, _boat, juice, _camera_rig, view, amount)
 	wildlife.dance_finished.connect(_on_dance_finished)
+
+
+## --ocean-test: unsaved review kit. Leave the new tools in the shop so a
+## reviewer can compare the same ship before and after each purchase.
+func _setup_ocean_test() -> void:
+	GameState.ocean_number = 5
+	for i: int in GameState.ocean_number - 1:
+		GameState.ocean_seed = GameState.OCEANS.next_seed(GameState.ocean_seed)
+	for id: StringName in [&"eco_clipper", &"black_hole_recycler", &"vacuum_hose", &"magnet_pulse",
+			&"cleaner_drones", &"depth_charges", &"sweeper_booms", &"echo_salvage"]:
+		GameState.grant(shop.find(id), 1)
+	GameState.tips_seen[&"grab"] = true
+	GameState.coins = 1500000000.0
 
 
 ## Sails, rudder, keel and wind tricks from the shop and the sea chart.

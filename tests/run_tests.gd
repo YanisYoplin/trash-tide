@@ -1085,9 +1085,10 @@ const KNOWN_ICONS: Array[StringName] = [&"hands", &"stick", &"net", &"crane", &"
 	&"eco", &"captain", &"reach", &"crit", &"whirlpool", &"combo", &"grinder", &"helm", &"ram", &"wind",
 	&"drone", &"sticky", &"moon", &"chat", &"shield", &"heart", &"star", &"duck",
 	&"booms", &"laser", &"shredder", &"steam", &"plasma", &"black_hole", &"barge", &"clipper",
-	&"mothership", &"sonar", &"charges", &"tidebreaker", &"ark", &"sentinel", &"horizon", &"crew"]
+	&"mothership", &"sonar", &"charges", &"tidebreaker", &"ark", &"sentinel", &"horizon", &"crew",
+	&"echo", &"cutter", &"wake_net"]
 const KNOWN_KINDS: Array[StringName] = [&"hands", &"stick", &"net", &"crane", &"magnet", &"vacuum",
-	&"drones", &"booms", &"whirlpool", &"laser", &"charges"]
+	&"drones", &"booms", &"whirlpool", &"laser", &"charges", &"cutter", &"wake_net"]
 
 
 func _test_shop_data() -> void:
@@ -1225,6 +1226,7 @@ func _test_tools() -> void:
 		# Phase 5: the base rules are enough (the drones, booms and BigTools do the work).
 		&"drones": "CleanupTool", &"booms": "CleanupTool", &"whirlpool": "CleanupTool",
 		&"laser": "CleanupTool", &"charges": "CleanupTool",
+		&"cutter": "CleanupTool", &"wake_net": "CleanupTool",
 	}
 	var made_ok: bool = true
 	var defs: Dictionary[StringName, ToolDef] = {&"hands": shop.starting_tool}
@@ -1795,7 +1797,7 @@ func _test_late_game_data() -> void:
 				passive.append(u.grants_tool.kind)
 	_check(kinds.has(&"drones") and kinds.has(&"booms") and kinds.has(&"whirlpool") and kinds.has(&"laser"),
 			"tools 6-9 are for sale (drones, booms, whirlpool, laser)")
-	_check(passive == [&"drones", &"charges", &"booms"], "drones, depth charges and booms work on their own (passive)")
+	_check(passive == [&"drones", &"charges", &"booms", &"wake_net"], "drones, charges, booms and wake nets are passive")
 
 
 func _test_late_game_progress() -> void:
@@ -1929,7 +1931,7 @@ func _test_every_tool_pays() -> void:
 			r.free()
 		_check(late_ones.is_empty(), "%s: %d tools pay in seconds, even when busy %s" % [machine, tools,
 				", ".join(late_ones)])
-		_check(wrong.is_empty() and tools >= 11, "%s: ...and the full price %s" % [machine, ", ".join(wrong)])
+		_check(wrong.is_empty() and tools >= 13, "%s: ...and the full price %s" % [machine, ", ".join(wrong)])
 	# Holding the vacuum for 20 s while the belt keeps feeding the slowest machine.
 	var slow: Node3D = (load("res://scripts/entities/Recycler.gd") as GDScript).new()
 	get_root().add_child(slow)

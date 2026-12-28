@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_yh8d6"]
+
+[resource]
+script = ExtResource("1_yh8d6")
+id = &"polar_coils"
+display_name = "Polar Coils"
+description = "Pull in metal from farther out with each Magnet Pulse. Stacks with Fridge Fancier."
+icon = &"magnet"
+category = 0
+base_cost = 1700000.0
+growth = 1.35
+max_level = 3
+stat = &"magnet_size"
+multiplies_stat = true
+values = PackedFloat32Array()
+value_start = 1.0
+value_step = 0.1
+stat_label = "Pulse radius"
+value_decimals = 1
+as_multiplier = true
+requires_ocean = 2
+requires = &"magnet_pulse"

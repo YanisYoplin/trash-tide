@@ -65,6 +65,13 @@ extends Resource
 @export_range(0.0, 1.0, 0.01) var boom_wave_follow: float = 0.85
 @export_range(0.0, 1.0, 0.005) var boom_combo_weight: float = 0.01
 
+@export_group("Wake Net")
+## Minimum sailing speed (m/s). Pushing on a blockage doesn't tow the nets.
+@export var wake_min_speed: float = 0.35
+## One splash and its sound per gap (seconds), even with both nets full.
+@export var wake_splash_gap: float = 0.75
+@export var wake_splash_strength: float = 0.6
+
 @export_group("Depth Charge Racks (Phase 5.5)")
 ## Seconds between volleys on each side (before Reload Speed).
 @export var charge_reload: float = 12.0
@@ -77,6 +84,9 @@ extends Resource
 @export_range(0.0, 89.0, 1.0) var charge_search_spread_deg: float = 60.0
 @export_range(2, 16) var charge_search_angles: int = 7
 @export_range(1, 8) var charge_search_rings: int = 4
+## If large blasts crowd out a rack, retry with this spacing (m).
+## Less than one angle step at the outer ring so all four racks fit.
+@export var charge_spacing_cap: float = 6.5
 ## A volley only fires at spots with at least this many pieces in the blast.
 @export var charge_min_pieces: int = 12
 ## The barrel's lob: seconds in the air, and how high (share of the distance

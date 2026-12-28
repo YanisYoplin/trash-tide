@@ -5,6 +5,8 @@ extends Node3D
 ##                  races out over the sea and drops a blinking buoy on each of
 ##                  the biggest clumps still floating. A buoy sinks away when
 ##                  its clump is cleaned up.
+##   Echo Salvage   optional: the same ping sends scattered pieces straight
+##                  to the Recycler, starting with the sparsest patches.
 ##   Light pillars  once fewer than 1,000 pieces are left, every spot that
 ##                  still holds trash (one pillar per 1 m cell, so a little
 ##                  clump doesn't stack into a blinding wall) gets a tall
@@ -28,6 +30,16 @@ var late: LateGameDef
 var field: TrashField
 var boat: Boat
 var juice: Juice
+var big_tools: BigTools
+
+# One job per ping. Rank chunks once, but only look up their live pieces
+# when there's room in this frame's removal budget.
+var _echo_chunks := PackedInt64Array()
+var _echo_next: int = 0
+var _echo_limit: int = 0
+var _echo_taken: int = 0
+var _echo_keys := PackedInt32Array()
+var _echo_types := PackedInt32Array()
 
 var _cooldown: float = 0.0
 var _was_unlocked: bool = false
@@ -67,9 +79,15 @@ func setup(late_def: LateGameDef, trash_field: TrashField, the_boat: Boat, the_j
 	_build()
 
 
+## The Ocean+ refit adds a share of the ocean, not a share of the old limit.
+func _unlock_share() -> float:
+	var extra: float = GameState.progress.stat(&"early_sonar", 0.0) if GameState.progress != null else 0.0
+	return late.sonar_unlock_share + extra
+
+
 ## True once little enough trash is left for the Sonar to work.
 func is_unlocked() -> bool:
-	return field.remaining > 0 and float(field.remaining) <= late.sonar_unlock_share * float(field.total_trash)
+	return field.remaining > 0 and float(field.remaining) <= _unlock_share() * float(field.total_trash)
 
 
 ## 0..1: how recharged the Sonar is.
@@ -112,7 +130,8 @@ func _update_nearest(delta: float) -> void:
 func ping() -> bool:
 	var top: Vector3 = boat.global_position + Vector3.UP * 2.0
 	if not is_unlocked():
-		juice.popup("Sonar wakes up at %s%% clean." % _unlock_text(), top, Juice.POPUP_WARN_COLOR, false, true)
+		var reason: String = "Ocean clean!" if field.remaining == 0 else "Sonar wakes up at %s%% clean." % _unlock_text()
+		juice.popup(reason, top, Juice.POPUP_WARN_COLOR, false, true)
 		return false
 	if _cooldown > 0.0:
 		juice.popup("Sonar recharging...", top, Juice.POPUP_WARN_COLOR, false, true)
@@ -130,14 +149,19 @@ func ping() -> bool:
 	_ring_radius = 0.0
 	_ring.visible = true
 	juice.pulse_ring(_ring_center, 12.0, true)
-	var count_text: String = "1 clump" if _clumps.size() == 1 else "%d clumps" % _clumps.size()
-	juice.popup("PING! %s!\nGold arrow: nearest piece." % count_text, top, Color("7df9ff"), true)
+	# A second ping can have fewer targets. Hide any leftover buoy models.
+	_beacons.multimesh.visible_instance_count = _clumps.size()
+	_beams.multimesh.visible_instance_count = _clumps.size()
+	_start_echo()
+	if _echo_limit == 0:
+		var count_text: String = "1 clump" if _clumps.size() == 1 else "%d clumps" % _clumps.size()
+		juice.popup("PING! %s!\nGold arrow: nearest piece." % count_text, top, Color("7df9ff"), true)
 	EventBus.sonar_pinged.emit(_clumps.size())
 	return true
 
 
 func _unlock_text() -> String:
-	return "%d" % roundi(100.0 - late.sonar_unlock_share * 100.0)
+	return "%d" % roundi(100.0 - _unlock_share() * 100.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -150,6 +174,8 @@ func _process(delta: float) -> void:
 	if late == null:
 		return
 	_cooldown = maxf(_cooldown - delta, 0.0)
+	if _echo_limit > 0:
+		_step_echo()
 	var unlocked: bool = is_unlocked()
 	if unlocked and not _was_unlocked:
 		juice.popup(InputDefaults.words("SONAR READY! Press {key:sonar_ping}."), boat.global_position + Vector3.UP * 2.5, Color("7df9ff"), true)
@@ -158,6 +184,59 @@ func _process(delta: float) -> void:
 	_update_ring(delta)
 	_update_beacons(delta)
 	_update_pillars(delta)
+
+
+# =============================================================================
+# Echo Salvage
+# =============================================================================
+
+func _start_echo() -> void:
+	if big_tools == null or GameState.progress == null:
+		return
+	_echo_limit = roundi(GameState.progress.stat(&"echo_salvage", 0.0))
+	if _echo_limit <= 0:
+		return
+	_echo_taken = 0
+	_echo_next = 0
+	_echo_chunks.clear()
+	# Sort by piece count, with the chunk number in the low half. Unlike the
+	# buoys, this covers the whole ocean and visits the smallest patches first.
+	for chunk: int in field.chunk_counts.size():
+		var pieces: int = field.chunk_counts[chunk]
+		if pieces > 0:
+			_echo_chunks.append((pieces << 32) | chunk)
+	_echo_chunks.sort()
+
+
+func _step_echo() -> void:
+	# Earlier tools may already have spent some of the renderer's budget.
+	var budget: int = mini(_echo_limit - _echo_taken, late.pieces_per_frame - field.pending_removed.size())
+	_echo_keys.clear()
+	var stop: int = mini(_echo_next + SCAN_CHUNKS_PER_FRAME, _echo_chunks.size())
+	while _echo_next < stop and _echo_keys.size() < budget and field.remaining > 0:
+		var chunk: int = _echo_chunks[_echo_next] & TrashField.MASK32
+		var before: int = _echo_keys.size()
+		field.list_chunk_pieces(chunk, _echo_keys, budget)
+		if _echo_keys.size() - before < field.chunk_counts[chunk]:
+			break # Finish this patch next frame.
+		_echo_next += 1
+	_echo_types.clear()
+	for key: int in _echo_keys:
+		var ty: int = field.remove_piece(field.cell_index_of_key(key), key % TrashField.SLOTS)
+		if ty >= 0: # Only the tool that actually took the piece gets paid.
+			_echo_types.append(ty)
+	if not _echo_types.is_empty():
+		_echo_taken += _echo_types.size()
+		big_tools.haul(_echo_types, _ring_center, &"echo_salvage", 0.0)
+		_check_timer = 0.0
+		_pillar_timer = 0.0
+	if _echo_taken >= _echo_limit or _echo_next >= _echo_chunks.size() or field.remaining == 0:
+		_echo_limit = 0
+		_nearest_timer = 0.0
+		if _echo_taken > 0:
+			var amount: String = "1 piece" if _echo_taken == 1 else "%d pieces" % _echo_taken
+			var hint: String = " Gold arrow: nearest piece." if is_unlocked() else ""
+			EventBus.toast_requested.emit("Echo Salvage sent %s to the Recycler.%s" % [amount, hint], &"good")
 
 
 # =============================================================================
@@ -182,9 +261,10 @@ func _update_ring(delta: float) -> void:
 			continue
 		var c: Vector3 = _clumps[i]
 		if Vector2(c.x - _ring_center.x, c.z - _ring_center.z).length() <= r:
-			_beacon_on[i] = 1
 			_beacon_age[i] = 0.0
-			AudioBus.play_at(&"beacon_blip", _clumps[i])
+			if _clump_alive(c): # Echo Salvage or a drone may have beaten the ring here.
+				_beacon_on[i] = 1
+				AudioBus.play_at(&"beacon_blip", c)
 
 
 func _update_beacons(delta: float) -> void:
@@ -199,14 +279,13 @@ func _update_beacons(delta: float) -> void:
 	var t: float = WaveMath.shader_time
 	var any: bool = false
 	for i: int in _clumps.size():
+		var c: Vector3 = _clumps[i]
+		if _beacon_on[i] == 1 and check and not _clump_alive(c):
+			_beacon_on[i] = 0
+			juice.splash(Vector3(c.x, 0.0, c.z), 1.2)
 		if _beacon_on[i] == 0:
 			mm.set_instance_transform(i, Juice.ZERO_XFORM)
 			beams.set_instance_transform(i, Juice.ZERO_XFORM)
-			continue
-		var c: Vector3 = _clumps[i]
-		if check and not _clump_alive(c):
-			_beacon_on[i] = 0
-			juice.splash(Vector3(c.x, 0.0, c.z), 1.2)
 			continue
 		any = true
 		_beacon_age[i] += delta
@@ -239,7 +318,7 @@ func _clump_alive(c: Vector3) -> bool:
 func _update_pillars(delta: float) -> void:
 	var wants: bool = field.remaining > 0 and field.remaining <= late.pillar_threshold
 	if not wants:
-		if _pillars.visible:
+		if _pillars.visible or _scan_next >= 0:
 			_pillars.visible = false
 			_pillar_keys.clear()
 			_scan_next = -1

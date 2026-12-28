@@ -264,7 +264,7 @@ func _ready() -> void:
 		speed_test_done = true
 	# Keep the captain's bindings for hands-on tests. Only scripted runs
 	# need the original keys and buttons to drive their input sequences.
-	var hands_on: bool = args.size() == 1 and args[0] in ["--playtest", "--debug"] \
+	var hands_on: bool = (is_playtest(args) or (args.size() == 1 and args[0] == "--debug")) \
 			and DisplayServer.get_name() != "headless" and not OS.get_cmdline_args().has("--script")
 	if (dev_run and not hands_on) or flow_test:
 		key_binds.clear()
@@ -277,6 +277,12 @@ func _ready() -> void:
 # =============================================================================
 # Presets
 # =============================================================================
+
+func is_playtest(args: PackedStringArray) -> bool:
+	# Exports need the extra --debug switch to use the last-mile cheats.
+	return (args.size() == 1 and args[0] in ["--playtest", "--ocean-test"]) \
+			or (args.size() == 2 and args.has("--ocean-test") and args.has("--debug"))
+
 
 func load_presets() -> void:
 	presets.clear()

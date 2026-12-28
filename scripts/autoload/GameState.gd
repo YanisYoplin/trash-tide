@@ -194,8 +194,7 @@ func ocean_complete() -> bool:
 			and milestones.reached == milestones.count()
 
 
-## Called once, between worlds. Keep Progress and SkillTree themselves: all
-## their levels, equipped slots and skill effects sail with you unchanged.
+## Called once, between worlds. Permanent gear, skills and slots stay put.
 func start_new_ocean() -> bool:
 	if not ocean_complete():
 		return false
@@ -280,8 +279,13 @@ func buy(u: UpgradeDef, want: int) -> int:
 	var n: int = int(p.x)
 	if n <= 0:
 		return 0
-	add_coins(-p.y)
-	_apply_purchase(u, n, p.y)
+	# A Vector2 quote rounds to 32 bits. Calculate the bill with the same
+	# full precision as plan(), or a big MAX purchase can overdraw the purse.
+	var cost: float = 0.0
+	for i: int in n:
+		cost += Progress.price(u, progress.level(u.id) + i, 1, pace)
+	add_coins(-cost)
+	_apply_purchase(u, n, cost)
 	return n
 
 

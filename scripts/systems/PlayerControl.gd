@@ -19,6 +19,7 @@ extends Node
 ##   Vacuum Hose                 hold the button: sucks up a cone in front of you
 ##   Whirlpool Generator,        (Phase 5) one press opens a giant whirlpool /
 ##   Orbital Laser               calls down a laser where you aim (BigTools)
+##   Channel Cutter              sweep a straight route toward the water you aim at
 ## Every grab feeds the combo: grab again quickly and the coin multiplier climbs.
 ## Sea-chart tricks (Phase 4): any grab can be a CRIT (Eagle Eye), net scoops
 ## also pull in nearby metal (Magnetic Mesh), and the crane can work by itself
@@ -62,6 +63,8 @@ var cranes: Array[DeckCrane] = []
 ## The whirlpool and the laser (Phase 5).
 var big_tools: BigTools
 var tool: CleanupTool
+## Keep the Cutter's long recharge running even if the captain swaps slots.
+var _cutter: CleanupTool
 ## True = first-person play (view + hands); false = third-person overview.
 var first_person: bool = true
 
@@ -288,6 +291,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	tool.tick(delta)
+	if _cutter != null and tool != _cutter:
+		_cutter.tick(delta)
 	_warn = maxf(_warn - delta / maxf(feel.reach_warn_time, 0.01), 0.0)
 	if _pending_tool != null and _can_switch_tool():
 		var next: ToolDef = _pending_tool
@@ -307,8 +312,10 @@ func _process(delta: float) -> void:
 	var aiming: bool = _aim != &"none"
 	_ring = move_toward(_ring, 1.0 if aiming else feel.reach_ring_alpha, delta * 3.0)
 	RenderingServer.global_shader_parameter_set(&"reach_segment", reach_segment())
+	# The Cutter's dashed rails already show its full reach and width.
+	var show_ring: bool = can and tool.def.kind != &"cutter"
 	RenderingServer.global_shader_parameter_set(&"reach_ring",
-			Vector4(reach_radius(), _ring if can else 0.0, _warn, 0.0))
+			Vector4(reach_radius(), _ring if show_ring else 0.0, _warn, 0.0))
 	_push_area_globals(can)
 	# Third person uses the mouse pointer: show a pointing hand over targets.
 	var want_hand: bool = can and aiming and not first_person
@@ -447,9 +454,14 @@ func _use_area() -> bool:
 	if is_big_tool(tool.def.kind):
 		if big_tools == null or big_tools.is_busy(tool.def.kind):
 			return false
+		if tool.def.kind == &"cutter":
+			if not big_tools.fire_cutter(_apex, _area_center, tool):
+				_area_has = false
+				return false
+		elif not big_tools.fire(tool.def.kind, where, tool.area_radius(), tool.max_pieces()):
+			return false
 		if first_person:
 			tool_hands.strike(where)
-		big_tools.fire(tool.def.kind, where, tool.area_radius(), tool.max_pieces())
 		tool.start_cooldown()
 		return true
 	if tool.def.kind == &"crane":
@@ -497,16 +509,19 @@ func _suck(delta: float) -> void:
 	_haul_types.clear()
 	var first_from := Vector3.ZERO
 	for t: Vector2i in _targets:
+		# High-power hoses can take dozens per frame, but only the few
+		# shown flying need a paint colour, scale and wave position.
 		var ty: int = field.slot_type(t.x, t.y)
-		var paint: Vector2 = renderer.slot_paint(t.x, t.y, ty)
-		var piece_scale: float = renderer.slot_scale(t.x, t.y, ty)
-		var from: Vector3 = _piece_world(t)
+		var flying: bool = _show_budget >= 1.0
+		var from: Vector3 = _piece_world(t) if flying or _haul_types.is_empty() else Vector3.ZERO
+		var paint: Vector2 = renderer.slot_paint(t.x, t.y, ty) if flying else Vector2.ZERO
+		var piece_scale: float = renderer.slot_scale(t.x, t.y, ty) if flying else 0.0
 		if field.remove_piece(t.x, t.y) < 0:
 			continue
 		if _haul_types.is_empty():
 			first_from = from
 		_haul_types.append(ty)
-		if _show_budget >= 1.0:
+		if flying:
 			_show_budget -= 1.0
 			if first_person:
 				juice.launch_suck(ty, paint.x, paint.y, piece_scale, from, tool_hands.nozzle_tip(), Vector3.ZERO,
@@ -720,17 +735,25 @@ func _apply_tool(next: ToolDef) -> void:
 		var held: Transform3D = hands.let_go()
 		juice.launch_grab(int(info.x), info.y, info.z, info.w, held.origin,
 				pile.count() + juice.deck_flights(), _hand_combo)
-	tool = CleanupTool.create(next, GameState.progress)
+	if _cutter != null and tool == _cutter and big_tools != null:
+		big_tools.preview_cutter(false, _apex, _area_center, 0.0)
+	if next.kind == &"cutter":
+		if _cutter == null or _cutter.progress != GameState.progress:
+			_cutter = CleanupTool.create(next, GameState.progress)
+		tool = _cutter
+	else:
+		tool = CleanupTool.create(next, GameState.progress)
 	tool_hands.set_tool(next)
 	_pending.clear()
+	_area_ok = false
 	_area_has = false
 	_area_timer = 0.0
 	_clear_hover()
 
 
-## The whirlpool and the laser: one press, and BigTools does the rest.
+## One press, and BigTools does the rest.
 static func is_big_tool(kind: StringName) -> bool:
-	return kind == &"whirlpool" or kind == &"laser"
+	return kind == &"whirlpool" or kind == &"laser" or kind == &"cutter"
 
 
 func _on_tool_struck(where: Vector3) -> void:
@@ -880,13 +903,30 @@ func _update_area(delta: float) -> void:
 		if hit == Vector3.INF:
 			_area_ok = false
 			return
-		_area_center = HullShape.clamp_to_reach(Vector2(hit.x, hit.z), reach_segment(), reach_radius())
-		_area_ok = true
+		if tool.def.kind == &"cutter":
+			# Aim sets the bearing, not the distance. Even the controller's
+			# close chase-camera target can open a full-length route.
+			var ship: Vector3 = boat.get_global_transform_interpolated().origin
+			_apex = Vector2(ship.x, ship.z)
+			var mark := Vector2(hit.x, hit.z)
+			_facing = _apex.direction_to(mark)
+			if HullShape.distance_to_segment(mark, reach_segment()) <= boat.boat_def.waterline_half_width:
+				# The ray met the water under the deck, possibly behind the
+				# ship's centre. Use the direction of the camera instead.
+				_facing = Vector2(_ray_dir.x, _ray_dir.z).normalized()
+			_area_center = _apex + _facing * tool.reach()
+			_area_ok = not _facing.is_zero_approx()
+		else:
+			_area_center = HullShape.clamp_to_reach(Vector2(hit.x, hit.z), reach_segment(), reach_radius())
+			_area_ok = true
 	_area_timer -= delta
 	if _area_timer <= 0.0:
 		_area_timer = 1.0 / AREA_CHECKS_PER_SECOND
 		var mask: int = tool.type_mask(field)
-		if tool.def.area == ToolDef.Area.CONE:
+		if tool.def.kind == &"cutter":
+			_area_has = _area_ok and tool.ready_to_use() and big_tools != null \
+					and big_tools.cutter_has_target(_apex, _area_center, tool.area_radius())
+		elif tool.def.area == ToolDef.Area.CONE:
 			_area_has = field.has_any_cone(_apex, _facing, tool.area_radius(),
 					deg_to_rad(tool.def.cone_half_angle_deg), mask)
 		else:
@@ -922,7 +962,11 @@ func _update_aim() -> void:
 ## The trash shader lights up every piece an area tool would catch.
 func _push_area_globals(can: bool) -> void:
 	var on: bool = can and tool.is_area() and _area_ok and not _hover_recycler
-	var strength: float = 1.0 if on else 0.0
+	var cutter: bool = tool.def.kind == &"cutter"
+	if cutter and big_tools != null:
+		big_tools.preview_cutter(on and tool.ready_to_use(), _apex, _area_center, tool.area_radius())
+	# The Cutter has its own lane markers instead of lighting a false circle.
+	var strength: float = 1.0 if on and not cutter else 0.0
 	if tool.def.area == ToolDef.Area.CONE:
 		RenderingServer.global_shader_parameter_set(&"tool_area",
 				Vector4(_apex.x, _apex.y, tool.area_radius(), strength))

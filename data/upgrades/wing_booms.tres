@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_bsydj"]
+
+[resource]
+script = ExtResource("1_bsydj")
+id = &"wing_booms"
+display_name = "Wing Booms"
+description = "Sweep a wider path ahead of the bow and raise your collection rate. Stacks with Longer Booms."
+icon = &"booms"
+category = 4
+base_cost = 24000000.0
+growth = 1.35
+max_level = 4
+stat = &"boom_size"
+multiplies_stat = true
+values = PackedFloat32Array()
+value_start = 1.0
+value_step = 0.06
+stat_label = "Boom length"
+value_decimals = 2
+as_multiplier = true
+requires_ocean = 5
+requires = &"sweeper_booms"

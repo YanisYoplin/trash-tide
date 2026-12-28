@@ -210,6 +210,18 @@ static func horn() -> ArrayMesh:
 	return kit.commit()
 
 
+## Channel Cutter: twin rails and a gold arrow, like the lane on the water.
+static func cutter_remote() -> ArrayMesh:
+	var kit := MeshKit.new()
+	kit.box(Vector3(0.0, 0.0, -0.05), Vector3(0.11, 0.05, 0.19), FRAME_TEAL)
+	kit.box(Vector3(0.0, 0.025, -0.09), Vector3(0.088, 0.012, 0.1), NOZZLE_DARK)
+	kit.frustum(REMOTE_BUTTON + Vector3.BACK * 0.04, Vector3.UP, 0.012, 0.023, 0.02, 10, REMOTE_YELLOW)
+	for side: float in [-1.0, 1.0]:
+		kit.box(Vector3(side * 0.05, 0.03, -0.105), Vector3(0.012, 0.025, 0.14), SHELL_CREAM)
+		kit.bar(Vector3(side * 0.026, 0.037, -0.092), Vector3(0.0, 0.037, -0.12), 0.012, REMOTE_YELLOW)
+	return kit.commit()
+
+
 ## The Orbital Laser's remote: a chunky silver handset with a little satellite
 ## dish on top, a glowing green screen and one big "FIRE" button.
 static func laser_remote() -> ArrayMesh:

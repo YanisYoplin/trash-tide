@@ -144,7 +144,7 @@ extends Resource
 ## are shown flying into the nozzle (the rest just vanish into the suction).
 @export var vacuum_shown_per_second: float = 45.0
 ## Most pieces the vacuum takes in one frame (keeps big upgrades smooth).
-@export_range(1, 120) var vacuum_max_per_frame: int = 40
+@export_range(1, 120) var vacuum_max_per_frame: int = 72
 ## Most pieces of one magnet pulse shown swirling into the Recycler.
 @export_range(1, 96) var magnet_shown_pieces: int = 28
 ## Crane: seconds between pieces dropping from the claw into the hopper.

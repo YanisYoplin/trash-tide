@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_ij1tg"]
+
+[resource]
+script = ExtResource("1_ij1tg")
+id = &"supply_lift"
+display_name = "Barrel Lift"
+description = "Keep both rails supplied. Shorten the wait between volleys even with Reload Speed maxed out."
+icon = &"charges"
+category = 4
+base_cost = 12000000.0
+growth = 1.35
+max_level = 4
+stat = &"charge_reload"
+multiplies_stat = true
+values = PackedFloat32Array()
+value_start = 1.0
+value_step = -0.07
+stat_label = "Reload time"
+as_percent = true
+requires_ocean = 4
+requires = &"depth_charges"

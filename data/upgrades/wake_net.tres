@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Resource" path="res://data/tools/wake_net.tres" id="1_x1ica"]
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="2_k3eom"]
+
+[resource]
+script = ExtResource("2_k3eom")
+id = &"wake_net"
+display_name = "Wake Net"
+description = "Skim the edge of a patch. Nets trail both sides of your stern while you sail. No hotbar slot needed."
+icon = &"wake_net"
+category = 4
+base_cost = 7500000.0
+max_level = 1
+values = PackedFloat32Array()
+grants_tool = ExtResource("1_x1ica")
+requires_ocean = 3
+requires_boat_tier = 5

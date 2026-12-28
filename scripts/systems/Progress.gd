@@ -226,6 +226,9 @@ static func price(u: UpgradeDef, from_level: int, count: int, pace: float) -> fl
 ## Vector2(levels, cost). `want` = 1, 10 or BUY_MAX. If you can't afford even
 ## one, it returns (0, price of one) so the card can show what to save for.
 func plan(u: UpgradeDef, want: int, coins: float, pace: float) -> Vector2:
+	# Bare Hands only has a slot picker. Never create a purchase receipt.
+	if u.grants_tool != null and u.grants_tool == shop.starting_tool:
+		return Vector2.ZERO
 	var lv: int = level(u.id)
 	var left: int = u.max_level - lv
 	# Even a MAX purchase must never charge for workers without a station.

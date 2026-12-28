@@ -216,7 +216,8 @@ func _run() -> void:
 			"changing quantity leaves the wallet, cursor and selection mode alone")
 	await _photo("shop_cursor")
 	var upgrade: UpgradeDef = shop._cards[0].upgrade
-	var price: float = p.plan(upgrade, 10, paid, state.pace).y
+	# Compare the exact bill, not the lower precision Vector2 shop preview.
+	var price: float = Progress.price(upgrade, p.level(upgrade.id), 10, state.pace)
 	_check(shop._cards[0].price.text == Economy.format_big(price), "the ten-level price matches the order")
 	pad._cursor.move_by(shop._cards[0].buy.get_global_rect().get_center() - pointer)
 	_button(JOY_BUTTON_A, true)

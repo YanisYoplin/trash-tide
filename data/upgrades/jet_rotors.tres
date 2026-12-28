@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/UpgradeDef.gd" id="1_8bxjv"]
+
+[resource]
+script = ExtResource("1_8bxjv")
+id = &"jet_rotors"
+display_name = "Jet Rotors"
+description = "Give every drone more speed and acceleration on the trip out and back."
+icon = &"drone"
+category = 4
+base_cost = 14500000.0
+growth = 1.35
+max_level = 4
+stat = &"drone_speed"
+multiplies_stat = true
+values = PackedFloat32Array()
+value_start = 1.0
+value_step = 0.1
+stat_label = "Drone speed"
+value_decimals = 1
+as_multiplier = true
+requires_ocean = 4
+requires = &"cleaner_drones"
