@@ -923,9 +923,17 @@ func _fit_row(row: Control, left: float, width: float, bottom: float) -> void:
 ## Keep Walk / Steer with the other keys, not in front of the boat.
 func _update_tiller_badge() -> void:
 	var text: String = ""
-	if _walker != null and first_person and not _walker.is_overboard():
+	var automatic: bool = false
+	if _walker != null and not _walker.is_overboard():
 		var pilot: Autopilot = _walker.boat.autopilot
-		if _walker.at_tiller:
+		if not first_person:
+			automatic = not _walker.at_tiller
+			if _walker.has_autopilot():
+				if pilot.level == 2:
+					text = "Trash Seeker on" if automatic else "Seek trash"
+				else:
+					text = "Cruise on" if automatic else "Cruise"
+		elif _walker.at_tiller:
 			text = "Walk"
 			if pilot != null and pilot.level == 2:
 				text = "Walk + Seek"
@@ -935,6 +943,7 @@ func _update_tiller_badge() -> void:
 			text = "Steer"
 	if text != _tiller_action:
 		_tiller_action = text
+		_tiller_badge.title_color = Color("85ffac") if automatic else CREAM
 		_tiller_badge.set_action(&"tiller", text)
 		_layout_footer()
 		if _hint == Hint.TOO_FAR:

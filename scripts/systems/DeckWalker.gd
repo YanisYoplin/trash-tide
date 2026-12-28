@@ -5,10 +5,8 @@ extends Node
 ##   W A S D  = walk (toward where you look)        Space = jump
 ##   F        = take the tiller / let go of it
 ##
-## At the tiller, W A S D sail the boat instead (like before), and the
-## camera behind the boat (V) always puts you there. Let go and the boat
-## coasts to a stop, unless you own the Autopilot (then it holds course, or
-## even goes looking for trash).
+## At the tiller, W A S D sail the boat instead. In the chase camera they
+## take over from Autopilot. Walking and jumping are first-person only.
 ##
 ## Your feet live in the boat's own space (x across, z along, y up), so you
 ## ride every wave and turn with the boat. Where you can stand comes from the
@@ -25,14 +23,17 @@ signal fell_overboard(where: Vector3)
 ## You took (true) or let go of (false) the tiller.
 signal tiller_changed(at_tiller: bool)
 
+const STEERING: Array[StringName] = [&"sail_forward", &"sail_back", &"sail_left", &"sail_right"]
+
 var def: DeckDef
 var boat: Boat
 var map: DeckMap
 ## Which way you're looking, relative to the boat (radians, 0 = the bow,
 ## positive = turned left): the first-person camera keeps this up to date.
 var look_yaw: float = 0.0
-## Dev tools and menus switch the keys off.
+## Dev tools and tests can switch the keys off in either view.
 var read_input: bool = true
+var _first_person: bool = true
 
 ## Where your feet are (boat space) and how fast you move.
 var pos := Vector3.ZERO
@@ -109,12 +110,30 @@ func is_overboard() -> bool:
 	return _overboard >= 0.0
 
 
-## Take the tiller (you step over to it) or let go of it.
+## Changing cameras must not re-engage the pilot: that would reset the
+## route or capture a different cruising speed. Keep your spot on deck.
+func set_first_person(on: bool) -> void:
+	_first_person = on
+	if not on:
+		_jump_wanted = false
+		velocity = Vector2.ZERO
+		if not has_autopilot():
+			take_tiller(true) # Without the upgrade, chase view is for sailing.
+
+
+func has_autopilot() -> bool:
+	return boat.autopilot != null and boat.autopilot.level > 0
+
+
+## In first person, step up to the tiller. In chase view, switch directly
+## between manual sailing and Autopilot without having to walk back.
 func toggle_tiller() -> void:
+	if not _first_person and not has_autopilot():
+		return
 	if at_tiller:
 		_set_tiller(false)
-	elif near_tiller():
-		take_tiller(false)
+	elif not _first_person or near_tiller():
+		take_tiller(not _first_person)
 
 
 ## Puts you at the tiller: `instant` = no step over (the camera behind the boat).
@@ -149,7 +168,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"tiller"):
 		toggle_tiller()
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed(&"jump") and not at_tiller:
+	elif not _first_person and not at_tiller:
+		# Keys don't repeat here. Sticks send motion even while held, so
+		# only count the initial push past the sailing dead zone.
+		for action: StringName in STEERING:
+			if event.is_action_pressed(action) and (not event is InputEventJoypadMotion \
+					or Input.is_action_just_pressed_by_event(action, event)):
+				take_tiller(true)
+				break
+	elif _first_person and event.is_action_pressed(&"jump") and not at_tiller:
 		_jump_wanted = true
 		get_viewport().set_input_as_handled()
 
@@ -158,7 +185,7 @@ func _physics_process(delta: float) -> void:
 	if boat == null or map == null:
 		return
 	var wish := Vector2.ZERO
-	if read_input and not at_tiller and GameState.is_playing() and not boat.panel_open:
+	if read_input and _first_person and not at_tiller and GameState.is_playing() and not boat.panel_open:
 		var ahead: float = Input.get_axis(&"sail_back", &"sail_forward")
 		var side: float = Input.get_axis(&"sail_left", &"sail_right")
 		wish = walk_direction(ahead, side, look_yaw)

@@ -153,6 +153,9 @@ func _test_automation(menu: Node) -> void:
 	var crane: Node = _world.get(&"cranes")[0]
 	crane.connect(&"clamped", func(_where: Vector3) -> void: _clamps += 1)
 	_action(&"tiller")
+	_action(&"toggle_view")
+	_expect(not _world.call(&"is_first_person") and not _boat.get(&"at_helm"),
+			"switching to chase view leaves Trash Seeker in charge of the booms")
 	_action(&"open_shop")
 	_action(&"tiller")
 	for id: StringName in [&"scoop_net", &"grabber_stick", &"magnet_pulse"]:

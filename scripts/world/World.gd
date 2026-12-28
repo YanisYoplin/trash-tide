@@ -775,7 +775,7 @@ func show_win_summary() -> void:
 		win.open_screen()
 
 
-## Switches between first person (standing at the tiller, hands out) and the
+## Switches between first person (on deck, hands out) and the
 ## camera behind the boat. `glide` = ease the camera out of your head (V key)
 ## instead of cutting.
 func set_first_person(on: bool, glide: bool = false) -> void:
@@ -783,11 +783,7 @@ func set_first_person(on: bool, glide: bool = false) -> void:
 		_camera_rig.glide_from(view.camera.global_transform)
 	view.set_active(on)
 	_camera_rig.set_active(not on)
-	# The camera behind the boat is for sailing: it puts you at the tiller
-	# (and F / Space do nothing there).
-	if not on:
-		walker.take_tiller(true)
-	walker.read_input = on
+	walker.set_first_person(on)
 	hands.visible = on
 	tool_hands.visible = on
 	player_control.first_person = on

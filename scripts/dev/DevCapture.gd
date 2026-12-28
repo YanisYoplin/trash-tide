@@ -1746,14 +1746,9 @@ func _run_navigation() -> void:
 		if i == 2:
 			w.view.snap_to(15.0, -12.0)
 		if i == NAV_SHOTS.size() - 2:
-			# Borrow just the chase camera to see the booms clear a path. Switching
-			# with V would grab the tiller and cancel the very trip we're testing.
-			var rig := w.get_node(^"CameraRig") as CameraRig
-			rig.set_active(true)
-			rig.snap_to(0.0, 52.0, 48.0)
-			w.hands.visible = false
-			w.tool_hands.visible = false
-			w.hud.set_first_person(false)
+			# Switch just as a player would. The booms should keep sweeping.
+			await _tap(&"toggle_view")
+			w.player_control.camera_rig.snap_to(0.0, 52.0, 48.0)
 		while Time.get_ticks_msec() - started < int(NAV_SHOTS[i] * 1000.0):
 			await get_tree().process_frame
 		var here := Vector2(boat.global_position.x, boat.global_position.z)
