@@ -130,8 +130,8 @@ func haul(types: PackedInt32Array, from: Vector3, source: StringName, combo_weig
 	recycler.accept_bulk(n, payout, 0.0 if chat else payout - value)
 	if not chat:
 		GameState.count_collected(n)
-		# Only a captain's own tools feed the coil. Its strikes, automatic
-		# gear and gifts can never start a second chain by themselves.
+		# DeckCrew handles its hose and magnet separately, because every
+		# station reports as "crew". Never charge from lightning or gifts.
 		if coil != null and source in [&"vacuum", &"magnet", &"cutter", &"whirlpool", &"laser"]:
 			coil.feed(from, n)
 	EventBus.bulk_collected.emit(from, n, source)

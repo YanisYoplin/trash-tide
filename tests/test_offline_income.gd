@@ -126,6 +126,12 @@ func _run() -> void:
 	var trained: float = _rate(income, world)
 	_check(CrewDef.assign(p, 1, &"net") and _rate(income, world) > trained,
 			"Sharing the net with a second deckhand improves Night Shift")
+	var shared: float = _rate(income, world)
+	p.apply(shop.find(&"net_size"), 5)
+	var larger: float = _rate(income, world)
+	game.grant_skill(chart.find(&"magnetic_mesh"))
+	_check(larger > shared and _rate(income, world) > larger,
+			"Night Shift includes upgraded nets and their extra metal sweep")
 	p.reset()
 	_check(p.crew_tools.is_empty(), "A new game forgets crew assignments")
 	world.free()

@@ -114,6 +114,7 @@ func _test_voyage() -> bool:
 	_state.set(&"coins", 0.0)
 	p.apply(p.shop.find(&"crew_speed"), 8)
 	p.apply(p.shop.find(&"crew_reach"), 5)
+	p.apply(p.shop.find(&"net_size"), 8)
 	p.equip(p.tool_of_kind(&"net"), 5)
 	var skills: SkillTree = _state.get(&"skills")
 	for node: SkillNodeDef in skills.def.nodes:
@@ -125,6 +126,7 @@ func _test_voyage() -> bool:
 	_expect(_state.call(&"buy_mastery", &"sweep") and _state.get(&"eco_points") == 0
 			and not _state.call(&"buy_mastery", &"sweep"), "mastery spends leaves exactly once")
 	var improved: float = p.stat(Progress.AREA_MULT, 1.0)
+	var net_radius: float = CleanupTool.create(CrewDef.equipment(p, 1), p).area_radius()
 	_expect(improved > area, "mastery stacks on the completed Sea Chart")
 	_state.set(&"lifetime_coins", 40000.0)
 	_state.set(&"pieces_collected", 1000000)
@@ -201,6 +203,9 @@ func _test_voyage() -> bool:
 			and is_equal_approx(next.stat(Progress.AREA_MULT, 1.0), improved), "crew and mastery survive New Ocean+ and recovery")
 	_expect(next.crew_tools.size() == 2 and CrewDef.equipment(next, 0).kind == &"hands"
 			and CrewDef.equipment(next, 1).kind == &"net", "crew selections survive ship swaps, New Ocean+ and backup recovery")
+	var restored_net: CleanupTool = CleanupTool.create(CrewDef.equipment(next, 1), next)
+	_expect(next.perk(Progress.PERK_NET_MAGNET) and next.level(&"net_size") == 8
+			and is_equal_approx(restored_net.area_radius(), net_radius), "crew keeps the captain's net upgrades and Magnetic Mesh")
 	_expect(next.levels == p.levels and next.active_slot == 5 and next.slots == p.slots and next_skills.owned == skills.owned,
 			"retained upgrades, selected tool and skills")
 	_expect(_state.get(&"ocean_start_coins") == 40000.0 and _state.get(&"ocean_start_pieces") == 1000000

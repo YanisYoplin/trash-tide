@@ -151,6 +151,7 @@ func _run() -> void:
 		recycler.call(&"_physics_process", 1.0 / 60.0)
 	_check(game.pieces_recycled == 32 and is_equal_approx(game.coins, value * recycler.call(&"value_multiplier")),
 			"The Recycler pays once and only once, including after the sea is empty")
+	_test_inheritance(world, crew, p, rig)
 	world.free()
 	rig.free()
 	quit(1 if _failed > 0 else 0)
@@ -159,6 +160,102 @@ func _run() -> void:
 func _tick(crew: Node, frames: int) -> void:
 	for i: int in frames:
 		crew.call(&"_physics_process", 1.0 / 60.0)
+
+
+## Drive one worker at a time so we can check the exact contents of each batch.
+func _test_inheritance(world: Node, crew: Node, p: Progress, rig: Node) -> void:
+	var field: TrashField = world.field
+	var big: Node = world.big_tools
+	world.late_game = load("res://data/late_game.tres")
+	world.perks_def = load("res://data/perks.tres")
+	big.late = world.late_game
+	var coil: Node = load("res://scripts/systems/StormCoil.gd").new()
+	rig.add_child(coil)
+	big.coil = coil
+	coil.setup(big)
+	var player: Node = load("res://scripts/systems/PlayerControl.gd").new()
+	rig.add_child(player)
+	world.player_control = player
+	CrewDef.assign(p, 1, &"net")
+	crew.refresh()
+	var workers: Array = crew._workers
+	var net: CleanupTool = workers[0].line.tool
+	var size_before: float = net.area_radius()
+	var interval: float = RULES.cycle(net)
+	var hose: CleanupTool = workers[3].line.tool
+	var angle: float = hose.cone_half_angle()
+	var magnet: CleanupTool = workers[2].line.tool
+	var load_before: int = RULES.capacity(magnet)
+	for id: StringName in [&"channel_cutter", &"storm_coil", &"cut_recovery", &"net_size", &"quick_hands",
+			&"fan_nozzle", &"magnet_throw", &"vacuum_power", &"magnet_strength"]:
+		p.apply(p.shop.find(id), p.shop.find(id).max_level)
+	crew.refresh()
+	_check(workers[0].line.tool == net and net.area_radius() > size_before and RULES.cycle(net) < interval
+			and workers[1].line.tool.area_radius() == net.area_radius(), "Both assigned nets improve without a re-equip")
+	_check(RULES.capacity(magnet) > load_before and RULES.reach(magnet) > 40.0
+			and hose.cone_half_angle() > angle and RULES.capacity(hose) > RULES.pieces_per_tick,
+			"Magnet Sling, Fan Nozzle and late capacity upgrades aren't clipped at the old limits")
+	var cutter: CleanupTool = CleanupTool.create(p.tool_of_kind(&"cutter"), p)
+	cutter.start_cooldown()
+	player._cutter = cutter
+	player._refund_left = cutter.cooldown() * p.stat(&"cut_recovery", 0.0)
+	player._refund_per_piece = player._refund_left / float(big.late.hot_swap_pieces)
+	var add: Dictionary[StringName, float] = {Progress.PERK_NET_MAGNET: 1.0}
+	p.set_skill_mods(add, {})
+	field.clear_dirty()
+	var start: int = field.removed
+	var cell: int = field.index_of(field.world_to_cell(-8.0, 0.0))
+	field.add_piece(cell, 0)
+	var outer: int = field.index_of(field.world_to_cell(-11.0, 0.0))
+	player._hovered = Vector2i(outer, field.add_piece(outer, 1))
+	player._pending.append(Vector2i(outer, field.add_piece(outer, 1)))
+	field.add_piece(outer, 0)
+	for i: int in world.perks_def.net_magnet_pieces + 1:
+		field.add_piece(outer, 1)
+	# Station zero faces left. Switching it away and back starts a new search.
+	CrewDef.assign(p, 0, &"hands")
+	crew.refresh()
+	CrewDef.assign(p, 0, &"net")
+	crew.refresh()
+	var sailor: RefCounted = workers[0]
+	crew._work(sailor)
+	crew._work(sailor)
+	_check(field.removed == start + 1 and sailor.line.continuing, "A real scoop earns a second pass")
+	crew._work(sailor)
+	var net_total: int = 1 + world.perks_def.net_magnet_pieces
+	_check(field.removed == start + net_total and not sailor.line.continuing and field.remaining == 4
+			and field.is_slot_alive(outer, 0) and field.is_slot_alive(outer, 1) and field.is_slot_alive(outer, 2)
+			and coil.charge() == 0.0 and cutter.charge() == 0.0,
+			"Mesh takes only spare metal up to its own limit, without powering the Rig")
+	for kind: StringName in [&"magnet", &"vacuum"]:
+		CrewDef.assign(p, 0, kind)
+		crew.refresh()
+		sailor = workers[0]
+		for x: int in range(8, 12):
+			cell = field.index_of(field.world_to_cell(-float(x), 0.0))
+			for i: int in 28:
+				field.add_piece(cell, 1 if kind == &"magnet" else 0)
+		crew._work(sailor)
+		var before: int = field.removed
+		var lim: int = big.late.pieces_per_frame
+		big.late = big.late.duplicate()
+		world.late_game = big.late
+		big.late.pieces_per_frame = field.pending_removed.size()
+		crew._work(sailor)
+		_check(field.removed == before, "A full frame defers the catch")
+		big.late.pieces_per_frame = lim
+		var peak: int = 0
+		for tick: int in 100:
+			field.clear_dirty()
+			crew._work(sailor)
+			peak = maxi(peak, field.pending_removed.size())
+			if not sailor.line.continuing:
+				break
+		var eligible: int = field.removed - start - net_total
+		_check(peak <= RULES.pieces_per_tick and field.removed - before > peak and not sailor.line.continuing
+				and coil._stored == eligible and is_equal_approx(cutter.charge(), eligible * player._refund_per_piece / cutter.cooldown())
+				and big.recycler.bulk_pieces == field.removed - start and _announced == field.removed,
+				"%s: %d real pieces over bounded ticks, one payment and one charge per piece" % [kind, field.removed - before])
 
 
 func _test_casts(p: Progress, balance: BalanceDef) -> void:

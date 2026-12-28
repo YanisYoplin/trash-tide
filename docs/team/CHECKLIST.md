@@ -55,6 +55,7 @@ and send your answers to the chat.
 - [x] Wrote the one-page pitch: why would anybody start ocean 3?
 - [x] Built the optional coin sinks on a review branch and checked Ocean 1–6 purchases, permanent refits and Continue in automated tests
 - [x] Tested all 20 Power Rig cards through Ocean 10, exact MAX prices, controller checkout, Continue and carryover to Ocean 11
+- [x] Checked shared deckhand upgrades, Magnetic Mesh, Storm Coil, Hot Swap, Night Shift and New Ocean+ carryover
 - [ ] Play a normal, unfunded voyage with the Rig and record time and spending per ocean before settling prices
 - [ ] All three of us said yes to the pitch
 - [ ] Built the smallest version, and somebody else played it

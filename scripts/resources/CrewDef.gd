@@ -12,7 +12,8 @@ const SPECIALTIES: Array[StringName] = [&"net", &"stick", &"magnet", &"vacuum"]
 @export var minimum_cycle: float = 0.55
 ## A vacuum operator takes one short gulp per swing, not a continuous stream.
 @export var catch_share: float = 0.6
-@export var max_catch: int = 48
+## Split big catches over several ticks instead of discarding upgraded capacity.
+@export var pieces_per_tick: int = 48
 ## A deckhand can cast a line this far beyond a tool's normal reach.
 @export var line_length: float = 4.0
 @export var stagger: float = 0.13
@@ -21,8 +22,7 @@ const SPECIALTIES: Array[StringName] = [&"net", &"stick", &"magnet", &"vacuum"]
 @export var metal_share: float = 0.34
 
 @export_group("Search budget")
-## Bounds for even the most upgraded hose. Searches resume where they stopped.
-@export var max_range: float = 40.0
+## Limit work per tick, not how far an upgraded tool can reach.
 @export var cells_per_search: int = 512
 @export var slots_per_search: int = 640
 
@@ -59,25 +59,33 @@ static func equipment(p: Progress, station: int) -> ToolDef:
 	return tool if tool != null else p.tool_of_kind(&"hands")
 
 
+static func powers_rig(gear: ToolDef) -> bool:
+	return gear.kind == &"vacuum" or gear.kind == &"magnet"
+
+
 func cycle(tool: CleanupTool) -> float:
 	var motion: float = tool.def.strike_time + tool.def.recover_time
-	var base: float = maxf(maxf(motion, tool.cooldown()), minimum_cycle)
-	return base * cycle_multiplier / tool.progress.stat(&"crew_speed", 1.0)
+	var base: float = maxf(maxf(motion, tool.def.cooldown), minimum_cycle)
+	# Apply speed after the base animation floor so even hands and sticks
+	# benefit. A hose already gets the cooldown bonus in its suction rate.
+	if not tool.is_continuous():
+		base *= tool.progress.stat(Progress.COOLDOWN_MULT, 1.0)
+	return maxf(cast_seconds + pull_seconds, base * cycle_multiplier / tool.progress.stat(&"crew_speed", 1.0))
 
 
 func capacity(tool: CleanupTool) -> int:
 	if not tool.is_area():
 		return 1
-	return clampi(roundi(float(tool.max_pieces()) * catch_share), 1, max_catch)
+	return maxi(roundi(float(tool.max_pieces()) * catch_share), 1)
 
 
 func reach(tool: CleanupTool) -> float:
 	var base: float = tool.area_radius() if tool.def.area == ToolDef.Area.CONE else tool.reach()
-	return minf(base + line_length + tool.progress.stat(&"crew_reach", 0.0), max_range)
+	return base + line_length + tool.progress.stat(&"crew_reach", 0.0)
 
 
 ## Before Night Shift applies the ocean's remaining share and Recycler limit.
-static func estimated_intake(p: Progress) -> float:
+static func estimated_intake(p: Progress, perks: PerksDef = preload("res://data/perks.tres")) -> float:
 	var n: int = active_count(p, p.boat)
 	if n == 0:
 		return 0.0
@@ -86,5 +94,8 @@ static func estimated_intake(p: Progress) -> float:
 	for i: int in n:
 		var tool: CleanupTool = CleanupTool.create(equipment(p, i), p)
 		var share: float = rules.metal_share if tool.def.metal_only else 1.0
-		rate += float(rules.capacity(tool)) * share / rules.cycle(tool)
+		var pieces: float = float(rules.capacity(tool)) * share
+		if tool.def.kind == &"net" and p.perk(Progress.PERK_NET_MAGNET):
+			pieces += float(perks.net_magnet_pieces) * rules.metal_share
+		rate += pieces / rules.cycle(tool)
 	return rate

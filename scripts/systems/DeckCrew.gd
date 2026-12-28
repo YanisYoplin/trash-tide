@@ -74,7 +74,10 @@ func refresh() -> void:
 					continue
 				# An unfinished cast owns nothing. A landed catch is already
 				# paid into the Recycler; switching can't skip its cooldown.
-				wait = maxf(0.0, old.timer + (old.rest if old.phase == Phase.PULL else 0.0))
+				if old.line.continuing:
+					wait = RULES.pull_seconds + old.rest
+				else:
+					wait = maxf(0.0, old.timer + (old.rest if old.phase == Phase.PULL else 0.0))
 			old.model.hide()
 			old.model.queue_free()
 		var w := Worker.new()
@@ -158,12 +161,25 @@ func _work(w: Worker) -> void:
 		else:
 			w.timer = RULES.retry_seconds if line.cursor == 0 else 0.0
 		return
-	w.phase = Phase.PULL
-	w.timer = RULES.pull_seconds
-	w.rest = RULES.retry_seconds
-	if not line.scan(_world.field, true, hovered, pending):
-		return # another collector got there first, or the boat sailed out of range
-	w.rest = maxf(0.0, RULES.cycle(line.tool) - RULES.cast_seconds - RULES.pull_seconds)
+	# Share the renderer's removal allowance with the big tools. Leave a
+	# loaded net out for another tick instead of losing its extra capacity.
+	var budget: int = RULES.pieces_per_tick
+	if _world.late_game != null:
+		budget = mini(budget, _world.late_game.pieces_per_frame - _world.field.pending_removed.size())
+	if budget <= 0:
+		w.timer = 0.0
+		return
+	var first: bool = not line.continuing
+	var caught: bool = line.scan(_world.field, true, hovered, pending, budget, _world.perks_def)
+	if first:
+		w.rest = RULES.retry_seconds
+	if caught:
+		w.rest = maxf(0.0, RULES.cycle(line.tool) - RULES.cast_seconds - RULES.pull_seconds)
+	if not line.continuing:
+		w.phase = Phase.PULL
+		w.timer = RULES.pull_seconds
+	if not caught:
+		return # A miss, or the end of a large catch already paid in batches.
 	var at := Vector3(line.aim.x, 0.0, line.aim.y)
 	at += WaveMath.displacement(at.x, at.z, WaveMath.sim_time)
 	# Explicit 100% share: BigTools uses base values (not the captain's live
@@ -172,7 +188,13 @@ func _work(w: Worker) -> void:
 	pieces_collected += line.types.size()
 	GameState.count_collected(line.types.size())
 	_world.big_tools.haul(line.types, at, &"crew", 0.0, 1.0)
-	_show_catch(w, at)
+	if CrewDef.powers_rig(line.tool.def):
+		if _world.big_tools.coil != null:
+			_world.big_tools.coil.feed(at, line.types.size())
+		if player != null:
+			player.refund_cutter(line.types.size())
+	if first or line.mesh_radius > 0.0:
+		_show_catch(w, at)
 
 
 func _show_catch(w: Worker, at: Vector3) -> void:
@@ -181,7 +203,9 @@ func _show_catch(w: Worker, at: Vector3) -> void:
 		return
 	var line: Cast = w.line
 	juice.splash(at, RULES.splash_strength)
-	if line.tool.def.kind == &"magnet":
+	if line.mesh_radius > 0.0:
+		juice.pulse_ring(at, line.mesh_radius)
+	elif line.tool.def.kind == &"magnet":
 		juice.pulse_ring(at, line.tool.area_radius())
 	var shown: int = mini(RULES.shown_pieces, juice.free_flights() - RULES.reserve_flights)
 	if not w.model.visible or shown <= 0:
