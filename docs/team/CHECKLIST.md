@@ -48,6 +48,7 @@ and send your answers to the chat.
 
 ### New Ocean+
 - [x] Tested all eight extra Sea Chart stops in Ocean 1, including a full path to Full Draw by 50% clean, Continue and separate shop unlocks
+- [x] Consolidated later-ocean gear into the original six shop tabs and checked controller navigation
 - [ ] Played a second ocean and wrote down when it got boring
 - [x] Wrote the one-page pitch: why would anybody start ocean 3?
 - [x] Built the optional coin sinks on a review branch and checked Ocean 1–6 purchases, permanent refits and Continue in automated tests

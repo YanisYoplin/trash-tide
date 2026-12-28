@@ -2,7 +2,7 @@ class_name ShopScreen
 extends CanvasLayer
 ## The shop (spec section 10). Press Tab (Esc or Tab again to close).
 ##
-## Six tabs, plus Ocean+ after the first clear. Every upgrade is a
+## Six tabs on every ocean. Every upgrade is a
 ## chunky parchment card: picture, name, level, what it does next
 ## ("Hold 3 -> 5 pcs"), and a price button. Pick how many levels a click
 ## buys at the top: x1, x10 or MAX (as many as you can afford).
@@ -16,7 +16,7 @@ extends CanvasLayer
 ## The world keeps running behind the shop (the Recycler keeps crunching, so
 ## your coins can tick up while you browse); you just can't grab or steer.
 
-const TAB_NAMES: PackedStringArray = ["Tools", "Hold", "Recycler", "Boat", "Automation", "Crew", "Ocean+"]
+const TAB_NAMES: PackedStringArray = ["Tools", "Hold", "Recycler", "Boat", "Automation", "Crew"]
 const BUY_AMOUNTS: Array[int] = [1, 10, Progress.BUY_MAX]
 const BUY_LABELS: PackedStringArray = ["x1", "x10", "MAX"]
 const CARD_SIZE := Vector2(372, 250)
@@ -154,8 +154,6 @@ func _update_footer() -> void:
 	var tip: String = "Pick a slot number to equip a tool  ·  Automatic gear needs no slot."
 	if _tab == UpgradeDef.Category.CREW:
 		tip = "Switch tools for free  ·  Counts and averages restart with each tool, ship or session."
-	elif _tab == UpgradeDef.Category.OCEAN_PLUS:
-		tip = "All Ocean+ upgrades carry over to the next ocean."
 	_foot.text = InputDefaults.words("{key:open_shop} or {key:pause} to close  ·  " + tip)
 
 
@@ -194,7 +192,7 @@ func close() -> void:
 	EventBus.shop_toggled.emit(false)
 
 
-## Opens on a tab (0 = Tools ... 5 = Crew, 6 = Ocean+). Used by dev screenshots.
+## Opens on a tab (0 = Tools ... 5 = Crew). Used by dev screenshots.
 func show_tab(i: int) -> void:
 	_tab = clampi(i, 0, _tab_buttons.size() - 1)
 	if _open:
@@ -501,20 +499,7 @@ func _rebuild() -> void:
 		c.root.hide()
 		c.root.queue_free()
 	_cards.clear()
-	# Keep card order stable for the controller. Lead with this ocean's gear,
-	# then older gear and a preview of the next ocean.
-	var page: Array[UpgradeDef] = []
-	var older: Array[UpgradeDef] = []
-	var preview: Array[UpgradeDef] = []
-	for u: UpgradeDef in _shop.upgrades:
-		if int(u.category) != _tab:
-			continue
-		if _tab != UpgradeDef.Category.OCEAN_PLUS or u.requires_ocean == GameState.ocean_number:
-			page.append(u)
-		elif u.requires_ocean < GameState.ocean_number:
-			older.append(u)
-		elif u.requires_ocean == GameState.ocean_number + 1:
-			preview.append(u)
+	var page: Array[UpgradeDef] = _shop.page(_tab, GameState.ocean_number)
 	# Hands have no purchase card. A ninth active tool can displace them
 	# even on the largest ship, so offer the same free slot picker here.
 	if _tab == UpgradeDef.Category.TOOLS and _shop.starting_tool != null and GameState.progress.owned_tools.size() > 1:
@@ -526,8 +511,6 @@ func _rebuild() -> void:
 		hands.icon = hands.grants_tool.icon
 		hands.max_level = 1
 		page.append(hands)
-	page.append_array(older)
-	page.append_array(preview)
 	for u: UpgradeDef in page:
 		var c: Card = _make_card(u)
 		_grid.add_child(c.root)
@@ -921,16 +904,9 @@ func _build() -> void:
 	tabs.add_theme_constant_override(&"separation", 8)
 	col.add_child(tabs)
 	var group := ButtonGroup.new()
-	# A new world builds a fresh shop on Continue and New Ocean+. Keep
-	# the original six tabs (and bumper wrap to Crew) on the first ocean.
 	for i: int in TAB_NAMES.size():
-		if i == UpgradeDef.Category.OCEAN_PLUS and GameState.ocean_number == 1:
-			continue
 		var b := Button.new()
 		b.text = TAB_NAMES[i]
-		# Leave room for all seven price badges at 150% UI scale.
-		if GameState.ocean_number > 1:
-			b.add_theme_font_size_override(&"font_size", 20)
 		b.toggle_mode = true
 		b.button_group = group
 		b.custom_minimum_size = Vector2(120, 50)

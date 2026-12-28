@@ -215,7 +215,9 @@ the plain New Ocean+ must stay for anyone who just wants to relax.
 
 **Try the kit:** With Godot 4.8, run `godot --path . -- --ocean-test`. This is an unsaved
 Ocean 5 Clipper with 1.5B coins, its ordinary deck gear and one level of Echo. No live chat.
-Buy Turbo Pump, Drone Scoops and Wider Blasts in **Shop → Ocean+** without restarting.
+Buy Turbo Pump in **Tools**, then Drone Scoops and Wider Blasts in **Automation**.
+Check that the Cutter stays with its upgrades, Wake Net and booms are in Automation,
+and Relay Crew appears in Crew. All six tabs should be the same on every ocean.
 Use **F3 → Leave 2% (Sonar)** to skip to the last pieces. Turn off Streamer Mode if F3 is hidden.
 
 **Starting prices.** These totals cover only new permanent purchases, not the six earlier
