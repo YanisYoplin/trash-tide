@@ -594,6 +594,23 @@ static func _tools() -> Array[Dictionary]:
 
 static func _late_game() -> Array[Dictionary]:
 	return [
+		# Storm Coil: one jump of lightning. "Dzzzt!" Real sparks from a welder, the
+		# click of a gas stove's lighter and a little mains buzz underneath. No bells
+		# and no notes (YanisYoplin: "randomized instead, not melody based"): twelve
+		# different zaps at any pitch, and the game picks them at random.
+		{"id": &"zap", "takes": 12, "volume_db": -9.0, "pitch_random": 5.0, "max_voices": 4, "min_gap": 0.04, "crowd_db": 1.5, "positional": true, "near_distance": 14.0, "far_distance": 120.0, "room": 0.14, "room_size": 0.6, "lp": 7500.0, "layers": [
+			# The snap, so you know exactly when it struck.
+			{"rec": ["370339@3.00", "370339@2.66", "386381@0.09", "370339@3.38", "370339@3.72"], "len": 0.05, "semi": -7.0, "wobble": 4.0, "db": -3.0},
+			# The sizzle. Every take is another spark, sliding up or down as it dies.
+			{"rec": ["396240@1.66", "396240@0.78", "396240@2.28", "396240@1.06", "396240@3.08", "396240@1.99", "396240@0.95", "396240@2.53", "396240@3.81", "396240@1.62", "396240@2.87", "396240@4.19"],
+					"bend": [[9.0, 0.06], [-6.0, 0.05], [5.0, 0.09], [11.0, 0.04], [-8.0, 0.07], [7.0, 0.05], [-4.0, 0.1], [10.0, 0.07], [-7.0, 0.04], [6.0, 0.06], [12.0, 0.05], [-5.0, 0.06]],
+					"len": 0.22, "decay": 0.3, "out": 0.1, "semi": -5.0, "wobble": 4.0, "hp": 200.0, "lp": 6500.0, "db": 0.0},
+			# A few stray sparks jump off after it.
+			{"rec": ["370339@3.38", "386381@0.09", "396240@1.06", "370339@3.00", "386381@0.29", "396240@0.78", "370339@3.72"],
+					"scatter": 4, "from": 0.05, "to": 0.27, "fall": 9.0, "len": 0.035, "semi": -4.0, "wobble": 7.0, "db": -6.0},
+			# The bzz of the current itself.
+			{"rec": ["341612@0.30", "341612@1.40", "341612@2.10", "341612@0.80", "341612@2.70"], "len": 0.14, "out": 0.08, "wobble": 6.0, "hp": 90.0, "lp": 1800.0, "snap": false, "db": -5.0},
+			_thump(64.0, -9.0, 0.09)]},
 		{"id": &"drone_buzz", "loop": true, "len": 4.0, "volume_db": -17.0, "max_voices": 3, "layers": [
 			{"rec": ["416418@3.00"], "semi": 3.0, "hp": 250.0, "lp": 6000.0, "db": 0.0}]},
 		{"id": &"drone_launch", "takes": 2, "volume_db": -8.0, "pitch_random": 2.0, "max_voices": 3, "min_gap": 0.08, "positional": true, "near_distance": 7.0, "far_distance": 50.0, "layers": [

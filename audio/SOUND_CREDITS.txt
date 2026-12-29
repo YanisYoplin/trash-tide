@@ -92,6 +92,7 @@ Single recordings (freesound.org/s/NUMBER, found with the FSD50K collection)
 267921   ChemiCatz                  tire_thump.wav
 392647   corkob                     Ambience EXT day beach medium waves splash (estoril portugal).flac
 387983   DCPoke                     Car Door Open and Close 01.wav
+370339   devilqube                  gas hob ignition
 344555   dster777                   Plastic Bag 1.wav
 344552   dster777                   Plastic Bag 2.wav
 416418   edfuentesg                 RC helicopter in the middle of a city
@@ -153,6 +154,7 @@ Single recordings (freesound.org/s/NUMBER, found with the FSD50K collection)
 386202   ldezem                     Ratchet - Vlc - Tighten 4
 386208   ldezem                     Ratchet drill - Unbranded - Tighten
 386209   ldezem                     Ratchet drill - Unbranded - Tighten fast and short
+386381   ldezem                     Torch - Ignition tool scratch
 418860   LittleRainySeasons         Coins.mp3
 269007   lwdickens                  water splash 6.wav
 162892   martinimeniscus            Big Liquid Gurgle Pour Splash FF208.aif
@@ -172,6 +174,7 @@ Single recordings (freesound.org/s/NUMBER, found with the FSD50K collection)
 417983   PappaBert                  Electric toydrill.
 9508     petenice                   SPLASH.wav
 234223   piedoom                    Cardboard Rip 1
+341612   PureAudioNinja             Electricity 4
 332058   qubodup                    Collision
 60028    qubodup                    Double Whoosh
 182571   qubodup                    Short Crowd Cheer.flac
@@ -222,6 +225,7 @@ Single recordings (freesound.org/s/NUMBER, found with the FSD50K collection)
 332658   vjoe1985                   Bubbles.wav
 391128   Voicebox                   Candy bag crinkle.wav
 396467   weaveofkev                 Adding Machine Hand Crank
+396240   weaveofkev                 Welding_Electric Sparks.wav
 188396   wjoojoo                    cancrush1.flac
 188398   wjoojoo                    cancrush5.flac
 188397   wjoojoo                    cancrush6.flac
