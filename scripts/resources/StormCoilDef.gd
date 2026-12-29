@@ -10,4 +10,6 @@ extends Resource
 @export var spark_height: float = 0.55
 @export var flash_size: float = 1.35
 @export var pulse_db: float = -5.0
-@export var note_db: float = -8.0
+## Every zap is heard up to this many seconds late, at random, so a chain of
+## jumps never falls into a beat. (How loud it is: "zap" in the sound bank.)
+@export_range(0.0, 0.12) var zap_late: float = 0.05

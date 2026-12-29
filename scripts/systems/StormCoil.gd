@@ -177,7 +177,10 @@ func _zap(from: Vector3, to: Vector3) -> void:
 			_big.juice.fx.flash(to + Vector3.UP * DEF.spark_height, DEF.flash_size, Color("56efff"))
 	if _step == 0:
 		AudioBus.play(&"magnet_pulse", 0.0, DEF.pulse_db)
-	AudioBus.play_step(&"chime", _step, DEF.note_db)
+	# Real sparks, crackling where the bolt lands. The game picks any of the
+	# twelve at any pitch and never quite on the beat, so a long chain sounds like
+	# lightning and not like a song (YanisYoplin's wish: no tunes in the gear).
+	AudioBus.play_soon_at(randf() * DEF.zap_late, &"zap", to)
 
 
 func _fade(delta: float) -> bool:

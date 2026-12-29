@@ -12,4 +12,4 @@ bolt_seconds = 0.23
 spark_height = 0.55
 flash_size = 1.35
 pulse_db = -5.0
-note_db = -8.0
+zap_late = 0.05
