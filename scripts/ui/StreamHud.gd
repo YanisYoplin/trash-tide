@@ -6,6 +6,8 @@ extends Node
 ##     colorblind pair), and a "+" or "!" badge so colour is never the only clue
 ##   - the tug-of-war under the % plaque: CHAT HELPED vs CHAT DUMPED
 ##   - Top Helpers / Top Saboteurs on the right, under the minimap
+##   - a viewer's name waits at the edge of the screen, with an arrow, while
+##     the thing they sent is out of sight (ViewerNames)
 ##   - a pill for each connected chat (Twitch, TikTok...) and the Chat Shield
 ##   - every alert and leaderboard row carries its platform's tag ("TikTok",
 ##     "YT"...), so a streamer on several platforms sees who is where
@@ -86,6 +88,7 @@ var _board: PanelContainer
 var _help_rows: Array[BoardRow] = []
 var _dump_rows: Array[BoardRow] = []
 var _lane: Control
+var _names: ViewerNames
 var _cards: Array[Card] = []
 var _status_wait: float = 0.0
 var _receipt: Label
@@ -212,6 +215,13 @@ func _build() -> void:
 	_help_rows = _board_column(cols, "TOP HELPERS")
 	_dump_rows = _board_column(cols, "TOP SABOTEURS")
 
+	# --- Viewers' names (under the alerts) --------------------------------------
+	_names = ViewerNames.new()
+	_names.def = def
+	_names.hud = hud
+	_names.events = manager.events
+	hud.add_layer(_names)
+
 	# --- Alerts lane ------------------------------------------------------------
 	_lane = Control.new()
 	_lane.name = "ChatAlerts"
@@ -289,6 +299,7 @@ func _paint_tag(tag: PanelContainer, text: Label, id: String, long: bool) -> voi
 func _process(delta: float) -> void:
 	_place_column()
 	_update_cards(delta)
+	_update_names(delta)
 	_status_wait -= delta
 	if _status_wait <= 0.0:
 		_status_wait = 0.25
@@ -389,6 +400,32 @@ func _update_cards(delta: float) -> void:
 		c.panel.position = Vector2(x, c.y)
 		y += (c.panel.size.y + CARD_GAP) * fit
 		k += 1
+
+
+## Names of viewers whose event is out of sight step aside for our panels.
+func _update_names(delta: float) -> void:
+	_names.walls.clear()
+	# The minimap and everything under it (and a webcam over it) are one wall.
+	var webcam: Rect2 = hud.webcam_rect()
+	var right := Rect2()
+	if _column.visible:
+		right = _column.get_global_rect()
+	if minimap != null and minimap.visible:
+		right = minimap.get_global_rect() if right.size == Vector2.ZERO else right.merge(minimap.get_global_rect())
+	if webcam.size != Vector2.ZERO:
+		if right.size != Vector2.ZERO and webcam.position.x > hud.hud_size().x * 0.5 and webcam.position.y == 0.0:
+			right = right.merge(webcam)
+		else:
+			_names.walls.append(webcam)
+	if right.size != Vector2.ZERO:
+		_names.walls.append(right)
+	_names.ceiling = hud.top_center_end() + CARD_GAP
+	_names.lowest = hud.chat_alert_bottom(false) - CARD_GAP
+	_names.small_boxes.clear()
+	hud.add_small_boxes(_names.small_boxes)
+	for c: Card in _cards:
+		_names.walls.append(c.panel.get_global_rect())
+	_names.refresh(delta)
 
 
 static func _back_out(u: float) -> float:

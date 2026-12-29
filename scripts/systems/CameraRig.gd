@@ -2,7 +2,7 @@ class_name CameraRig
 extends Node3D
 ## Third-person camera behind the boat (press V to switch to it and back).
 ##
-##   right-drag  = look around the boat
+##   right-drag  = look around the boat (keep dragging up to see the sky)
 ##   mouse wheel = zoom in / out (clamped)
 ##
 ## It swings around to stay behind the boat as you turn. After you look
@@ -28,6 +28,10 @@ var _pitch: float = 0.0
 var _distance: float = 10.0
 var _pitch_goal: float = 0.0
 var _distance_goal: float = 10.0
+## How far the view is tilted up from looking at the boat (radians). Only once
+## the camera is as low as it goes, so it never dips under the water.
+var _up: float = 0.0
+var _up_goal: float = 0.0
 ## The boat's heading as the camera follows it (lags a little behind turns).
 var _follow_heading: float = 0.0
 var _focus: Vector3 = Vector3.ZERO
@@ -78,15 +82,19 @@ func is_active() -> bool:
 
 
 ## Jump instantly to a view: degrees around the boat (0 = behind it), degrees
-## looking down, meters away. Used at start and by dev tools.
+## looking down (negative = up at the sky), meters away. Used at start and by
+## dev tools.
 func snap_to(yaw_deg: float, pitch_deg: float, distance: float) -> void:
 	_look_yaw = deg_to_rad(yaw_deg)
 	_since_look = 0.0
-	_pitch_goal = deg_to_rad(clampf(pitch_deg, rig_def.pitch_min, rig_def.pitch_max))
+	_up_goal = 0.0
+	_pitch_goal = 0.0
+	_tilt(deg_to_rad(pitch_deg))
 	_distance_goal = _clamp_distance(distance)
 	_follow_heading = _target_heading()
 	_yaw = _follow_heading + _look_yaw
 	_pitch = _pitch_goal
+	_up = _up_goal
 	_distance = _distance_goal
 	_focus = _target_focus()
 	_place_camera()
@@ -104,6 +112,7 @@ func glide_from(head: Transform3D) -> void:
 	_look_yaw = 0.0
 	_since_look = 100.0
 	_pitch_goal = deg_to_rad(clampf(rig_def.chase_pitch, rig_def.pitch_min, rig_def.pitch_max))
+	_up_goal = 0.0
 	_distance_goal = _clamp_distance(rig_def.chase_distance * zoom_scale)
 	_place_camera()
 
@@ -119,6 +128,7 @@ func show_orbit(yaw: float, pitch_deg: float, distance: float) -> void:
 	_look_yaw = yaw
 	_since_look = 0.0
 	_pitch_goal = deg_to_rad(pitch_deg)
+	_up_goal = 0.0
 	_distance_goal = maxf(distance, rig_def.distance_min)
 
 
@@ -127,6 +137,7 @@ func end_show() -> void:
 	_look_yaw = 0.0
 	_since_look = 100.0
 	_pitch_goal = deg_to_rad(clampf(rig_def.chase_pitch, rig_def.pitch_min, rig_def.pitch_max))
+	_up_goal = 0.0
 	_distance_goal = _clamp_distance(rig_def.chase_distance * zoom_scale)
 
 
@@ -207,7 +218,18 @@ func _unhandled_input(event: InputEvent) -> void:
 func look_by(turn: Vector2) -> void:
 	_look_yaw = wrapf(_look_yaw - turn.x, -PI, PI)
 	_since_look = 0.0
-	_pitch_goal = clampf(_pitch_goal + turn.y, deg_to_rad(rig_def.pitch_min), deg_to_rad(rig_def.pitch_max))
+	_tilt(turn.y)
+
+
+## Tilts the camera by `by` radians (positive = look down more). It's one long
+## movement: down from above the boat to just over the water, and from there
+## the view itself tilts up at the sky.
+func _tilt(by: float) -> void:
+	var low: float = deg_to_rad(rig_def.pitch_min)
+	var angle: float = clampf(_pitch_goal - _up_goal + by, low - deg_to_rad(rig_def.look_up_max),
+			deg_to_rad(rig_def.pitch_max))
+	_pitch_goal = maxf(angle, low)
+	_up_goal = _pitch_goal - angle
 
 
 func _process(delta: float) -> void:
@@ -221,6 +243,7 @@ func _process(delta: float) -> void:
 		_since_look += delta
 	if recenter and not _orbiting and _since_look > d.recenter_delay:
 		_look_yaw = lerp_angle(_look_yaw, 0.0, 1.0 - exp(-d.recenter_sharpness * delta))
+		_up_goal = lerpf(_up_goal, 0.0, 1.0 - exp(-d.recenter_sharpness * delta))
 	var goal: Vector3 = _target_focus()
 	if boat != null:
 		goal += Vector3(boat.velocity.x, 0.0, boat.velocity.y) * d.look_ahead
@@ -228,6 +251,7 @@ func _process(delta: float) -> void:
 	var rot_t: float = 1.0 - exp(-d.rotate_sharpness * delta)
 	_yaw = lerp_angle(_yaw, _follow_heading + _look_yaw, rot_t)
 	_pitch = lerpf(_pitch, _pitch_goal, rot_t)
+	_up = lerpf(_up, _up_goal, rot_t)
 	_distance = lerpf(_distance, _distance_goal, 1.0 - exp(-d.zoom_sharpness * delta))
 	_shake *= exp(-d.shake_recover * delta)
 	_shake_time += delta
@@ -252,3 +276,5 @@ func _place_camera() -> void:
 	var t: float = _shake_time
 	var jolt := Vector3(sin(t * 37.0), sin(t * 43.0 + 1.0), sin(t * 31.0 + 2.0)) * _shake
 	camera.global_transform = Transform3D(Basis.IDENTITY, _focus + offset + jolt).looking_at(_focus, Vector3.UP)
+	if _up > 0.0001:
+		camera.global_transform.basis *= Basis(Vector3.RIGHT, _up)

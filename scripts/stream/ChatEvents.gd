@@ -257,6 +257,16 @@ func focus() -> Vector3:
 	return boat.global_position
 
 
+## Fills `into` with the names floating over the running events, for
+## ViewerNames. Followers' and likes' balloons are left out: they come often,
+## and their alert cards already say who it was. Empty in the quiet text modes.
+func name_tags(into: Array[Label3D]) -> void:
+	into.clear()
+	for act: ChatAct in _acts:
+		if act.name_tag != null and act.name_tag.visible and not act.e.has("social"):
+			into.append(act.name_tag)
+
+
 ## The bubble deflects part of a load. The viewer's act still plays in full.
 func deflect() -> void:
 	_shield_t = 0.0
@@ -800,6 +810,7 @@ func tag(text: String, color: Color) -> Label3D:
 			l.modulate = color.lightened(0.35)
 			# Cards and results already credit the viewer in quiet modes.
 			l.visible = Settings.popups == Settings.Popups.ALL
+			l.layers = ViewerNames.SEEN
 			return l
 	return null
 
