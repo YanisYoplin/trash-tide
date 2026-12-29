@@ -5,7 +5,7 @@ extends CanvasLayer
 ##
 ##   * hold Space, the mouse button or Down to speed it up; Esc goes back
 ##   * the page is laid out once from data/credits.tres (CreditsDef): every
-##     job goes to everybody, with who's first mixed up along the way
+##     job goes to everybody, in a random order that is new every time
 ##   * your own numbers and your chat's top helpers and dumpers get a mention
 ##
 ## How it works: the names are ordinary labels on a long page. A SubViewport
@@ -234,6 +234,7 @@ func _full_rect(mat: ShaderMaterial) -> ColorRect:
 
 func _fill_page(stats: StreamStats) -> void:
 	_job = 0
+	def.shuffle_again()
 	var logo := TitleLogo.new()
 	logo.letter_size = 190
 	var row := CenterContainer.new()

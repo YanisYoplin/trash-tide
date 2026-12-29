@@ -134,7 +134,7 @@ func _phase_9() -> void:
 	_save(credits, "res://data/credits.tres")
 
 
-## The credits: every job goes to everybody (CreditsDef mixes who's first).
+## The credits: every job goes to everybody (CreditsDef mixes the order).
 var credit_specs: Array[Dictionary] = [
 	{"title": "Business & Executive", "note": "Meetings were held. Mostly on the couch.", "picture": &"coins", "jobs": PackedStringArray([
 		"Executive Producer", "Publisher", "CEO", "President", "COO", "Board Member"])},

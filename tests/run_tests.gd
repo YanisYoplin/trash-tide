@@ -3834,7 +3834,7 @@ func _test_offline_and_new_ocean() -> void:
 func _test_credits() -> void:
 	print("\n[credits]")
 	var c := load("res://data/credits.tres") as CreditsDef
-	_check(c != null and c.people == PackedStringArray(["YanisYoplin", "Jaishun"]), "made by YanisYoplin and Jaishun")
+	_check(c != null and c.people == PackedStringArray(["YanisYoplin", "Jaishun", "Bread Dorito"]), "made by YanisYoplin, Jaishun and Bread Dorito")
 	var jobs := PackedStringArray()
 	for s: CreditsSection in c.sections:
 		jobs.append_array(s.jobs)
@@ -3848,23 +3848,38 @@ func _test_credits() -> void:
 		if not jobs.has(j):
 			missing.append(j)
 	_check(missing.is_empty(), "all %d jobs asked for are there %s" % [asked.size(), "" if missing.is_empty() else str(missing)])
-	var both: bool = true
-	var first: int = 0
-	var streak: int = 0
+	var all: bool = true
+	var fair: bool = true
 	var longest: int = 0
-	var alternates: bool = true
-	var before: String = ""
-	for i: int in jobs.size():
-		var names: PackedStringArray = c.names_for(i)
-		both = both and names.size() == 2 and names.has("YanisYoplin") and names.has("Jaishun")
-		first += 1 if names[0] == "YanisYoplin" else 0
-		streak = streak + 1 if names[0] == before else 1
-		alternates = alternates and names[0] != before
-		longest = maxi(longest, streak)
-		before = names[0]
-	_check(both, "both names on every one of the %d jobs" % jobs.size())
-	_check(absi(first * 2 - jobs.size()) <= 2, "each goes first about half the time (%d of %d)" % [first, jobs.size()])
-	_check(not alternates and longest <= 4, "the order is mixed up, not just taking turns (longest run %d)" % longest)
+	var fewest_orders: int = 6
+	var pages: Dictionary[String, bool] = {}
+	# Roll the credits 20 times. Everything must hold for every random mix.
+	for _roll: int in 20:
+		c.shuffle_again()
+		var firsts: Dictionary[String, int] = {}
+		var orders: Dictionary[String, bool] = {}
+		var page: String = ""
+		var streak: int = 0
+		var before: String = ""
+		for i: int in jobs.size() + 1: # + "A game by" at the very end
+			var names: PackedStringArray = c.names_for(i)
+			all = all and names.size() == c.people.size()
+			for person: String in c.people:
+				all = all and names.has(person)
+			firsts[names[0]] = firsts.get(names[0], 0) + 1
+			orders[c.names_line(i)] = true
+			page += c.names_line(i) + "\n"
+			streak = streak + 1 if names[0] == before else 1
+			longest = maxi(longest, streak)
+			before = names[0]
+		for person: String in c.people:
+			fair = fair and absi(firsts.get(person, 0) * c.people.size() - jobs.size()) <= 2 * c.people.size()
+		fewest_orders = mini(fewest_orders, orders.size())
+		pages[page] = true
+	_check(all, "all %d names on every one of the %d jobs" % [c.people.size(), jobs.size()])
+	_check(fair, "everybody goes first about equally often")
+	_check(fewest_orders >= 5 and longest <= 4, "the order is mixed up (%d different orders, longest run %d)" % [fewest_orders, longest])
+	_check(pages.size() >= 19, "and it's a new mix every time the credits roll (%d of 20)" % pages.size())
 
 
 func _test_rebinding() -> void:
